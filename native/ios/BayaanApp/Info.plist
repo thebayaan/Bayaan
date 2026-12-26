@@ -13,6 +13,16 @@
     <string>$(BAYAAN_API_URL)</string>
     <key>BayaanApiKey</key>
     <string>$(BAYAAN_API_KEY)</string>
+    <key>BAYAAN_POSTHOG_API_KEY</key>
+    <string>$(BAYAAN_POSTHOG_API_KEY)</string>
+    <key>BAYAAN_SENTRY_DSN</key>
+    <string>$(BAYAAN_SENTRY_DSN)</string>
+    <key>BAYAAN_ANALYTICS_ENABLED</key>
+    <string>$(BAYAAN_ANALYTICS_ENABLED)</string>
+    <key>BAYAAN_CATALOG_VERSION_ENDPOINT</key>
+    <string>$(BAYAAN_CATALOG_VERSION_ENDPOINT)</string>
+    <key>BAYAAN_KILLSWITCH_URL</key>
+    <string>$(BAYAAN_KILLSWITCH_URL)</string>
     <key>BayaanAppGroup</key>
     <string>group.$(BAYAAN_APP_BUNDLE_ID)</string>
     <key>BayaanURLScheme</key>
@@ -76,6 +86,8 @@
     </dict>
     <key>NSMicrophoneUsageDescription</key>
     <string>Bayaan uses the microphone to follow along as you recite. Audio stays on your device.</string>
+    <key>NSPhotoLibraryAddUsageDescription</key>
+    <string>Bayaan saves the images you choose to your photo library.</string>
     <key>NSPrivacyPolicyURL</key>
     <string>https://thebayaan.com/privacy</string>
     <key>NSSupportsLiveActivities</key>
@@ -106,8 +118,8 @@
         <string>processing</string>
         <string>remote-notification</string>
     </array>
-    <key>UILaunchScreen</key>
-    <dict/>
+    <key>UILaunchStoryboardName</key>
+    <string>SplashScreen</string>
     <key>UIPrefersShowingLanguageSettings</key>
     <true/>
     <key>UIRequiredDeviceCapabilities</key>

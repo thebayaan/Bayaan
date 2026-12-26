@@ -83,7 +83,7 @@ enum class RewayahId(
     HAFS("hafs", "Hafs 'an 'Asim", "Hafs", "حفص عن عاصم", "digital-khatt-v2.db", true),
     WARSH("warsh", "Warsh 'an Nafi'", "Warsh", "ورش عن نافع", "dk_words_warsh.db", false),
     QALUN("qalun", "Qalun 'an Nafi'", "Qalun", "قالون عن نافع", "dk_words_qaloon.db", false),
-    DURI("al-duri-abi-amr", "Al-Duri 'an Abi 'Amr", "Al-Duri", "الدوري عن أبي عمرو", "dk_words_doori.db", false),
+    DURI("al-duri-abi-amr", "Al-Duri 'an Abi 'Amr", "Al-Duri (Abu Amr)", "الدوري عن أبي عمرو", "dk_words_doori.db", false),
     SUSI("al-susi", "Al-Susi 'an Abi 'Amr", "Al-Susi", "السوسي عن أبي عمرو", "dk_words_soosi.db", false),
     SHUBAH("shubah", "Shu'bah 'an 'Asim", "Shu'bah", "شعبة عن عاصم", "dk_words_shouba.db", true),
     QUNBUL("qunbul", "Qunbul 'an Ibn Kathir", "Qunbul", "قنبل عن ابن كثير", "dk_words_qumbul.db", true),
@@ -321,7 +321,12 @@ sealed interface SearchJumpTarget {
     data class Page(val pageNumber: Int) : SearchJumpTarget
 
     @Immutable
-    data class Verse(val verseKey: VerseKey, val pageNumber: Int) : SearchJumpTarget
+    data class Verse(
+        val verseKey: VerseKey,
+        val pageNumber: Int,
+        /** The verse by its number in the rewayah that was searched; [verseKey] is its Hafs number. */
+        val rewayahVerse: VerseKey = verseKey,
+    ) : SearchJumpTarget
 
     @Immutable
     data class Surah(val surah: SurahMeta) : SearchJumpTarget
@@ -565,6 +570,10 @@ data class Bookmark(
     val label: String?,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** `S:A`, or `S:A:W` for a verse unit that starts inside a Hafs verse. */
+    val anchor: String = verseKey.asKeyString(),
 )
 
 @Immutable
@@ -575,6 +584,12 @@ data class VerseNote(
     val tags: List<String>,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** Where it starts, as [Bookmark.anchor]. */
+    val anchor: String = verseKey.asKeyString(),
+    /** Every verse or verse unit it covers, each as [Bookmark.anchor]. */
+    val anchors: List<String> = listOf(anchor),
 )
 
 @Immutable
@@ -586,6 +601,10 @@ data class VerseHighlight(
     val colorHex: String,
     val createdAtMs: Long,
     val updatedAtMs: Long,
+    /** The rewayah it was saved in. */
+    val rewayah: RewayahId = RewayahId.HAFS,
+    /** As [Bookmark.anchor]. */
+    val anchor: String = verseKey.asKeyString(),
 )
 
 // ── Audio & Reciters (bayaan-models::audio) ───────────────────────────────────
@@ -608,6 +627,9 @@ data class ReciterRewayah(
     val serverUrl: String,
     val surahTotal: Int,
     val surahList: List<Int>,
+    /** Whether the recitation has verse timings, which playing single verses needs. */
+    val hasTimestamps: Boolean = false,
+    val timestampsSurahList: List<Int> = emptyList(),
 )
 
 @Immutable

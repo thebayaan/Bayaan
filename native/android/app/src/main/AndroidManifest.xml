@@ -25,6 +25,8 @@
     <application
         android:name=".core.BayaanApplication"
         android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
@@ -53,6 +55,18 @@
             android:name="androidx.work.impl.foreground.SystemForegroundService"
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
+
+        <!-- WorkManager starts with BayaanApplication's configuration, not with the default one -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <!-- Share Card FileProvider for sharing generated PNGs safely via ACTION_SEND -->
         <provider
@@ -106,10 +120,12 @@
         </receiver>
 
         <!-- 12 Jetpack Glance Home Screen AppWidgets + 5 APPWIDGET_CONFIGURE Activities (origin/develop parity) -->
+        <!-- A placed widget is bound to its provider's class name, and Android deletes the widget when an update
+             drops that name. These 12 names shipped in earlier releases and must never change. -->
 
         <!-- 1. Continue Listening (2x2) -->
         <receiver
-            android:name=".widget.continuelistening.ContinueListeningReceiver"
+            android:name="expo.modules.bayaanwidgets.continuelistening.ContinueListeningReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_continue_listening_label">
             <intent-filter>
@@ -122,7 +138,7 @@
 
         <!-- 2. Continue Reading (2x2) -->
         <receiver
-            android:name=".widget.continuereading.ContinueReadingReceiver"
+            android:name="expo.modules.bayaanwidgets.continuereading.ContinueReadingReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_continue_reading_label">
             <intent-filter>
@@ -135,7 +151,7 @@
 
         <!-- 3. Quick Surah (2x2, configurable) -->
         <receiver
-            android:name=".widget.quicksurah.QuickSurahReceiver"
+            android:name="expo.modules.bayaanwidgets.quicksurah.QuickSurahReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_quick_surah_label">
             <intent-filter>
@@ -158,7 +174,7 @@
 
         <!-- 4. Pinned Reciter (2x2, configurable) -->
         <receiver
-            android:name=".widget.pinnedreciter.PinnedReciterReceiver"
+            android:name="expo.modules.bayaanwidgets.pinnedreciter.PinnedReciterReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_pinned_reciter_label">
             <intent-filter>
@@ -181,7 +197,7 @@
 
         <!-- 5. Ayah of the Day (3x2) -->
         <receiver
-            android:name=".widget.ayahoftheday.AyahOfTheDayReceiver"
+            android:name="expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_ayah_label">
             <intent-filter>
@@ -194,7 +210,7 @@
 
         <!-- 6. Tasbeeh (2x2, configurable) -->
         <receiver
-            android:name=".widget.tasbeeh.TasbeehReceiver"
+            android:name="expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_tasbeeh_label">
             <intent-filter>
@@ -217,7 +233,7 @@
 
         <!-- 7. Recently Played (4x2) -->
         <receiver
-            android:name=".widget.recentlyplayed.RecentlyPlayedReceiver"
+            android:name="expo.modules.bayaanwidgets.recentlyplayed.RecentlyPlayedReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_recently_played_label">
             <intent-filter>
@@ -230,7 +246,7 @@
 
         <!-- 8. Library Shelf (4x2, configurable) -->
         <receiver
-            android:name=".widget.libraryshelf.LibraryShelfReceiver"
+            android:name="expo.modules.bayaanwidgets.libraryshelf.LibraryShelfReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_library_shelf_label">
             <intent-filter>
@@ -253,7 +269,7 @@
 
         <!-- 9. Bedtime (2x2, configurable) -->
         <receiver
-            android:name=".widget.bedtime.BedtimeReceiver"
+            android:name="expo.modules.bayaanwidgets.bedtime.BedtimeReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_bedtime_label">
             <intent-filter>
@@ -276,7 +292,7 @@
 
         <!-- 10. Reciter Spotlight (2x2) -->
         <receiver
-            android:name=".widget.spotlight.ReciterSpotlightReceiver"
+            android:name="expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_spotlight_label">
             <intent-filter>
@@ -289,7 +305,7 @@
 
         <!-- 11. Morning & Evening Adhkar (2x2) -->
         <receiver
-            android:name=".widget.adhkar.AdhkarReceiver"
+            android:name="expo.modules.bayaanwidgets.adhkar.AdhkarReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_adhkar_label">
             <intent-filter>
@@ -302,7 +318,7 @@
 
         <!-- 12. Bayaan Now (4x2) -->
         <receiver
-            android:name=".widget.bayaannow.BayaanNowReceiver"
+            android:name="expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver"
             android:exported="true"
             android:label="@string/bayaan_widget_now_label">
             <intent-filter>
@@ -334,12 +350,8 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
+            android:theme="@style/Theme.Bayaan.Launch"
             android:windowSoftInputMode="adjustResize">
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
 
             <!-- Custom URL scheme deep links: bayaan:// (root + mushaf, quran, reciter, adhkar, adhkar-playing, collection, home, surahs, search, settings, player) -->
             <!-- Conditional HTTPS App Links (https://${BAYAAN_ASSOCIATED_DOMAIN}/{quran,reciter,mushaf,adhkar}, autoVerify=true) are merged at build time by GenerateBayaanOverlayManifestTask when BAYAAN_ASSOCIATED_DOMAIN is configured (origin/develop parity). -->
@@ -363,6 +375,18 @@
                 <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
+
+        <!-- Launchers store the component behind a home screen icon and remove the icon when an update drops that
+             name. This name shipped in earlier releases, must never change, and must stay the only LAUNCHER entry. -->
+        <activity-alias
+            android:name="com.bayaan.app.MainActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
     </application>
 

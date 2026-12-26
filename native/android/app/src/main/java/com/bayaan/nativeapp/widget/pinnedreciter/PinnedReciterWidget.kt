@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
@@ -54,6 +53,7 @@ import com.bayaan.nativeapp.widget.ui.Logo
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.ReciterPhoto
 import com.bayaan.nativeapp.widget.ui.ReciterSurahRow
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetPalette
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
@@ -62,14 +62,16 @@ import com.bayaan.nativeapp.widget.ui.playOrPause
 import com.bayaan.nativeapp.widget.ui.playReciterCommand
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
+import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class PinnedReciterWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.SMALL, WidgetSizes.MEDIUM))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val appWidgetId = GlanceState.appWidgetId(context, id)
         val stored = GlanceState.stored(context, appWidgetId)
         recordArtwork(context, stored)
@@ -152,11 +154,14 @@ class PinnedReciterWidget : GlanceAppWidget() {
                     PrimaryButton(context, isPlaying, "Play ${state.name}", action = null, sizeDp = 34)
                 }
                 Spacer(GlanceModifier.defaultWeight())
-                Text(
-                    text = state.name,
+                WholeText(
+                    context = context,
+                    names = reciterNames(state.name),
+                    widthDp = size.width.value - 24f,
+                    maxSp = 14,
+                    color = WidgetColors.WHITE,
                     maxLines = 2,
                     modifier = GlanceModifier.padding(horizontal = 2.dp),
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                 )
             }
         }
@@ -189,11 +194,14 @@ class PinnedReciterWidget : GlanceAppWidget() {
             Spacer(GlanceModifier.width(12.dp))
             Column(GlanceModifier.defaultWeight().fillMaxHeight()) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = state.name,
+                    WholeText(
+                        context = context,
+                        names = reciterNames(state.name),
+                        widthDp = LocalSize.current.width.value - 24f - 86f - 12f - 34f,
+                        maxSp = 14,
+                        color = WidgetColors.WHITE,
                         maxLines = 2,
                         modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
                     )
                     PrimaryButton(context, isPlaying, "Play ${state.name}", play, sizeDp = 34)
                 }
@@ -239,7 +247,7 @@ class PinnedReciterWidget : GlanceAppWidget() {
                 text = title,
                 style = TextStyle(
                     color = WidgetColors.WHITE,
-                    fontSize = 13.sp,
+                    fontSize = 13.widgetSp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                 ),
@@ -248,7 +256,7 @@ class PinnedReciterWidget : GlanceAppWidget() {
                 text = detail,
                 style = TextStyle(
                     color = WidgetColors.TERTIARY,
-                    fontSize = 11.sp,
+                    fontSize = 11.widgetSp,
                     textAlign = TextAlign.Center,
                 ),
             )

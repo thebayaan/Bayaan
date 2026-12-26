@@ -56,11 +56,9 @@ public enum ReadingThemeId: String, CaseIterable, Codable, Sendable, Identifiabl
         switch self {
         case .cream, .white, .sage, .rose, .coolGray:
             return .light
-        case .parchment:
+        case .parchment, .sand:
             return .parchment
-        case .sand, .darkSepia:
-            return .sepia
-        case .darkNavy, .trueBlackOled, .darkSage, .charcoal, .indigo, .darkAmber:
+        case .darkNavy, .darkSepia, .trueBlackOled, .darkSage, .charcoal, .indigo, .darkAmber:
             return .dark
         }
     }
@@ -77,7 +75,7 @@ public enum ReadingThemeId: String, CaseIterable, Codable, Sendable, Identifiabl
         switch mode {
         case .light: return .cream
         case .parchment: return .parchment
-        case .sepia: return .sand
+        case .sepia: return .darkSepia
         case .dark: return .darkNavy
         }
     }
@@ -114,6 +112,12 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
 
     public var isDark: Bool { id.isDark }
 
+    /// The colours of sheets over the reader: the app's own light or dark, never the tint of the reading
+    /// paper (RN sheets use `theme.colors.background`).
+    public var chrome: MushafReadingThemeSpec {
+        .spec(for: isDark ? .darkNavy : .cream)
+    }
+
     /// Bayaan sheet grouped-card surface (`MushafSettingsContent.tsx:1882`: `Color(text).alpha(0.04)` light & dark).
     public var sheetCardBackground: Color {
         text.opacity(0.04)
@@ -132,6 +136,11 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
     /// Bayaan pill / CTA surface (`text @ 8%`).
     public var pillBackground: Color {
         text.opacity(0.08)
+    }
+
+    /// Exact `styles/colorSchemes.ts` `textTertiary` (`#48646b` light / `#888888` dark).
+    public var textTertiary: Color {
+        Color(bayaanHex: isDark ? "#888888" : "#48646b")
     }
 
     /// Bayaan section header muted label (`textSecondary @ 55%`).
@@ -159,8 +168,24 @@ public struct MushafReadingThemeSpec: Sendable, Equatable {
         text.opacity(0.12)
     }
 
-    /// Search / QuickJump flash highlight fill (`useWordFlashHighlights.ts:50-52`):
-    /// neutral charcoal tint `Color(text).alpha(isDark ? 0.22 : 0.25)` (never cyan accent).
+    /// The band of a verse on a mushaf page.
+    func pageFill(_ tint: MushafVerseTint) -> Color {
+        switch tint {
+        case .selected: selectedVerseFill
+        case .playing: activeVerseFill
+        case .highlight(let color): BayaanHighlightPalette.resolveCanvasColor(hexOrKey: color, isDark: isDark)
+        case .bookmark: bookmarkHighlightFill
+        case .zebra: themeZebraFill
+        }
+    }
+
+    /// A word already recited in a take.
+    var recitedWordFill: Color {
+        text.opacity(isDark ? 0.05 : 0.06)
+    }
+
+    /// The words a Quran search matched (`useWordFlashHighlights.ts`): `Color(text).alpha(isDark ? 0.22 : 0.25)`,
+    /// never the accent. The flashed verse under them takes `selectedVerseFill`, as RN flashes it by selecting it.
     public var searchFlashFill: Color {
         text.opacity(isDark ? 0.22 : 0.25)
     }

@@ -115,6 +115,19 @@ object ArtworkStore {
             "content" -> context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
             else -> null
         } ?: return false
+        store(src, dst)
+    } catch (_: Exception) {
+        false
+    }
+
+    /** [cache] for a picture that is already decoded, such as a bundled portrait. */
+    fun cacheBitmap(context: Context, source: Bitmap, fileName: String): Boolean = try {
+        resolveSafeDestination(context, fileName)?.let { store(source, it) } ?: false
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun store(src: Bitmap, dst: File): Boolean {
         val side = minOf(src.width, src.height).coerceAtLeast(1)
         val cropped = Bitmap.createBitmap(src, (src.width - side) / 2, (src.height - side) / 2, side, side)
         val scaled = Bitmap.createScaledBitmap(cropped, SIDE_PX, SIDE_PX, true)
@@ -123,9 +136,7 @@ object ArtworkStore {
             scaled.compress(Bitmap.CompressFormat.JPEG, 85, out)
         }
         if (dst.exists()) dst.delete()
-        tmp.renameTo(dst)
-    } catch (_: Exception) {
-        false
+        return tmp.renameTo(dst)
     }
 
     private fun download(client: OkHttpClient, sourceUrl: String): Bitmap? {

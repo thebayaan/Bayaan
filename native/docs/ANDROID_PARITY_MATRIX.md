@@ -3,6 +3,10 @@
 > **Source-of-truth audit** comparing production React Native Bayaan against the Rust + Kotlin/Compose rewrite in `thebayaan/bayaan-native`.
 > Every URL, JSON schema, SQLite table, asset path, SHA-256/MD5 checksum, and byte size below is extracted **verbatim** from source — zero guessing.
 
+> **The status columns are a snapshot** of the baseline commit `975090b` below, taken before most of the
+> app was built. They were not updated since: read `[MISSING]` and `[PARTIAL]` as "missing at the start".
+> The IndoPak mushaf has 604 pages today, not the 610 named below.
+
 ## Audited Repository Baseline
 
 | Repository / Ref | Branch | Commit | Role in Audit |

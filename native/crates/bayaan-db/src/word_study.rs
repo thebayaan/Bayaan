@@ -3,12 +3,15 @@
 //! - `rasm-v1.db`: Imla'i vs. Uthmani Mushaf orthographic comparison (Rasm)
 //! - `matching-ayah.db`: Precomputed similar-verse pairs
 //! - `mutashabihat.db`: Recurring Quranic phrase clusters
-//! - `ayah-themes.db`: Thematic verse ranges
+//! - `ayah-themes.db`: Thematic verse ranges. RN reads the corrected `quran-themes.json`
+//!   (and its Arabic titles, `quran-themes.ar.json`) instead, because the database has no theme
+//!   for 36 verses. Here those files are used when they are staged beside the database, and the
+//!   database is the fallback.
 //!
 //! Each database is **individually optional**: if a file has not been downloaded yet,
 //! its handle stays `None` and queries against that capability return an empty `Vec`.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -24,10 +27,13 @@ use crate::sqlite::{
     i64_to_u8, i64_to_u16, i64_to_u32, lock_mutex, map_sqlite_err, open_read_only,
 };
 
-/// Thematic range record decoded from `ayah-themes.db`.
+/// Thematic range record decoded from `quran-themes.json` or `ayah-themes.db`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AyahTheme {
+    /// English title.
     pub theme: String,
+    /// Arabic title from `quran-themes.ar.json`; `None` when that file has none.
+    pub theme_ar: Option<String>,
     pub surah_number: u16,
     /// Inclusive 1-based surah-relative start ayah.
     pub ayah_from: u16,
@@ -42,7 +48,12 @@ pub struct AyahTheme {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SharedPhraseGroup {
     pub phrase_id: u32,
+    /// The verse the phrase is quoted from. It is often not the verse that was asked about.
     pub source_verse_key: VerseKey,
+    /// 1-based word positions in `source_verse_key`, never in the verse that was asked about.
+    /// They are QUL positions. To show the phrase in a rewayah, read that rewayah's mushaf words
+    /// at [`bayaan_quran::qul_to_dk_positions`]; the word-by-word table has Hafs text only.
+    /// The range can run past the last word, onto the verse-end marker.
     pub source_from: u16,
     pub source_to: u16,
     pub surahs_count: u16,
@@ -104,6 +115,8 @@ pub struct WordStudyDb {
     matching_ayah: Option<Mutex<Connection>>,
     mutashabihat: Option<Mutex<Connection>>,
     ayah_themes: Option<Mutex<ThemesHandle>>,
+    /// Passages of `quran-themes.json` by surah; `None` when only the database is available.
+    json_themes: Option<HashMap<u16, Vec<AyahTheme>>>,
 }
 
 const _: fn() = || {
@@ -112,8 +125,10 @@ const _: fn() = || {
 };
 
 impl WordStudyDb {
-    /// Opens every database whose path is `Some(...)` in strict read-only mode.
+    /// Opens every database whose path is `Some(...)` in strict read-only mode, and loads
+    /// `quran-themes.json` when it is staged beside `ayah-themes.db`.
     pub fn open(paths: WordStudyPaths) -> BayaanResult<Self> {
+        let json_themes = paths.ayah_themes.as_deref().and_then(load_json_themes);
         let conns = WordStudyConnections {
             gharib: paths.gharib.map(open_read_only).transpose()?,
             rasm: paths.rasm.map(open_read_only).transpose()?,
@@ -121,7 +136,9 @@ impl WordStudyDb {
             mutashabihat: paths.mutashabihat.map(open_read_only).transpose()?,
             ayah_themes: paths.ayah_themes.map(open_read_only).transpose()?,
         };
-        Self::from_connections(conns)
+        let mut db = Self::from_connections(conns)?;
+        db.json_themes = json_themes;
+        Ok(db)
     }
 
     /// Convenience constructor opening whichever of the 5 standard DB files exist in `dir`.
@@ -148,6 +165,7 @@ impl WordStudyDb {
             matching_ayah: conns.matching_ayah.map(Mutex::new),
             mutashabihat: conns.mutashabihat.map(Mutex::new),
             ayah_themes,
+            json_themes: None,
         })
     }
 
@@ -355,7 +373,7 @@ impl WordStudyDb {
     // ── Similar Verses (`matching-ayah.db` + `mutashabihat.db`) ─────────────
 
     /// Returns all similar-verse matches from `matching-ayah.db` with `score >= min_score`,
-    /// ordered by `score DESC`.
+    /// ordered by `score DESC`. Equal scores keep the dataset's order, as in RN.
     pub fn matching_ayahs_for_verse(
         &self,
         verse_key: VerseKey,
@@ -372,7 +390,7 @@ impl WordStudyDb {
                 "SELECT matched_ayah_key, matched_words_count, coverage, score, match_words_range
                    FROM similar_ayahs
                   WHERE verse_key = ?1 AND score >= ?2
-                  ORDER BY score DESC, matched_ayah_key",
+                  ORDER BY score DESC, rowid",
             )
             .map_err(map_sqlite_err)?;
 
@@ -448,6 +466,8 @@ impl WordStudyDb {
 
     /// Returns recurring Shared Phrases (`'phrases'` screen from `mutashabihat.db`) including
     /// `phrases.count` (`total_occurrences`), completely separate from `matching-ayah.db`.
+    ///
+    /// Phrases, and the verses of each phrase, keep the dataset's order, as in RN.
     pub fn shared_phrases_for_verse(
         &self,
         verse_key: VerseKey,
@@ -461,11 +481,12 @@ impl WordStudyDb {
 
         let mut phrase_stmt = conn
             .prepare(
-                "SELECT DISTINCT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs, p.count
+                "SELECT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs, p.count
                    FROM phrase_verses pv
                    JOIN phrases p ON p.id = pv.phrase_id
                   WHERE pv.verse_key = ?1
-                  ORDER BY p.id",
+                  GROUP BY p.id
+                  ORDER BY MIN(pv.rowid)",
             )
             .map_err(map_sqlite_err)?;
 
@@ -494,7 +515,7 @@ impl WordStudyDb {
                 "SELECT verse_key, word_from, word_to
                    FROM phrase_matches
                   WHERE phrase_id = ?1
-                  ORDER BY verse_key, word_from",
+                  ORDER BY rowid",
             )
             .map_err(map_sqlite_err)?;
 
@@ -519,7 +540,8 @@ impl WordStudyDb {
             let ayahs_count = i64_to_u16(ayahs_i, "phrases.ayahs")?;
             let total_occurrences = i64_to_u16(count_i, "phrases.count")?;
 
-            let mut by_verse: BTreeMap<VerseKey, Vec<WordRange>> = BTreeMap::new();
+            let mut by_verse: Vec<(VerseKey, Vec<WordRange>)> = Vec::new();
+            let mut verse_slots: HashMap<VerseKey, usize> = HashMap::new();
             let match_rows = match_stmt
                 .query_map([phrase_id_i], |row| {
                     Ok((
@@ -539,7 +561,11 @@ impl WordStudyDb {
                     from: i64_to_u16(wf_i, "phrase_matches.word_from")?,
                     to: i64_to_u16(wt_i, "phrase_matches.word_to")?,
                 };
-                by_verse.entry(vk).or_default().push(range);
+                let slot = *verse_slots.entry(vk).or_insert_with(|| {
+                    by_verse.push((vk, Vec::new()));
+                    by_verse.len() - 1
+                });
+                by_verse[slot].1.push(range);
             }
 
             let matches = by_verse
@@ -578,115 +604,19 @@ impl WordStudyDb {
         &self,
         verse_key: VerseKey,
     ) -> BayaanResult<Vec<SimilarVerseGroup>> {
-        verse_key.validate()?;
-        let Some(mutex) = &self.mutashabihat else {
-            return Ok(Vec::new());
-        };
-        let conn = lock_mutex(mutex, "mutashabihat")?;
-        let key_str = verse_key.as_key_string();
-
-        let mut phrase_stmt = conn
-            .prepare(
-                "SELECT DISTINCT p.id, p.source_verse, p.source_from, p.source_to, p.surahs, p.ayahs
-                   FROM phrase_verses pv
-                   JOIN phrases p ON p.id = pv.phrase_id
-                  WHERE pv.verse_key = ?1
-                  ORDER BY p.id",
-            )
-            .map_err(map_sqlite_err)?;
-
-        let phrase_rows = phrase_stmt
-            .query_map([&key_str], |row| {
-                Ok((
-                    row.get::<_, i64>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, i64>(2)?,
-                    row.get::<_, i64>(3)?,
-                    row.get::<_, i64>(4)?,
-                    row.get::<_, i64>(5)?,
-                ))
+        Ok(self
+            .shared_phrases_for_verse(verse_key)?
+            .into_iter()
+            .map(|group| SimilarVerseGroup {
+                source_verse_key: group.source_verse_key,
+                phrase_id: Some(group.phrase_id),
+                source_from: Some(group.source_from),
+                source_to: Some(group.source_to),
+                surahs_count: group.surahs_count,
+                ayahs_count: group.ayahs_count,
+                matches: group.matches,
             })
-            .map_err(map_sqlite_err)?;
-
-        let mut phrases = Vec::new();
-        for row in phrase_rows {
-            phrases.push(row.map_err(map_sqlite_err)?);
-        }
-        drop(phrase_stmt);
-
-        let mut match_stmt = conn
-            .prepare(
-                "SELECT verse_key, word_from, word_to
-                   FROM phrase_matches
-                  WHERE phrase_id = ?1
-                  ORDER BY verse_key, word_from",
-            )
-            .map_err(map_sqlite_err)?;
-
-        let mut groups = Vec::with_capacity(phrases.len());
-        for (phrase_id_i, source_verse_str, source_from_i, source_to_i, surahs_i, ayahs_i) in
-            phrases
-        {
-            let Ok(source_verse_key) = VerseKey::parse(&source_verse_str) else {
-                continue;
-            };
-            let phrase_id = i64_to_u32(phrase_id_i, "phrases.id")?;
-            let source_from = i64_to_u16(source_from_i, "phrases.source_from")?;
-            let source_to = i64_to_u16(source_to_i, "phrases.source_to")?;
-            let surahs_count = i64_to_u16(surahs_i, "phrases.surahs")?;
-            let ayahs_count = i64_to_u16(ayahs_i, "phrases.ayahs")?;
-
-            let mut by_verse: BTreeMap<VerseKey, Vec<WordRange>> = BTreeMap::new();
-            let match_rows = match_stmt
-                .query_map([phrase_id_i], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, i64>(1)?,
-                        row.get::<_, i64>(2)?,
-                    ))
-                })
-                .map_err(map_sqlite_err)?;
-
-            for m_row in match_rows {
-                let (vk_str, wf_i, wt_i) = m_row.map_err(map_sqlite_err)?;
-                let Ok(vk) = VerseKey::parse(&vk_str) else {
-                    continue;
-                };
-                let range = WordRange {
-                    from: i64_to_u16(wf_i, "phrase_matches.word_from")?,
-                    to: i64_to_u16(wt_i, "phrase_matches.word_to")?,
-                };
-                by_verse.entry(vk).or_default().push(range);
-            }
-
-            let matches = by_verse
-                .into_iter()
-                .map(|(matched_verse_key, word_ranges)| {
-                    let matched_words_count: u16 = word_ranges
-                        .iter()
-                        .map(|r| r.to.saturating_sub(r.from).saturating_add(1))
-                        .fold(0u16, u16::saturating_add);
-                    SimilarVerseMatch {
-                        matched_verse_key,
-                        matched_words_count,
-                        coverage: 100,
-                        score: 100,
-                        word_ranges,
-                    }
-                })
-                .collect();
-
-            groups.push(SimilarVerseGroup {
-                source_verse_key,
-                phrase_id: Some(phrase_id),
-                source_from: Some(source_from),
-                source_to: Some(source_to),
-                surahs_count,
-                ayahs_count,
-                matches,
-            });
-        }
-        Ok(groups)
+            .collect())
     }
 
     /// Unified similar-verses lookup combining `matching-ayah.db` (if present) and
@@ -719,11 +649,11 @@ impl WordStudyDb {
         Ok(groups)
     }
 
-    // ── Ayah Themes (`ayah-themes.db`) ──────────────────────────────────────
+    // ── Ayah Themes (`quran-themes.json`, else `ayah-themes.db`) ────────────
 
-    /// Returns thematic ranges covering `verse_key` from `ayah-themes.db`.
+    /// Returns thematic ranges covering `verse_key`.
     ///
-    /// Automatically supports both QUL's production 1-based global ayah coordinates
+    /// The database path supports both QUL's production 1-based global ayah coordinates
     /// (`1..=6236` with `total_ayahs` span) and surah-relative `(ayah_from, ayah_to)` coordinates.
     pub fn themes_for_verse(&self, verse_key: VerseKey) -> BayaanResult<Vec<AyahTheme>> {
         verse_key.validate()?;
@@ -737,6 +667,9 @@ impl WordStudyDb {
     /// Lists all thematic ranges in `surah` (1..=114), normalized to surah-relative ayahs.
     pub fn themes_for_surah(&self, surah: u16) -> BayaanResult<Vec<AyahTheme>> {
         let max_ayah = VerseKey::max_ayah_for_surah(surah)?;
+        if let Some(json_themes) = &self.json_themes {
+            return Ok(json_themes.get(&surah).cloned().unwrap_or_default());
+        }
         let Some(mutex) = &self.ayah_themes else {
             return Ok(Vec::new());
         };
@@ -801,6 +734,7 @@ impl WordStudyDb {
 
             out.push(AyahTheme {
                 theme,
+                theme_ar: None,
                 surah_number: surah,
                 ayah_from,
                 ayah_to,
@@ -855,6 +789,75 @@ fn read_sources(conn: &Connection) -> BayaanResult<Vec<WordStudySource>> {
         });
     }
     Ok(out)
+}
+
+#[derive(Deserialize)]
+struct ThemesFile {
+    themes: Vec<ThemesFileEntry>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ThemesFileEntry {
+    theme: String,
+    surah: u16,
+    ayah_from: u16,
+    ayah_to: u16,
+    total_ayahs: u16,
+    #[serde(default)]
+    keywords: Vec<String>,
+}
+
+/// Arabic titles keyed by the first verse of each passage (`"2:133"`).
+#[derive(Deserialize)]
+struct ArabicThemesFile {
+    themes: HashMap<String, String>,
+}
+
+/// Loads `quran-themes.json` for the `ayah-themes.db` at `themes_db`, from the staged app layout
+/// (`<root>/databases` + `<root>/data`), the development layout (`<root>/db` + `<root>/catalogs`)
+/// or the same folder. `None` when there is no usable file, so that the database is used.
+fn load_json_themes(themes_db: &Path) -> Option<HashMap<u16, Vec<AyahTheme>>> {
+    let db_dir = themes_db.parent()?;
+    let staged = db_dir.parent().and_then(|root| {
+        ["data", "catalogs"]
+            .iter()
+            .find_map(|dir| read_json_themes(&root.join(dir)))
+    });
+    staged.or_else(|| read_json_themes(db_dir))
+}
+
+fn read_json_themes(dir: &Path) -> Option<HashMap<u16, Vec<AyahTheme>>> {
+    let file: ThemesFile = read_json_file(&dir.join("quran-themes.json"))?;
+    let mut arabic_titles = read_json_file::<ArabicThemesFile>(&dir.join("quran-themes.ar.json"))
+        .map(|arabic| arabic.themes)
+        .unwrap_or_default();
+
+    let mut by_surah: HashMap<u16, Vec<AyahTheme>> = HashMap::new();
+    for entry in file.themes {
+        let first = VerseKey::new(entry.surah, entry.ayah_from).ok()?;
+        let last = VerseKey::new(entry.surah, entry.ayah_to).ok()?;
+        if last < first {
+            return None;
+        }
+        let theme_ar = arabic_titles
+            .remove(&first.as_key_string())
+            .filter(|title| !title.trim().is_empty());
+        by_surah.entry(entry.surah).or_default().push(AyahTheme {
+            theme: entry.theme,
+            theme_ar,
+            surah_number: entry.surah,
+            ayah_from: entry.ayah_from,
+            ayah_to: entry.ayah_to,
+            keywords: entry.keywords,
+            total_ayahs: entry.total_ayahs,
+        });
+    }
+    (!by_surah.is_empty()).then_some(by_surah)
+}
+
+fn read_json_file<T: serde::de::DeserializeOwned>(path: &Path) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 fn detect_global_theme_indexing(conn: &Connection) -> BayaanResult<bool> {

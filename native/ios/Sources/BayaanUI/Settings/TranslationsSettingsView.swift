@@ -19,6 +19,7 @@ public struct TranslationsSettingsView: View {
     }
 
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanCatalogRevision) private var catalogRevision
 
     @Bindable public var settingsStore: AppSettingsStore
     @Bindable public var downloadExecutor: BayaanDownloadExecutor
@@ -26,18 +27,12 @@ public struct TranslationsSettingsView: View {
     public let onClose: (() -> Void)?
 
     @State private var activeTab: ActiveTab
-    @State private var translationCatalog: [TranslationCatalogEntryModel] = []
-    @State private var tafseerCatalog: [TafseerCatalogEntryModel] = []
+    @State private var isOnScreen = false
 
-    // Independent per-tab download state (`TranslationsContent.tsx:252-267`)
-    @State private var downloadingTranslationId: String?
-    @State private var translationProgress: Double = 0
-    @State private var downloadingTafseerId: String?
-    @State private var tafseerProgress: Double = 0
+    /// Catalogues and per-tab downloads (`TranslationsContent.tsx:252-267`); outlives this view.
+    private let downloads: EditionDownloadStore
 
-    // Confirmation & alert state
-    @State private var pendingDeleteTranslation: TranslationCatalogEntryModel?
-    @State private var pendingDeleteTafseer: TafseerCatalogEntryModel?
+    // Alert state
     @State private var alertTitle: String = ""
     @State private var alertMessage: String = ""
     @State private var showAlert: Bool = false
@@ -65,13 +60,14 @@ public struct TranslationsSettingsView: View {
         self.downloadExecutor = downloadExecutor
         self.hideBackButtonInSplit = hideBackButtonInSplit
         self.onClose = onClose
+        self.downloads = EditionDownloadStore.shared(engine: settingsStore.engine, executor: downloadExecutor)
         let startsOnTafseer = settingsStore.engine.defaultTranslationsTabIsTafseer(
             language: settingsStore.language
         )
         self._activeTab = State(initialValue: startsOnTafseer ? .tafaseer : .translations)
     }
 
-    public var body: some View {
+    private var page: some View {
         ZStack {
             theme.background.ignoresSafeArea()
 
@@ -134,78 +130,18 @@ public struct TranslationsSettingsView: View {
         .settingsExpandTabBarOnAppear(enabled: onClose == nil)
         #endif
         .onAppear {
-            reloadCatalogs()
+            isOnScreen = true
+            presentUnseenFailure()
         }
-        .settingsConfirmDestructive(
-            isPresented: Binding(
-                get: { pendingDeleteTranslation != nil },
-                set: { if !$0 { pendingDeleteTranslation = nil } }
-            ),
-            title: settingsStore.translateLocalized(
-                "home:translations.deleteTranslationTitle",
-                fallback: settingsStore.language == .ar ? "حذف الترجمة" : "Delete Translation"
-            ),
-            message: {
-                let targetName = pendingDeleteTranslation.map {
-                    translationDisplayName(for: $0.identifier, englishName: $0.englishName)
-                } ?? ""
-                return settingsStore.translateWithLocalized(
-                    "home:translations.deleteMessage",
-                    params: [TranslationParam(key: "name", value: targetName)],
-                    fallback: settingsStore.language == .ar
-                        ? "هل تريد إزالة «\(targetName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
-                        : "Remove \"\(targetName)\"? You can download it again later."
-                )
-            }(),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.delete",
-                fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                if let entry = pendingDeleteTranslation {
-                    pendingDeleteTranslation = nil
-                    performDeleteTranslation(entry)
-                }
-            }
-        )
-        .settingsConfirmDestructive(
-            isPresented: Binding(
-                get: { pendingDeleteTafseer != nil },
-                set: { if !$0 { pendingDeleteTafseer = nil } }
-            ),
-            title: settingsStore.translateLocalized(
-                "home:translations.deleteTafseerTitle",
-                fallback: settingsStore.language == .ar ? "حذف التفسير" : "Delete Tafseer"
-            ),
-            message: {
-                let targetName = pendingDeleteTafseer.map(tafseerDisplayName) ?? ""
-                return settingsStore.translateWithLocalized(
-                    "home:translations.deleteMessage",
-                    params: [TranslationParam(key: "name", value: targetName)],
-                    fallback: settingsStore.language == .ar
-                        ? "هل تريد إزالة «\(targetName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
-                        : "Remove \"\(targetName)\"? You can download it again later."
-                )
-            }(),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.delete",
-                fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                if let entry = pendingDeleteTafseer {
-                    pendingDeleteTafseer = nil
-                    performDeleteTafseer(entry)
-                }
-            }
-        )
+        .onDisappear { isOnScreen = false }
+        .task(id: catalogRevision) { await downloads.reloadCatalogs(language: settingsStore.language) }
+        .onChange(of: downloads.unseenFailure) { _, failure in
+            if failure != nil, isOnScreen { presentUnseenFailure() }
+        }
+    }
+
+    public var body: some View {
+        page
         .alert(alertTitle, isPresented: $showAlert) {
             Button(
                 settingsStore.translateLocalized(
@@ -258,6 +194,7 @@ public struct TranslationsSettingsView: View {
     // MARK: - Translations Tab List
 
     private var translationsListBody: some View {
+        let translationCatalog = downloads.translationCatalog
         let activeId = settingsStore.activeTranslationId
         let activeEntry = translationCatalog.first { $0.identifier == activeId }
         let availableDownloaded = translationCatalog
@@ -275,16 +212,18 @@ public struct TranslationsSettingsView: View {
         return ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 // Active Translation Header + Card
-                metaHeaderView(
-                    settingsStore.translateLocalized(
-                        "home:translations.activeTranslation",
-                        fallback: settingsStore.language == .ar ? "الترجمة الحالية" : "ACTIVE TRANSLATION"
+                if downloads.hasLoadedCatalogs {
+                    metaHeaderView(
+                        settingsStore.translateLocalized(
+                            "home:translations.activeTranslation",
+                            fallback: settingsStore.language == .ar ? "الترجمة الحالية" : "ACTIVE TRANSLATION"
+                        )
                     )
-                )
-                activeCardView(
-                    name: translationDisplayName(for: activeId, englishName: activeEntry?.englishName),
-                    language: languageDisplayName(forCode: activeEntry?.language ?? "en")
-                )
+                    activeCardView(
+                        name: translationDisplayName(for: activeId, englishName: activeEntry?.englishName),
+                        language: languageDisplayName(forCode: activeEntry?.language ?? "en")
+                    )
+                }
 
                 // Available (downloaded / bundled other than active)
                 if !availableDownloaded.isEmpty {
@@ -311,7 +250,7 @@ public struct TranslationsSettingsView: View {
                     }
                 }
 
-                if translationCatalog.isEmpty {
+                if downloads.hasLoadedCatalogs, translationCatalog.isEmpty {
                     Text(settingsStore.translateLocalized(
                         "home:translations.noTranslations",
                         fallback: settingsStore.language == .ar ? "لم يتم العثور على ترجمات" : "No translations found"
@@ -327,79 +266,67 @@ public struct TranslationsSettingsView: View {
     }
 
     private func translationRow(_ entry: TranslationCatalogEntryModel, isActive: Bool) -> some View {
-        let isDownloading = downloadingTranslationId == entry.identifier
+        let isDownloading = downloads.downloadingTranslationId == entry.identifier
         let isReady = entry.installState == .bundled || entry.installState == .installed
         let isDeletable = entry.installState == .installed && settingsStore.engine.isTranslationDeletable(editionId: entry.identifier)
+        let displayTitle = translationDisplayName(for: entry.identifier, englishName: entry.englishName)
+        let secondarySubtitle: String? = entry.name != entry.englishName && !entry.name.isEmpty ? entry.name : nil
 
         return HStack(spacing: BayaanScale.ms(10)) {
-            Button {
-                if isReady {
-                    SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-                    settingsStore.setActiveTranslation(id: entry.identifier)
-                } else if !isDownloading {
-                    startTranslationDownload(entry)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
-                    Text(translationDisplayName(for: entry.identifier, englishName: entry.englishName))
+            VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
+                Text(displayTitle)
+                    .font(BayaanFont.ui(
+                        size: BayaanScale.ms(13.5),
+                        weight: isActive ? .semibold : .medium,
+                        language: settingsStore.language
+                    ))
+                    .foregroundStyle(isActive ? theme.text : theme.text.opacity(0.85))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let subtitle = secondarySubtitle {
+                    Text(subtitle)
                         .font(BayaanFont.ui(
-                            size: BayaanScale.ms(13.5),
-                            weight: isActive ? .semibold : .medium,
-                            language: settingsStore.language
+                            size: BayaanScale.ms(11.5),
+                            weight: .regular,
+                            language: entry.direction == .rtl ? .ar : settingsStore.language
                         ))
-                        .foregroundStyle(isActive ? theme.text : theme.text.opacity(0.85))
+                        .foregroundStyle(theme.textTertiary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if entry.name != entry.englishName && !entry.name.isEmpty {
-                        Text(entry.name)
-                            .font(BayaanFont.ui(
-                                size: BayaanScale.ms(11.5),
-                                weight: .regular,
-                                language: entry.direction == .rtl ? .ar : settingsStore.language
-                            ))
-                            .foregroundStyle(theme.textTertiary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             if isDownloading {
                 HStack(spacing: BayaanScale.ms(6)) {
                     ProgressView()
                         .controlSize(.small)
                         .tint(theme.text)
-                    Text(formattedPercent(translationProgress))
+                    Text(formattedPercent(downloads.translationProgress))
                         .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: settingsStore.language))
                         .foregroundStyle(theme.textTertiary)
                 }
+                .allowsHitTesting(false)
             } else if isReady {
                 HStack(spacing: BayaanScale.ms(4)) {
                     if isActive {
                         Circle()
                             .fill(theme.text)
                             .frame(width: BayaanScale.ms(8), height: BayaanScale.ms(8))
+                            .allowsHitTesting(false)
                     }
                     if isDeletable {
-                        Button {
-                            pendingDeleteTranslation = entry
-                        } label: {
-                            SettingsVectorIconView(
-                                .featherMinusCircle,
-                                size: BayaanScale.ms(14),
-                                color: theme.text.opacity(0.25)
-                            )
-                            .padding(BayaanScale.ms(6))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(settingsStore.translateLocalized(
-                            "common:actions.delete",
-                            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-                        ))
+                        EditionDeleteButton(
+                            settingsStore: settingsStore,
+                            title: settingsStore.translateLocalized(
+                                "home:translations.deleteTranslationTitle",
+                                fallback: settingsStore.language == .ar ? "حذف الترجمة" : "Delete Translation"
+                            ),
+                            editionName: displayTitle,
+                            onConfirm: { performDeleteTranslation(entry) }
+                        )
                         .accessibilityIdentifier("translation_delete_\(entry.identifier)")
                     }
                 }
@@ -424,6 +351,16 @@ public struct TranslationsSettingsView: View {
         }
         .padding(.vertical, BayaanScale.ms(12))
         .padding(.horizontal, BayaanScale.ms(14))
+        .background(
+            rowTapTarget(title: displayTitle, subtitle: secondarySubtitle) {
+                if isReady {
+                    SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
+                    settingsStore.setActiveTranslation(id: entry.identifier)
+                } else if !isDownloading {
+                    startTranslationDownload(entry)
+                }
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("translation_row_\(entry.identifier)")
     }
@@ -431,6 +368,7 @@ public struct TranslationsSettingsView: View {
     // MARK: - Tafaseer Tab List
 
     private var tafaseerListBody: some View {
+        let tafseerCatalog = downloads.tafseerCatalog
         let activeId = settingsStore.activeTafseerId
         let activeEntry = activeId.flatMap { id in
             tafseerCatalog.first { $0.identifier == id && ($0.installState == .bundled || $0.installState == .installed) }
@@ -438,27 +376,27 @@ public struct TranslationsSettingsView: View {
         let isArabicUI = settingsStore.language == .ar
 
         let preferredRows: [TafseerCatalogEntryModel] = isArabicUI
-            ? tafseerCatalog.filter { $0.identifier != activeId && $0.language.caseInsensitiveCompare("Arabic") == .orderedSame }
+            ? sortedForDisplay(tafseerCatalog.filter { $0.identifier != activeId && Self.isUILanguage($0.language, .ar) })
             : []
         let preferredIds = Set(preferredRows.map(\.identifier))
 
-        let availableDownloaded = tafseerCatalog.filter {
+        let availableDownloaded = sortedForDisplay(tafseerCatalog.filter {
             ($0.installState == .bundled || $0.installState == .installed)
                 && $0.identifier != activeId
                 && !preferredIds.contains($0.identifier)
-        }
+        })
 
         let browseRows = tafseerCatalog.filter {
             $0.installState == .available && !preferredIds.contains($0.identifier)
         }
         let groupedByLang = Dictionary(grouping: browseRows, by: \.language)
-        let sortedLangs = Array(groupedByLang.keys).sorted { a, b in
-            if isArabicUI {
-                let aAr = a.caseInsensitiveCompare("Arabic") == .orderedSame
-                let bAr = b.caseInsensitiveCompare("Arabic") == .orderedSame
-                if aAr != bAr { return aAr }
-            }
-            return tafseerLanguageDisplayName(a).localizedCaseInsensitiveCompare(tafseerLanguageDisplayName(b)) == .orderedAscending
+        let uiLanguage = settingsStore.language
+        let sortedLangs = groupedByLang.keys.sorted { a, b in
+            Self.tafseerPrecedes(
+                (language: a, name: tafseerLanguageDisplayName(a)),
+                (language: b, name: tafseerLanguageDisplayName(b)),
+                uiLanguage: uiLanguage
+            )
         }
 
         return ScrollView(.vertical, showsIndicators: false) {
@@ -499,7 +437,7 @@ public struct TranslationsSettingsView: View {
                 }
 
                 ForEach(sortedLangs, id: \.self) { lang in
-                    if let entries = groupedByLang[lang] {
+                    if let entries = groupedByLang[lang].map(sortedForDisplay) {
                         langHeaderView(title: tafseerLanguageDisplayName(lang), count: entries.count)
                         groupedRowsCard(items: entries) { entry in
                             tafseerRow(entry, isActive: entry.identifier == activeId)
@@ -507,7 +445,7 @@ public struct TranslationsSettingsView: View {
                     }
                 }
 
-                if tafseerCatalog.isEmpty {
+                if downloads.hasLoadedCatalogs, tafseerCatalog.isEmpty {
                     Text(settingsStore.translateLocalized(
                         "home:translations.noTafaseer",
                         fallback: isArabicUI ? "لم يتم العثور على تفاسير" : "No tafaseer found"
@@ -523,7 +461,7 @@ public struct TranslationsSettingsView: View {
     }
 
     private func tafseerRow(_ entry: TafseerCatalogEntryModel, isActive: Bool) -> some View {
-        let isDownloading = downloadingTafseerId == entry.identifier
+        let isDownloading = downloads.downloadingTafseerId == entry.identifier
         let isReady = entry.installState == .bundled || entry.installState == .installed
         let isDeletable = isReady
         let displayTitle = tafseerDisplayName(entry)
@@ -538,74 +476,60 @@ public struct TranslationsSettingsView: View {
         }()
 
         return HStack(spacing: BayaanScale.ms(10)) {
-            Button {
-                if isReady {
-                    SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-                    settingsStore.setActiveTafseer(id: entry.identifier)
-                } else if !isDownloading {
-                    startTafseerDownload(entry)
-                }
-            } label: {
-                VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
-                    Text(displayTitle)
+            VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
+                Text(displayTitle)
+                    .font(BayaanFont.ui(
+                        size: BayaanScale.ms(13.5),
+                        weight: isActive ? .semibold : .medium,
+                        language: settingsStore.language
+                    ))
+                    .foregroundStyle(isActive ? theme.text : theme.text.opacity(0.85))
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if let subtitle = secondarySubtitle {
+                    Text(subtitle)
                         .font(BayaanFont.ui(
-                            size: BayaanScale.ms(13.5),
-                            weight: isActive ? .semibold : .medium,
-                            language: settingsStore.language
+                            size: BayaanScale.ms(11.5),
+                            weight: .regular,
+                            language: entry.direction == .rtl ? .ar : settingsStore.language
                         ))
-                        .foregroundStyle(isActive ? theme.text : theme.text.opacity(0.85))
+                        .foregroundStyle(theme.textTertiary)
                         .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
-
-                    if let subtitle = secondarySubtitle {
-                        Text(subtitle)
-                            .font(BayaanFont.ui(
-                                size: BayaanScale.ms(11.5),
-                                weight: .regular,
-                                language: entry.direction == .rtl ? .ar : settingsStore.language
-                            ))
-                            .foregroundStyle(theme.textTertiary)
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
 
             if isDownloading {
                 HStack(spacing: BayaanScale.ms(6)) {
                     ProgressView()
                         .controlSize(.small)
                         .tint(theme.text)
-                    Text(formattedPercent(tafseerProgress))
+                    Text(formattedPercent(downloads.tafseerProgress))
                         .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: settingsStore.language))
                         .foregroundStyle(theme.textTertiary)
                 }
+                .allowsHitTesting(false)
             } else if isReady {
                 HStack(spacing: BayaanScale.ms(4)) {
                     if isActive {
                         Circle()
                             .fill(theme.text)
                             .frame(width: BayaanScale.ms(8), height: BayaanScale.ms(8))
+                            .allowsHitTesting(false)
                     }
                     if isDeletable {
-                        Button {
-                            pendingDeleteTafseer = entry
-                        } label: {
-                            SettingsVectorIconView(
-                                .featherMinusCircle,
-                                size: BayaanScale.ms(14),
-                                color: theme.text.opacity(0.25)
-                            )
-                            .padding(BayaanScale.ms(6))
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(settingsStore.translateLocalized(
-                            "common:actions.delete",
-                            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
-                        ))
+                        EditionDeleteButton(
+                            settingsStore: settingsStore,
+                            title: settingsStore.translateLocalized(
+                                "home:translations.deleteTafseerTitle",
+                                fallback: settingsStore.language == .ar ? "حذف التفسير" : "Delete Tafseer"
+                            ),
+                            editionName: displayTitle,
+                            onConfirm: { performDeleteTafseer(entry) }
+                        )
                         .accessibilityIdentifier("tafseer_delete_\(entry.identifier)")
                     }
                 }
@@ -630,8 +554,28 @@ public struct TranslationsSettingsView: View {
         }
         .padding(.vertical, BayaanScale.ms(12))
         .padding(.horizontal, BayaanScale.ms(14))
+        .background(
+            rowTapTarget(title: displayTitle, subtitle: secondarySubtitle) {
+                if isReady {
+                    SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
+                    settingsStore.setActiveTafseer(id: entry.identifier)
+                } else if !isDownloading {
+                    startTafseerDownload(entry)
+                }
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tafseer_row_\(entry.identifier)")
+    }
+
+    /// The whole row, padding included, is one button (`styles.row` is the `Pressable`). It sits behind
+    /// the row's content so the delete and download buttons keep their own taps.
+    private func rowTapTarget(title: String, subtitle: String?, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Color.clear.contentShape(Rectangle())
+        }
+        .buttonStyle(SettingsRowPressStyle(pressedColor: theme.text.opacity(0.06)))
+        .accessibilityLabel([title, subtitle].compactMap { $0 }.joined(separator: ", "))
     }
 
     // MARK: - Shared Card & Section Components (`TranslationsContent.tsx:1059-1164`)
@@ -729,203 +673,108 @@ public struct TranslationsSettingsView: View {
         .padding(.horizontal, BayaanScale.ms(16))
     }
 
-    // MARK: - Rust Catalog Loading, Downloads & Deletes
-
-    private func reloadCatalogs() {
-        let lang = settingsStore.language
-        translationCatalog = (try? settingsStore.engine.listTranslationCatalog(language: lang)) ?? []
-        tafseerCatalog = (try? settingsStore.engine.listTafseerCatalog(language: lang)) ?? []
-    }
+    // MARK: - Downloads & Deletes
 
     private func startTranslationDownload(_ entry: TranslationCatalogEntryModel) {
         SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-        if downloadingTranslationId != nil {
-            let isArabic = settingsStore.language == .ar
-            presentAlert(
-                title: settingsStore.translateLocalized(
-                    "home:translations.downloadInProgress",
-                    fallback: isArabic ? "جارٍ التنزيل" : "Download In Progress"
-                ),
-                message: settingsStore.translateLocalized(
-                    "home:translations.waitForDownload",
-                    fallback: isArabic
-                        ? "يرجى الانتظار حتى يكتمل التنزيل الحالي قبل بدء تنزيل آخر."
-                        : "Please wait until the current download completes before starting another."
-                )
-            )
-            return
+        if downloads.startTranslationDownload(id: entry.identifier, settingsStore: settingsStore) == nil {
+            presentDownloadInProgress()
         }
-
-        downloadingTranslationId = entry.identifier
-        translationProgress = 0.05
-
-        let editionId = entry.identifier
-        let engine = settingsStore.engine
-        let executor = downloadExecutor
-
-        Task {
-            do {
-                let plan = try engine.downloadPlanTranslation(
-                    editionId: editionId,
-                    docsDir: executor.documentsDirectory.path
-                )
-                guard let spec = plan.specs.first else {
-                    throw NSError(domain: "BayaanTranslations", code: -1)
-                }
-                translationProgress = 0.25
-                let data = try await executor.fetchData(from: spec.url)
-                translationProgress = 0.75
-                let jsonString = String(decoding: data, as: UTF8.self)
-                try await Task.detached(priority: .utility) {
-                    _ = try engine.importTranslationJson(editionId: editionId, json: jsonString)
-                }.value
-                translationProgress = 1.0
-                downloadingTranslationId = nil
-                reloadCatalogs()
-            } catch {
-                downloadingTranslationId = nil
-                translationProgress = 0
-                let isArabic = settingsStore.language == .ar
-                presentAlert(
-                    title: settingsStore.translateLocalized(
-                        "home:translations.downloadFailedTitle",
-                        fallback: isArabic ? "فشل التنزيل" : "Download Failed"
-                    ),
-                    message: settingsStore.translateLocalized(
-                        "home:translations.translationDownloadFailed",
-                        fallback: isArabic
-                            ? "تعذّر تنزيل هذه الترجمة. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
-                            : "Unable to download this translation. Please check your internet connection and try again."
-                    )
-                )
-            }
-        }
-    }
-
-    private func performDeleteTranslation(_ entry: TranslationCatalogEntryModel) {
-        let activeId = settingsStore.activeTranslationId
-        let fallbackId = settingsStore.engine.resolveTranslationFallbackAfterDelete(
-            activeId: activeId,
-            deletedId: entry.identifier
-        )
-        if fallbackId != activeId {
-            settingsStore.setActiveTranslation(id: fallbackId)
-        }
-        _ = try? settingsStore.engine.deleteDownloadedTranslation(editionId: entry.identifier)
-        reloadCatalogs()
     }
 
     private func startTafseerDownload(_ entry: TafseerCatalogEntryModel) {
         SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-        if downloadingTafseerId != nil {
-            let isArabic = settingsStore.language == .ar
-            presentAlert(
-                title: settingsStore.translateLocalized(
-                    "home:translations.downloadInProgress",
-                    fallback: isArabic ? "جارٍ التنزيل" : "Download In Progress"
-                ),
-                message: settingsStore.translateLocalized(
-                    "home:translations.waitForDownload",
-                    fallback: isArabic
-                        ? "يرجى الانتظار حتى يكتمل التنزيل الحالي قبل بدء تنزيل آخر."
-                        : "Please wait until the current download completes before starting another."
-                )
-            )
-            return
-        }
-
-        downloadingTafseerId = entry.identifier
-        tafseerProgress = 0
-
-        let editionId = entry.identifier
-        let engine = settingsStore.engine
-        let executor = downloadExecutor
-
-        Task {
-            do {
-                for surah in UInt16(1) ... UInt16(114) {
-                    let plan = try engine.downloadPlanTafseerChapter(
-                        editionId: editionId,
-                        surah: surah,
-                        docsDir: executor.documentsDirectory.path
-                    )
-                    guard let baseSpec = plan.specs.first else { continue }
-
-                    var nextPage: UInt32? = 1
-                    var pagesJson: [String] = []
-                    while let page = nextPage {
-                        let pageURL: String = page == 1
-                            ? baseSpec.url
-                            : baseSpec.url.replacingOccurrences(of: "page=1", with: "page=\(page)")
-                        let data = try await executor.fetchData(from: pageURL)
-                        let jsonString = String(decoding: data, as: UTF8.self)
-                        pagesJson.append(jsonString)
-                        let parsedNext = try await Task.detached(priority: .utility) {
-                            try engine.tafseerChapterNextPage(pageJson: jsonString)
-                        }.value
-                        if let parsedNext, parsedNext > page {
-                            nextPage = parsedNext
-                        } else {
-                            nextPage = nil
-                        }
-                    }
-
-                    if !pagesJson.isEmpty {
-                        let chapterPages = pagesJson
-                        try await Task.detached(priority: .utility) {
-                            _ = try engine.importTafseerChapterPagesJson(
-                                editionId: editionId,
-                                surah: surah,
-                                pagesJson: chapterPages
-                            )
-                        }.value
-                    }
-
-                    tafseerProgress = Double(surah) / 114.0
-                }
-                downloadingTafseerId = nil
-                reloadCatalogs()
-                if settingsStore.activeTafseerId == nil {
-                    settingsStore.setActiveTafseer(id: editionId)
-                }
-            } catch {
-                downloadingTafseerId = nil
-                tafseerProgress = 0
-                let isArabic = settingsStore.language == .ar
-                presentAlert(
-                    title: settingsStore.translateLocalized(
-                        "home:translations.downloadFailedTitle",
-                        fallback: isArabic ? "فشل التنزيل" : "Download Failed"
-                    ),
-                    message: settingsStore.translateLocalized(
-                        "home:translations.tafseerDownloadFailed",
-                        fallback: isArabic
-                            ? "تعذّر تنزيل هذا التفسير. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
-                            : "Unable to download this tafseer. Please check your internet connection and try again."
-                    )
-                )
-            }
+        if downloads.startTafseerDownload(id: entry.identifier, settingsStore: settingsStore) == nil {
+            presentDownloadInProgress()
         }
     }
 
+    private func performDeleteTranslation(_ entry: TranslationCatalogEntryModel) {
+        Task { await downloads.deleteTranslation(id: entry.identifier, settingsStore: settingsStore) }
+    }
+
     private func performDeleteTafseer(_ entry: TafseerCatalogEntryModel) {
-        _ = try? settingsStore.engine.deleteDownloadedTafseer(editionId: entry.identifier)
-        reloadCatalogs()
-        let remainingIds = tafseerCatalog
-            .filter { $0.installState == .bundled || $0.installState == .installed }
-            .map(\.identifier)
-        let fallbackId = settingsStore.engine.resolveTafseerFallbackAfterDelete(
-            activeId: settingsStore.activeTafseerId,
-            deletedId: entry.identifier,
-            remainingDownloadedIds: remainingIds
+        Task { await downloads.deleteTafseer(id: entry.identifier, settingsStore: settingsStore) }
+    }
+
+    private func presentDownloadInProgress() {
+        let isArabic = settingsStore.language == .ar
+        presentAlert(
+            title: settingsStore.translateLocalized(
+                "home:translations.downloadInProgress",
+                fallback: isArabic ? "جارٍ التنزيل" : "Download In Progress"
+            ),
+            message: settingsStore.translateLocalized(
+                "home:translations.waitForDownload",
+                fallback: isArabic
+                    ? "يرجى الانتظار حتى يكتمل التنزيل الحالي قبل بدء تنزيل آخر."
+                    : "Please wait until the current download completes before starting another."
+            )
         )
-        settingsStore.setActiveTafseer(id: fallbackId)
+    }
+
+    private func presentUnseenFailure() {
+        guard let failure = downloads.takeFailure() else { return }
+        let isArabic = settingsStore.language == .ar
+        let message: String
+        switch failure {
+        case .translation:
+            message = settingsStore.translateLocalized(
+                "home:translations.translationDownloadFailed",
+                fallback: isArabic
+                    ? "تعذّر تنزيل هذه الترجمة. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+                    : "Unable to download this translation. Please check your internet connection and try again."
+            )
+        case .tafseer:
+            message = settingsStore.translateLocalized(
+                "home:translations.tafseerDownloadFailed",
+                fallback: isArabic
+                    ? "تعذّر تنزيل هذا التفسير. يُرجى التحقق من اتصالك بالإنترنت والمحاولة مرة أخرى."
+                    : "Unable to download this tafseer. Please check your internet connection and try again."
+            )
+        }
+        presentAlert(
+            title: settingsStore.translateLocalized(
+                "home:translations.downloadFailedTitle",
+                fallback: isArabic ? "فشل التنزيل" : "Download Failed"
+            ),
+            message: message
+        )
     }
 
     private func presentAlert(title: String, message: String) {
         alertTitle = title
         alertMessage = message
         showAlert = true
+    }
+
+    // MARK: - Tafseer Order (`compareTafaseer`, `i18n/tafseer.ts:71-95`)
+
+    static func isUILanguage(_ editionLanguage: String, _ uiLanguage: LanguageCode) -> Bool {
+        let name = editionLanguage.trimmingCharacters(in: .whitespaces)
+        return name.lowercased() == uiLanguage.rawValue
+            || tafseerEnglishNameToCode[name.capitalized] == uiLanguage.rawValue
+    }
+
+    /// Editions and groups in the UI language first, then by the name shown.
+    static func tafseerPrecedes(
+        _ a: (language: String, name: String),
+        _ b: (language: String, name: String),
+        uiLanguage: LanguageCode
+    ) -> Bool {
+        let aPreferred = isUILanguage(a.language, uiLanguage)
+        let bPreferred = isUILanguage(b.language, uiLanguage)
+        if aPreferred != bPreferred { return aPreferred }
+        let locale = Locale(identifier: uiLanguage.rawValue)
+        return a.name.compare(b.name, options: .caseInsensitive, locale: locale) == .orderedAscending
+    }
+
+    private func sortedForDisplay(_ entries: [TafseerCatalogEntryModel]) -> [TafseerCatalogEntryModel] {
+        let uiLanguage = settingsStore.language
+        let named = entries.map { (entry: $0, key: (language: $0.language, name: tafseerDisplayName($0))) }
+        return named
+            .sorted { Self.tafseerPrecedes($0.key, $1.key, uiLanguage: uiLanguage) }
+            .map { $0.entry }
     }
 
     // MARK: - Localized Display Helpers
@@ -982,5 +831,64 @@ public struct TranslationsSettingsView: View {
     private func tafseerDisplayName(_ entry: TafseerCatalogEntryModel) -> String {
         let key = "home:tafseerNames.\(entry.identifier)"
         return settingsStore.translateLocalized(key, fallback: entry.englishName)
+    }
+}
+
+// MARK: - Delete Button
+
+/// The minus button of a downloaded edition. It owns its confirmation so that the iPad popover points
+/// at the tapped row.
+private struct EditionDeleteButton: View {
+    @Environment(\.bayaanTheme) private var theme
+
+    let settingsStore: AppSettingsStore
+    let title: String
+    let editionName: String
+    let onConfirm: () -> Void
+
+    @State private var isConfirming = false
+
+    private var deleteLabel: String {
+        settingsStore.translateLocalized(
+            "common:actions.delete",
+            fallback: settingsStore.language == .ar ? "حذف" : "Delete"
+        )
+    }
+
+    private var message: String {
+        settingsStore.translateWithLocalized(
+            "home:translations.deleteMessage",
+            params: [TranslationParam(key: "name", value: editionName)],
+            fallback: settingsStore.language == .ar
+                ? "هل تريد إزالة «\(editionName)»؟ يمكنك تنزيله مرة أخرى لاحقًا."
+                : "Remove \"\(editionName)\"? You can download it again later."
+        )
+    }
+
+    var body: some View {
+        Button {
+            isConfirming = true
+        } label: {
+            SettingsVectorIconView(
+                .featherMinusCircle,
+                size: BayaanScale.ms(14),
+                color: theme.text.opacity(0.25)
+            )
+            .padding(BayaanScale.ms(6))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(deleteLabel)
+        .settingsConfirmDestructive(
+            isPresented: $isConfirming,
+            title: title,
+            message: message,
+            confirmLabel: deleteLabel,
+            cancelLabel: settingsStore.translateLocalized(
+                "common:actions.cancel",
+                fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
+            ),
+            onConfirm: onConfirm
+        )
     }
 }

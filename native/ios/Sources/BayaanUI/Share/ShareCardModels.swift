@@ -619,16 +619,52 @@ public struct StudioShareCardInput: Hashable, Sendable {
     }
 
     public static func defaultShortLabel(for rewayah: RewayahId) -> String {
+        BayaanPlayerStudyL10n.shortRewayah(rewayah, language: .en)
+    }
+
+    /// Copy whose rewayah disclosure label is in the app language (RN `getShortLabel`).
+    func localizedRewayahLabel(
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> StudioShareCardInput {
+        guard rewayah != .hafs else { return self }
+        return StudioShareCardInput(
+            verses: verses,
+            rewayah: rewayah,
+            rewayahShortLabel: BayaanPlayerStudyL10n.shortRewayah(rewayah, engine: engine, language: language),
+            translation: translation,
+            verseRefText: verseRefText,
+            linkRefText: linkRefText,
+            anchorKey: anchorKey,
+            linkSurah: linkSurah,
+            linkAyah: linkAyah,
+            digitalKhattFontFilename: digitalKhattFontFilename
+        )
+    }
+
+    /// Rewayah id used in share links (RN `RewayahId`, Rust `RewayahId::canonical_slug`).
+    static func linkRewayahSlug(for rewayah: RewayahId) -> String {
         switch rewayah {
-        case .hafs: return "Hafs"
-        case .warsh: return "Warsh"
-        case .qalun: return "Qalun"
-        case .shubah: return "Shu'bah"
-        case .duri: return "Ad-Duri"
-        case .susi: return "As-Susi"
-        case .bazzi: return "Al-Bazzi"
-        case .qunbul: return "Qunbul"
+        case .duri: return "al-duri-abi-amr"
+        case .susi: return "al-susi"
+        case .bazzi: return "al-bazzi"
+        case .hafs, .warsh, .qalun, .shubah, .qunbul: return rewayah.rawValue
         }
+    }
+
+    func shareLink(engine: any BayaanEngineProtocol, isLightTheme: Bool) -> String {
+        let slug = Self.linkRewayahSlug(for: rewayah)
+        if let anchorKey,
+           let url = engine.shareAnchorUrl(anchorKey: anchorKey, isLightTheme: isLightTheme, rewayah: slug)
+        {
+            return url
+        }
+        return engine.shareVerseUrl(
+            surah: linkSurah,
+            ayah: linkAyah,
+            isLightTheme: isLightTheme,
+            rewayah: slug
+        )
     }
 }
 

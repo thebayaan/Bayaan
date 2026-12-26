@@ -81,6 +81,23 @@ val sentryDsn: String =
         "SENTRY_DSN",
     ).orEmpty()
 
+// Ties crash reports of a minified build to its R8 mapping. The release pipeline picks a new UUID per build and
+// uploads app/build/outputs/mapping/release/mapping.txt with `sentry-cli upload-proguard --uuid <the same UUID>`.
+val proguardUuid: String = resolveSetting("bayaanProguardUuid", "BAYAAN_PROGUARD_UUID").orEmpty()
+if (proguardUuid.isNotEmpty() && !Regex("^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$").matches(proguardUuid)) {
+    throw GradleException("Invalid BAYAAN_PROGUARD_UUID (expected a UUID): '$proguardUuid'")
+}
+if (sentryDsn.isNotEmpty() && proguardUuid.isEmpty()) {
+    gradle.taskGraph.whenReady {
+        if (hasTask(":app:minifyReleaseWithR8")) {
+            logger.warn(
+                "WARNING: this release reports crashes (Sentry DSN set) without BAYAAN_PROGUARD_UUID: " +
+                    "their stack traces will be unreadable. See native/README.md.",
+            )
+        }
+    }
+}
+
 // Optional remote catalog sync & killswitch endpoints (empty string default = strict zero-network no-op).
 val bayaanApiUrl: String =
     resolveSetting(
@@ -232,6 +249,11 @@ android {
         )
         buildConfigField(
             "String",
+            "PROGUARD_UUID",
+            proguardUuid.asJavaStringLiteral(),
+        )
+        buildConfigField(
+            "String",
             "BAYAAN_API_URL",
             bayaanApiUrl.asJavaStringLiteral(),
         )
@@ -264,6 +286,13 @@ android {
     // Strict origin/develop shipped locales (en, ar).
     androidResources {
         localeFilters += listOf("en", "ar")
+    }
+
+    // The language is chosen inside the app, so every device needs both languages, not only those of the system.
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     sourceSets {

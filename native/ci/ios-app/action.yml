@@ -1,0 +1,92 @@
+# @ai-generated
+name: iOS app for the simulator
+description: >-
+  Builds the app and its UI tests for the simulator (Debug), with one bundled recitation that has verse
+  timings. The products are in native/ios/DerivedData/Build/Products/Debug-iphonesimulator.
+
+runs:
+  using: composite
+  steps:
+    - name: Cache cargo
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          native/target
+        key: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-${{ hashFiles('native/crates/**') }}
+        restore-keys: native-ios-rust-${{ runner.os }}-${{ hashFiles('native/Cargo.lock') }}-
+
+    - name: Assets
+      shell: bash
+      working-directory: native
+      run: |
+        rustup toolchain install stable --profile minimal
+        rustup default stable
+        rustup target add aarch64-apple-ios-sim
+        ./scripts/sync-assets.sh
+        ./scripts/stage-ios-assets.sh --profile phone
+
+    - name: Mark a recitation with verse timings
+      shell: bash
+      working-directory: native
+      run: |
+        python3 - <<'EOF'
+        import json
+
+        path = "ios/BayaanApp/Resources/bayaan_data/data/reciters-fallback.json"
+        with open(path, encoding="utf-8") as file:
+            reciters = json.load(file)
+        # The server has the timings of both. Al-Husary counts 285 verses in surah 2, as Warsh does.
+        for name, rewayah in (("Mishary Alafasi", "Hafs"), ("Mahmoud Khalil Al-Hussary", "Warsh")):
+            reciter = next(r for r in reciters if r["name"] == name)
+            next(r for r in reciter["rewayat"] if r["name"].startswith(rewayah))["has_timestamps"] = True
+        with open(path, "w", encoding="utf-8") as file:
+            json.dump(reciters, file, ensure_ascii=False)
+        EOF
+
+    - name: Rust XCFramework (simulator slice)
+      shell: bash
+      working-directory: native
+      run: CARGO_BUILD_JOBS=3 ./scripts/build-xcframework.sh --simulator-only
+
+    - name: ONNX Runtime
+      shell: bash
+      working-directory: native
+      env:
+        NUPKG_SHA256: e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb
+      run: |
+        if ./scripts/stage-ios-ort.sh; then exit 0; fi
+        dir="$RUNNER_TEMP/ort" && mkdir -p "$dir" && cd "$dir"
+        curl -fsSL --retry 3 -o ort.nupkg https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.24.3/microsoft.ml.onnxruntime.1.24.3.nupkg
+        echo "$NUPKG_SHA256  ort.nupkg" | shasum -a 256 -c -
+        unzip -q ort.nupkg runtimes/ios/native/onnxruntime.xcframework.zip
+        unzip -q runtimes/ios/native/onnxruntime.xcframework.zip
+        cd "$GITHUB_WORKSPACE/native"
+        BAYAAN_ORT_XCFRAMEWORK="$dir/onnxruntime.xcframework" BAYAAN_ORT_SKIP_VERIFY=1 ./scripts/stage-ios-ort.sh
+
+    - name: Generate the Xcode project
+      shell: bash
+      working-directory: native/ios
+      run: |
+        brew install xcodegen
+        xcodegen generate
+
+    - name: Build
+      shell: bash
+      working-directory: native/ios
+      run: |
+        set -o pipefail
+        xcodebuild -version
+        xcodebuild \
+          -project Bayaan.xcodeproj \
+          -scheme Bayaan \
+          -configuration Debug \
+          -sdk iphonesimulator \
+          -destination 'generic/platform=iOS Simulator' \
+          -derivedDataPath DerivedData \
+          ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+          CODE_SIGNING_ALLOWED=NO \
+          COMPILER_INDEX_STORE_ENABLE=NO \
+          build-for-testing 2>&1 | tee build.log | grep -E '(error:|BUILD (SUCCEEDED|FAILED))' || true
+        grep -qE 'TEST BUILD SUCCEEDED|BUILD SUCCEEDED' build.log || { grep -E 'error:' build.log | sort -u | head -60; exit 1; }

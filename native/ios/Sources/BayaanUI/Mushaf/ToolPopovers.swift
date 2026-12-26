@@ -110,6 +110,11 @@ public struct AmbientSoundsPopoverContentView: View {
         self.engine = engine
     }
 
+    /// RN scales the panel on a phone and writes plain points on a tablet (`AmbientSoundsPanel.tsx`).
+    private func scaled(_ size: CGFloat) -> CGFloat {
+        BayaanScale.isTablet ? size : BayaanScale.ms(size)
+    }
+
     private var activeLanguage: LanguageCode {
         engine?.currentLanguage() ?? language
     }
@@ -182,7 +187,11 @@ public struct AmbientSoundsPopoverContentView: View {
     public var body: some View {
         let masterToggle = Binding<Bool>(
             get: { mixer.isMasterEnabled },
-            set: { mixer.setMasterEnabled($0) }
+            set: { isOn in
+                let sound = mixer.preferredTrack
+                mixer.setMasterEnabled(isOn)
+                BayaanAnalytics.track(.ambientToggled(soundType: (sound ?? mixer.preferredTrack)?.rawValue, enabled: isOn))
+            }
         )
         let masterVol = Binding<Double>(
             get: { Double(mixer.masterVolume) },
@@ -199,60 +208,61 @@ public struct AmbientSoundsPopoverContentView: View {
         let stopAllText = isRTL ? "إيقاف جميع الأصوات المحيطة" : "Stop All Ambient Sounds"
 
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: scaled(14)) {
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
+                    VStack(alignment: .leading, spacing: scaled(2)) {
                         Text(titleText)
-                            .font(BayaanFont.ui(size: 16, weight: .semibold, language: activeLanguage))
+                            .font(BayaanFont.ui(size: scaled(16), weight: .semibold, language: activeLanguage))
                             .foregroundStyle(themeSpec.text)
                         Text(subtitleText)
-                            .font(BayaanFont.ui(size: 11.5, weight: .regular, language: activeLanguage))
+                            .font(BayaanFont.ui(size: scaled(11.5), weight: .regular, language: activeLanguage))
                             .foregroundStyle(themeSpec.textSecondary.opacity(0.8))
                     }
                     Spacer()
                     Toggle("", isOn: masterToggle)
                         .labelsHidden()
                         .tint(themeSpec.accent)
+                        .accessibilityLabel(titleText)
                 }
 
                 // Master volume
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: scaled(4)) {
                     HStack {
                         Text(volumeHeaderText)
-                            .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                            .font(BayaanFont.ui(size: scaled(10.5), weight: .semibold, language: activeLanguage))
                             .tracking(headerTracking)
                             .foregroundStyle(themeSpec.sectionLabelColor)
                         Spacer()
                         Text(localizedPercent(mixer.masterVolume))
-                            .font(BayaanFont.ui(size: 11, weight: .bold, language: activeLanguage))
+                            .font(BayaanFont.ui(size: scaled(11), weight: .bold, language: activeLanguage))
                             .foregroundStyle(themeSpec.accent)
                     }
                     Slider(value: masterVol, in: 0...1)
                         .tint(themeSpec.accent)
                         .environment(\.layoutDirection, .leftToRight)
                 }
-                .padding(12)
-                .background(themeSpec.sheetCardBackground, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .padding(scaled(12))
+                .background(themeSpec.sheetCardBackground, in: RoundedRectangle(cornerRadius: scaled(14), style: .continuous))
 
                 // Presets
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: scaled(6)) {
                     Text(presetsHeaderText)
-                        .font(BayaanFont.ui(size: 10.5, weight: .semibold, language: activeLanguage))
+                        .font(BayaanFont.ui(size: scaled(10.5), weight: .semibold, language: activeLanguage))
                         .tracking(headerTracking)
                         .foregroundStyle(themeSpec.sectionLabelColor)
 
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
+                        HStack(spacing: scaled(8)) {
                             ForEach(AmbientPreset.allPresets) { preset in
                                 let active = mixer.activePresetId == preset.id
                                 Button {
                                     mixer.applyPreset(preset)
                                 } label: {
                                     Text(localizedPresetName(preset))
-                                        .font(BayaanFont.ui(size: 12, weight: .semibold, language: activeLanguage))
+                                        .font(BayaanFont.ui(size: scaled(12), weight: .semibold, language: activeLanguage))
                                         .foregroundStyle(active ? themeSpec.background : themeSpec.text)
-                                        .padding(.horizontal, 12)
-                                        .padding(.vertical, 7)
+                                        .padding(.horizontal, scaled(12))
+                                        .padding(.vertical, scaled(7))
                                         .background(
                                             active ? themeSpec.accent : themeSpec.pillBackground,
                                             in: Capsule()
@@ -265,25 +275,25 @@ public struct AmbientSoundsPopoverContentView: View {
                 }
 
                 // 7 Independent Tracks
-                VStack(spacing: 8) {
+                VStack(spacing: scaled(8)) {
                     ForEach(AmbientSoundTrack.allCases) { track in
                         let ch = mixer.channel(for: track)
                         let volBinding = Binding<Double>(
                             get: { Double(ch.volume) },
                             set: { mixer.setTrackVolume(track, volume: Float($0)) }
                         )
-                        VStack(spacing: 4) {
+                        VStack(spacing: scaled(4)) {
                             HStack {
                                 Button {
                                     mixer.toggleTrack(track)
                                 } label: {
-                                    HStack(spacing: 8) {
+                                    HStack(spacing: scaled(8)) {
                                         Image(systemName: iconName(for: track))
-                                            .font(.system(size: 14))
+                                            .font(.system(size: scaled(14)))
                                             .foregroundStyle(ch.isEnabled ? themeSpec.accent : themeSpec.textSecondary)
-                                            .frame(width: 22)
+                                            .frame(width: scaled(22))
                                         Text(localizedTrackName(track))
-                                            .font(BayaanFont.ui(size: 13.5, weight: .medium, language: activeLanguage))
+                                            .font(BayaanFont.ui(size: scaled(13.5), weight: .medium, language: activeLanguage))
                                             .foregroundStyle(themeSpec.text)
                                     }
                                 }
@@ -293,7 +303,7 @@ public struct AmbientSoundsPopoverContentView: View {
 
                                 if ch.isEnabled {
                                     Text(localizedPercent(ch.volume))
-                                        .font(BayaanFont.ui(size: 11, weight: .semibold, language: activeLanguage))
+                                        .font(BayaanFont.ui(size: scaled(11), weight: .semibold, language: activeLanguage))
                                         .foregroundStyle(themeSpec.textSecondary)
                                 }
                             }
@@ -303,27 +313,28 @@ public struct AmbientSoundsPopoverContentView: View {
                                     .environment(\.layoutDirection, .leftToRight)
                             }
                         }
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .background(themeSpec.sheetCardBackground, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .padding(.horizontal, scaled(12))
+                        .padding(.vertical, scaled(8))
+                        .background(themeSpec.sheetCardBackground, in: RoundedRectangle(cornerRadius: scaled(12), style: .continuous))
                     }
                 }
 
                 if mixer.isMasterEnabled {
                     Button {
+                        BayaanAnalytics.track(.ambientToggled(soundType: mixer.preferredTrack?.rawValue, enabled: false))
                         mixer.stopAll()
                     } label: {
                         Text(stopAllText)
-                            .font(BayaanFont.ui(size: 13, weight: .semibold, language: activeLanguage))
+                            .font(BayaanFont.ui(size: scaled(13), weight: .semibold, language: activeLanguage))
                             .foregroundStyle(themeSpec.text)
                             .frame(maxWidth: .infinity)
-                            .padding(.vertical, 9)
-                            .background(themeSpec.pillBackground, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .padding(.vertical, scaled(9))
+                            .background(themeSpec.pillBackground, in: RoundedRectangle(cornerRadius: scaled(10), style: .continuous))
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(16)
+            .padding(scaled(16))
         }
         .frame(maxHeight: 500)
         .environment(\.layoutDirection, isRTL ? .rightToLeft : .leftToRight)
@@ -348,7 +359,8 @@ public struct AmbientSoundsPopoverContentView: View {
 /// `origin/develop/components/popovers/ToolPopovers.tsx`:
 /// - On iPad (`horizontalSizeClass == .regular`): presents a native `.popover` at **`400pt` width**
 ///   and **`70%` window height** hosting `MushafSettingsSheetView`.
-/// - On iPhone (`horizontalSizeClass != .regular`): invokes `onFallbackPress` to present a `.sheet`.
+/// - On iPhone, also a large one in landscape, and in a narrow iPad window: invokes `onFallbackPress` to
+///   present a `.sheet` (`useNativePopover.ts`).
 public struct ReadingSettingsPopover<TriggerLabel: View>: View {
     public static var popoverWidth: CGFloat { 400 }
     public static var popoverHeightFraction: CGFloat { 0.70 }
@@ -385,10 +397,16 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
 
     private var usesNativePopover: Bool {
         #if os(iOS)
-        return horizontalSizeClass == .regular
+        return BayaanScale.isTablet && horizontalSizeClass == .regular
         #else
         return true
         #endif
+    }
+
+    /// 70% of the window and at least 480pt, but never taller than the window has room for.
+    static func popoverHeight(windowHeight: CGFloat) -> CGFloat {
+        let preferred = max(480, (windowHeight * popoverHeightFraction).rounded())
+        return min(preferred, max(0, windowHeight - 100))
     }
 
     public static func resolvedPopoverHeight() -> CGFloat {
@@ -401,7 +419,7 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
                 .compactMap { ($0 as? UIWindowScene)?.screen.bounds.height }
                 .first
             ?? 1024
-        return max(480, (windowHeight * popoverHeightFraction).rounded())
+        return popoverHeight(windowHeight: windowHeight)
         #else
         return 640
         #endif

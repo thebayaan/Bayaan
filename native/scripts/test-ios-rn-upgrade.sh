@@ -26,10 +26,16 @@ USERDB_SNAP_2="${WORK_DIR}/userdb_snapshot_2.json"
 BUILD_LOG="${WORK_DIR}/xcodebuild_build.log"
 TEST_LOG="${WORK_DIR}/xcodebuild_test.log"
 
+SIM_UDID=""
+SIM_BOOTED_BY_SCRIPT=0
+
+# Shuts down only the simulator this script booted; other running simulators stay open.
 cleanup() {
   local exit_code=$?
-  echo ">>> Shutting down all simulators cleanly..."
-  xcrun simctl shutdown all >/dev/null 2>&1 || true
+  if [[ "${SIM_BOOTED_BY_SCRIPT}" -eq 1 && -n "${SIM_UDID}" ]]; then
+    echo ">>> Shutting down simulator ${SIM_UDID}..."
+    xcrun simctl shutdown "${SIM_UDID}" >/dev/null 2>&1 || true
+  fi
   rm -rf "${WORK_DIR}" >/dev/null 2>&1 || true
   exit "${exit_code}"
 }
@@ -52,8 +58,13 @@ echo "  Golden DBs  : ${GOLDEN_DIR}"
 echo "  DerivedData : ${DERIVED_DATA}"
 echo "=================================================================="
 
-# 1. Resolve simulator UDID
-SIM_UDID="$(xcrun simctl list devices available | awk -F '[()]' -v name="${SIM_NAME}" '$0 ~ name { print $2; exit }')"
+# 1. Resolve simulator UDID by exact name ("iPhone 17" must not match "iPhone 17 Pro")
+SIM_UDID="$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+name = sys.argv[1]
+devices = (d for runtime in json.load(sys.stdin)["devices"].values() for d in runtime)
+print(next((d["udid"] for d in devices if d["name"] == name and d.get("isAvailable", True)), ""))
+' "${SIM_NAME}")"
 if [[ -z "${SIM_UDID}" ]]; then
   echo "ERROR: Simulator '${SIM_NAME}' not found." >&2
   exit 1
@@ -75,7 +86,7 @@ xcodebuild \
   ONLY_ACTIVE_ARCH=YES \
   CODE_SIGN_IDENTITY="-" \
   CODE_SIGNING_REQUIRED=NO \
-  build-for-testing >"${BUILD_LOG}" 2>&1 || {
+  clean build-for-testing >"${BUILD_LOG}" 2>&1 || {
     echo "ERROR: xcodebuild build-for-testing failed! Errors:" >&2
     grep -E ": error:" "${BUILD_LOG}" | head -n 40 >&2 || tail -n 80 "${BUILD_LOG}" >&2
     exit 1
@@ -87,7 +98,8 @@ if [[ ! -d "${NATIVE_APP}" ]]; then
   exit 1
 fi
 
-# Verify 0 compiler warnings in our Swift/ObjC/C/C++ project sources
+# Verify 0 compiler warnings in our Swift/ObjC/C/C++ project sources. The build above starts
+# clean, because an incremental build would not repeat the warnings of files it skips.
 PROJ_WARNINGS="$(grep -E "^${NATIVE_ROOT}/.*\.(swift|m|mm|h|c|cpp):[0-9]+:[0-9]+: warning:" "${BUILD_LOG}" || true)"
 if [[ -n "${PROJ_WARNINGS}" ]]; then
   echo "ERROR: Compiler warnings detected in project sources:" >&2
@@ -98,7 +110,9 @@ echo ">>> 4-target arm64 simulator build succeeded with 0 project compiler warni
 
 # 3. Boot simulator & install production RN Bayaan.app (clean initial state)
 echo ">>> Booting simulator ${SIM_NAME} (${SIM_UDID})..."
-xcrun simctl boot "${SIM_UDID}" >/dev/null 2>&1 || true
+if xcrun simctl boot "${SIM_UDID}" >/dev/null 2>&1; then
+  SIM_BOOTED_BY_SCRIPT=1
+fi
 xcrun simctl bootstatus "${SIM_UDID}" -b
 
 echo ">>> Removing any prior ${BUNDLE_ID} install so RN starts cleanly..."

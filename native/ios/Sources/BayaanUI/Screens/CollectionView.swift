@@ -20,7 +20,6 @@ public enum CollectionTab: String, CaseIterable, Sendable, Identifiable {
 private enum CollectionRoute: Hashable {
     case category(CollectionCategoryKind)
     case playlist(String)
-    case reciter(CatalogReciter)
 }
 
 /// 1:1 native SwiftUI Collection Hub matching `app/(tabs)/(c.collection)/index.tsx` &
@@ -46,16 +45,21 @@ public struct CollectionView: View {
     public let useDirectCategoryRoot: Bool
     public let pushCategoryToken: Int
     public let onPopToHub: (() -> Void)?
+    /// Reports the section opened from the Collection home, `nil` on the home itself.
+    public let onShownCategoryChange: ((CollectionCategoryKind?) -> Void)?
     public let onOpenVerse: ((VerseKey) -> Void)?
+    /// Opens a bookmark or note in the rewayah it was saved in; `onOpenVerse` is used when it is `nil`.
+    public let onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)?
 
     @State private var activeRoute: CollectionRoute?
+    /// A reciter opened from Uploads, pushed above it so that Back returns to the list.
+    @State private var uploadsReciter: CatalogReciter?
     @State private var lastConsumedPushToken: Int
     @State private var showAddSheet: Bool = false
     @State private var showCreatePlaylistSheet: Bool = false
     @State private var showFavoriteRecitersSheet: Bool = false
     @State private var showAudioDocumentPicker: Bool = false
     @State private var singleImportedUpload: UserAudioUpload?
-    @State private var organizingUpload: UserAudioUpload?
 
     public init(
         engine: any BayaanEngineProtocol,
@@ -67,7 +71,9 @@ public struct CollectionView: View {
         useDirectCategoryRoot: Bool? = nil,
         pushCategoryToken: Int = 0,
         onPopToHub: (() -> Void)? = nil,
-        onOpenVerse: ((VerseKey) -> Void)? = nil
+        onShownCategoryChange: ((CollectionCategoryKind?) -> Void)? = nil,
+        onOpenVerse: ((VerseKey) -> Void)? = nil,
+        onOpenSavedVerse: ((SavedVerseOpenRequest) -> Void)? = nil
     ) {
         let resolvedDirectRoot = useDirectCategoryRoot ?? BayaanScale.isTablet
         self.engine = engine
@@ -79,7 +85,9 @@ public struct CollectionView: View {
         self.useDirectCategoryRoot = resolvedDirectRoot
         self.pushCategoryToken = pushCategoryToken
         self.onPopToHub = onPopToHub
+        self.onShownCategoryChange = onShownCategoryChange
         self.onOpenVerse = onOpenVerse
+        self.onOpenSavedVerse = onOpenSavedVerse
         // On iPhone (`!useDirectCategoryRoot`), keep `phoneCollectionHome` as the `NavigationStack`
         // root and push deep-linked categories onto `activeRoute` so users always have a native
         // Back button (`[R1-M1]`).
@@ -114,6 +122,11 @@ public struct CollectionView: View {
         ]
     }
 
+    /// The tablet shell docks the player in its sidebar, so nothing floats over the lists there.
+    private var listBottomPadding: CGFloat {
+        useDirectCategoryRoot ? 0 : CollectionListBottomPaddingKey.defaultValue
+    }
+
     private var isShowingDirectCategoryRoot: Bool {
         useDirectCategoryRoot && initialCategory != nil
     }
@@ -122,14 +135,18 @@ public struct CollectionView: View {
         Group {
             if useDirectCategoryRoot, let initialCategory {
                 destinationView(for: .category(initialCategory))
-            } else if BayaanScale.isTablet {
+                    .environment(\.collectionWindowWidth, windowWidth)
+                    .environment(\.collectionListBottomPadding, listBottomPadding)
+            } else if useDirectCategoryRoot {
                 TabletCollectionHomeView(
                     engine: engine,
                     title: resolvedTitle,
                     categoryCounts: categoryCounts,
                     playlists: collectionStore.playlists,
                     windowWidth: windowWidth,
-                    onAdd: { presentAddToCollectionSheet() },
+                    onUploadRecitation: { showAudioDocumentPicker = true },
+                    onCreatePlaylist: { presentCreatePlaylistSheet() },
+                    onAddFavoriteReciter: { presentFavoriteRecitersSheet() },
                     onSelectCategory: { category in
                         activeRoute = .category(category)
                     },
@@ -155,43 +172,49 @@ public struct CollectionView: View {
         #endif
         .navigationDestination(item: $activeRoute) { route in
             destinationView(for: route)
+                .legacyNavigationBar()
+                .environment(\.collectionWindowWidth, windowWidth)
+                .environment(\.collectionListBottomPadding, listBottomPadding)
         }
         .onAppear {
             if !useDirectCategoryRoot, let initialCategory, lastConsumedPushToken != pushCategoryToken {
                 lastConsumedPushToken = pushCategoryToken
-                activeRoute = .category(initialCategory)
+                showLinkedCategory(initialCategory)
             }
             // Defer SQLite refresh past the first tab-switch frame so tapping Collection responds instantly.
             Task { @MainActor in
                 await Task.yield()
                 collectionStore.refreshFromEngine()
-                handlePendingShareExtensionHandoffs()
                 collectionStore.runUploadOrphanCheckIfDue()
             }
         }
         .onChange(of: initialCategory) { _, nextCategory in
             if !useDirectCategoryRoot, let nextCategory {
                 lastConsumedPushToken = pushCategoryToken
-                activeRoute = .category(nextCategory)
+                showLinkedCategory(nextCategory)
             }
         }
         .onChange(of: pushCategoryToken) { _, nextToken in
             if !useDirectCategoryRoot, lastConsumedPushToken != nextToken {
                 lastConsumedPushToken = nextToken
                 if let initialCategory {
-                    activeRoute = .category(initialCategory)
+                    showLinkedCategory(initialCategory)
                 }
             }
         }
         .onChange(of: activeRoute) { oldRoute, newRoute in
+            uploadsReciter = nil
             if !useDirectCategoryRoot && oldRoute != nil && newRoute == nil {
                 onPopToHub?()
             }
         }
+        // `initial` also clears the last report when the stack is rebuilt.
+        .onChange(of: activeRoute, initial: true) { _, route in
+            reportShownCategory(route)
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 collectionStore.refreshFromEngine()
-                handlePendingShareExtensionHandoffs()
             }
         }
         .sheet(isPresented: sheetCoordinator == nil ? $showAddSheet : .constant(false)) {
@@ -230,7 +253,7 @@ public struct CollectionView: View {
         #else
         .fileImporter(
             isPresented: $showAudioDocumentPicker,
-            allowedContentTypes: [.audio],
+            allowedContentTypes: BayaanUploadMetadataOptions.importContentTypes,
             allowsMultipleSelection: true
         ) { result in
             if case let .success(urls) = result {
@@ -241,7 +264,7 @@ public struct CollectionView: View {
         .alert(
             CollectionCategoryKind.t(
                 engine,
-                "common:app.fileImported",
+                "content:importAudio.fileImported",
                 fallback: "File Imported",
                 arFallback: "تم استيراد الملف",
                 language: language
@@ -251,22 +274,6 @@ public struct CollectionView: View {
                 set: { if !$0 { singleImportedUpload = nil } }
             )
         ) {
-            Button(
-                CollectionCategoryKind.t(
-                    engine,
-                    "sheets:options.editDetails",
-                    fallback: "Edit Details",
-                    arFallback: "تعديل التفاصيل",
-                    language: language
-                )
-            ) {
-                if let imported = singleImportedUpload {
-                    singleImportedUpload = nil
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                        presentOrganizeRecitationSheet(upload: imported)
-                    }
-                }
-            }
             Button(
                 CollectionCategoryKind.t(
                     engine,
@@ -280,30 +287,23 @@ public struct CollectionView: View {
                 singleImportedUpload = nil
             }
         } message: {
-            Text(
-                language == .ar
-                    ? "تم حفظ «\(singleImportedUpload?.title ?? "")» في ملفاتك المستوردة."
-                    : "\"\(singleImportedUpload?.title ?? "")\" has been saved to your uploads."
-            )
+            Text(singleImportedUpload?.originalFilename ?? "")
         }
-        .sheet(item: sheetCoordinator == nil ? $organizingUpload : .constant(nil)) { upload in
-            OrganizeRecitationSheetView(
-                engine: engine,
-                collectionStore: collectionStore,
-                upload: upload,
-                onSaved: {
-                    organizingUpload = nil
-                },
-                onDeleted: {
-                    player.purgeDeletedUploads(
-                        uploadIds: [upload.id],
-                        filePaths: [collectionStore.localURL(for: upload).path]
-                    )
-                    organizingUpload = nil
-                }
-            )
-            .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
-            .environment(\.bayaanLanguage, language)
+    }
+
+    // MARK: - Routes
+
+    /// Shows a section asked for by a link, closing a reciter left open above Uploads.
+    private func showLinkedCategory(_ category: CollectionCategoryKind) {
+        uploadsReciter = nil
+        activeRoute = .category(category)
+    }
+
+    private func reportShownCategory(_ route: CollectionRoute?) {
+        if case let .category(category) = route {
+            onShownCategoryChange?(category)
+        } else {
+            onShownCategoryChange?(nil)
         }
     }
 
@@ -359,25 +359,6 @@ public struct CollectionView: View {
             )
         } else {
             showFavoriteRecitersSheet = true
-        }
-    }
-
-    private func presentOrganizeRecitationSheet(upload: UserAudioUpload) {
-        if let coordinator = sheetCoordinator {
-            coordinator.present(
-                .organizeRecitation(
-                    upload: upload,
-                    onSaved: nil,
-                    onDeleted: {
-                        player.purgeDeletedUploads(
-                            uploadIds: [upload.id],
-                            filePaths: [collectionStore.localURL(for: upload).path]
-                        )
-                    }
-                )
-            )
-        } else {
-            organizingUpload = upload
         }
     }
 
@@ -444,7 +425,6 @@ public struct CollectionView: View {
                                 )
                             }
                             .padding(.vertical, BayaanScale.ms(8))
-                            .padding(.horizontal, BayaanScale.ms(4))
                             .bayaanPointerHover(cornerRadius: BayaanScale.ms(12))
                             .contentShape(Rectangle())
                         }
@@ -501,23 +481,18 @@ public struct CollectionView: View {
                 CollectionBookmarksView(
                     engine: engine,
                     collectionStore: collectionStore,
-                    onOpenVerse: onOpenVerse
+                    onOpenVerse: onOpenVerse,
+                    onOpenSavedVerse: onOpenSavedVerse
                 )
             case .notes:
                 CollectionNotesView(
                     engine: engine,
                     collectionStore: collectionStore,
-                    onOpenVerse: onOpenVerse
+                    onOpenVerse: onOpenVerse,
+                    onOpenSavedVerse: onOpenSavedVerse
                 )
             case .uploads:
-                UploadsView(
-                    player: player,
-                    collectionStore: collectionStore,
-                    onOpenReciter: { reciter in
-                        activeRoute = .reciter(reciter)
-                    },
-                    onOpenVerse: onOpenVerse
-                )
+                uploadsDestination
             }
 
         case let .playlist(playlistId):
@@ -529,8 +504,19 @@ public struct CollectionView: View {
                 downloadExecutor: downloadExecutor,
                 onOpenVerse: onOpenVerse
             )
+        }
+    }
 
-        case let .reciter(reciter):
+    private var uploadsDestination: some View {
+        UploadsView(
+            player: player,
+            collectionStore: collectionStore,
+            onOpenReciter: { reciter in
+                uploadsReciter = reciter
+            },
+            onOpenVerse: onOpenVerse
+        )
+        .navigationDestination(item: $uploadsReciter) { reciter in
             ReciterDetailView(
                 reciter: reciter,
                 engine: engine,
@@ -541,37 +527,19 @@ public struct CollectionView: View {
                     onOpenVerse?(VerseKey(surah: surahId, ayah: 1))
                 }
             )
+            .environment(\.collectionWindowWidth, windowWidth)
         }
     }
 
-    // MARK: - Import & ShareExtension Handoffs
+    // MARK: - Import
 
     private func importPickedURLs(_ urls: [URL]) {
         guard !urls.isEmpty else { return }
-        var imported: [UserAudioUpload] = []
-        for url in urls {
-            if let item = try? collectionStore.importAudioFile(from: url) {
-                imported.append(item)
+        Task { @MainActor in
+            let imported = await collectionStore.importAudioFilesAsync(from: urls).imported
+            if imported.count == 1 {
+                singleImportedUpload = imported[0]
             }
-        }
-        if imported.count == 1 {
-            singleImportedUpload = imported[0]
-        }
-    }
-
-    private func handlePendingShareExtensionHandoffs() {
-        let action = collectionStore.pickupPendingShareExtensionImports()
-        switch action {
-        case let .openOrganizeSheet(uploadId):
-            if let match = collectionStore.uploads.first(where: { $0.id == uploadId }) {
-                presentOrganizeRecitationSheet(upload: match)
-            }
-            collectionStore.pendingShareExtensionAction = .none
-        case .navigateToUploadsList:
-            activeRoute = .category(.uploads)
-            collectionStore.pendingShareExtensionAction = .none
-        case .none:
-            break
         }
     }
 }

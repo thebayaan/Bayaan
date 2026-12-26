@@ -2,19 +2,17 @@ package com.bayaan.nativeapp.ui.settings
 
 import android.content.res.Resources
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -22,6 +20,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -35,6 +34,7 @@ import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import java.util.Locale
 
@@ -141,31 +141,36 @@ fun LanguageSettingsPage(
         hideBackButton = hideBackButton,
         modifier = modifier.testTag("settings_language_page"),
     ) {
+        // Unlike in RN the choice applies at once, so its note about a restart would be wrong here.
         Text(
             text = strings.get("common:language.description"),
-            style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
-            color = colors.text(0.65f),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 18f),
+            color = colors.textTertiary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
         )
 
-        SettingsGroupedCard {
-            LanguageRadioRow(
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
+                .selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            LanguageCard(
                 title = strings.get("common:language.system"),
                 subtitle = strings.get("common:language.systemDescription"),
                 selected = selectedChoice == AppLanguageChoice.SYSTEM,
                 onClick = { selectChoice(AppLanguageChoice.SYSTEM) },
                 modifier = Modifier.testTag("language_option_system"),
             )
-            GroupedDivider(insetStart = 16.dp)
-            LanguageRadioRow(
+            LanguageCard(
                 title = LanguageCode.EN.nativeName,
                 subtitle = null,
                 selected = selectedChoice == AppLanguageChoice.EN,
                 onClick = { selectChoice(AppLanguageChoice.EN) },
                 modifier = Modifier.testTag("language_option_en"),
             )
-            GroupedDivider(insetStart = 16.dp)
-            LanguageRadioRow(
+            LanguageCard(
                 title = LanguageCode.AR.nativeName,
                 subtitle = null,
                 selected = selectedChoice == AppLanguageChoice.AR,
@@ -173,19 +178,12 @@ fun LanguageSettingsPage(
                 modifier = Modifier.testTag("language_option_ar"),
             )
         }
-
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = strings.get("common:language.restartNote"),
-            style = Bayaan.type.style(12.5f, FontWeight.Normal, lineHeight = 18f),
-            color = colors.text(0.50f),
-            modifier = Modifier.padding(horizontal = 18.dp),
-        )
     }
 }
 
+/** `card`, `selectedCard` and their texts in `language.tsx`. */
 @Composable
-private fun LanguageRadioRow(
+private fun LanguageCard(
     title: String,
     subtitle: String?,
     selected: Boolean,
@@ -193,35 +191,41 @@ private fun LanguageRadioRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = Bayaan.colors
+    val shape = RoundedCornerShape(14.dp)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .clip(shape)
+            .background(colors.text(if (selected) 0.08f else 0.04f), shape)
+            .border(1.dp, colors.text(0.06f), shape)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(14.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = Bayaan.type.style(15.5f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
-                color = colors.text,
+                style = Bayaan.type.style(13.5f, if (selected) FontWeight.SemiBold else FontWeight.Medium),
+                color = colors.text(0.85f),
+                modifier = Modifier.padding(bottom = 2.dp),
             )
             if (!subtitle.isNullOrBlank()) {
-                Spacer(Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = Bayaan.type.style(12.5f, FontWeight.Normal),
-                    color = colors.text(0.55f),
+                    style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 17f),
+                    color = colors.textTertiary,
                 )
             }
         }
-        Spacer(Modifier.width(12.dp))
-        Icon(
-            imageVector = if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
-            contentDescription = null,
-            tint = if (selected) colors.readablePrimaryIcon else colors.text(0.32f),
-            modifier = Modifier.size(22.dp),
-        )
+        if (selected) {
+            Icon(
+                imageVector = BayaanMushafIcons.Check,
+                contentDescription = null,
+                tint = colors.text(0.7f),
+                modifier = Modifier
+                    .padding(start = 12.dp)
+                    .size(20.dp),
+            )
+        }
     }
 }

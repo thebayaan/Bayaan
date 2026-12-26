@@ -26,8 +26,8 @@ use bayaan_models::{LanguageCode, TextDirection};
 
 pub use bundled::{
     BUNDLED_LOCALE_SHA256, CORE_NAMESPACES, EXPECTED_AR_LEAF_KEYS, EXPECTED_EN_AR_BASE_KEYS,
-    EXPECTED_EN_LEAF_KEYS, EXPECTED_NAMESPACE_COUNTS, LocaleParityReport, audit_en_ar_parity,
-    bundled_locale_json, bundled_locale_sha256,
+    EXPECTED_EN_LEAF_KEYS, EXPECTED_NAMESPACE_COUNTS, LocaleParityReport, NATIVE_NAMESPACE,
+    audit_en_ar_parity, audit_namespace, bundled_locale_json, bundled_locale_sha256,
 };
 pub use format::{format_decimal, format_duration, format_number, localize_digits};
 pub use glossary::{

@@ -1,6 +1,8 @@
 package com.bayaan.nativeapp.ui.home
 
 import android.content.Context
+import androidx.compose.foundation.layout.heightIn
+import kotlinx.coroutines.delay
 import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.animateFloatAsState
@@ -45,7 +47,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -62,8 +63,8 @@ import com.bayaan.core.ffi.FfiIpadShelfLayout
 import com.bayaan.core.ffi.FfiRandomRecitationHeroCard
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalPageCovered
 import com.bayaan.nativeapp.ui.theme.Bayaan
-import com.bayaan.nativeapp.ui.theme.TypographyRules
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.min
@@ -80,15 +81,6 @@ internal data class HomePageSpacing(
             horizontalPadding = 16.dp,
         )
     }
-}
-
-/**
- * Exact `moderateScale(size, factor = 0.5)` matching `develop-ref/utils/responsive.ts`
- * (capped at `430dp` phone width so tablets never inflate phone typography/heights).
- */
-internal fun homeModerateScale(sizeDp: Float, screenWidthDp: Int, factor: Float = 0.5f): Dp {
-    val scale = TypographyRules.scaleFactor(screenWidthDp.toFloat())
-    return (sizeDp + (sizeDp * scale - sizeDp) * factor).dp
 }
 
 /** Horizontal shelf card dimensions consuming Rust's [FfiIpadShelfLayout] (`peek = 0.3`). */
@@ -147,13 +139,9 @@ internal fun HomeHeroSection(
     onRandomRecitationPress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val phoneHeroGap = homeModerateScale(10f, screenWidthDp)
+    val phoneHeroGap = 10.dp
     val tabletHeroGap = horizontalPadding
-    val browseHeight = homeModerateScale(
-        (browseAllHero.heightPt.toInt().takeIf { it > 0 } ?: 150).toFloat(),
-        screenWidthDp,
-    )
+    val browseHeight = (browseAllHero.heightPt.toInt().takeIf { it > 0 } ?: 150).dp
 
     Box(
         modifier = modifier
@@ -230,6 +218,8 @@ private data class MosaicTileSpec(
     val alpha: Float,
 )
 
+private const val MOSAIC_STEP_MS = 100L
+
 private val BROWSE_HERO_TILE_COLORS: List<Color> = listOf(
     Color(0xFFFBBF24),
     Color(0xFFEF4444),
@@ -304,7 +294,6 @@ internal fun BrowseAllHeroCard(
     val context = LocalContext.current
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val isDark = colors.isDark
     val reduceMotion = remember(context) { isReducedMotionEnabled(context) }
 
@@ -315,17 +304,11 @@ internal fun BrowseAllHeroCard(
     val chevronColor = parseHexColor(if (isDark) heroTheme.accent else heroTheme.accentDark)
     val tileOpacity = if (isDark) 0.12f else 0.18f
 
-    val radius = homeModerateScale(
-        (model.borderRadiusPt.toInt().takeIf { it > 0 } ?: 20).toFloat(),
-        screenWidthDp,
-    )
-    val tileSizeDp = homeModerateScale(16f, screenWidthDp)
-    val tileRadiusDp = homeModerateScale(3f, screenWidthDp)
-    val tileGapDp = homeModerateScale(3f, screenWidthDp)
-    val cardHeightDp = homeModerateScale(
-        (model.heightPt.toInt().takeIf { it > 0 } ?: 150).toFloat(),
-        screenWidthDp,
-    )
+    val radius = (model.borderRadiusPt.toInt().takeIf { it > 0 } ?: 20).dp
+    val tileSizeDp = 16.dp
+    val tileRadiusDp = 3.dp
+    val tileGapDp = 3.dp
+    val cardHeightDp = (model.heightPt.toInt().takeIf { it > 0 } ?: 150).dp
     val columnsCount = model.animatedColumnCount.toInt().coerceIn(1, BROWSE_HERO_COLUMN_CONFIGS.size)
     val precomputedColumnCount = maxOf(columnsCount, 64)
     val tilesPerColumn = remember(cardHeightDp, tileSizeDp, tileGapDp) {
@@ -339,7 +322,7 @@ internal fun BrowseAllHeroCard(
     }
 
     var elapsedMs by remember { mutableLongStateOf(0L) }
-    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion
+    val shouldAnimate = animateMosaic && isScreenActive && !reduceMotion && !LocalPageCovered.current
     LaunchedEffect(shouldAnimate) {
         if (!shouldAnimate) return@LaunchedEffect
         var startNanos = -1L
@@ -348,6 +331,8 @@ internal fun BrowseAllHeroCard(
                 if (startNanos < 0L) startNanos = frameTimeNanos
                 elapsedMs = (frameTimeNanos - startNanos) / 1_000_000L
             }
+            // The tiles move about one dp a second: more steps than this cannot be seen, but cost battery.
+            delay(MOSAIC_STEP_MS)
         }
     }
 
@@ -384,7 +369,7 @@ internal fun BrowseAllHeroCard(
             .testTag("home_browse_all_hero"),
         contentAlignment = Alignment.BottomStart,
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().graphicsLayer()) {
             val tileSizePx = tileSizeDp.toPx()
             val tileRadiusPx = tileRadiusDp.toPx()
             val tileGapPx = tileGapDp.toPx()
@@ -426,13 +411,13 @@ internal fun BrowseAllHeroCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = homeModerateScale(16f, screenWidthDp))
-                .padding(bottom = homeModerateScale(14f, screenWidthDp)),
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 14.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(homeModerateScale(2f, screenWidthDp)),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 Text(
                     text = labelText,
@@ -457,10 +442,10 @@ internal fun BrowseAllHeroCard(
                 )
             }
 
-            val chevronSize = homeModerateScale(16f, screenWidthDp)
+            val chevronSize = 16.dp
             Box(
                 modifier = Modifier
-                    .padding(start = homeModerateScale(8f, screenWidthDp), bottom = 2.dp)
+                    .padding(start = 8.dp, bottom = 2.dp)
                     .size(chevronSize)
                     .graphicsLayer { scaleX = if (strings.isRtl) -1f else 1f }
                     .drawWithCache {
@@ -527,7 +512,6 @@ internal fun RandomRecitationHeroCard(
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
     val view = LocalView.current
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
     val isDark = colors.isDark
 
     val baseBg = parseHexColor(
@@ -537,18 +521,9 @@ internal fun RandomRecitationHeroCard(
     val labelColor = if (isDark) Color.White.copy(alpha = 0.50f) else Color.Black.copy(alpha = 0.45f)
     val subtitleColor = if (isDark) Color.White else Color(0xFF1A1A2E)
 
-    val radius = homeModerateScale(
-        (model.borderRadiusPt.toInt().takeIf { it > 0 } ?: 20).toFloat(),
-        screenWidthDp,
-    )
-    val innerPadding = homeModerateScale(
-        (model.paddingPt.toInt().takeIf { it > 0 } ?: 14).toFloat(),
-        screenWidthDp,
-    )
-    val compactHeight = homeModerateScale(
-        (model.heightPt.toInt().takeIf { it > 0 } ?: 75).toFloat(),
-        screenWidthDp,
-    )
+    val radius = (model.borderRadiusPt.toInt().takeIf { it > 0 } ?: 20).dp
+    val innerPadding = (model.paddingPt.toInt().takeIf { it > 0 } ?: 14).dp
+    val compactHeight = (model.heightPt.toInt().takeIf { it > 0 } ?: 75).dp
 
     val (rawLabel, subtitleText) = localizedRandomHeroCopy(model, strings)
     val labelText = if (strings.isRtl) rawLabel else rawLabel.uppercase()
@@ -562,7 +537,7 @@ internal fun RandomRecitationHeroCard(
     )
 
     val shape = RoundedCornerShape(radius)
-    val sizeModifier = if (fillHeight) modifier else modifier.height(compactHeight)
+    val sizeModifier = if (fillHeight) modifier else modifier.heightIn(min = compactHeight)
 
     Box(
         modifier = sizeModifier
@@ -590,7 +565,7 @@ internal fun RandomRecitationHeroCard(
     ) {
         FWRibbonBackgroundCanvas(
             isDark = isDark,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.matchParentSize(),
         )
 
         Row(

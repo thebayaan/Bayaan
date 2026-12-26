@@ -11,7 +11,8 @@ import Foundation
 ///   `ORT_ENABLE_ALL`) matching `develop-ref/services/recitation/v1/engine.ts:94` and avoiding the
 ///   565-subgraph CoreML EP fragmentation hang on dynamic-int8 Zipformer (~200ms load, ~6.5ms/window).
 /// - Judge `quran-asr-small.int8.onnx`: pinned strictly to CPU EP, 1 intra/inter thread, no CPU arena/mem pattern.
-/// - 5-minute idle unload timer + automatic `UIApplication.didReceiveMemoryWarningNotification` eviction.
+/// - 5-minute idle unload timer + automatic `UIApplication.didReceiveMemoryWarningNotification` eviction,
+///   both of which keep Tilawa loaded while a take uses it (`markEngineBusy` in `engineHost.ts`).
 /// - Strictly ONNX Runtime backed (zero legacy fallback paths).
 public final class OnnxIosInferenceBackend: RecitationInferenceBackend, @unchecked Sendable {
     private let ortManager = BayaanOrtSessionManager()
@@ -20,6 +21,12 @@ public final class OnnxIosInferenceBackend: RecitationInferenceBackend, @uncheck
 
     public init(idleUnloadSeconds: TimeInterval = 300.0) {
         ortManager.idleUnloadSeconds = idleUnloadSeconds
+    }
+
+    public func setInUseCheck(_ isInUse: @escaping @MainActor () -> Bool) {
+        ortManager.isInUse = {
+            MainActor.assumeIsolated { isInUse() }
+        }
     }
 
     public var isAvailable: Bool {

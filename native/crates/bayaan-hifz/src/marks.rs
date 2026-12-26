@@ -64,6 +64,18 @@ pub fn is_revealed(through: Option<RevealedThrough>, surah: u16, ayah: u16, posi
     position <= t.position
 }
 
+/// The 1-based Mushaf position of the reference's 0-based word `word`. The two differ only at
+/// 37:130, where the reference splits إِلْ يَاسِينَ and the Mushaf has one word
+/// (`recitedWord.ts::TILAWA_WORD_OVERRIDES`).
+#[must_use]
+pub fn mushaf_word_position(surah: u16, ayah: u16, word: u16) -> u16 {
+    if (surah, ayah) == (37, 130) && word >= 2 {
+        3
+    } else {
+        word.saturating_add(1)
+    }
+}
+
 /// Quran structural facts required by [`peek_word`] and [`peek_ayah`] (`reveal.ts::RevealSource`).
 pub trait RevealSource {
     /// Number of ayahs in `surah` (1..=114).
@@ -78,7 +90,9 @@ impl RevealSource for ReferenceIndex {
     }
 
     fn last_position(&self, surah: u16, ayah: u16) -> u16 {
-        self.words_in_ayah(surah, ayah).unwrap_or(0)
+        self.words_in_ayah(surah, ayah)
+            .and_then(|words| words.checked_sub(1))
+            .map_or(0, |last| mushaf_word_position(surah, ayah, last))
     }
 }
 
@@ -209,7 +223,7 @@ fn mark_on_span(
         if (m.kind == WordMarkKind::Added) != added {
             continue;
         }
-        if m.word.saturating_add(1) == span.word_position_1based {
+        if mushaf_word_position(m.surah, m.ayah, m.word) == span.word_position_1based {
             return Some(m);
         }
     }
@@ -434,3 +448,51 @@ impl SessionLifecycleTracker {
         self.held = false;
     }
 }
+
+// @ai-start
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// 37:130, four Tilawa words on three Mushaf words, and 37:131.
+    pub(crate) const SAFFAT: &str = r#"{"version":"ref-v3",
+        "inventory":{"compact_tokens":"|ءبتثجحخدذرزسشصضطظعغفقكلمنهويںaiuAIU~"},
+        "ayahs":[{"s":37,"a":130,"w":["ب","ت","ث","ج"],"p":"ب|ت|ث|ج","o":[0,2,4,6]},
+                 {"s":37,"a":131,"w":["د"],"p":"د","o":[0]}]}"#;
+
+    #[test]
+    fn the_two_tilawa_words_of_ilyasin_are_one_mushaf_word() {
+        let index = ReferenceIndex::from_json_bytes(SAFFAT.as_bytes()).expect("ref");
+        assert_eq!(index.last_position(37, 130), 3);
+        let through = Some(RevealedThrough::new(37, 130, 3));
+        assert_eq!(
+            peek_word(through, (37, 130), &index),
+            RevealedThrough::new(37, 131, 1)
+        );
+        assert_eq!(
+            peek_ayah(through, (37, 130), &index),
+            RevealedThrough::new(37, 131, WHOLE_AYAH)
+        );
+
+        let span = LineWordCharSpan {
+            start_char: 10,
+            word_end_char: 18,
+            surah: 37,
+            ayah: 130,
+            word_position_1based: 3,
+        };
+        for word in [2, 3] {
+            let mark = RecitationWordMark {
+                surah: 37,
+                ayah: 130,
+                word,
+                total_words: 4,
+                kind: WordMarkKind::Wrong,
+                status: WordMarkStatus::Mistake,
+                since_ms: 0,
+            };
+            assert_eq!(mark_at_char(&[span], 12, &[mark]), Some(mark), "{word}");
+        }
+    }
+}
+// @ai-end

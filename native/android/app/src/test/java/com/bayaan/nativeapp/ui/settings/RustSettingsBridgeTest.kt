@@ -4,9 +4,12 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAppSettingsPatch
 import com.bayaan.core.ffi.FfiAppSettingsSnapshot
 import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.models.AllahNameHighlightColor
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.MushafScript as FfiMushafScript
 import com.bayaan.core.models.RewayahId as FfiRewayahId
+import com.bayaan.nativeapp.ui.mushaf.MushafViewModel
+import com.bayaan.nativeapp.ui.mushaf.readLastAllahNameColor
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
@@ -17,6 +20,7 @@ import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -28,6 +32,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -86,7 +91,7 @@ class RustSettingsBridgeTest {
                         appearanceMode = AppearanceMode.DARK,
                         allahHighlight = AllahHighlight.GOLD,
                         dualPage = false,
-                        wifiOnlyDownloads = false,
+                        wifiOnlyDownloads = true,
                         tabletSidebarCollapsed = false,
                     )
                 }
@@ -121,7 +126,7 @@ class RustSettingsBridgeTest {
                 assertEquals(AppearanceMode.DARK, merged.appearanceMode)
                 assertEquals(AllahHighlight.GOLD, merged.allahHighlight)
                 assertFalse("Persisted dualPage=false must NOT be clobbered", merged.dualPage)
-                assertFalse("Persisted wifiOnlyDownloads=false must NOT be clobbered", merged.wifiOnlyDownloads)
+                assertTrue("Persisted wifiOnlyDownloads=true must NOT be clobbered", merged.wifiOnlyDownloads)
                 bridge2.close()
                 repo2.close()
             }
@@ -142,7 +147,7 @@ class RustSettingsBridgeTest {
                 assertEquals(AppearanceMode.DARK, persisted.appearanceMode)
                 assertEquals(AllahHighlight.GOLD, persisted.allahHighlight)
                 assertFalse(persisted.dualPage)
-                assertFalse(persisted.wifiOnlyDownloads)
+                assertTrue(persisted.wifiOnlyDownloads)
                 bridge3.close()
                 repo3.close()
             }
@@ -283,7 +288,7 @@ class RustSettingsBridgeTest {
                     ioDispatcher = bridgeDispatcher,
                 )
 
-                // Start from Hafs + tajweed=true so switching to Warsh must also force tajweed=false.
+                // Start from Hafs + tajweed=true; switching to Warsh must keep the setting.
                 bridge.update { it.copy(tajweed = true, keepScreenOn = false, dualPage = true) }
                 bridge.awaitPendingWrites()
                 assertTrue(bridge.state.value.tajweed)
@@ -307,7 +312,7 @@ class RustSettingsBridgeTest {
                 bridge.awaitPendingWrites()
                 bridge.awaitPendingWrites()
 
-                assertFalse("Switching to Warsh must force tajweed=false", bridge.state.value.tajweed)
+                assertTrue("Switching to Warsh must keep the Tajweed setting", bridge.state.value.tajweed)
                 assertTrue(
                     "Concurrent update(keepScreenOn = true) must NOT be skipped or reverted",
                     bridge.state.value.keepScreenOn,
@@ -320,13 +325,22 @@ class RustSettingsBridgeTest {
                 val rustSnap = engine.getAppSettings()
                 assertEquals(FfiMushafScript.MADANI1421, rustSnap.mushafScript)
                 assertEquals(FfiRewayahId.WARSH, rustSnap.rewayah)
-                assertFalse(rustSnap.tajweedEnabled)
+                assertTrue(rustSnap.tajweedEnabled)
                 assertTrue("keepScreenAwake must be persisted to UserDb", rustSnap.keepScreenAwake)
                 assertEquals(
                     "dualPage must be persisted to UserDb",
                     "false",
                     engine.engine.getPreference(RustSettingsBridge.KEY_DUAL_PAGE),
                 )
+
+                // @ai-start
+                bridge.setMushafScriptAndRewayah(MushafScript.MADANI_1421, RewayahId.HAFS)
+                bridge.awaitPendingWrites()
+                bridge.awaitPendingWrites()
+                assertTrue("Tajweed must come back with Hafs", bridge.state.value.tajweed)
+                bridge.setMushafScriptAndRewayah(MushafScript.MADANI_1421, RewayahId.WARSH)
+                bridge.awaitPendingWrites()
+                // @ai-end
 
                 bridge.close()
                 repo.close()
@@ -337,7 +351,7 @@ class RustSettingsBridgeTest {
                 val snap = reopened.getAppSettings()
                 assertEquals(FfiMushafScript.MADANI1421, snap.mushafScript)
                 assertEquals(FfiRewayahId.WARSH, snap.rewayah)
-                assertFalse(snap.tajweedEnabled)
+                assertTrue(snap.tajweedEnabled)
                 assertTrue(snap.keepScreenAwake)
                 assertEquals("false", reopened.engine.getPreference(RustSettingsBridge.KEY_DUAL_PAGE))
             }
@@ -368,7 +382,7 @@ class RustSettingsBridgeTest {
                 )
 
                 assertEquals(LanguageCode.EN, bridge.state.value.language)
-                assertTrue(bridge.state.value.wifiOnlyDownloads)
+                assertFalse("Downloads must be allowed on mobile data by default", bridge.state.value.wifiOnlyDownloads)
                 assertTrue(bridge.state.value.keepScreenOn)
 
                 // Deterministically queue SetLanguage followed immediately by update { ... }.
@@ -381,15 +395,15 @@ class RustSettingsBridgeTest {
                 assertTrue(workerBlocked.await(5, TimeUnit.SECONDS))
 
                 bridge.setLanguage(LanguageCode.AR)
-                bridge.update { it.copy(wifiOnlyDownloads = false, keepScreenOn = false) }
+                bridge.update { it.copy(wifiOnlyDownloads = true, keepScreenOn = false) }
 
                 releaseWorker.countDown()
                 bridge.awaitPendingWrites()
                 bridge.awaitPendingWrites()
 
                 assertEquals(LanguageCode.AR, bridge.state.value.language)
-                assertFalse(
-                    "Concurrent update(wifiOnlyDownloads = false) must NOT be skipped or reverted",
+                assertTrue(
+                    "Concurrent update(wifiOnlyDownloads = true) must NOT be skipped or reverted",
                     bridge.state.value.wifiOnlyDownloads,
                 )
                 assertFalse(
@@ -401,7 +415,7 @@ class RustSettingsBridgeTest {
                 assertEquals(FfiLanguageCode.AR, rustSnap.language)
                 assertFalse(rustSnap.keepScreenAwake)
                 assertEquals(
-                    "false",
+                    "true",
                     engine.engine.getPreference(RustSettingsBridge.KEY_WIFI_ONLY_DOWNLOADS),
                 )
 
@@ -415,7 +429,7 @@ class RustSettingsBridgeTest {
                 assertEquals(FfiLanguageCode.AR, snap.language)
                 assertFalse(snap.keepScreenAwake)
                 assertEquals(
-                    "false",
+                    "true",
                     reopened.engine.getPreference(RustSettingsBridge.KEY_WIFI_ONLY_DOWNLOADS),
                 )
             }
@@ -553,4 +567,239 @@ class RustSettingsBridgeTest {
             pool.shutdownNow()
         }
     }
+
+    // @ai-start
+    /** Runs [block] with a bridge over a real engine on [userDbFile]. */
+    private fun withBridge(
+        userDbFile: File,
+        assetsDir: File,
+        wrapRepository: (BayaanRepository) -> BayaanRepository = { it },
+        block: suspend (RustSettingsBridge, UniFfiBayaanNativeEngine, BayaanRepository) -> Unit,
+    ) = runBlocking {
+        val pool = Executors.newFixedThreadPool(2)
+        val ioDispatcher = pool.asCoroutineDispatcher()
+        try {
+            openEngine(assetsDir, userDbFile).use { engine ->
+                val realRepo = RustBayaanRepository(nativeEngine = engine, ioDispatcher = ioDispatcher)
+                val repo = wrapRepository(realRepo)
+                val bridge = RustSettingsBridge(
+                    repository = repo,
+                    engineProvider = { engine.engine },
+                    ioDispatcher = ioDispatcher,
+                )
+                try {
+                    block(bridge, engine, repo)
+                } finally {
+                    bridge.close()
+                    realRepo.close()
+                }
+            }
+        } finally {
+            ioDispatcher.close()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun freshInstallAllowsMobileDataDownloadsAndLeavesReciterChoiceUnset() {
+        val assetsDir = tempFolder.newFolder("fresh_defaults_assets")
+        val userDbFile = File(tempFolder.root, "fresh_defaults.db")
+
+        withBridge(userDbFile, assetsDir) { bridge, engine, _ ->
+            assertFalse(bridge.state.value.wifiOnlyDownloads)
+            assertNull(bridge.state.value.defaultReciterSelection)
+
+            // An unrelated change must not store a choice the user never made.
+            bridge.update { it.copy(askEveryTime = false) }
+            bridge.awaitPendingWrites()
+            assertNull(engine.engine.getPreference(RustSettingsBridge.KEY_DEFAULT_RECITER_SELECTION))
+
+            bridge.update {
+                it.copy(defaultReciterSelection = BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT)
+            }
+            bridge.awaitPendingWrites()
+        }
+
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(
+                BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT,
+                bridge.state.value.defaultReciterSelection,
+            )
+        }
+    }
+
+    @Test
+    fun wordByWordFollowsTheRustSnapshotWhenAnotherScreenChangesIt() {
+        val assetsDir = tempFolder.newFolder("wbw_assets")
+        withBridge(File(tempFolder.root, "wbw.db"), assetsDir) { bridge, engine, repo ->
+            bridge.update { it.copy(wbwEnabled = true) }
+            bridge.awaitPendingWrites()
+            assertTrue(engine.getAppSettings().showWbw)
+
+            repo.updateAppSettings(appSettingsPatch().copy(showWbw = false))
+            withTimeout(5_000L) { bridge.state.first { !it.wbwEnabled } }
+        }
+    }
+
+    @Test
+    fun setMushafScriptAndRewayahReportsWhetherTheWriteSucceeded() {
+        val assetsDir = tempFolder.newFolder("rewayah_result_assets")
+        val failWrites = AtomicBoolean(true)
+        withBridge(
+            userDbFile = File(tempFolder.root, "rewayah_result.db"),
+            assetsDir = assetsDir,
+            wrapRepository = { real ->
+                object : BayaanRepository by real {
+                    override suspend fun updateAppSettings(patch: FfiAppSettingsPatch): FfiAppSettingsSnapshot {
+                        check(!failWrites.get()) { "Simulated UserDb write error" }
+                        return real.updateAppSettings(patch)
+                    }
+                }
+            },
+        ) { bridge, engine, repo ->
+            val results = CopyOnWriteArrayList<Boolean>()
+            bridge.setMushafScriptAndRewayah(MushafScript.MADANI_1421, RewayahId.WARSH) { results += it }
+            bridge.awaitPendingWrites()
+            assertEquals(listOf(false), results.toList())
+            assertEquals(FfiRewayahId.HAFS, engine.getAppSettings().rewayah)
+
+            // A failed change must not hold back changes made on other screens.
+            failWrites.set(false)
+            repo.updateAppSettings(appSettingsPatch(keepScreenAwake = false))
+            withTimeout(5_000L) { bridge.state.first { !it.keepScreenOn } }
+
+            bridge.setMushafScriptAndRewayah(MushafScript.MADANI_1421, RewayahId.WARSH) { results += it }
+            bridge.awaitPendingWrites()
+            assertEquals(listOf(false, true), results.toList())
+            assertEquals(FfiRewayahId.WARSH, engine.getAppSettings().rewayah)
+        }
+    }
+
+    @Test
+    fun allahHighlightColourSurvivesSwitchingTheHighlightOff() {
+        val assetsDir = tempFolder.newFolder("allah_colour_assets")
+        val userDbFile = File(tempFolder.root, "allah_colour.db")
+
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(AllahHighlight.GOLD, bridge.state.value.lastAllahHighlight)
+            bridge.update {
+                it.copy(allahHighlight = AllahHighlight.BLUE, lastAllahHighlight = AllahHighlight.BLUE)
+            }
+            bridge.awaitPendingWrites()
+            bridge.update { it.copy(allahHighlight = AllahHighlight.OFF) }
+            bridge.awaitPendingWrites()
+        }
+
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(AllahHighlight.OFF, bridge.state.value.allahHighlight)
+            assertEquals(AllahHighlight.BLUE, bridge.state.value.lastAllahHighlight)
+        }
+    }
+
+    @Test
+    fun allahHighlightColourSetBeforeItWasRememberedSurvivesSwitchingOff() {
+        val assetsDir = tempFolder.newFolder("allah_existing_assets")
+        val userDbFile = File(tempFolder.root, "allah_existing.db")
+
+        // Only the Rust colour exists, as after an app update or a change in the reader.
+        openEngine(assetsDir, userDbFile).use { engine ->
+            engine.engine.updateAppSettings(
+                appSettingsPatch(
+                    setAllahNameHighlight = true,
+                    allahNameHighlightColor = AllahNameHighlightColor.ROSE,
+                ),
+            )
+        }
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(AllahHighlight.ROSE, bridge.state.value.lastAllahHighlight)
+            bridge.update { it.copy(allahHighlight = AllahHighlight.OFF) }
+            bridge.awaitPendingWrites()
+        }
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(AllahHighlight.OFF, bridge.state.value.allahHighlight)
+            assertEquals(AllahHighlight.ROSE, bridge.state.value.lastAllahHighlight)
+        }
+    }
+
+    @Test
+    fun allahHighlightColourSurvivesTheReaderSwitchingItOff() {
+        val assetsDir = tempFolder.newFolder("allah_reader_assets")
+        val userDbFile = File(tempFolder.root, "allah_reader.db")
+
+        withBridge(userDbFile, assetsDir) { bridge, _, repo ->
+            bridge.update {
+                it.copy(allahHighlight = AllahHighlight.BLUE, lastAllahHighlight = AllahHighlight.BLUE)
+            }
+            bridge.awaitPendingWrites()
+            // The reader's own sheet writes to the repository, not through the bridge.
+            repo.updateAppSettings(
+                appSettingsPatch(
+                    setAllahNameHighlight = true,
+                    allahNameHighlightColor = AllahNameHighlightColor.ROSE,
+                ),
+            )
+            withTimeout(5_000L) { bridge.state.first { it.allahHighlight == AllahHighlight.ROSE } }
+            repo.updateAppSettings(appSettingsPatch(setAllahNameHighlight = true))
+            withTimeout(5_000L) { bridge.state.first { it.allahHighlight == AllahHighlight.OFF } }
+            assertEquals(AllahHighlight.ROSE, bridge.state.value.lastAllahHighlight)
+        }
+
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            assertEquals(AllahHighlight.ROSE, bridge.state.value.lastAllahHighlight)
+        }
+    }
+
+    @Test
+    fun allahHighlightColourFallsBackToTheMigratedPreference() {
+        val assetsDir = tempFolder.newFolder("allah_migrated_assets")
+        withBridge(File(tempFolder.root, "allah_migrated.db"), assetsDir) { bridge, engine, _ ->
+            engine.engine.setPreference(
+                RustSettingsBridge.KEY_LEGACY_ALLAH_HIGHLIGHT_COLOR,
+                "\"blue\"",
+                System.currentTimeMillis(),
+            )
+            bridge.refreshFromRust()
+            assertEquals(AllahHighlight.OFF, bridge.state.value.allahHighlight)
+            assertEquals(AllahHighlight.BLUE, bridge.state.value.lastAllahHighlight)
+        }
+    }
+
+    @Test
+    fun theReaderRestoresTheAllahColourChosenInSettings() {
+        val assetsDir = tempFolder.newFolder("allah_shared_assets")
+        withBridge(File(tempFolder.root, "allah_shared.db"), assetsDir) { bridge, _, repo ->
+            repo.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "rose")
+            bridge.update {
+                it.copy(allahHighlight = AllahHighlight.BLUE, lastAllahHighlight = AllahHighlight.BLUE)
+            }
+            bridge.awaitPendingWrites()
+            bridge.update { it.copy(allahHighlight = AllahHighlight.OFF) }
+            bridge.awaitPendingWrites()
+
+            assertEquals("blue", readLastAllahNameColor(repo))
+        }
+    }
+
+    @Test
+    fun theAllahColourUnderTheFormerSettingsKeyIsMovedOnce() {
+        val assetsDir = tempFolder.newFolder("allah_former_assets")
+        val userDbFile = File(tempFolder.root, "allah_former.db")
+        openEngine(assetsDir, userDbFile).use { engine ->
+            val now = System.currentTimeMillis()
+            engine.engine.setPreference(RustSettingsBridge.KEY_FORMER_ALLAH_HIGHLIGHT_COLOR, "blue", now)
+            engine.engine.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "rose", now)
+        }
+        withBridge(userDbFile, assetsDir) { bridge, engine, repo ->
+            bridge.awaitPendingWrites()
+            assertEquals(AllahHighlight.BLUE, bridge.state.value.lastAllahHighlight)
+            assertEquals("blue", readLastAllahNameColor(repo))
+            assertEquals(null, engine.engine.getPreference(RustSettingsBridge.KEY_FORMER_ALLAH_HIGHLIGHT_COLOR))
+            repo.setPreference(MushafViewModel.KEY_LAST_ALLAH_NAME_COLOR, "emerald")
+        }
+        withBridge(userDbFile, assetsDir) { bridge, _, _ ->
+            bridge.awaitPendingWrites()
+            assertEquals(AllahHighlight.EMERALD, bridge.state.value.lastAllahHighlight)
+        }
+    }
+    // @ai-end
 }

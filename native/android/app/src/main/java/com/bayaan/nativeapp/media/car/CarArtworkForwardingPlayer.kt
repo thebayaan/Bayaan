@@ -7,6 +7,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import com.bayaan.core.ffi.FfiCarArtwork
+import com.bayaan.nativeapp.media.DelegatingPlayerListener
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -74,7 +75,10 @@ class CarArtworkForwardingPlayer(
     internal fun resolveMetadata(delegateMetadata: MediaMetadata): MediaMetadata {
         if (!isCarModeActive()) return delegateMetadata
         val existingUri = delegateMetadata.artworkUri
-        if (existingUri != null && existingUri.scheme.equals("content", ignoreCase = true)) {
+        if (existingUri != null && existingUri.scheme.equals("content", ignoreCase = true) &&
+            // The phone's picture: a car has its own.
+            !CarArtworkProvider.isSharedFileUri(existingUri)
+        ) {
             return delegateMetadata
         }
         val artwork = nowPlayingArtworkProvider() ?: return delegateMetadata
@@ -85,8 +89,8 @@ class CarArtworkForwardingPlayer(
     }
 
     private inner class CarMetadataAwareListener(
-        private val delegate: Player.Listener,
-    ) : Player.Listener by delegate {
+        delegate: Player.Listener,
+    ) : DelegatingPlayerListener(delegate) {
 
         override fun onMediaMetadataChanged(mediaMetadata: MediaMetadata) {
             delegate.onMediaMetadataChanged(resolveMetadata(mediaMetadata))

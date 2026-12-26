@@ -1,19 +1,31 @@
 package com.bayaan.nativeapp.analytics
 
 import android.util.Log
+import androidx.annotation.WorkerThread
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAnalyticsLifecycleEvent
 import com.bayaan.core.ffi.FfiAnalyticsPolicyStatus
 import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiTelemetryConfig
+import com.bayaan.core.ffi.FfiWidgetPendingEvent
 import com.bayaan.nativeapp.BuildConfig
 import java.io.Closeable
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import okhttp3.OkHttpClient
 
 /**
@@ -31,6 +43,9 @@ import okhttp3.OkHttpClient
  *   and suppresses all future PostHog & Sentry transmission.
  * - Anonymous `device_id` is persisted solely in Rust `UserDb` (`"analytics.device_id"`),
  *   never in `SharedPreferences`.
+ *
+ * Unsent events and crash reports wait in `storageDir`; opting out deletes them. Without it they
+ * only live in memory.
  */
 class BayaanAnalyticsCoordinator(
     private val engineProvider: () -> BayaanEngine?,
@@ -44,9 +59,12 @@ class BayaanAnalyticsCoordinator(
     transport: AnalyticsHttpTransport,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     watchdogDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    nowMsProvider: () -> Long = { System.currentTimeMillis() },
+    private val nowMsProvider: () -> Long = { System.currentTimeMillis() },
     enablePeriodicPostHogFlush: Boolean = true,
     onColdBootTimeout: (ColdBootTimeoutReport) -> Unit = {},
+    storageDir: File? = null,
+    proguardUuid: String = "",
+    private val processExitReader: (() -> List<ProcessExitRecord>)? = null,
 ) : Closeable {
 
     val telemetryConfig: FfiTelemetryConfig = runCatching {
@@ -73,6 +91,17 @@ class BayaanAnalyticsCoordinator(
     @Volatile
     private var cachedDeviceId: String? = null
 
+    private val scope = CoroutineScope(
+        SupervisorJob() + ioDispatcher + CoroutineExceptionHandler { _, err ->
+            Log.w(TAG, "Background telemetry work failed", err)
+        },
+    )
+    private val earlierExitsRead = AtomicBoolean(false)
+
+    @Volatile
+    private var sessionStartedAtMs: Long = nowMsProvider()
+    private val sessionListenedMs = AtomicLong(0L)
+
     private val _policy = MutableStateFlow(
         FfiAnalyticsPolicyStatus(
             isConsentGranted = false,
@@ -93,6 +122,7 @@ class BayaanAnalyticsCoordinator(
         ioDispatcher = ioDispatcher,
         nowMsProvider = nowMsProvider,
         enablePeriodicFlush = enablePeriodicPostHogFlush,
+        queueFile = storageDir?.let { File(it, "posthog-queue.json") },
     )
 
     val sentryClient: BayaanSentryClient = BayaanSentryClient(
@@ -106,6 +136,50 @@ class BayaanAnalyticsCoordinator(
         distinctIdProvider = { cachedDeviceId },
         ioDispatcher = ioDispatcher,
         nowMsProvider = nowMsProvider,
+        outboxDir = storageDir?.let { File(it, "sentry-outbox") },
+        proguardUuid = proguardUuid,
+    )
+
+    /** Typed product events. Each one goes through [capture], so consent applies. */
+    val events: BayaanAnalyticsEvents = BayaanAnalyticsEvents { event, properties ->
+        capture(event, properties)
+    }
+
+    /** Listening events of the main player; also counts the listened time of the app session. */
+    val listenTracker: PlaybackListenTracker = PlaybackListenTracker(
+        events = object : ListenSessionEvents {
+            override fun started(track: ListenTrack, isAutoplay: Boolean, positionMs: Long) =
+                events.playbackStarted(track, isAutoplay, positionMs)
+
+            override fun paused(track: ListenTrack, positionMs: Long, listenedMs: Long) =
+                events.playbackPaused(track, positionMs, listenedMs)
+
+            override fun resumed(track: ListenTrack, positionMs: Long) =
+                events.playbackResumed(track, positionMs)
+
+            override fun completed(
+                track: ListenTrack,
+                durationMs: Long,
+                listenedMs: Long,
+                completionPct: Int,
+            ) = events.playbackCompleted(track, durationMs, listenedMs, completionPct)
+
+            override fun skipped(
+                track: ListenTrack,
+                positionMs: Long,
+                listenedMs: Long,
+                direction: SkipDirection,
+            ) = events.playbackSkipped(track, positionMs, listenedMs, direction)
+
+            override fun listened(ms: Long, track: ListenTrack) {
+                sessionListenedMs.addAndGet(ms)
+            }
+        },
+        onMeaningfulListen = events::meaningfulListen,
+        nowMs = nowMsProvider,
+        englishReciterName = { reciterId ->
+            runCatching { engineProvider()?.getReciter(reciterId)?.name }.getOrNull()?.takeIf { it.isNotBlank() }
+        },
     )
 
     val coldBootWatchdog: ColdBootWatchdog = ColdBootWatchdog(
@@ -133,10 +207,11 @@ class BayaanAnalyticsCoordinator(
             )
         },
         onTimeout = onColdBootTimeout,
+        armOnUiLaunch = true,
     )
 
     init {
-        postHogClient.setOptedOut(true)
+        postHogClient.suspendCapture()
         recomputePolicy()
     }
 
@@ -187,14 +262,36 @@ class BayaanAnalyticsCoordinator(
         return applyPolicySideEffects()
     }
 
-    /** Captures a PostHog analytics event strictly if Rust policy reports `isReadyToCapture == true`. */
+    /**
+     * Captures a PostHog analytics event strictly if Rust policy reports `isReadyToCapture == true`.
+     * [timestampMs] dates an event that happened earlier; the default is now.
+     */
     fun capture(
         event: String,
         properties: Map<String, Any?> = emptyMap(),
+        timestampMs: Long? = null,
     ): Boolean {
         val status = evaluatePolicy()
         if (!status.isReadyToCapture) return false
-        return postHogClient.capture(event, properties)
+        return postHogClient.capture(event, properties, timestampMs)
+    }
+
+    /**
+     * Whether events queued outside the app process may be taken from their queue now: the saved
+     * consent is known. With analytics off they are then dropped by design (`isReadyToCapture()` in
+     * `AnalyticsService.ts`).
+     */
+    fun isReadyToDrain(): Boolean =
+        hasHydrated && (!postHogClient.isConfigured || evaluatePolicy().isReadyToCapture)
+
+    /** Reports the adhkar sessions finished on the Home Screen widget, dated when they were finished. */
+    fun trackWidgetEvents(events: List<FfiWidgetPendingEvent>) {
+        for (event in events) {
+            if (event.name != ADHKAR_SESSION_COMPLETED) continue
+            val properties = runCatching { Json.parseToJsonElement(event.propsJson) as JsonObject }
+                .getOrNull() ?: continue
+            capture(event.name, properties, timestampMs = event.completedAtMs)
+        }
     }
 
     /** Captures a non-fatal exception to Sentry strictly if Rust policy reports `isSentryEnabled == true`. */
@@ -229,6 +326,7 @@ class BayaanAnalyticsCoordinator(
      * suppresses `app_opened` if process booted in `BACKGROUND`.
      */
     fun onAppMounted(initialState: FfiAppLifecycleState): FfiAnalyticsLifecycleEvent? {
+        if (initialState == FfiAppLifecycleState.ACTIVE) coldBootWatchdog.onUiLaunched()
         val step = runCatching {
             engineProvider()?.settingsAnalyticsLifecycleOnMount(initialState)
         }.getOrNull()
@@ -267,7 +365,8 @@ class BayaanAnalyticsCoordinator(
         return emitted
     }
 
-    /** Flushes pending PostHog events and Sentry envelopes synchronously. */
+    /** Sends pending PostHog events and Sentry envelopes on the calling thread, never the main one. */
+    @WorkerThread
     fun flush() {
         val status = evaluatePolicy()
         if (status.isReadyToCapture) {
@@ -275,6 +374,17 @@ class BayaanAnalyticsCoordinator(
         }
         if (status.isSentryEnabled) {
             sentryClient.flushSync()
+        }
+    }
+
+    /** Sends pending PostHog events and Sentry envelopes in the background. */
+    fun flushAsync() {
+        val status = evaluatePolicy()
+        if (status.isReadyToCapture) {
+            postHogClient.flushAsync()
+        }
+        if (status.isSentryEnabled) {
+            sentryClient.flushAsync()
         }
     }
 
@@ -286,15 +396,52 @@ class BayaanAnalyticsCoordinator(
         coldBootWatchdog.close()
         postHogClient.close()
         sentryClient.close()
+        scope.cancel()
     }
 
     private fun applyPolicySideEffects(): FfiAnalyticsPolicyStatus {
         val status = recomputePolicy()
         postHogClient.setOptedOut(!status.canCapturePosthog)
-        if (!status.isSentryEnabled) {
+        if (status.isSentryEnabled) {
+            // Known before a crash: the crash handler must not wait for the database.
+            runCatching { resolveOrCreateDeviceId() }
+            sentryClient.flushAsync()
+        } else {
             sentryClient.purgePending()
         }
+        reportEarlierExits(isSentryEnabled = status.isSentryEnabled)
         return status
+    }
+
+    /** Reports the ANRs and native crashes of earlier launches, which no handler in the app can see. */
+    private fun reportEarlierExits(isSentryEnabled: Boolean) {
+        val readExits = processExitReader ?: return
+        if (!earlierExitsRead.compareAndSet(false, true)) return
+        scope.launch {
+            val engine = engineProvider() ?: return@launch
+            val exits = readExits()
+            val lastSeenMs = engine.getPreference(KEY_LAST_EXIT_MS)?.trim()?.trim('"')?.toLongOrNull()
+            val newestMs = maxOf(lastSeenMs ?: 0L, exits.maxOfOrNull { it.timestampMs } ?: 0L)
+            if (newestMs != lastSeenMs) {
+                engine.setPreference(KEY_LAST_EXIT_MS, newestMs.toString(), nowMsProvider())
+            }
+            // Exits from before the first launch of this version belong to the RN app.
+            if (!isSentryEnabled || lastSeenMs == null) return@launch
+            for (exit in newProcessExits(exits, lastSeenMs)) {
+                sentryClient.captureMessage(
+                    message = exit.reason.title,
+                    level = "fatal",
+                    tags = mapOf("exit_reason" to exit.reason.name, "process" to exit.processName),
+                    extra = buildMap {
+                        put("description", exit.description)
+                        put("importance", exit.importance.toString())
+                        put("pss_kb", exit.pssKb.toString())
+                        exit.readTrace()?.let { put("trace", it) }
+                    },
+                    timestampMs = exit.timestampMs,
+                )
+            }
+        }
     }
 
     private fun recomputePolicy(): FfiAnalyticsPolicyStatus = evaluatePolicy()
@@ -302,13 +449,21 @@ class BayaanAnalyticsCoordinator(
     private fun dispatchLifecycleEvent(event: FfiAnalyticsLifecycleEvent?) {
         when (event) {
             FfiAnalyticsLifecycleEvent.APP_OPENED -> {
+                sessionStartedAtMs = nowMsProvider()
+                sessionListenedMs.set(0L)
                 capture("app_opened")
                 sentryClient.startSession()
             }
             FfiAnalyticsLifecycleEvent.APP_BACKGROUNDED -> {
-                capture("app_backgrounded")
+                capture(
+                    "app_backgrounded",
+                    mapOf(
+                        "session_duration_ms" to nowMsProvider() - sessionStartedAtMs,
+                        "total_listen_ms" to sessionListenedMs.get(),
+                    ),
+                )
                 sentryClient.endSession(status = "exited")
-                flush()
+                flushAsync()
             }
             null -> Unit
         }
@@ -355,6 +510,8 @@ class BayaanAnalyticsCoordinator(
     companion object {
         private const val TAG = "BayaanAnalytics"
         const val KEY_DEVICE_ID = "analytics.device_id"
+        private const val KEY_LAST_EXIT_MS = "analytics.last_exit_ms"
+        private const val ADHKAR_SESSION_COMPLETED = "adhkar_session_completed"
 
         private val DEFAULT_TELEMETRY_CONFIG = FfiTelemetryConfig(
             posthogHost = "https://us.i.posthog.com",
@@ -368,7 +525,10 @@ class BayaanAnalyticsCoordinator(
             errorBoundaryMaxSessionRetries = 2u,
         )
 
-        /** Production convenience factory sharing [OkHttpClient] and [BayaanEngine]. */
+        /**
+         * Production convenience factory sharing [OkHttpClient] and [BayaanEngine]. Pass a
+         * [storageDir] that is not backed up, so events are not sent again from another device.
+         */
         fun create(
             engineProvider: () -> BayaanEngine?,
             okHttpClient: OkHttpClient,
@@ -376,6 +536,9 @@ class BayaanAnalyticsCoordinator(
             sentryDsn: String = "",
             buildAnalyticsEnabled: Boolean = !BuildConfig.DEBUG,
             onColdBootTimeout: (ColdBootTimeoutReport) -> Unit = {},
+            storageDir: File? = null,
+            proguardUuid: String = "",
+            processExitReader: (() -> List<ProcessExitRecord>)? = null,
         ): BayaanAnalyticsCoordinator = BayaanAnalyticsCoordinator(
             engineProvider = engineProvider,
             buildAnalyticsEnabled = buildAnalyticsEnabled,
@@ -383,6 +546,9 @@ class BayaanAnalyticsCoordinator(
             sentryDsn = sentryDsn,
             transport = OkHttpAnalyticsTransport(okHttpClient),
             onColdBootTimeout = onColdBootTimeout,
+            storageDir = storageDir,
+            proguardUuid = proguardUuid,
+            processExitReader = processExitReader,
         )
     }
 }

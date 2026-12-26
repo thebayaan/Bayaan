@@ -31,6 +31,8 @@ if [[ ! -d "${RN_DIR}" ]]; then
   echo "Set BAYAAN_RN_DIR to your local Bayaan origin/develop checkout." >&2
   exit 1
 fi
+# The links live in assets-linked/<sub>/, so a relative source would dangle there.
+RN_DIR="$(cd -- "${RN_DIR}" >/dev/null && pwd)"
 
 mkdir -p \
   "${OUT_DIR}/db" \
@@ -65,7 +67,6 @@ CORE_DBS=(
   "matching-ayah.db"
   "mutashabihat.db"
   "ayah-themes.db"
-  "timestamps.db"
 )
 
 for db in "${CORE_DBS[@]}"; do
@@ -97,6 +98,7 @@ for catalog in \
   reciterNamesAr.json \
   rewayat-slugs.json \
   surahInfo.json \
+  transliteration.json \
   quran-themes.json \
   quran-themes.ar.json; do
   link_if_exists "${RN_DIR}/data/${catalog}" "${OUT_DIR}/catalogs/${catalog}" || true

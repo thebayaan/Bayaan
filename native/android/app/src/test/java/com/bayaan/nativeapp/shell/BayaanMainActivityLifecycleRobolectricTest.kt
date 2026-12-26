@@ -8,13 +8,13 @@ import android.net.Uri
 import android.os.LocaleList
 import android.os.Looper
 import androidx.appcompat.app.AppCompatDelegate
-import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.os.LocaleListCompat
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.MainActivity
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.createMainThreadEmptyComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
 import com.bayaan.nativeapp.ui.navigation.BayaanRoutes
@@ -67,7 +67,7 @@ class BayaanMainActivityLifecycleRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createEmptyComposeRule()
+    val composeRule = createMainThreadEmptyComposeRule()
 
     @After
     fun tearDown() {
@@ -129,6 +129,28 @@ class BayaanMainActivityLifecycleRobolectricTest {
         activity.onConfigurationChanged(foldedConfig)
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, activity.requestedOrientation)
 
+        controller.pause().stop().destroy()
+    }
+
+    /**
+     * Before Android 15 the height leaves out the system bars. As a phone the tablet was turned upright again,
+     * where it was a tablet and free to turn, and so on.
+     */
+    @Test
+    fun aSmallTabletHeldSidewaysIsNotTurnedBack() {
+        attachSafeTestPlayer()
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        for ((width, height) in listOf(600 to 888, 960 to 528, 600 to 888)) {
+            activity.onConfigurationChanged(
+                Configuration(activity.resources.configuration).apply {
+                    screenWidthDp = width
+                    screenHeightDp = height
+                    smallestScreenWidthDp = 600
+                },
+            )
+            assertEquals("$width x $height", ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, activity.requestedOrientation)
+        }
         controller.pause().stop().destroy()
     }
 

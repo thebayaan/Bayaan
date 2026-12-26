@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.core
 
+import android.util.Log
 import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiUserDataDomain
 import com.bayaan.core.models.DownloadKind
@@ -17,10 +18,14 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -70,6 +75,12 @@ class BayaanDownloadsBridge(
                 }
             }
         }
+        // The repair reads the tafseer database, which exists once the engine is hydrated.
+        bridgeScope.launch {
+            nativeEngine.isHydrated.first { it }
+            runCatching { downloadExecutor.repairStoredEditions() }
+                .onFailure { err -> Log.w(TAG, "Could not repair downloaded editions", err) }
+        }
     }
 
     override fun close() {
@@ -80,20 +91,35 @@ class BayaanDownloadsBridge(
         _installed.value = nativeEngine.listInstalledEditionIds()
     }
 
+    private val _enqueueFailures = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    override val enqueueFailures: Flow<String> = _enqueueFailures.asSharedFlow()
+
     override fun enqueueEdition(identifier: String) {
         val clean = identifier.trim()
         if (clean.isEmpty()) return
         val wifiOnly = wifiOnlyProvider()
-        if (nativeEngine.isTafseerEditionId(clean)) {
-            downloadExecutor.enqueueTafseerEdition(
-                editionId = clean,
-                wifiOnlyOverride = wifiOnly,
-            )
-        } else {
-            downloadExecutor.enqueueTranslation(
-                editionId = clean,
-                wifiOnlyOverride = wifiOnly,
-            )
+        // Planning 114 tafseer chapters is too slow for the main thread.
+        bridgeScope.launch {
+            runCatching {
+                val isTafseer = nativeEngine.isTafseerEditionId(clean)
+                val name = downloadExecutor.editionDisplayName(clean, isTafseer)
+                if (isTafseer) {
+                    downloadExecutor.enqueueTafseerEdition(
+                        editionId = clean,
+                        titlePrefix = name ?: "Tafseer $clean",
+                        wifiOnlyOverride = wifiOnly,
+                    )
+                } else {
+                    downloadExecutor.enqueueTranslation(
+                        editionId = clean,
+                        title = name ?: clean,
+                        wifiOnlyOverride = wifiOnly,
+                    )
+                }
+            }.onFailure { err ->
+                Log.w(TAG, "Could not start the download of edition '$clean'", err)
+                _enqueueFailures.tryEmit(clean)
+            }
         }
     }
 
@@ -108,17 +134,18 @@ class BayaanDownloadsBridge(
                     projection.taskId.startsWith("tafseer:$clean:")
             }
             .map { it.taskId }
-        matchingTaskIds.forEach { downloadExecutor.cancel(it) }
-        nativeEngine.deleteDownloadedEdition(clean)
+        if (matchingTaskIds.isNotEmpty()) downloadExecutor.cancelAll(matchingTaskIds)
+        downloadExecutor.removeEdition(clean) { nativeEngine.deleteDownloadedEdition(clean) }
         refreshInstalledFromRust()
     }
 
     override fun pause(id: String) {
         if (id.startsWith(TAFSEER_GROUP_PREFIX)) {
             val editionId = id.removePrefix(TAFSEER_GROUP_PREFIX)
-            tafseerTaskIdsForEdition(editionId)
-                .filter { downloadExecutor.tasks.value[it]?.isActive == true }
-                .forEach { downloadExecutor.pause(it) }
+            val tasks = downloadExecutor.tasks.value
+            downloadExecutor.pauseAll(
+                tafseerTaskIdsForEdition(editionId).filter { tasks[it]?.isActive == true },
+            )
         } else {
             downloadExecutor.pause(id)
         }
@@ -127,12 +154,13 @@ class BayaanDownloadsBridge(
     override fun resume(id: String) {
         if (id.startsWith(TAFSEER_GROUP_PREFIX)) {
             val editionId = id.removePrefix(TAFSEER_GROUP_PREFIX)
-            tafseerTaskIdsForEdition(editionId)
-                .filter {
-                    val state = downloadExecutor.tasks.value[it]?.state
+            val tasks = downloadExecutor.tasks.value
+            downloadExecutor.resumeAll(
+                tafseerTaskIdsForEdition(editionId).filter {
+                    val state = tasks[it]?.state
                     state == RustDownloadState.PAUSED || state == RustDownloadState.FAILED
-                }
-                .forEach { downloadExecutor.resume(it) }
+                },
+            )
         } else {
             downloadExecutor.resume(id)
         }
@@ -141,7 +169,9 @@ class BayaanDownloadsBridge(
     override fun cancel(id: String) {
         if (id.startsWith(TAFSEER_GROUP_PREFIX)) {
             val editionId = id.removePrefix(TAFSEER_GROUP_PREFIX)
-            tafseerTaskIdsForEdition(editionId).forEach { downloadExecutor.cancel(it) }
+            downloadExecutor.cancelAll(tafseerTaskIdsForEdition(editionId))
+            // Waits for an import that may be running, so not on the caller's thread.
+            bridgeScope.launch { downloadExecutor.discardStagedTafseer(editionId) }
         } else {
             downloadExecutor.cancel(id)
         }
@@ -149,17 +179,12 @@ class BayaanDownloadsBridge(
 
     private fun tafseerTaskIdsForEdition(editionId: String): List<String> =
         downloadExecutor.tasks.value.values
-            .filter { projection ->
-                projection.kind == DownloadKind.TAFSEER_CHAPTER &&
-                    (
-                        BayaanDownloadExecutor.parseMetadataString(projection.metadataJson, "edition_id") == editionId ||
-                            projection.taskId.startsWith("tafseer:$editionId:")
-                        )
-            }
+            .filter { BayaanDownloadExecutor.tafseerEditionIdOf(it) == editionId }
             .map { it.taskId }
 
     internal companion object {
         const val TAFSEER_GROUP_PREFIX: String = "tafseer_group:"
+        private const val TAG = "BayaanDownloadsBridge"
         private const val DEFAULT_CHAPTER_ESTIMATE_BYTES: Long = 24_576L
 
         internal fun buildUiTasks(items: Map<String, DownloadTaskProjection>): List<DownloadTask> {
@@ -168,10 +193,7 @@ class BayaanDownloadsBridge(
 
             val tafseerByEdition = visible
                 .filter { it.kind == DownloadKind.TAFSEER_CHAPTER }
-                .groupBy { projection ->
-                    BayaanDownloadExecutor.parseMetadataString(projection.metadataJson, "edition_id")
-                        ?: projection.taskId.removePrefix("tafseer:").substringBefore(':')
-                }
+                .groupBy { BayaanDownloadExecutor.tafseerEditionIdOf(it).orEmpty() }
 
             for ((editionId, chapters) in tafseerByEdition) {
                 val updatedAt = chapters.maxOfOrNull { it.updatedAtMs } ?: 0L
@@ -200,14 +222,18 @@ class BayaanDownloadsBridge(
             chapters: List<DownloadTaskProjection>,
         ): DownloadTask {
             val completed = chapters.filter { it.state == RustDownloadState.COMPLETED }
-            val completedCount = completed.size
+            // A download starts with every missing chapter, so an untracked one is already here:
+            // an earlier process fetched it.
             val totalChapters = chapters.size.coerceAtLeast(TOTAL_SURAHS)
-            val downloadedBytes = chapters.sumOf { it.bytesDone.coerceAtLeast(0L) }
-            val avgBytes = if (completedCount > 0) {
-                (completed.sumOf { it.bytesDone.coerceAtLeast(0L) } / completedCount).coerceAtLeast(1L)
+            val untrackedCount = totalChapters - chapters.size
+            val completedCount = completed.size + untrackedCount
+            val avgBytes = if (completed.isNotEmpty()) {
+                (completed.sumOf { it.bytesDone.coerceAtLeast(0L) } / completed.size).coerceAtLeast(1L)
             } else {
                 DEFAULT_CHAPTER_ESTIMATE_BYTES
             }
+            val downloadedBytes =
+                chapters.sumOf { it.bytesDone.coerceAtLeast(0L) } + untrackedCount * avgBytes
             val remaining = (totalChapters - completedCount).coerceAtLeast(0)
             val totalBytes = if (remaining == 0 && downloadedBytes > 0L) {
                 downloadedBytes

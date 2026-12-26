@@ -1,0 +1,8 @@
+"Error" = "خطأ";
+"OK" = "حسنًا";
+"No shared content found." = "لم يتم العثور على محتوى مشارك.";
+"Shared storage container is unavailable." = "مساحة التخزين المشتركة غير متاحة.";
+"Bayaan can only import audio files." = "يمكن لبيان استيراد الملفات الصوتية فقط.";
+"Unable to process the shared content." = "تعذّرت معالجة المحتوى المشارك.";
+"Unable to save shared content for Bayaan." = "تعذّر حفظ المحتوى المشارك في بيان.";
+"Unable to open Bayaan." = "تعذّر فتح بيان.";

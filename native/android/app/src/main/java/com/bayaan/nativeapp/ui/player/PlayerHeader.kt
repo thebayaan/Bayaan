@@ -50,12 +50,12 @@ import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SurahMeta
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
-import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.AndroidOptionsSurfacePolicy
 import com.bayaan.nativeapp.ui.components.BayaanAdaptiveOptionsHost
 import com.bayaan.nativeapp.ui.components.BayaanMenuEntry
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.MenuTriggerKind
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.mushaf.MushafFontLoader
@@ -84,16 +84,19 @@ internal fun rememberSurahQcfCalligraphyGlyph(surah: SurahMeta?): String? {
             value = null
             return@produceState
         }
-        value = runCatching {
-            repository.getPageDecorations(
-                script = MushafScript.MADANI_1421,
-                rewayah = RewayahId.HAFS,
-                pageNumber = surah.startPage,
-            )?.surahBanners
+        // The name of 18 surahs is at the foot of the page before their first verse.
+        value = listOf(surah.startPage, surah.startPage - 1).filter { it > 0 }.firstNotNullOfOrNull { page ->
+            runCatching {
+                repository.getPageDecorations(
+                    script = MushafScript.MADANI_1421,
+                    rewayah = RewayahId.HAFS,
+                    pageNumber = page,
+                )
+            }.getOrNull()?.surahBanners
                 ?.firstOrNull { it.surahNumber.toInt() == surah.id }
                 ?.qcfCalligraphyChar
                 ?.takeIf { it.isNotEmpty() }
-        }.getOrNull()
+        }
     }
     return glyph
 }
@@ -200,14 +203,13 @@ internal fun SurahCalligraphyLabel(
  *   `0.dp` shadow, `0.dp` tonal elevation, `1.dp` `text @ 10%` border — matching `develop-ref`
  *   `PlayerContent/index.tsx:337-347`, NO fake iOS Liquid Glass blur).
  * - Left `44.dp` circular Material ripple button (`ChevronDown` to dismiss).
- * - Center Surah QCF calligraphy (`surah-name-qcf.ttf` via Rust decorations), `"Queue"` when queue
- *   mode is active, or track title for non-Quran audio.
+ * - Center Surah QCF calligraphy (`surah-name-qcf.ttf` via Rust decorations), or track title for
+ *   non-Quran audio.
  * - Right `44.dp` circular Material ripple button (`MoreHorizontal` for player options).
  */
 @Composable
 fun PlayerHeaderOverlay(
     track: AudioTrack?,
-    showQueueTitle: Boolean,
     onClose: () -> Unit,
     onOptions: () -> Unit,
     modifier: Modifier = Modifier,
@@ -215,19 +217,13 @@ fun PlayerHeaderOverlay(
     optionsMenuEntries: List<BayaanMenuEntry> = emptyList(),
     onSelectOption: ((String) -> Unit)? = null,
     onDismissOptionsMenu: (() -> Unit)? = null,
+    showOptions: Boolean = true,
+    /** Replaces the title of a track that has no surah. */
+    title: String? = null,
 ) {
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val configuration = LocalConfiguration.current
-    val isTablet = AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
-    val useTabletDropdown = AndroidOptionsSurfacePolicy.useNativeDropdownMenu(
-        isTablet = isTablet,
-        trigger = MenuTriggerKind.TAP,
-    ) && optionsMenuEntries.isNotEmpty()
     val surah = remember(track?.surah) { track?.surah?.let { id -> RustQuranMetadata.surahById(id) } }
 
     Surface(
@@ -237,7 +233,7 @@ fun PlayerHeaderOverlay(
         contentColor = colors.text,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
-        border = BorderStroke(1.dp, colors.text(0.10f)),
+        border = BorderStroke(Dp.Hairline, colors.text(0.10f)),
     ) {
         Box(
             modifier = Modifier
@@ -251,32 +247,23 @@ fun PlayerHeaderOverlay(
                 contentDescription = strings.get("player:a11y.closePlayer", fallback = "Close player"),
                 onClick = onClose,
                 modifier = Modifier.align(Alignment.CenterStart),
+                iconSize = 22.dp,
+                hasFill = false,
             )
 
             when {
-                showQueueTitle -> {
-                    Text(
-                        text = strings.get("player:panes.queue", fallback = "Queue"),
-                        style = type.style(16f, FontWeight.Bold),
-                        color = colors.text,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(max = 200.dp),
-                    )
-                }
                 surah != null -> {
                     SurahCalligraphyLabel(
                         surah = surah,
                         textColor = colors.text,
-                        height = 38.dp,
+                        height = 25.dp,
                         maxWidth = 200.dp,
-                        fallbackFontSizeSp = 22f,
+                        fallbackFontSizeSp = 18f,
                     )
                 }
                 else -> {
                     Text(
-                        text = track?.title.orEmpty(),
+                        text = title ?: track?.title.orEmpty(),
                         style = type.style(16f, FontWeight.Bold),
                         color = colors.text,
                         maxLines = 1,
@@ -287,42 +274,77 @@ fun PlayerHeaderOverlay(
                 }
             }
 
-            val moreOptionsLabel = strings.get("player:a11y.moreOptions", fallback = "More options")
-            if (useTabletDropdown && onSelectOption != null && onDismissOptionsMenu != null) {
-                BayaanAdaptiveOptionsHost(
-                    expanded = optionsMenuExpanded,
-                    onDismissRequest = onDismissOptionsMenu,
-                    entries = optionsMenuEntries,
-                    onSelect = onSelectOption,
-                    title = moreOptionsLabel,
-                    trigger = MenuTriggerKind.TAP,
-                    isTabletOverride = true,
+            if (showOptions) {
+                PlayerMoreButton(
+                    onOptions = onOptions,
+                    menuExpanded = optionsMenuExpanded,
+                    menuEntries = optionsMenuEntries,
+                    onSelectOption = onSelectOption,
+                    onDismissMenu = onDismissOptionsMenu,
                     modifier = Modifier.align(Alignment.CenterEnd),
-                ) {
-                    HeaderCircleAction(
-                        icon = BayaanIcon.MoreHorizontal,
-                        contentDescription = moreOptionsLabel,
-                        onClick = onOptions,
-                    )
-                }
-            } else {
-                HeaderCircleAction(
-                    icon = BayaanIcon.MoreHorizontal,
-                    contentDescription = moreOptionsLabel,
-                    onClick = onOptions,
-                    modifier = Modifier.align(Alignment.CenterEnd),
+                    hasFill = false,
                 )
             }
         }
     }
 }
 
+/** The "..." of the track: a menu on the button on tablets, else [onOptions] opens the sheet. */
 @Composable
-private fun HeaderCircleAction(
+internal fun PlayerMoreButton(
+    onOptions: () -> Unit,
+    menuExpanded: Boolean,
+    menuEntries: List<BayaanMenuEntry>,
+    onSelectOption: ((String) -> Unit)?,
+    onDismissMenu: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    hasFill: Boolean = true,
+) {
+    val configuration = LocalConfiguration.current
+    val isTablet = TabletLayout.isTablet(configuration)
+    val useTabletDropdown = AndroidOptionsSurfacePolicy.useNativeDropdownMenu(
+        isTablet = isTablet,
+        trigger = MenuTriggerKind.TAP,
+    ) && menuEntries.isNotEmpty()
+    val label = LocalBayaanStrings.current.get("player:a11y.moreOptions", fallback = "More options")
+    if (useTabletDropdown && onSelectOption != null && onDismissMenu != null) {
+        BayaanAdaptiveOptionsHost(
+            expanded = menuExpanded,
+            onDismissRequest = onDismissMenu,
+            entries = menuEntries,
+            onSelect = onSelectOption,
+            title = label,
+            trigger = MenuTriggerKind.TAP,
+            isTabletOverride = true,
+            modifier = modifier,
+        ) {
+            HeaderCircleAction(
+                icon = BayaanIcon.MoreHorizontal,
+                contentDescription = label,
+                onClick = onOptions,
+                hasFill = hasFill,
+            )
+        }
+    } else {
+        HeaderCircleAction(
+            icon = BayaanIcon.MoreHorizontal,
+            contentDescription = label,
+            onClick = onOptions,
+            modifier = modifier,
+            hasFill = hasFill,
+        )
+    }
+}
+
+@Composable
+internal fun HeaderCircleAction(
     icon: BayaanIcon,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    iconSize: Dp = 18.dp,
+    /** On a card React Native's button has the card's own colour, so it shows no edge. */
+    hasFill: Boolean = true,
 ) {
     val colors = Bayaan.colors
     val rippleIndication = remember { ripple(bounded = true, radius = 22.dp) }
@@ -330,7 +352,7 @@ private fun HeaderCircleAction(
         modifier = modifier
             .size(BayaanDimens.GlassButton)
             .clip(CircleShape)
-            .background(colors.text(0.06f), CircleShape)
+            .background(if (hasFill) colors.text(0.06f) else Color.Transparent, CircleShape)
             .semantics { this.contentDescription = contentDescription }
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
@@ -344,7 +366,7 @@ private fun HeaderCircleAction(
             icon = icon,
             contentDescription = null,
             tint = colors.text,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }

@@ -199,6 +199,11 @@ fn synthetic_reload_assets_dir_and_content_engines() {
     assert_eq!(report.adhkar_count, 3);
     assert!(report.reciters_loaded);
     assert_eq!(report.reciters_count, 2);
+    // @ai-start
+    assert_eq!(report.bundled_translations_imported, 0);
+    assert_eq!(engine.import_bundled_editions(None).expect("editions"), 2);
+    let report = engine.asset_status().expect("status");
+    // @ai-end
     assert_eq!(report.bundled_translations_imported, 1);
     assert_eq!(report.bundled_tafaseer_imported, 1);
     assert_eq!(engine.translate("common:ok".into()), "Reloaded OK");
@@ -391,6 +396,14 @@ fn synthetic_reload_assets_dir_and_content_engines() {
     );
 
     // 5. Recommended content (Arabic needs_translation=false)
+    // @ai-start
+    // An edition counts as installed once all 114 surahs are saved.
+    for surah in 3..=114u16 {
+        engine
+            .import_tafseer_chapter_json("16".into(), surah, r#"{"tafsirs":[]}"#.into())
+            .expect("import rest");
+    }
+    // @ai-end
     let rec_ar = engine
         .get_recommended_content(LanguageCode::Ar)
         .expect("rec ar");
@@ -681,7 +694,12 @@ fn synthetic_user_db_v2_and_rk_storage_migration() {
         .expect("rk migration");
     assert_eq!(rk_report.favorite_reciters_imported, 1);
 
-    let json_report = engine
+    // @ai-start
+    // In a database of its own: a finished import does not take in key-value data again, which
+    // would bring back what the user has removed since.
+    let json_engine = BayaanEngine::in_memory().expect("in-memory engine");
+    // @ai-end
+    let json_report = json_engine
         .migrate_rn_v2_json(
             r#"{"extra_preferences":{"migratedKey":"true"},"migrated_at_ms":1000}"#.into(),
         )

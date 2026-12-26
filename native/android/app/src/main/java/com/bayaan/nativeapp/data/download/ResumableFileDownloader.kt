@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.data.download
 
+import android.system.ErrnoException
+import android.system.OsConstants
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -8,8 +10,11 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import okhttp3.Call
@@ -60,11 +65,15 @@ sealed interface TransferResult {
  *   cooperative pause/cancel checks, and forwarding byte progress / HTTP status back to Rust.
  */
 class ResumableFileDownloader(
-    private val okHttpClient: OkHttpClient,
+    okHttpClient: OkHttpClient,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val progressEmitIntervalMs: Long = 100L,
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
+    // The file on disk is the copy to keep; the shared HTTP cache would store every byte twice.
+    private val transferClient: OkHttpClient =
+        if (okHttpClient.cache == null) okHttpClient else okHttpClient.newBuilder().cache(null).build()
+
     /**
      * Streams [url] into [partFile] (supporting HTTP `Range` resume when [partFile] already holds
      * bytes). Never verifies SHA-256 and never promotes to the final path — Rust `DownloadCoordinator`
@@ -91,6 +100,8 @@ class ResumableFileDownloader(
             }
 
             val existingBytes = if (partFile.isFile) partFile.length().coerceAtLeast(0L) else 0L
+            // Marks the file as in use for BayaanDownloadExecutor.sweepOrphans.
+            if (existingBytes > 0L) partFile.setLastModified(System.currentTimeMillis())
             val request = try {
                 Request.Builder()
                     .url(url)
@@ -109,8 +120,17 @@ class ResumableFileDownloader(
                 )
             }
 
+            val call = transferClient.newCall(request)
+            // A read that waits for the network does not see coroutine cancellation by itself.
+            val abortOnCancel = launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    call.cancel()
+                }
+            }
             try {
-                val response = okHttpClient.newCall(request).awaitResponse()
+                val response = call.awaitResponse()
                 val outcome = response.use { res ->
                     if (res.code == HTTP_RANGE_NOT_SATISFIABLE && existingBytes > 0L && !resetAfter416) {
                         partFile.delete()
@@ -133,6 +153,12 @@ class ResumableFileDownloader(
                     )
 
                     val isResumed206 = res.code == HTTP_PARTIAL_CONTENT && existingBytes > 0L
+                    if (isResumed206 && partFile.length() != existingBytes && !resetAfter416) {
+                        // The kept bytes changed since the request; this range no longer fits them.
+                        partFile.delete()
+                        resetAfter416 = true
+                        return@use null
+                    }
                     val startOffset = if (isResumed206) existingBytes else 0L
                     if (!isResumed206 && partFile.exists()) {
                         partFile.delete()
@@ -241,9 +267,11 @@ class ResumableFileDownloader(
                 // a closed socket) instead of misclassifying as a transient transfer failure.
                 coroutineContext.ensureActive()
                 return@withContext TransferResult.Failed(
-                    errorCode = "network_io",
+                    errorCode = if (isDiskFull(err)) DISK_FULL else "network_io",
                     message = err.message ?: "Network error during download",
                 )
+            } finally {
+                abortOnCancel.cancel()
             }
         }
 
@@ -302,3 +330,13 @@ class ResumableFileDownloader(
         }
     }
 }
+
+/** The failure Rust does not retry: trying again makes no room. */
+internal const val DISK_FULL = "disk_full"
+
+internal fun isDiskFull(error: Throwable): Boolean =
+    generateSequence(error) { it.cause }.take(8).any { cause ->
+        (cause as? ErrnoException)?.errno == OsConstants.ENOSPC ||
+            cause.message.orEmpty().contains("ENOSPC") ||
+            cause.message.orEmpty().contains("No space left")
+    }

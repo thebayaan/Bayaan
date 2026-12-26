@@ -27,10 +27,10 @@ native/
 │   ├── BayaanWidgets/         # Home/Lock Screen widgets, Control Center, Live Activities
 │   ├── ShareExtension/        # Native Share Extension
 │   ├── Sources/               # SwiftUI / UIKit presentation layer & UniFFI bridge
-│   └── Tests/                 # 167 SwiftPM + live Rust UniFFI tests (11 suites) + 8 XCUITest suites
+│   └── Tests/                 # SwiftPM + live Rust UniFFI tests, XCUITest suites
 ├── android/
 │   ├── settings.gradle.kts    # Gradle 8.11.1 / AGP 8.9 / Kotlin 2.1.20 (`:app`, opt-in `:benchmark`)
-│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, 599 tests (74 suites)
+│   ├── app/                   # Native Jetpack Compose Material 3 app, Media3, Android Auto, 12 Glance widgets, RN v2 migrator, JVM & Robolectric tests
 │   └── benchmark/             # Physical-device Macrobenchmark module (`ColdStartupBenchmark`, `MushafScrollBenchmark`)
 ├── docs/                      # Architecture, verified schemas, UI spec, Android parity matrix, reviewer guide
 ├── licenses/                  # Third-party license notices (GPL-3.0, NPL-1.2, MIT)
@@ -82,6 +82,10 @@ Prerequisites: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `
 open ios/Bayaan.xcodeproj
 ```
 
+The live reciter catalogue is off until the build sets `BAYAAN_API_KEY`. Release builds pass
+`BAYAAN_API_KEY=...` as an `xcodebuild` build setting, and `BAYAAN_KILLSWITCH_URL=...` to be able to
+switch the backend off remotely. A blank value means off.
+
 ### 4. Build & Verify the Native Android App (Linux / Android SDK 36 + NDK r27)
 
 Prerequisites: JDK 17, Android SDK 35/36, NDK r27 (`27.2.12479018`), `rustup target add aarch64-linux-android x86_64-linux-android`, and `cargo-ndk`.
@@ -100,12 +104,50 @@ cargo ndk --platform 24 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs \
 (cd android && ./gradlew testDebugUnitTest lintDebug assembleRelease bundleRelease)
 ```
 
+A release build that reports crashes (`BAYAAN_SENTRY_DSN`) also needs `BAYAAN_PROGUARD_UUID`, a new UUID for each build. Upload the mapping under the same UUID, otherwise the stack traces stay obfuscated:
+
+```bash
+sentry-cli upload-proguard --uuid "$BAYAAN_PROGUARD_UUID" android/app/build/outputs/mapping/release/mapping.txt
+```
+
 ### 5. Source-Tree Zero-RN Audits (iOS & Android)
 
 ```bash
 ./scripts/audit-zero-rn.sh
 ./scripts/audit-android-zero-rn.sh --source-only
 ```
+
+### 6. Use the Running Apps (Emulator & Simulator)
+
+`.github/workflows/native.yml` opens both apps after every push and uses them the way a person does. The
+same scripts run on your own machine; each explains its options and prerequisites at the top.
+
+| Script | What it does |
+| --- | --- |
+| `smoke-android.sh`, `smoke-ios.sh` | Opens every main screen, also in Arabic, in the dark, with large text and on a tablet, and saves a picture of each. |
+| `walk-android.py`, `walk-ios.sh` | Plays, reads, bookmarks, takes notes, highlights, searches, makes a playlist, restarts, and checks what the screen shows. On iOS the flows are the UI tests `AppWalk*UITests`. |
+| `interrupt-android.py` | Phone calls, an alarm, unplugged headphones, headset buttons, a lost network and a killed app during playback. |
+| `walk-android-<part>.py`, `AppWalk<Part>UITests` | Longer walks through one part of the app each: browsing, listening, reading, adhkar and widgets, hard conditions such as a full disk. |
+| `walk-android-monkey.py` | Random taps, swipes and keys that look for crashes. |
+| `walk-android-memory.py` | The same action many times over, such as 120 page turns, to see whether memory, threads or open files keep growing. |
+| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
+
+The longer ones are in `.github/workflows/native-on-request.yml` and do not run after every push. A push
+starts them when its message asks for them. Once the file is on `main`, GitHub's Actions page starts them
+too; write the names there without brackets.
+
+| In the message | What starts |
+| --- | --- |
+| `[android-walks]`, `[ios-walks]` | All longer walks; `[android-walks-browse]` or `[ios-walks-browse]` starts only that part. |
+| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, and on iOS 17 and 18. iOS 18 also gets touches beside the floating bars and a swipe through a sheet, where it behaves unlike iOS 26. |
+| `[android-store]` | The bundle for Google Play: built, audited, and run with its code for phones. |
+| `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. For iOS this only builds both apps. |
+| `[compare-android]`, `[compare-ios]` | Pictures of the same screens in both apps, to look at side by side. |
+| `[upgrade-lab] [disk]` | The same with a full disk only. The published APK holds arm64 code only and does not start on this emulator. |
+| `[upgrade-lab-ios-run]` | The update on an iPhone simulator, with the apps built last. |
+
+Every run keeps its pictures as an artifact. A walk can pass while the text in a picture is broken, so
+look at them before a release.
 
 ## Documentation
 

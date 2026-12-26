@@ -1,12 +1,8 @@
 package com.bayaan.nativeapp.data.download
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.util.Log
-import androidx.compose.runtime.Immutable
-import androidx.work.Constraints
-import androidx.work.ExistingWorkPolicy
-import androidx.work.NetworkType
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiEngineEvent
@@ -18,21 +14,26 @@ import com.bayaan.core.models.DownloadSpec
 import com.bayaan.core.models.DownloadState
 import com.bayaan.core.models.DownloadStatus
 import com.bayaan.core.models.OrphanSweepPlan
+import com.bayaan.nativeapp.core.downloadedSurahFile
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import java.io.Closeable
 import java.io.File
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,153 +42,6 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.OkHttpClient
-
-/**
- * Thin Compose-stable projection over Rust's canonical [DownloadStatus] + display label.
- * Zero download state-machine or URL/path rules live in Kotlin.
- */
-@Immutable
-data class DownloadTaskProjection(
-    val taskId: String,
-    val kind: DownloadKind,
-    val state: DownloadState,
-    val bytesDone: Long,
-    val bytesTotal: Long?,
-    val attempt: Int,
-    val retryAfterMs: Long?,
-    val errorCode: String?,
-    val errorMessage: String?,
-    val finalPath: String,
-    val updatedAtMs: Long,
-    val title: String = taskId,
-    val subtitle: String = "",
-    val metadataJson: String = "",
-) {
-    val progress: Float
-        get() = when {
-            state == DownloadState.COMPLETED -> 1f
-            bytesTotal != null && bytesTotal > 0L ->
-                (bytesDone.toFloat() / bytesTotal.toFloat()).coerceIn(0f, 1f)
-            else -> 0f
-        }
-
-    val isActive: Boolean
-        get() = state == DownloadState.PENDING ||
-            state == DownloadState.DOWNLOADING ||
-            state == DownloadState.VERIFYING
-
-    val isTerminal: Boolean
-        get() = state == DownloadState.COMPLETED ||
-            state == DownloadState.FAILED ||
-            state == DownloadState.CANCELLED
-
-    companion object {
-        fun fromFfi(
-            status: DownloadStatus,
-            title: String = status.taskId,
-            subtitle: String = "",
-            metadataJson: String = "",
-        ): DownloadTaskProjection = DownloadTaskProjection(
-            taskId = status.taskId,
-            kind = status.kind,
-            state = status.state,
-            bytesDone = status.bytesDone.toLong(),
-            bytesTotal = status.bytesTotal?.toLong(),
-            attempt = status.attempt.toInt(),
-            retryAfterMs = status.retryAfterMs?.toLong(),
-            errorCode = status.errorCode,
-            errorMessage = status.errorMessage,
-            finalPath = status.finalPath,
-            updatedAtMs = status.updatedAtMs,
-            title = title,
-            subtitle = subtitle,
-            metadataJson = metadataJson,
-        )
-    }
-}
-
-/** Unique-work conflict policy for [DownloadWorkScheduler.enqueue]. */
-enum class DownloadEnqueuePolicy {
-    /** Keep any existing queued or running unique work for the task. */
-    KEEP,
-    /** Replace existing unique work (explicit user resume/re-enqueue). */
-    REPLACE,
-    /**
-     * Chain delayed retry work after the currently executing worker returns cleanly so
-     * re-scheduling a retry from inside [AssetDownloadWorker.doWork] never self-cancels.
-     */
-    APPEND_OR_REPLACE,
-}
-
-/** Abstraction over AndroidX [WorkManager] so [BayaanDownloadExecutor] is 100% unit-testable on JVM. */
-interface DownloadWorkScheduler {
-    fun enqueue(
-        spec: DownloadSpec,
-        title: String,
-        requireUnmetered: Boolean,
-        initialDelayMs: Long = 0L,
-        policy: DownloadEnqueuePolicy = DownloadEnqueuePolicy.KEEP,
-        subtitle: String = "",
-    )
-
-    fun cancel(taskId: String)
-}
-
-/** Production [DownloadWorkScheduler] dispatching [AssetDownloadWorker] via [WorkManager]. */
-class WorkManagerDownloadScheduler(
-    context: Context,
-) : DownloadWorkScheduler {
-    private val appContext: Context = context.applicationContext
-    private val workManager: WorkManager by lazy { WorkManager.getInstance(appContext) }
-
-    override fun enqueue(
-        spec: DownloadSpec,
-        title: String,
-        requireUnmetered: Boolean,
-        initialDelayMs: Long,
-        policy: DownloadEnqueuePolicy,
-        subtitle: String,
-    ) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(
-                if (requireUnmetered) NetworkType.UNMETERED else NetworkType.CONNECTED,
-            )
-            .build()
-
-        val requestBuilder = OneTimeWorkRequestBuilder<AssetDownloadWorker>()
-            .setConstraints(constraints)
-            .addTag(AssetDownloadWorker.WORK_TAG_ALL)
-            .addTag(spec.kind.name)
-            .setInputData(
-                AssetDownloadWorker.buildInputData(
-                    spec = spec,
-                    title = title,
-                    subtitle = subtitle,
-                    requireUnmetered = requireUnmetered,
-                ),
-            )
-
-        if (initialDelayMs > 0L) {
-            requestBuilder.setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
-        }
-
-        val existingPolicy = when (policy) {
-            DownloadEnqueuePolicy.KEEP -> ExistingWorkPolicy.KEEP
-            DownloadEnqueuePolicy.REPLACE -> ExistingWorkPolicy.REPLACE
-            DownloadEnqueuePolicy.APPEND_OR_REPLACE -> ExistingWorkPolicy.APPEND_OR_REPLACE
-        }
-
-        workManager.enqueueUniqueWork(
-            AssetDownloadWorker.uniqueWorkName(spec.taskId),
-            existingPolicy,
-            requestBuilder.build(),
-        )
-    }
-
-    override fun cancel(taskId: String) {
-        workManager.cancelUniqueWork(AssetDownloadWorker.uniqueWorkName(taskId))
-    }
-}
 
 /**
  * Thin Android WorkManager + OkHttp download executor strictly driven by Rust's
@@ -200,15 +54,17 @@ class WorkManagerDownloadScheduler(
  *   back into Rust `downloadOnProgress` / `downloadOnCompleted` / `downloadOnFailed`.
  */
 class BayaanDownloadExecutor(
-    private val engineProvider: () -> BayaanEngine,
+    internal val engineProvider: () -> BayaanEngine,
     val documentsDir: File,
     val cachesDir: File,
     private val scheduler: DownloadWorkScheduler,
     private val okHttpClient: OkHttpClient,
     engineEvents: SharedFlow<FfiEngineEvent>? = null,
-    private val onFileCommitted: ((spec: DownloadSpec, finalPath: String) -> Unit)? = null,
+    internal val onFileCommitted: ((spec: DownloadSpec, finalPath: String) -> Unit)? = null,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     scope: CoroutineScope? = null,
+    private val onSurahDownloadStarted: ((surahId: Int, reciterId: String) -> Unit)? = null,
+    private val hasNoNetwork: () -> Boolean = { false },
 ) : DownloadCoordinatorBridge, Closeable {
 
     private val executorJob = SupervisorJob(scope?.coroutineContext?.get(Job))
@@ -216,22 +72,62 @@ class BayaanDownloadExecutor(
         executorJob + ioDispatcher + kotlinx.coroutines.CoroutineExceptionHandler { _, _ -> },
     )
 
-    private val specsByTaskId = ConcurrentHashMap<String, DownloadSpec>()
-    private val titlesByTaskId = ConcurrentHashMap<String, Pair<String, String>>()
-    private val wifiOverrideByTaskId = ConcurrentHashMap<String, Boolean>()
-    private val pausedTaskIds: MutableSet<String> =
+    internal val specsByTaskId = ConcurrentHashMap<String, DownloadSpec>()
+    internal val titlesByTaskId = ConcurrentHashMap<String, Pair<String, String>>()
+    internal val wifiOverrideByTaskId = ConcurrentHashMap<String, Boolean>()
+    internal val pausedTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+
+    /** Whether a download was queued with a batch (`true`) or chosen by itself since (`false`). */
+    internal val batchMarks = ConcurrentHashMap<String, Boolean>()
     private val cancelledTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
     private val retryScheduledTaskIds: MutableSet<String> =
         Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
+    private val waitingForNetworkTaskIds: MutableSet<String> =
+        Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    private var networkWatch: Closeable? = null
+
+    private val runTokens = ConcurrentHashMap<String, Long>()
+    private val lastRunToken = AtomicLong(0L)
+
     private val stateLock = Any()
 
-    private val _tasks = MutableStateFlow<Map<String, DownloadTaskProjection>>(emptyMap())
+    /**
+     * Held while downloaded text goes into SQLite or its files are removed, so a deleted edition
+     * cannot come back from an import that was still running. Taken before [stateLock], never
+     * after it, and never on the main thread: importing an edition can take many seconds.
+     */
+    private val importLock = Any()
+
+    internal val _tasks = MutableStateFlow<Map<String, DownloadTaskProjection>>(emptyMap())
     val tasks: StateFlow<Map<String, DownloadTaskProjection>> = _tasks.asStateFlow()
 
+    private val _failures = MutableSharedFlow<DownloadTaskProjection>(extraBufferCapacity = 64)
+
+    /** Surah downloads that failed for good; retries, pauses and cancels are not reported. */
+    val failures: SharedFlow<DownloadTaskProjection> = _failures.asSharedFlow()
+
+    private val createdAtMs: Long = System.currentTimeMillis()
+    internal val pendingStore =
+        PendingDownloadStore(File(documentsDir, "downloads/pending-downloads.json"))
+    internal val pendingLock = Any()
+    private val pendingChanges = Channel<Unit>(Channel.CONFLATED)
+    private var pendingStates: Map<String, PendingDownloadState> = emptyMap()
+    internal var pendingRestored = false
+
     init {
+        executorScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            for (change in pendingChanges) savePendingDownloads()
+        }
+        executorScope.launch { restorePendingDownloads() }
+        scheduler.onEnqueueFailed { taskId, err ->
+            executorScope.launch {
+                Log.w(TAG, "The download '$taskId' could not be queued", err)
+                onWorkerFailed(taskId, DISK_FULL, err.message ?: "The download could not be queued", null)
+            }
+        }
         if (engineEvents != null) {
             executorScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 engineEvents.collect { event ->
@@ -245,12 +141,15 @@ class BayaanDownloadExecutor(
     }
 
     override fun close() {
+        networkWatch?.close()
         executorJob.cancel()
     }
 
     /** Refreshes [tasks] snapshot directly from Rust `engine.downloadListTasks()`. */
     fun refreshFromRust(): List<DownloadStatus> = synchronized(stateLock) {
-        val statuses = runCatching { engineProvider().downloadListTasks() }.getOrDefault(emptyList())
+        // Without an answer the list is unknown, not empty: an empty one would drop pending downloads.
+        val statuses = runCatching { engineProvider().downloadListTasks() }.getOrNull()
+            ?: return@synchronized emptyList()
         _tasks.value = statuses.associate { st ->
             val labels = titlesByTaskId[st.taskId]
             val spec = specsByTaskId[st.taskId]
@@ -259,9 +158,40 @@ class BayaanDownloadExecutor(
                 title = labels?.first ?: st.taskId,
                 subtitle = labels?.second.orEmpty(),
                 metadataJson = spec?.metadataJson.orEmpty(),
+                isInBatch = batchMarks[st.taskId] == true,
             )
         }
+        val pending = _tasks.value.values
+            .mapNotNull { task -> pendingStateOf(task)?.let { task.taskId to it } }
+            .toMap()
+        if (pending != pendingStates) {
+            pendingStates = pending
+            pendingChanges.trySend(Unit)
+        }
         statuses
+    }
+
+    // ── Unfinished Downloads Across Process Death ─────────────────────────────
+
+    internal fun schedule(
+        spec: DownloadSpec,
+        policy: DownloadEnqueuePolicy,
+        initialDelayMs: Long = 0L,
+    ) {
+        val labels = titlesByTaskId[spec.taskId]
+        scheduler.enqueue(
+            spec = spec,
+            title = labels?.first ?: spec.taskId,
+            requireUnmetered = wifiOverrideByTaskId[spec.taskId] ?: !spec.allowCellular,
+            initialDelayMs = initialDelayMs,
+            policy = policy,
+            subtitle = labels?.second.orEmpty(),
+        )
+    }
+
+    /** Makes every worker started before now a leftover that must not touch [taskId] any more. */
+    private fun startNewRun(taskId: String) {
+        runTokens[taskId] = lastRunToken.incrementAndGet()
     }
 
     // ── Plan & Enqueue Entry Points (100% Delegated to Rust DownloadCoordinator) ─
@@ -270,10 +200,16 @@ class BayaanDownloadExecutor(
         plan: DownloadPlan,
         wifiOnlyOverride: Boolean? = null,
         labelsByTaskId: Map<String, Pair<String, String>> = emptyMap(),
+        failNewWhenOffline: Boolean = false,
+        isBatch: Boolean = false,
     ): List<DownloadStatus> {
         val engine = engineProvider()
+        val isOffline = failNewWhenOffline && hasNoNetwork()
+        val before = _tasks.value
         val statuses = engine.downloadEnqueuePlan(plan)
         for (spec in plan.specs) {
+            // Work that is still queued or running keeps its worker (KEEP), so it is the same run.
+            if (before[spec.taskId]?.isTerminal != false) startNewRun(spec.taskId)
             specsByTaskId[spec.taskId] = spec
             labelsByTaskId[spec.taskId]?.let { titlesByTaskId[spec.taskId] = it }
             val requireUnmetered = wifiOnlyOverride ?: !spec.allowCellular
@@ -281,26 +217,52 @@ class BayaanDownloadExecutor(
             pausedTaskIds.remove(spec.taskId)
             cancelledTaskIds.remove(spec.taskId)
             retryScheduledTaskIds.remove(spec.taskId)
+            markBatch(spec.taskId, isBatch, isNew = before[spec.taskId]?.isTerminal != false)
         }
         refreshFromRust()
+        val pausedIds = mutableListOf<String>()
         for (spec in plan.specs) {
-            val status = statuses.firstOrNull { it.taskId == spec.taskId }
-            if (status != null && status.state == DownloadState.PENDING) {
-                val labels = titlesByTaskId[spec.taskId]
-                val title = labels?.first ?: spec.taskId
-                val subtitle = labels?.second.orEmpty()
-                val requireUnmetered = wifiOverrideByTaskId[spec.taskId] ?: !spec.allowCellular
-                scheduler.enqueue(
-                    spec = spec,
-                    title = title,
-                    requireUnmetered = requireUnmetered,
-                    policy = DownloadEnqueuePolicy.KEEP,
-                    subtitle = subtitle,
-                )
+            when (statuses.firstOrNull { it.taskId == spec.taskId }?.state) {
+                DownloadState.PENDING -> {
+                    val isNewStart = before[spec.taskId]?.isTerminal != false
+                    if (isNewStart && isOffline) {
+                        // Its work would wait for a network at 0% without saying why. The
+                        // message is shown in the downloads list.
+                        val message = engine.translate("sheets:options.downloadOfflineHint")
+                        failTask(spec.taskId, spec, "offline", message)
+                        announceFailure(spec.taskId)
+                    } else {
+                        schedule(spec, DownloadEnqueuePolicy.KEEP)
+                        if (isNewStart) announceSurahDownloadStarted(spec)
+                    }
+                }
+                DownloadState.PAUSED -> pausedIds += spec.taskId
+                else -> Unit
             }
         }
-        return statuses
+        val resumed = if (pausedIds.isEmpty()) {
+            emptyMap()
+        } else {
+            resumeAll(pausedIds).associateBy { it.taskId }
+        }
+        val refused = if (isOffline) {
+            refreshFromRust().filter { it.state == DownloadState.FAILED }.associateBy { it.taskId }
+        } else {
+            emptyMap()
+        }
+        return statuses.map { refused[it.taskId] ?: resumed[it.taskId] ?: it }
     }
+
+    /** A batch does not take back a surah that was chosen by itself and still goes on. */
+    private fun markBatch(taskId: String, isBatch: Boolean, isNew: Boolean) {
+        if (isBatch && !isNew) return
+        val wasInBatch = batchMarks.put(taskId, isBatch) == true
+        if (isBatch || !wasInBatch) return
+        DownloadWorkerBridge.moveAhead(taskId)
+        pendingChanges.trySend(Unit)
+    }
+
+    override fun isInBatch(taskId: String): Boolean = batchMarks[taskId] == true
 
     fun enqueueQcfFont(page: Int): List<DownloadStatus> {
         val plan = engineProvider().downloadPlanQcfFont(page.toUShort(), documentsDir.absolutePath)
@@ -323,6 +285,8 @@ class BayaanDownloadExecutor(
         title: String? = null,
         subtitle: String? = null,
         wifiOnlyOverride: Boolean? = null,
+        /** One of many that are queued together; a surah chosen by itself does not wait for those. */
+        isBatch: Boolean = false,
     ): List<DownloadStatus> {
         val plan = engineProvider().downloadPlanSurah(
             reciterId = reciterId,
@@ -333,7 +297,13 @@ class BayaanDownloadExecutor(
         val labels = plan.specs.associate { spec ->
             spec.taskId to ((title ?: "Surah $surah") to (subtitle ?: "Audio recitation"))
         }
-        return enqueuePlan(plan, wifiOnlyOverride = wifiOnlyOverride, labelsByTaskId = labels)
+        return enqueuePlan(
+            plan = plan,
+            wifiOnlyOverride = wifiOnlyOverride,
+            labelsByTaskId = labels,
+            failNewWhenOffline = true,
+            isBatch = isBatch,
+        )
     }
 
     fun enqueueTranslation(
@@ -366,17 +336,43 @@ class BayaanDownloadExecutor(
         titlePrefix: String = "Tafseer $editionId",
         wifiOnlyOverride: Boolean? = null,
     ): List<DownloadStatus> {
-        val all = mutableListOf<DownloadStatus>()
-        for (surah in 1..TOTAL_SURAHS) {
-            all += enqueueTafseerChapter(
-                editionId = editionId,
-                surah = surah,
-                title = "$titlePrefix · Surah $surah",
-                wifiOnlyOverride = wifiOnlyOverride,
-            )
+        return synchronized(importLock) {
+            val isInstalled = runCatching { isTafseerInstalled(editionId) }.getOrDefault(false)
+            // Chapters an interrupted download already fetched wait on disk for the others.
+            val stagedFiles: Map<Int, File> = if (isInstalled) {
+                emptyMap()
+            } else {
+                stagedChapterFiles(tafseerChapterDir(editionId))
+            }
+            if (stagedFiles.size == TOTAL_SURAHS) {
+                importTafseerEdition(editionId, stagedFiles)
+                removeTafseerFiles(editionId)
+                onTafseerImported(editionId)
+                emptyList()
+            } else {
+                enqueueTafseerChapters(
+                    editionId = editionId,
+                    surahs = (1..TOTAL_SURAHS).filter { it !in stagedFiles },
+                    title = titlePrefix,
+                    wifiOnlyOverride = wifiOnlyOverride,
+                )
+            }
         }
-        return all
     }
+
+    /** Localized name of a translation or tafseer edition, or `null` when the catalog has none. */
+    fun editionDisplayName(editionId: String, isTafseer: Boolean): String? = runCatching {
+        val engine = engineProvider()
+        if (isTafseer) {
+            val key = "home:tafseerNames.$editionId"
+            engine.translate(key).takeIf { it.isNotBlank() && !key.endsWith(it) }
+                ?: engine.listTafseerCatalog(null).firstOrNull { it.identifier == editionId }
+                    ?.let { entry -> entry.name.ifBlank { entry.englishName } }
+        } else {
+            engine.listTranslationCatalog(null).firstOrNull { it.identifier == editionId }
+                ?.let { entry -> entry.name.ifBlank { entry.englishName } }
+        }?.takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     fun enqueueTilawaV1Bundle(
         includeSecondLook: Boolean,
@@ -391,52 +387,85 @@ class BayaanDownloadExecutor(
 
     // ── Control Operations (Pause / Resume / Cancel / Orphan Sweep) ───────────
 
-    fun pause(taskId: String): DownloadStatus? {
-        pausedTaskIds.add(taskId)
-        scheduler.cancel(taskId)
-        val status = runCatching { engineProvider().downloadPause(taskId) }.getOrNull()
+    fun pause(taskId: String): DownloadStatus? = pauseAll(listOf(taskId)).firstOrNull()
+
+    fun resume(taskId: String): DownloadStatus? = resumeAll(listOf(taskId)).firstOrNull()
+
+    fun cancel(taskId: String): DownloadStatus? = cancelAll(listOf(taskId)).firstOrNull()
+
+    /** Pauses many downloads with a single task-list refresh. */
+    fun pauseAll(taskIds: List<String>): List<DownloadStatus> {
+        val statuses = taskIds.mapNotNull { taskId ->
+            pausedTaskIds.add(taskId)
+            scheduler.cancel(taskId)
+            runCatching { engineProvider().downloadPause(taskId) }.getOrNull()
+        }
         refreshFromRust()
-        return status
+        return statuses
     }
 
-    fun resume(taskId: String): DownloadStatus? {
-        pausedTaskIds.remove(taskId)
-        cancelledTaskIds.remove(taskId)
-        retryScheduledTaskIds.remove(taskId)
+    /** Resumes paused or failed downloads with a single task-list refresh. */
+    fun resumeAll(taskIds: List<String>): List<DownloadStatus> {
         val engine = engineProvider()
-        val spec = specsByTaskId[taskId]
-        var status = runCatching { engine.downloadResume(taskId) }.getOrNull()
-        // Rust DownloadCoordinator::resume only transitions Paused -> Pending; re-enqueue Failed tasks.
-        if (status?.state == DownloadState.FAILED && spec != null) {
-            status = runCatching { engine.downloadEnqueue(spec) }.getOrNull() ?: status
+        val current = _tasks.value
+        val restarted = mutableListOf<DownloadSpec>()
+        val refusedIds = mutableListOf<String>()
+        val statuses = taskIds.mapNotNull { taskId ->
+            // A download that is still going keeps its worker, so it stays the same run.
+            val isUnderWay = current[taskId]?.isActive == true && !pausedTaskIds.contains(taskId)
+            if (!isUnderWay) startNewRun(taskId)
+            pausedTaskIds.remove(taskId)
+            cancelledTaskIds.remove(taskId)
+            retryScheduledTaskIds.remove(taskId)
+            val spec = specsByTaskId[taskId]
+            val hasFailed = current[taskId]?.state == DownloadState.FAILED
+            if (hasFailed && spec?.kind == DownloadKind.SURAH_AUDIO && hasNoNetwork()) {
+                // A retry is a new start, and its work would wait in the same way.
+                refusedIds += taskId
+                return@mapNotNull refreshFromRust().firstOrNull { it.taskId == taskId }
+            }
+            // Rust starts a failed download over.
+            val status = runCatching { engine.downloadResume(taskId) }.getOrNull()
+            if (hasFailed && spec != null && status?.state == DownloadState.PENDING) restarted += spec
+            status
         }
         refreshFromRust()
-        if (spec != null && status != null && status.state == DownloadState.PENDING) {
-            val labels = titlesByTaskId[taskId]
-            val title = labels?.first ?: spec.taskId
-            val subtitle = labels?.second.orEmpty()
-            val requireUnmetered = wifiOverrideByTaskId[taskId] ?: !spec.allowCellular
-            scheduler.enqueue(
-                spec = spec,
-                title = title,
-                requireUnmetered = requireUnmetered,
-                policy = DownloadEnqueuePolicy.APPEND_OR_REPLACE,
-                subtitle = subtitle,
-            )
+        for (status in statuses) {
+            val spec = specsByTaskId[status.taskId]
+            if (spec != null && status.state == DownloadState.PENDING) {
+                schedule(spec, DownloadEnqueuePolicy.APPEND_OR_REPLACE)
+            }
         }
-        return status
+        restarted.forEach(::announceSurahDownloadStarted)
+        refusedIds.forEach(::announceFailure)
+        return statuses
     }
 
-    fun cancel(taskId: String): DownloadStatus? {
-        cancelledTaskIds.add(taskId)
-        pausedTaskIds.remove(taskId)
-        retryScheduledTaskIds.remove(taskId)
-        scheduler.cancel(taskId)
-        val status = runCatching { engineProvider().downloadCancel(taskId) }.getOrNull()
-        specsByTaskId.remove(taskId)
-        wifiOverrideByTaskId.remove(taskId)
+    /** Reports a surah download the user started, not one that is resumed, retried or restored. */
+    private fun announceSurahDownloadStarted(spec: DownloadSpec) {
+        val onStarted = onSurahDownloadStarted ?: return
+        if (spec.kind != DownloadKind.SURAH_AUDIO) return
+        val surah = parseMetadataInt(spec.metadataJson, "surah") ?: return
+        val reciterId = parseMetadataString(spec.metadataJson, "reciter_id") ?: return
+        runCatching { onStarted(surah, reciterId) }
+            .onFailure { err -> Log.w(TAG, "Could not report the start of '${spec.taskId}'", err) }
+    }
+
+    /** Cancels many downloads with a single task-list refresh. */
+    fun cancelAll(taskIds: List<String>): List<DownloadStatus> {
+        val statuses = taskIds.mapNotNull { taskId ->
+            cancelledTaskIds.add(taskId)
+            pausedTaskIds.remove(taskId)
+            retryScheduledTaskIds.remove(taskId)
+            scheduler.cancel(taskId)
+            val status = runCatching { engineProvider().downloadCancel(taskId) }.getOrNull()
+            specsByTaskId.remove(taskId)
+            wifiOverrideByTaskId.remove(taskId)
+            batchMarks.remove(taskId)
+            status
+        }
         refreshFromRust()
-        return status
+        return statuses
     }
 
     /**
@@ -445,6 +474,7 @@ class BayaanDownloadExecutor(
      * every protected cache entry untouched.
      */
     fun sweepOrphans(): Int {
+        restorePendingDownloads()
         val plan: OrphanSweepPlan = runCatching {
             engineProvider().downloadPlanOrphanSweep(
                 docsDir = documentsDir.absolutePath,
@@ -455,11 +485,87 @@ class BayaanDownloadExecutor(
         var deleted = 0
         for (path in plan.pathsToDelete) {
             val file = File(path)
+            // MushafFontLoader fetches page fonts without registering them in Rust.
+            val isFontInProgress = file.name.endsWith(".part") &&
+                file.parentFile?.name == QCF_FONTS_DIR &&
+                file.lastModified() >= createdAtMs - FILE_TIME_TOLERANCE_MS
+            if (isFontInProgress) continue
             if (file.isFile && file.delete()) {
                 deleted++
             }
         }
         return deleted
+    }
+
+    /**
+     * Removes the records of downloaded surahs whose file is not here. Google's backup brings the records to a new
+     * phone but not the audio, and the pages would go on calling those surahs downloaded.
+     */
+    fun forgetDownloadsWithoutFile(): Int = runCatching {
+        val engine = engineProvider()
+        engine.listDownloadedSurahs().count { record ->
+            !downloadedSurahFile(documentsDir, record.localPath).isFile &&
+                engine.removeDownloadedSurah(record.reciterId, record.rewayatId, record.surahNumber)
+        }
+    }.onFailure { err -> Log.w(TAG, "Could not check the downloaded surahs", err) }.getOrDefault(0)
+
+    // ── Downloaded Text Editions ──────────────────────────────────────────────
+
+    /**
+     * Runs [deleteEdition] when no import is writing [editionId], then removes its downloaded
+     * files. Cancel the edition's tasks first.
+     */
+    fun removeEdition(editionId: String, deleteEdition: () -> Unit) = synchronized(importLock) {
+        deleteEdition()
+        runCatching {
+            engineProvider().downloadPlanTranslation(editionId, documentsDir.absolutePath)
+                .specs.forEach { File(it.finalPath).delete() }
+        }
+        runCatching { removeTafseerFiles(editionId) }
+        Unit
+    }
+
+    /** Removes the chapters a cancelled tafseer download fetched; they are not a usable edition. */
+    fun discardStagedTafseer(editionId: String) = synchronized(importLock) {
+        runCatching {
+            if (!hasPendingTafseerTasks(editionId) && !isTafseerInstalled(editionId)) {
+                removeTafseerFiles(editionId)
+            }
+        }.onFailure { err -> Log.w(TAG, "Could not discard tafseer '$editionId'", err) }
+        Unit
+    }
+
+    /**
+     * Repairs what earlier versions left on disk. They stored only the first API page of each
+     * tafseer chapter as the whole chapter, and kept every downloaded file after its import:
+     * short and never-fetched chapters of an installed edition are downloaded again, imports that
+     * were cut off are finished, and files without a purpose are deleted.
+     */
+    fun repairStoredEditions() {
+        val textDir = File(documentsDir, "downloads")
+        if (!textDir.isDirectory) return
+        restorePendingDownloads()
+        synchronized(importLock) {
+            val engine = engineProvider()
+            runCatching {
+                engine.downloadPlanTranslation(ANY_TRANSLATION_ID, documentsDir.absolutePath)
+                    .specs.mapNotNull { File(it.finalPath).parentFile }
+                    .flatMap { it.listFiles().orEmpty().toList() }
+                    .filter { it.isFile && it.extension == "json" }
+                    .forEach { it.delete() }
+            }.onFailure { err -> Log.w(TAG, "Could not remove imported translation files", err) }
+
+            val tafseerRoot = runCatching { tafseerChapterDir(ANY_TAFSEER_ID).parentFile }.getOrNull()
+            if (tafseerRoot?.listFiles().isNullOrEmpty()) return
+            val catalog = runCatching { engine.listTafseerCatalog(null) }
+                .onFailure { err -> Log.w(TAG, "Tafseer catalog unavailable; repair skipped", err) }
+                .getOrDefault(emptyList())
+            for (entry in catalog) {
+                runCatching { repairTafseer(entry) }.onFailure { err ->
+                    Log.w(TAG, "Could not repair tafseer '${entry.identifier}'", err)
+                }
+            }
+        }
     }
 
     /**
@@ -477,10 +583,10 @@ class BayaanDownloadExecutor(
 
         val downloader = ResumableFileDownloader(okHttpClient = okHttpClient)
         return when (
-            val transfer = downloader.downloadToPart(
-                url = spec.url,
-                partFile = File(spec.partPath),
+            val transfer = downloader.downloadSpecToPart(
+                spec = spec,
                 isPaused = { isPaused(spec.taskId) },
+                nextTafseerPage = ::nextTafseerPage,
                 onProgress = { done, total -> onWorkerProgress(spec.taskId, done, total) },
             )
         ) {
@@ -509,6 +615,33 @@ class BayaanDownloadExecutor(
 
     override fun isCancelled(taskId: String): Boolean = cancelledTaskIds.contains(taskId)
 
+    override fun runToken(taskId: String): Long = runTokens[taskId] ?: 0L
+
+    override fun nextTafseerPage(pageJson: String): Int? =
+        engineProvider().tafseerChapterNextPage(pageJson)?.toInt()
+
+    override fun languageTag(): String? =
+        runCatching { engineProvider().currentLanguage().name.lowercase(Locale.ROOT) }.getOrNull()
+
+    override fun notificationSummary(taskId: String): DownloadNotificationSummary? {
+        val all = _tasks.value
+        val task = all[taskId] ?: return null
+        val editionId = tafseerEditionIdOf(task)
+        val activeItems = all.values.filter { it.isActive }.mapTo(HashSet()) { active ->
+            tafseerEditionIdOf(active)?.let { "tafseer:$it" } ?: active.taskId
+        }
+        return DownloadNotificationSummary(
+            title = task.title,
+            hasOtherDownloads = activeItems.size > 1,
+            percent = editionId?.let { id ->
+                val unfinished = all.values.count {
+                    tafseerEditionIdOf(it) == id && pendingStateOf(it) != null
+                }
+                (TOTAL_SURAHS - unfinished).coerceAtLeast(0) * 100 / TOTAL_SURAHS
+            },
+        )
+    }
+
     override fun ensureTaskRegistered(
         spec: DownloadSpec,
         title: String,
@@ -516,6 +649,8 @@ class BayaanDownloadExecutor(
         requireUnmetered: Boolean,
     ) {
         cancelledTaskIds.remove(spec.taskId)
+        // Android may start the worker before the unfinished downloads are read back.
+        restorePendingDownloads()
         specsByTaskId.putIfAbsent(spec.taskId, spec)
         titlesByTaskId.putIfAbsent(spec.taskId, title to subtitle)
         wifiOverrideByTaskId.putIfAbsent(spec.taskId, requireUnmetered)
@@ -523,9 +658,34 @@ class BayaanDownloadExecutor(
             .onFailure { err ->
                 Log.w(TAG, "Failed to re-register download task '${spec.taskId}' in Rust", err)
             }
+        // The worker may wait for its turn, and until then the task has to be listed.
+        if (!_tasks.value.containsKey(spec.taskId)) refreshFromRust()
+    }
+
+    override fun onWaitingForNetwork(taskId: String) {
+        waitingForNetworkTaskIds.add(taskId)
+    }
+
+    /**
+     * Another network is in use: starts the downloads whose worker found none that it may use, and with
+     * [waitsInVain] all that have not started, because no constraint of theirs is ever met there.
+     */
+    internal fun onNetworkChanged(waitsInVain: Boolean) {
+        executorScope.launch {
+            restorePendingDownloads()
+            for (task in _tasks.value.values.filter { it.state == DownloadState.PENDING }) {
+                val isWaiting = waitingForNetworkTaskIds.remove(task.taskId)
+                val spec = specsByTaskId[task.taskId] ?: continue
+                if ((!isWaiting && !waitsInVain) || isPaused(task.taskId)) continue
+                startNewRun(task.taskId)
+                runCatching { schedule(spec, DownloadEnqueuePolicy.REPLACE) }
+                    .onFailure { err -> Log.w(TAG, "Could not start '${task.taskId}' on the new network", err) }
+            }
+        }
     }
 
     override fun onWorkerStarted(taskId: String) {
+        waitingForNetworkTaskIds.remove(taskId)
         retryScheduledTaskIds.remove(taskId)
         runCatching { engineProvider().downloadMarkStarted(taskId) }
             .onFailure { err ->
@@ -535,6 +695,8 @@ class BayaanDownloadExecutor(
     }
 
     override fun onWorkerProgress(taskId: String, bytesDone: Long, bytesTotal: Long?) {
+        // Rust would move the paused task back to `Downloading`, and a resume would then do nothing.
+        if (pausedTaskIds.contains(taskId)) return
         runCatching {
             engineProvider().downloadOnProgress(
                 taskId = taskId,
@@ -550,43 +712,42 @@ class BayaanDownloadExecutor(
         pausedTaskIds.remove(taskId)
         cancelledTaskIds.remove(taskId)
         retryScheduledTaskIds.remove(taskId)
-        val action = engineProvider().downloadOnCompleted(
-            taskId = taskId,
-            headerExpectedBytes = headerExpectedBytes?.takeIf { it > 0L }?.toULong(),
-        )
-        refreshFromRust()
-        val finalPath = when (action) {
-            is DownloadCommitAction.CommitAtomicRename -> action.finalPath
-            is DownloadCommitAction.AlreadyComplete -> action.finalPath
-            is DownloadCommitAction.DeleteCorruptAndFail -> null
-        }
         val spec = specsByTaskId[taskId]
-        if (finalPath != null && spec != null) {
-            val importError = importCommittedAssetIntoRustIfApplicable(spec, finalPath)
-            if (importError != null) {
-                val corruptFile = File(finalPath)
-                if (corruptFile.exists()) {
-                    corruptFile.delete()
-                }
-                runCatching {
-                    engineProvider().downloadOnFailed(
-                        taskId = taskId,
-                        errorCode = "import_failed",
-                        errorMessage = importError,
-                        httpStatus = 422u,
-                    )
-                }.onFailure { err ->
-                    Log.w(TAG, "Failed to record import_failed in Rust for '$taskId'", err)
-                }
-                refreshFromRust()
-                return DownloadCommitAction.DeleteCorruptAndFail(
-                    partPath = finalPath,
-                    reason = importError,
-                )
-            }
-            onFileCommitted?.invoke(spec, finalPath)
+        val isText = spec?.kind == DownloadKind.TRANSLATION || spec?.kind == DownloadKind.TAFSEER_CHAPTER
+        val action = if (spec != null && isText) {
+            synchronized(importLock) { importThenCommit(spec, headerExpectedBytes) }
+        } else {
+            commitStaged(taskId, spec, headerExpectedBytes)
         }
+        if (action is DownloadCommitAction.DeleteCorruptAndFail) announceFailure(taskId)
         return action
+    }
+
+    /** Moves a task to `Failed`, also when Rust already counts it as `Completed`. */
+    internal fun failTask(taskId: String, spec: DownloadSpec?, errorCode: String, message: String) {
+        fun fail() = engineProvider().downloadOnFailed(
+            taskId = taskId,
+            errorCode = errorCode,
+            errorMessage = message,
+            httpStatus = NON_RETRYABLE_HTTP_STATUS,
+        )
+        runCatching {
+            fail()
+            val state = refreshFromRust().firstOrNull { it.taskId == taskId }?.state
+            if (state == DownloadState.COMPLETED && spec != null) {
+                engineProvider().downloadCancel(taskId)
+                engineProvider().downloadEnqueue(spec)
+                fail()
+            }
+        }.onFailure { err -> Log.w(TAG, "Failed to record $errorCode in Rust for '$taskId'", err) }
+        refreshFromRust()
+    }
+
+    private fun announceFailure(taskId: String) {
+        val task = _tasks.value[taskId] ?: return
+        if (task.kind == DownloadKind.SURAH_AUDIO && task.state == DownloadState.FAILED) {
+            _failures.tryEmit(task)
+        }
     }
 
     override fun onWorkerPaused(taskId: String) {
@@ -629,6 +790,7 @@ class BayaanDownloadExecutor(
             retryScheduledTaskIds.remove(taskId)
         }
         refreshFromRust()
+        if (decision is DownloadRetryDecision.GiveUp) announceFailure(taskId)
         return decision
     }
 
@@ -646,17 +808,10 @@ class BayaanDownloadExecutor(
     override fun scheduleRetry(taskId: String, delayMs: Long) {
         val spec = specsByTaskId[taskId] ?: return
         retryScheduledTaskIds.add(taskId)
-        val labels = titlesByTaskId[taskId]
-        val title = labels?.first ?: spec.taskId
-        val subtitle = labels?.second.orEmpty()
-        val requireUnmetered = wifiOverrideByTaskId[taskId] ?: !spec.allowCellular
-        scheduler.enqueue(
+        schedule(
             spec = spec,
-            title = title,
-            requireUnmetered = requireUnmetered,
-            initialDelayMs = delayMs.coerceAtLeast(0L),
             policy = DownloadEnqueuePolicy.APPEND_OR_REPLACE,
-            subtitle = subtitle,
+            initialDelayMs = delayMs.coerceAtLeast(0L),
         )
     }
 
@@ -682,72 +837,18 @@ class BayaanDownloadExecutor(
         }
     }
 
-    /**
-     * Imports committed translation/tafseer JSON payloads into Rust's SQLite stores.
-     *
-     * @return `null` on success (or when [spec.kind] requires no SQLite import), or a diagnostic
-     * error message when import fails so the caller deletes the corrupt file and fails the task.
-     */
-    private fun importCommittedAssetIntoRustIfApplicable(spec: DownloadSpec, finalPath: String): String? {
-        val file = File(finalPath)
-        return when (spec.kind) {
-            DownloadKind.TRANSLATION -> {
-                if (!file.isFile) {
-                    val msg = "Committed translation file missing at $finalPath"
-                    Log.e(TAG, msg)
-                    return msg
-                }
-                val editionId = parseMetadataString(spec.metadataJson, "edition_id")?.takeIf { it.isNotBlank() }
-                if (editionId == null) {
-                    val msg = "Missing edition_id metadata for translation task '${spec.taskId}'"
-                    Log.e(TAG, msg)
-                    return msg
-                }
-                runCatching {
-                    val payload = file.readText(Charsets.UTF_8)
-                    engineProvider().importTranslationJson(editionId, payload)
-                }.fold(
-                    onSuccess = { null },
-                    onFailure = { err ->
-                        val msg = "Failed to import translation '$editionId': ${err.message ?: err::class.simpleName}"
-                        Log.e(TAG, msg, err)
-                        msg
-                    },
-                )
-            }
-
-            DownloadKind.TAFSEER_CHAPTER -> {
-                if (!file.isFile) {
-                    val msg = "Committed tafseer chapter file missing at $finalPath"
-                    Log.e(TAG, msg)
-                    return msg
-                }
-                val editionId = parseMetadataString(spec.metadataJson, "edition_id")?.takeIf { it.isNotBlank() }
-                val surah = parseMetadataInt(spec.metadataJson, "surah")
-                if (editionId == null || surah == null) {
-                    val msg = "Missing edition_id/surah metadata for tafseer task '${spec.taskId}'"
-                    Log.e(TAG, msg)
-                    return msg
-                }
-                runCatching {
-                    val payload = file.readText(Charsets.UTF_8)
-                    engineProvider().importTafseerChapterJson(editionId, surah.toUShort(), payload)
-                }.fold(
-                    onSuccess = { null },
-                    onFailure = { err ->
-                        val msg = "Failed to import tafseer '$editionId' surah $surah: ${err.message ?: err::class.simpleName}"
-                        Log.e(TAG, msg, err)
-                        msg
-                    },
-                )
-            }
-
-            else -> null
-        }
-    }
-
     companion object {
-        private const val TAG = "BayaanDownloadExecutor"
+        internal const val TAG = "BayaanDownloadExecutor"
+        private const val QCF_FONTS_DIR = "qcf-fonts"
+        private const val FILE_TIME_TOLERANCE_MS = 2_000L
+        internal const val REPAIR_PLANNED_FILE = "repair-planned"
+
+        // Only used to ask Rust for the directories it plans editions into.
+        private const val ANY_TRANSLATION_ID = "saheeh"
+        private const val ANY_TAFSEER_ID = "169"
+
+        /** Unprocessable content: Rust's retry policy gives up on it at once. */
+        internal val NON_RETRYABLE_HTTP_STATUS: UShort = 422u
         private val metadataJsonParser = Json { ignoreUnknownKeys = true; isLenient = true }
 
         fun create(
@@ -757,6 +858,7 @@ class BayaanDownloadExecutor(
             engineEvents: SharedFlow<FfiEngineEvent>? = null,
             onFileCommitted: ((spec: DownloadSpec, finalPath: String) -> Unit)? = null,
             scope: CoroutineScope? = null,
+            onSurahDownloadStarted: ((surahId: Int, reciterId: String) -> Unit)? = null,
         ): BayaanDownloadExecutor {
             val appCtx = context.applicationContext
             return BayaanDownloadExecutor(
@@ -768,8 +870,23 @@ class BayaanDownloadExecutor(
                 engineEvents = engineEvents,
                 onFileCommitted = onFileCommitted,
                 scope = scope,
-            )
+                onSurahDownloadStarted = onSurahDownloadStarted,
+                // No network at all, not an unvalidated one: that flag can be wrong where downloads work.
+                hasNoNetwork = {
+                    appCtx.getSystemService(ConnectivityManager::class.java)
+                        ?.let { it.activeNetwork == null } == true
+                },
+            ).also { executor -> executor.networkWatch = DownloadNetwork.watch(appCtx, executor::onNetworkChanged) }
         }
+
+        /** Edition of a tafseer chapter task, or `null` for every other kind of download. */
+        internal fun tafseerEditionIdOf(task: DownloadTaskProjection): String? =
+            if (task.kind != DownloadKind.TAFSEER_CHAPTER) {
+                null
+            } else {
+                parseMetadataString(task.metadataJson, "edition_id")
+                    ?: task.taskId.removePrefix("tafseer:").substringBefore(':')
+            }
 
         internal fun parseMetadataString(metadataJson: String, key: String): String? =
             runCatching {

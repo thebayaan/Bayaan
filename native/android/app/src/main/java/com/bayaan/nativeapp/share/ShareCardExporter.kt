@@ -11,6 +11,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.FileProvider
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
+import com.bayaan.nativeapp.analytics.ShareContent
+import com.bayaan.nativeapp.core.BayaanApplication
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +50,7 @@ sealed interface ShareLaunchResult {
  * - `<cache-path name="share_cards" path="share_cards/" />`
  * - `<cache-path name="share_root" path="." />`
  */
-class ShareCardExporter(context: Context) {
+class ShareCardExporter(context: Context, private val analytics: BayaanAnalyticsEvents? = null) {
     private val appContext: Context = context.applicationContext ?: context
     val authority: String = "${appContext.packageName}.shareprovider"
 
@@ -169,9 +172,27 @@ class ShareCardExporter(context: Context) {
         url: String,
         citation: String? = null,
         chooserTitle: CharSequence? = null,
-    ): ShareLaunchResult = launchIntent(
-        buildLinkShareIntent(url = url, citation = citation, chooserTitle = chooserTitle),
-    )
+    ): ShareLaunchResult {
+        trackLinkShare(url)
+        return launchIntent(
+            buildLinkShareIntent(url = url, citation = citation, chooserTitle = chooserTitle),
+        )
+    }
+
+    /** `share_created` for a link, told apart by its address as RN's `shareUrl` does. */
+    private fun trackLinkShare(url: String) {
+        val events = analytics
+            ?: (appContext as? BayaanApplication)?.analyticsCoordinator?.events
+            ?: return
+        val content = when {
+            VERSE_LINK.containsMatchIn(url) -> ShareContent.VERSE
+            SURAH_LINK.containsMatchIn(url) -> ShareContent.SURAH
+            "/mushaf/" in url -> ShareContent.MUSHAF
+            "/adhkar/" in url -> ShareContent.ADHKAR
+            else -> ShareContent.RECITER
+        }
+        events.shareCreated(content, LINK_SURAH.find(url)?.groupValues?.get(1)?.toIntOrNull())
+    }
 
     /**
      * Saves [bitmap] to `Pictures/Bayaan` via scoped-storage MediaStore (`IS_PENDING` while writing).
@@ -271,5 +292,8 @@ class ShareCardExporter(context: Context) {
         const val STUDIO_SHARE_FILENAME: String = "bayaan-share.png"
         const val GALLERY_FOLDER: String = "Bayaan"
         private const val MAX_CACHE_AGE_MS: Long = 24L * 60L * 60L * 1000L
+        private val VERSE_LINK = Regex("/quran/\\d+/\\d+")
+        private val SURAH_LINK = Regex("/quran/\\d+")
+        private val LINK_SURAH = Regex("(?:/quran/|/reciter/[^/]+/)(\\d+)")
     }
 }

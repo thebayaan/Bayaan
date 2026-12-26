@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -53,13 +52,14 @@ import com.bayaan.nativeapp.widget.ui.playPlaylistCommand
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
 import com.bayaan.nativeapp.widget.ui.playingTrack
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
+import com.bayaan.nativeapp.widget.ui.widgetSp
 
 class LibraryShelfWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Responsive(setOf(WidgetSizes.MEDIUM, WidgetSizes.LARGE))
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val appWidgetId = GlanceState.appWidgetId(context, id)
         val stored = GlanceState.stored(context, appWidgetId)
         recordMissingArtwork(context, items(resolve(stored)).map { it.surahId }, emptyList())
@@ -141,7 +141,7 @@ class LibraryShelfWidget : GlanceAppWidget() {
                         Spacer(GlanceModifier.defaultWeight())
                         Text(
                             text = "Open the playlist in ${AppBrand.name(context)}",
-                            style = TextStyle(color = WidgetColors.TERTIARY, fontSize = 12.sp),
+                            style = TextStyle(color = WidgetColors.TERTIARY, fontSize = 12.widgetSp),
                         )
                         Spacer(GlanceModifier.defaultWeight())
                     }

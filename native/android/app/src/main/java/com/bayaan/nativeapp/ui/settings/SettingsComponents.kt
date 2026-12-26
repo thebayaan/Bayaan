@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
@@ -27,7 +30,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -37,12 +42,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -50,6 +51,8 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.bayaanImageVector
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.windowDp
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 
 /** Exact Material 3 / monochrome flat-card Settings visual tokens (`VISUAL_SPEC_M8_M9_ANDROID.json`). */
 object SettingsTokens {
@@ -57,7 +60,9 @@ object SettingsTokens {
     val CardRadiusTablet: Dp = 12.dp
     val SplitMinWidthDp: Int = 900
     val SplitListWidth: Dp = 340.dp
-    val DetailMaxWidth: Dp = 640.dp
+    val DetailMaxWidth: Dp
+        @Composable @ReadOnlyComposable
+        get() = windowDp(640f)
     val DestructiveRed: Color = Color(0xFFEF4444)
 
     @Composable
@@ -95,7 +100,7 @@ fun SettingsSectionHeader(
             size = 10.5f,
             weight = FontWeight.SemiBold,
             letterSpacing = 1.2.sp,
-        ),
+        ).withRnHeight(),
         color = if (useTertiaryColor) Bayaan.colors.textTertiary else Bayaan.colors.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -193,6 +198,9 @@ fun SettingsRow(
     horizontalPadding: Dp = 16.dp,
     verticalPadding: Dp = 14.dp,
     trailingSpacing: Dp = 8.dp,
+    /** With [onToggle], makes the whole row one switch that says whether it is on. */
+    toggleValue: Boolean? = null,
+    onToggle: ((Boolean) -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
@@ -205,7 +213,14 @@ fun SettingsRow(
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
             .let { base ->
-                if (onClick != null && enabled && !busy) {
+                if (toggleValue != null && onToggle != null) {
+                    base.toggleable(
+                        value = toggleValue,
+                        enabled = enabled && !busy,
+                        role = Role.Switch,
+                        onValueChange = onToggle,
+                    )
+                } else if (onClick != null && enabled && !busy) {
                     base.clickable(role = Role.Button, onClick = onClick)
                 } else {
                     base
@@ -232,7 +247,7 @@ fun SettingsRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = Bayaan.type.style(13.5f, FontWeight.Medium),
+                style = Bayaan.type.style(13.5f, FontWeight.Medium).withRnHeight(),
                 color = titleColor,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -241,10 +256,8 @@ fun SettingsRow(
                 Spacer(Modifier.height(1.dp))
                 Text(
                     text = subtitle,
-                    style = Bayaan.type.style(11f, FontWeight.Normal, lineHeight = 15f),
+                    style = Bayaan.type.style(11f, FontWeight.Normal).withRnHeight(),
                     color = colors.textSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
@@ -299,7 +312,8 @@ fun SettingsRow(
 @Composable
 fun BayaanSwitch(
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    /** `null` when the surrounding row is the toggle, so TalkBack finds one control, not two. */
+    onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     scale: Float = 1.0f,
@@ -353,13 +367,15 @@ fun SettingsToggleRow(
         verticalPadding = verticalPadding,
         trailingSpacing = trailingSpacing,
         modifier = modifier,
-        onClick = if (enabled) ({ onCheckedChange(!checked) }) else null,
+        toggleValue = checked,
+        onToggle = onCheckedChange,
         trailing = {
             BayaanSwitch(
                 checked = checked,
-                onCheckedChange = onCheckedChange,
+                onCheckedChange = null,
                 enabled = enabled,
                 scale = switchScale,
+                modifier = Modifier.minimumInteractiveComponentSize(),
             )
         },
     )
@@ -384,7 +400,8 @@ fun <T> BayaanSegmentedControl(
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
             .background(colors.text(0.04f))
-            .padding(3.dp),
+            .padding(3.dp)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -396,7 +413,7 @@ fun <T> BayaanSegmentedControl(
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(15.dp))
                     .background(if (isSelected) colors.text(0.12f) else Color.Transparent)
-                    .clickable(enabled = enabled, role = Role.Tab) { onSelect(item) }
+                    .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onSelect(item) }
                     .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -439,6 +456,7 @@ fun SettingsThemePicker(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = if (compact) 0.dp else horizontalPadding)
+            .selectableGroup()
             .testTag("settings_theme_picker"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
@@ -448,7 +466,7 @@ fun SettingsThemePicker(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable(role = Role.RadioButton) { onSelectMode(mode) }
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelectMode(mode) }
                     .testTag("theme_picker_${mode.rustWireValue}"),
                 shape = RoundedCornerShape(12.dp),
                 color = if (selected) colors.text(0.10f) else colors.text(0.04f),
@@ -460,13 +478,14 @@ fun SettingsThemePicker(
                 shadowElevation = 0.dp,
             ) {
                 Column(
-                    modifier = Modifier.padding(vertical = 12.dp, horizontal = 6.dp),
+                    modifier = Modifier.padding(vertical = 13.dp, horizontal = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Icon(
                         imageVector = icon,
-                        contentDescription = label,
+                        // The label below names the option.
+                        contentDescription = null,
                         tint = if (selected) colors.text else colors.text(0.35f),
                         modifier = Modifier.size(20.dp),
                     )
@@ -475,7 +494,7 @@ fun SettingsThemePicker(
                         style = Bayaan.type.style(
                             size = 11.5f,
                             weight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        ),
+                        ).withRnHeight(),
                         color = if (selected) colors.text(0.85f) else colors.text(0.35f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -538,6 +557,46 @@ fun SettingsConfirmDialog(
     )
 }
 
+/** One-button notice in the style of [SettingsConfirmDialog]. */
+@Composable
+fun SettingsMessageDialog(
+    title: String,
+    message: String,
+    buttonLabel: String,
+    onDismiss: () -> Unit,
+) {
+    val colors = Bayaan.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = colors.background,
+        titleContentColor = colors.text,
+        textContentColor = colors.text(0.75f),
+        title = {
+            Text(
+                text = title,
+                style = Bayaan.type.style(18f, FontWeight.Bold),
+                color = colors.text,
+            )
+        },
+        text = {
+            Text(
+                text = message,
+                style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
+                color = colors.text(0.75f),
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = buttonLabel,
+                    style = Bayaan.type.style(14f, FontWeight.SemiBold),
+                    color = colors.readablePrimary,
+                )
+            }
+        },
+    )
+}
+
 /** Circular status/color dot indicator used in Storage legend and Allah-name swatches. */
 @Composable
 fun ColorDot(
@@ -564,26 +623,3 @@ fun parseHexColor(hex: String?, fallback: Color = Color(0xFF4CAF50)): Color {
     }
 }
 
-/**
- * Renders `<brand>...</brand>` tagged localization strings (e.g. `settings:whatsNew.title`)
- * highlighting the brand name with [brandColor].
- */
-fun parseBrandAnnotatedString(
-    raw: String,
-    brandColor: Color,
-): AnnotatedString {
-    val startTag = "<brand>"
-    val endTag = "</brand>"
-    val startIdx = raw.indexOf(startTag)
-    val endIdx = raw.indexOf(endTag)
-    if (startIdx < 0 || endIdx <= startIdx) {
-        return AnnotatedString(raw.replace(startTag, "").replace(endTag, ""))
-    }
-    return buildAnnotatedString {
-        append(raw.substring(0, startIdx))
-        withStyle(SpanStyle(color = brandColor, fontWeight = FontWeight.Bold)) {
-            append(raw.substring(startIdx + startTag.length, endIdx))
-        }
-        append(raw.substring(endIdx + endTag.length))
-    }
-}

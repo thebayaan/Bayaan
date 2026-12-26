@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -16,12 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +32,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -41,6 +47,9 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.InterfaceDensity
+import com.bayaan.nativeapp.ui.theme.RealDensity
+import com.bayaan.nativeapp.ui.theme.withRnHeight
 
 /** Canonical route slugs aligned 1:1 with Rust `crates/bayaan-content/src/settings_metadata.rs`. */
 object SettingsRoutes {
@@ -60,7 +69,7 @@ object SettingsRoutes {
 /**
  * Evaluates whether Tablet 2-pane split-view is active strictly via Rust `settingsIsSplitViewActive`.
  *
- * Uses [TabletLayout.usesSidebar] (`minOf(widthDp, heightDp) >= 600`) whenever [heightDp] is provided
+ * Asks for `minOf(widthDp, heightDp) >= 600` whenever [heightDp] is provided and [isTabletOverride] is not,
  * so landscape phones (e.g. `915x412dp`) never falsely trigger Tablet Split-View, while tablets with
  * `windowWidth >= 900dp` (even beside a `240dp` sidebar) properly activate split-view.
  */
@@ -70,11 +79,8 @@ fun isSettingsSplitViewActive(
     heightDp: Int? = null,
     isTabletOverride: Boolean? = null,
 ): Boolean {
-    val isTablet = isTabletOverride ?: if (heightDp != null) {
-        TabletLayout.usesSidebar(widthDp, heightDp)
-    } else {
-        widthDp >= TabletLayout.TabletMinShortestSide.value.toInt()
-    }
+    val isTablet = isTabletOverride
+        ?: (minOf(widthDp, heightDp ?: widthDp) >= TabletLayout.TabletMinShortestSide.value.toInt())
     if (engine != null) {
         return runCatching {
             engine.settingsIsSplitViewActive(isTablet = isTablet, widthPt = widthDp.coerceAtLeast(0).toUInt())
@@ -149,23 +155,25 @@ fun SettingsSplitLayout(
             .testTag("settings_split_layout"),
     ) {
         // Leading 340dp Settings Master List
-        TabletSettingsListColumn(
-            isSplitMode = true,
-            selectedRoute = selectedRoute,
-            appearanceMode = appearanceMode,
-            analyticsConsent = analyticsConsent,
-            appName = appName,
-            canRateApp = canRateApp,
-            showMigrationRow = showMigrationRow,
-            onSelectAppearanceMode = onSelectAppearanceMode,
-            onSelectRoute = onSelectRoute,
-            onOpenExternalLink = onOpenExternalLink,
-            onToggleAnalyticsConsent = onToggleAnalyticsConsent,
-            modifier = Modifier
-                .width(listWidth)
-                .fillMaxHeight()
-                .testTag("settings_split_master_pane"),
-        )
+        RealDensity {
+            TabletSettingsListColumn(
+                isSplitMode = true,
+                selectedRoute = selectedRoute,
+                appearanceMode = appearanceMode,
+                analyticsConsent = analyticsConsent,
+                appName = appName,
+                canRateApp = canRateApp,
+                showMigrationRow = showMigrationRow,
+                onSelectAppearanceMode = onSelectAppearanceMode,
+                onSelectRoute = onSelectRoute,
+                onOpenExternalLink = onOpenExternalLink,
+                onToggleAnalyticsConsent = onToggleAnalyticsConsent,
+                modifier = Modifier
+                    .width(listWidth)
+                    .fillMaxHeight()
+                    .testTag("settings_split_master_pane"),
+            )
+        }
 
         // Vertical Hairline Split Divider (`0.5.dp`, `text@8%`, matching StyleSheet.hairlineWidth)
         Box(
@@ -231,9 +239,11 @@ internal fun TabletSettingsListColumn(
     ) {
         Text(
             text = strings.get("common:tabs.settings"),
-            style = Bayaan.type.style(28f, FontWeight.Bold),
+            style = Bayaan.type.style(28f, FontWeight.Bold).withRnHeight(),
             color = colors.text,
-            modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 4.dp),
+            modifier = Modifier
+                .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
+                .semantics { heading() },
         )
 
         // Appearance (Light / Dark / Auto) — exact 28dp gap (4dp title bottom + 24dp header top)
@@ -241,11 +251,13 @@ internal fun TabletSettingsListColumn(
             title = strings.get("settings:index.appearance"),
             topPadding = 24.dp,
         )
-        SettingsThemePicker(
-            selectedMode = appearanceMode,
-            onSelectMode = onSelectAppearanceMode,
-            horizontalPadding = 0.dp,
-        )
+        InterfaceDensity(PaddingValues(0.dp)) {
+            SettingsThemePicker(
+                selectedMode = appearanceMode,
+                onSelectMode = onSelectAppearanceMode,
+                horizontalPadding = 0.dp,
+            )
+        }
 
         // Quran
         TabletSectionHeader(strings.get("settings:index.sections.quran"))
@@ -438,7 +450,12 @@ internal fun TabletSettingsListColumn(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable(role = Role.Switch) { onToggleAnalyticsConsent(!analyticsConsent) }
+                    .toggleable(
+                        value = analyticsConsent,
+                        role = Role.Switch,
+                        onValueChange = onToggleAnalyticsConsent,
+                    )
+                    .testTag("settings_analytics_toggle")
                     .heightIn(min = 52.dp)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -461,16 +478,14 @@ internal fun TabletSettingsListColumn(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = strings.get("settings:index.analytics.title"),
-                        style = Bayaan.type.style(16f, FontWeight.Medium),
+                        style = Bayaan.type.style(16f, FontWeight.Medium).withRnHeight(),
                         color = colors.text,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
                     )
                     if (!isSplitMode) {
                         Spacer(Modifier.height(2.dp))
                         Text(
                             text = analyticsDescription,
-                            style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                            style = Bayaan.type.style(13f, FontWeight.Normal).withRnHeight(),
                             color = colors.textSecondary,
                         )
                     }
@@ -478,16 +493,16 @@ internal fun TabletSettingsListColumn(
                 Spacer(Modifier.width(8.dp))
                 BayaanSwitch(
                     checked = analyticsConsent,
-                    onCheckedChange = onToggleAnalyticsConsent,
+                    onCheckedChange = null,
                     scale = 0.8f,
-                    modifier = Modifier.testTag("settings_analytics_toggle"),
+                    modifier = Modifier.minimumInteractiveComponentSize(),
                 )
             }
         }
         if (isSplitMode) {
             Text(
                 text = analyticsDescription,
-                style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                style = Bayaan.type.style(13f, FontWeight.Normal).withRnHeight(),
                 color = colors.textSecondary,
                 modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 8.dp),
             )
@@ -506,11 +521,13 @@ private fun TabletSectionHeader(
             size = 12f,
             weight = FontWeight.Bold,
             letterSpacing = 0.8.sp,
-        ),
+        ).withRnHeight(),
         color = Bayaan.colors.textSecondary,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = topPadding, bottom = 8.dp),
+        modifier = Modifier
+            .padding(start = 4.dp, end = 4.dp, top = topPadding, bottom = 8.dp)
+            .semantics { heading() },
     )
 }
 
@@ -526,7 +543,7 @@ private fun TabletSettingsCard(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth(), content = content)
+        Column(modifier = Modifier.fillMaxWidth().padding(1.dp), content = content)
     }
 }
 
@@ -552,11 +569,19 @@ private fun TabletSettingsCardRow(
     testTag: String? = null,
 ) {
     val colors = Bayaan.colors
+    // Only the split view's page rows say whether their page is the one on show.
+    val isSelected = selected
+    val selectionSemantics = if (isSplitMode && !isExternal) {
+        Modifier.semantics { this.selected = isSelected }
+    } else {
+        Modifier
+    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(if (selected) SettingsTokens.selectedTileFill() else Color.Transparent)
             .clickable(role = Role.Button, onClick = onClick)
+            .then(selectionSemantics)
             .let { base -> if (testTag != null) base.testTag(testTag) else base }
             .heightIn(min = 52.dp)
             .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -580,19 +605,15 @@ private fun TabletSettingsCardRow(
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                style = Bayaan.type.style(16f, FontWeight.Medium),
+                style = Bayaan.type.style(16f, FontWeight.Medium).withRnHeight(),
                 color = colors.text,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
             if (!isSplitMode && !description.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     text = description,
-                    style = Bayaan.type.style(13f, FontWeight.Normal, lineHeight = 18f),
+                    style = Bayaan.type.style(13f, FontWeight.Normal).withRnHeight(),
                     color = colors.textSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }

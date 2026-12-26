@@ -37,7 +37,9 @@ use std::io::{Read, Write};
 
 use bayaan_models::{BayaanError, BayaanResult};
 
-pub use irab::{IrabBook, IrabBookPassages, IrabDb, PASSAGES_ENCODING_DEFLATE_RAW};
+pub use irab::{
+    IrabBook, IrabBookPassages, IrabDb, IrabVerseBooksGroup, PASSAGES_ENCODING_DEFLATE_RAW,
+};
 pub use rn_annotations::{
     ALL_CANONICAL_REWAYAH_SLUGS, REWAYAH_PERSISTED_ID_MIGRATIONS, RN_ANNOTATIONS_TABLES,
     RN_BOOKMARK_TINT_RGBA, RN_HIGHLIGHT_COLORS, RnAnnotationChanges, RnAnnotationsDb,
@@ -61,10 +63,10 @@ pub use search::{
     UnifiedCatalogSearch, decode_postings, encode_postings, fold_arabic_letters,
     fold_hamza_carriers, fold_quran_query_word, is_folded_form, is_quran_query, is_verse_marker,
     matched_positions, may_be_root_query, pack_posting, parse_quran_query_with,
-    proclitic_of_irab_label, quran_word_forms, quran_word_spellings, rewayah_display_label,
-    root_candidates, root_query_string, seated_hamzas, strip_article, strip_proclitics,
-    surah_aliases, surah_name_spellings, swapped_quran_query, unpack_posting, verse_index_of,
-    verse_key_at,
+    proclitic_of_irab_label, quran_word_forms, quran_word_spellings, rank_names,
+    rewayah_display_label, root_candidates, root_query_string, seated_hamzas, strip_article,
+    strip_proclitics, surah_aliases, surah_name_spellings, swapped_quran_query, unpack_posting,
+    verse_index_of, verse_key_at,
 };
 pub use timestamps::{
     AyahTiming, CachedSurahTimings, LocalTimestampCacheDb, RawAyahTiming, TIMESTAMP_DATA_VERSION,
@@ -90,14 +92,15 @@ pub use user_v2::{
     DownloadPackKind, DownloadPackRecord, DownloadStatus, DownloadStorageSummary, FavoriteDhikr,
     FavoriteSurah, FieldPatch, FlatBookmark, HighlightColor, KhatmahDailyLog, KhatmahPlan,
     KhatmahPlanSummary, ListeningHistoryEntry, MultiVerseNote, PLAYLIST_MAX_NAME_LENGTH,
-    PLAYLIST_PREDEFINED_COLORS, PlaylistTrack, RECENT_SEARCH_ITEMS_MAX, ReadingStats,
-    RecentSearchItem, RecentSearchItemKind, ReciterRemapReport, SEARCH_HISTORY_MAX_ITEMS,
-    SHARE_EXTENSION_APP_GROUP, SHARE_EXTENSION_DEFAULTS_KEY, SHARE_EXTENSION_MAX_FILES,
-    SHARE_EXTENSION_URL_SCHEME, SearchHistoryEntry, ShareExtensionHandoff,
-    ShareExtensionHandoffRecord, ShareExtensionMediaFile, ShareExtensionPostImportAction,
-    SurahAnnotationsBundle, TasbihProgress, TasbihStats, UPLOAD_ALLOWED_MIME_TYPES,
-    UPLOAD_LARGE_FILE_WARNING_BYTES, UPLOAD_ORPHAN_CHECK_DELAY_MS, UPLOAD_ORPHAN_CHECK_INTERVAL_MS,
-    UPLOAD_ORPHAN_CHECK_META_KEY, UPLOAD_OTHER_TITLE_MAX_LEN, UPLOAD_STYLE_OPTIONS, UPLOADS_SUBDIR,
+    PLAYLIST_PREDEFINED_COLORS, PlaylistTrack, RECENT_READS_MAX, RECENT_SEARCH_ITEMS_MAX,
+    ReadingStats, RecentRead, RecentSearchItem, RecentSearchItemKind, ReciterRemapReport,
+    SEARCH_HISTORY_MAX_ITEMS, SHARE_EXTENSION_APP_GROUP, SHARE_EXTENSION_DEFAULTS_KEY,
+    SHARE_EXTENSION_MAX_FILES, SHARE_EXTENSION_URL_SCHEME, SearchHistoryEntry,
+    ShareExtensionHandoff, ShareExtensionHandoffRecord, ShareExtensionMediaFile,
+    ShareExtensionPostImportAction, SurahAnnotationsBundle, SurahPlayDays, TasbihOp,
+    TasbihProgress, TasbihStats, UPLOAD_ALLOWED_MIME_TYPES, UPLOAD_LARGE_FILE_WARNING_BYTES,
+    UPLOAD_ORPHAN_CHECK_DELAY_MS, UPLOAD_ORPHAN_CHECK_INTERVAL_MS, UPLOAD_ORPHAN_CHECK_META_KEY,
+    UPLOAD_OTHER_TITLE_MAX_LEN, UPLOAD_STYLE_OPTIONS, UPLOADS_SUBDIR, UnitAnnotationMarks,
     UploadDeletionCascadeReport, UploadOrphanReport, UploadRecordingType, UserUpload,
     UserUploadCategory, UserUploadOrganizeUpdate, UserUploadType, WHATS_NEW_LAST_SEEN_VERSION_KEY,
     parse_share_extension_handoff_url, parse_share_extension_payload, pick_next_playlist_color,

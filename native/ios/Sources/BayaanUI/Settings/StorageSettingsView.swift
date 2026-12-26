@@ -8,11 +8,11 @@ import SwiftUI
 ///   `Other apps` (`#007AFF`), `Downloads` (`#34C759`), `Uploads` (`#FF9500`), `Cache` (`#8E8E93`), `Free` (`#E5E5EA`)
 /// - Rust-formatted localized byte sizes (`engine.formatStorageBytes`)
 /// - Mutually locked (`isClearing`) destructive actions with `confirmDestructive`:
-///   1. Remove all downloads (`collectionStore.deleteAllDownloads()` + `downloadExecutor.runOrphanSweepAsync()`)
+///   1. Remove all downloads (`collectionStore.deleteAllDownloads()`; running downloads continue, as in RN)
 ///   2. Clear cache (strict order: stop/reset player + delete Rust `storageClearPlayerCacheKeys()` ->
 ///      Rust `clearCacheDirectoryResilient` preserving all 6 `PROTECTED_CACHE_ENTRIES` -> refresh)
-///   3. Clear recognition models (shown when on-device Tilawa models occupy storage, cleanly deleting
-///      both `recitation` and legacy `tilawa-models` directories!)
+///   3. Clear recognition models (shown when on-device Tilawa models occupy storage): stops the
+///      recitation controller and its download, then deletes both `recitation` and legacy `tilawa-models`
 public struct StorageSettingsView: View {
     @Environment(\.bayaanTheme) private var theme
 
@@ -247,71 +247,10 @@ public struct StorageSettingsView: View {
                     )
 
                     VStack(spacing: BayaanScale.ms(12)) {
-                        actionCard(
-                            title: settingsStore.translateLocalized(
-                                "settings:storage.removeDownloadsTitle",
-                                fallback: isArabic ? "إزالة جميع التنزيلات" : "Remove all downloads"
-                            ),
-                            description: settingsStore.translateLocalized(
-                                "settings:storage.removeDownloadsDescription",
-                                fallback: isArabic
-                                    ? "إزالة كل محتوى القرآن الذي نزّلته للاستخدام دون اتصال."
-                                    : "Remove all the Quran content you have downloaded for offline use."
-                            ),
-                            buttonLabel: settingsStore.translateLocalized(
-                                "common:actions.remove",
-                                fallback: isArabic ? "إزالة" : "Remove"
-                            ),
-                            identifier: "storage_remove_downloads_button"
-                        ) {
-                            guard !isClearing else { return }
-                            confirmRemoveDownloads = true
-                        }
-
-                        actionCard(
-                            title: settingsStore.translateLocalized(
-                                "settings:storage.clearCacheTitle",
-                                fallback: isArabic ? "مسح ذاكرة التخزين المؤقت" : "Clear cache"
-                            ),
-                            description: settingsStore.translateLocalized(
-                                "settings:storage.clearCacheDescription",
-                                fallback: isArabic
-                                    ? "وفّر مساحة بمسح الملفات المؤقتة. سيُعاد أيضًا ضبط المشغّل وقسم «متابعة الاستماع». لن تُزال تنزيلاتك."
-                                    : "Free up storage by clearing temporary files. This also resets the player and Continue Listening. Your downloads won't be removed."
-                            ),
-                            buttonLabel: settingsStore.translateLocalized(
-                                "common:actions.clear",
-                                fallback: isArabic ? "مسح" : "Clear"
-                            ),
-                            identifier: "storage_clear_cache_button"
-                        ) {
-                            guard !isClearing else { return }
-                            confirmClearCache = true
-                        }
-
+                        removeDownloadsCard(isArabic: isArabic)
+                        clearCacheCard(isArabic: isArabic)
                         if tilawaModelsBytes > 0 {
-                            let sizeMb = formattedTilawaModelsMb
-                            actionCard(
-                                title: settingsStore.translateLocalized(
-                                    "settings:mushafSettings.recitation.removeModel",
-                                    fallback: isArabic ? "إزالة نموذج التعرّف" : "Remove recognition model"
-                                ),
-                                description: settingsStore.translateWithLocalized(
-                                    "settings:mushafSettings.recitation.removeMessage",
-                                    params: [TranslationParam(key: "size", value: sizeMb)],
-                                    fallback: isArabic
-                                        ? "يحرّر \(sizeMb) ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."
-                                        : "Frees \(sizeMb) MB. It downloads again the next time you tap the mic."
-                                ),
-                                buttonLabel: settingsStore.translateLocalized(
-                                    "common:actions.remove",
-                                    fallback: isArabic ? "إزالة" : "Remove"
-                                ),
-                                identifier: "storage_clear_models_button"
-                            ) {
-                                guard !isClearing else { return }
-                                confirmClearModels = true
-                            }
+                            clearModelsCard(isArabic: isArabic)
                         }
                     }
                 }
@@ -330,82 +269,6 @@ public struct StorageSettingsView: View {
         .task {
             await refreshStorage()
         }
-        .settingsConfirmDestructive(
-            isPresented: $confirmRemoveDownloads,
-            title: settingsStore.translateLocalized(
-                "settings:storage.removeDownloadsTitle",
-                fallback: isArabic ? "إزالة جميع التنزيلات" : "Remove all downloads"
-            ),
-            message: settingsStore.translateLocalized(
-                "settings:storage.removeDownloadsConfirm",
-                fallback: isArabic
-                    ? "هل تريد بالتأكيد إزالة كل المحتوى الذي نزّلته؟ لا يمكن التراجع عن هذا الإجراء."
-                    : "Are you sure you want to remove all downloaded content? This action cannot be undone."
-            ),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.remove",
-                fallback: isArabic ? "إزالة" : "Remove"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: isArabic ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                Task { await executeRemoveAllDownloads() }
-            }
-        )
-        .settingsConfirmDestructive(
-            isPresented: $confirmClearCache,
-            title: settingsStore.translateLocalized(
-                "settings:storage.clearCacheTitle",
-                fallback: isArabic ? "مسح ذاكرة التخزين المؤقت" : "Clear cache"
-            ),
-            message: settingsStore.translateLocalized(
-                "settings:storage.clearCacheConfirm",
-                fallback: isArabic
-                    ? "سيؤدي هذا إلى مسح الملفات المؤقتة وإعادة ضبط المشغّل: سيتوقف التشغيل، وستُمسح قائمة الانتظار وقسم «متابعة الاستماع» وإعدادات التشغيل (السرعة والتكرار ومؤقت النوم). لن تُزال تنزيلاتك."
-                    : "This clears temporary files and resets the player: playback stops, and your queue, Continue Listening and playback settings (speed, repeat, sleep timer) are cleared. Your downloads won't be removed."
-            ),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.clear",
-                fallback: isArabic ? "مسح" : "Clear"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: isArabic ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                Task { await executeClearCache() }
-            }
-        )
-        .settingsConfirmDestructive(
-            isPresented: $confirmClearModels,
-            title: settingsStore.translateLocalized(
-                "settings:mushafSettings.recitation.removeTitle",
-                fallback: isArabic ? "إزالة نموذج التعرّف؟" : "Remove recognition model?"
-            ),
-            message: settingsStore.translateWithLocalized(
-                "settings:mushafSettings.recitation.removeMessage",
-                params: [TranslationParam(
-                    key: "size",
-                    value: formattedTilawaModelsMb
-                )],
-                fallback: isArabic
-                    ? "يحرّر \(formattedTilawaModelsMb) ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."
-                    : "Frees \(formattedTilawaModelsMb) MB. It downloads again the next time you tap the mic."
-            ),
-            confirmLabel: settingsStore.translateLocalized(
-                "common:actions.remove",
-                fallback: isArabic ? "إزالة" : "Remove"
-            ),
-            cancelLabel: settingsStore.translateLocalized(
-                "common:actions.cancel",
-                fallback: isArabic ? "إلغاء" : "Cancel"
-            ),
-            onConfirm: {
-                Task { await executeClearModels() }
-            }
-        )
         .alert(alertTitle, isPresented: $showAlert) {
             Button(
                 settingsStore.translateLocalized(
@@ -421,12 +284,109 @@ public struct StorageSettingsView: View {
         .accessibilityIdentifier("settings_subpage_storage")
     }
 
+    private func removeDownloadsCard(isArabic: Bool) -> some View {
+        let title = settingsStore.translateLocalized(
+            "settings:storage.removeDownloadsTitle",
+            fallback: isArabic ? "إزالة جميع التنزيلات" : "Remove all downloads"
+        )
+        return actionCard(
+            title: title,
+            description: settingsStore.translateLocalized(
+                "settings:storage.removeDownloadsDescription",
+                fallback: isArabic
+                    ? "إزالة كل محتوى القرآن الذي نزّلته للاستخدام دون اتصال."
+                    : "Remove all the Quran content you have downloaded for offline use."
+            ),
+            buttonLabel: settingsStore.translateLocalized(
+                "common:actions.remove",
+                fallback: isArabic ? "إزالة" : "Remove"
+            ),
+            identifier: "storage_remove_downloads_button",
+            isConfirming: $confirmRemoveDownloads,
+            confirmTitle: title,
+            confirmMessage: settingsStore.translateLocalized(
+                "settings:storage.removeDownloadsConfirm",
+                fallback: isArabic
+                    ? "هل تريد بالتأكيد إزالة كل المحتوى الذي نزّلته؟ لا يمكن التراجع عن هذا الإجراء."
+                    : "Are you sure you want to remove all downloaded content? This action cannot be undone."
+            )
+        ) {
+            Task { await executeRemoveAllDownloads() }
+        }
+    }
+
+    private func clearCacheCard(isArabic: Bool) -> some View {
+        let title = settingsStore.translateLocalized(
+            "settings:storage.clearCacheTitle",
+            fallback: isArabic ? "مسح ذاكرة التخزين المؤقت" : "Clear cache"
+        )
+        return actionCard(
+            title: title,
+            description: settingsStore.translateLocalized(
+                "settings:storage.clearCacheDescription",
+                fallback: isArabic
+                    ? "وفّر مساحة بمسح الملفات المؤقتة. سيُعاد أيضًا ضبط المشغّل وقسم «متابعة الاستماع». لن تُزال تنزيلاتك."
+                    : "Free up storage by clearing temporary files. This also resets the player and Continue Listening. Your downloads won't be removed."
+            ),
+            buttonLabel: settingsStore.translateLocalized(
+                "common:actions.clear",
+                fallback: isArabic ? "مسح" : "Clear"
+            ),
+            identifier: "storage_clear_cache_button",
+            isConfirming: $confirmClearCache,
+            confirmTitle: title,
+            confirmMessage: settingsStore.translateLocalized(
+                "settings:storage.clearCacheConfirm",
+                fallback: isArabic
+                    ? "سيؤدي هذا إلى مسح الملفات المؤقتة وإعادة ضبط المشغّل: سيتوقف التشغيل، وستُمسح قائمة الانتظار وقسم «متابعة الاستماع» وإعدادات التشغيل (السرعة والتكرار ومؤقت النوم). لن تُزال تنزيلاتك."
+                    : "This clears temporary files and resets the player: playback stops, and your queue, Continue Listening and playback settings (speed, repeat, sleep timer) are cleared. Your downloads won't be removed."
+            )
+        ) {
+            Task { await executeClearCache() }
+        }
+    }
+
+    private func clearModelsCard(isArabic: Bool) -> some View {
+        let sizeMb = formattedTilawaModelsMb
+        let message = settingsStore.translateWithLocalized(
+            "settings:mushafSettings.recitation.removeMessage",
+            params: [TranslationParam(key: "size", value: sizeMb)],
+            fallback: isArabic
+                ? "يحرّر \(sizeMb) ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."
+                : "Frees \(sizeMb) MB. It downloads again the next time you tap the mic."
+        )
+        return actionCard(
+            title: settingsStore.translateLocalized(
+                "settings:mushafSettings.recitation.removeModel",
+                fallback: isArabic ? "إزالة نموذج التعرّف" : "Remove recognition model"
+            ),
+            description: message,
+            buttonLabel: settingsStore.translateLocalized(
+                "common:actions.remove",
+                fallback: isArabic ? "إزالة" : "Remove"
+            ),
+            identifier: "storage_clear_models_button",
+            isConfirming: $confirmClearModels,
+            confirmTitle: settingsStore.translateLocalized(
+                "settings:mushafSettings.recitation.removeTitle",
+                fallback: isArabic ? "إزالة نموذج التعرّف؟" : "Remove recognition model?"
+            ),
+            confirmMessage: message
+        ) {
+            Task { await executeClearModels() }
+        }
+    }
+
+    /// The confirmation sits on the button, because on iPad it is a popover that points at its view.
     private func actionCard(
         title: String,
         description: String,
         buttonLabel: String,
         identifier: String,
-        action: @escaping () -> Void
+        isConfirming: Binding<Bool>,
+        confirmTitle: String,
+        confirmMessage: String,
+        onConfirm: @escaping () -> Void
     ) -> some View {
         let cardShape = RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
         let btnShape = RoundedRectangle(cornerRadius: BayaanScale.ms(8), style: .continuous)
@@ -466,7 +426,7 @@ public struct StorageSettingsView: View {
 
             Button {
                 guard !isClearing else { return }
-                action()
+                isConfirming.wrappedValue = true
             } label: {
                 Text(buttonLabel)
                     .font(BayaanFont.ui(
@@ -486,6 +446,17 @@ public struct StorageSettingsView: View {
             .allowsHitTesting(!isClearing)
             .accessibilityLabel(buttonLabel)
             .accessibilityIdentifier(identifier)
+            .settingsConfirmDestructive(
+                isPresented: isConfirming,
+                title: confirmTitle,
+                message: confirmMessage,
+                confirmLabel: buttonLabel,
+                cancelLabel: settingsStore.translateLocalized(
+                    "common:actions.cancel",
+                    fallback: settingsStore.language == .ar ? "إلغاء" : "Cancel"
+                ),
+                onConfirm: onConfirm
+            )
         }
         .padding(BayaanScale.ms(16) + 1)
         .background(theme.text.opacity(0.04), in: cardShape)
@@ -519,11 +490,10 @@ public struct StorageSettingsView: View {
         guard !isClearing else { return }
         isClearing = true
         defer { isClearing = false }
-        do {
-            _ = collectionStore.deleteAllDownloads()
-            _ = try await downloadExecutor.runOrphanSweepAsync()
-            await refreshStorage()
-            let isArabic = settingsStore.language == .ar
+        let report = collectionStore.deleteAllDownloads()
+        await refreshStorage()
+        let isArabic = settingsStore.language == .ar
+        if report.errors.isEmpty {
             presentAlert(
                 title: settingsStore.translateLocalized(
                     "settings:storage.success",
@@ -534,8 +504,7 @@ public struct StorageSettingsView: View {
                     fallback: isArabic ? "تمت إزالة جميع التنزيلات." : "All downloads have been removed."
                 )
             )
-        } catch {
-            let isArabic = settingsStore.language == .ar
+        } else {
             presentAlert(
                 title: settingsStore.translateLocalized(
                     "settings:storage.error",
@@ -620,6 +589,15 @@ public struct StorageSettingsView: View {
         let plan = engine.downloadPlanTilawaV1Bundle(docsDir: docsPath, includeSecondLook: true)
         let activeSubdir = summary?.tilawaModelsSubdir ?? "recitation"
         let legacySubdir = summary?.legacyTilawaModelsSubdir ?? "tilawa-models"
+
+        // The controller owns the loaded sessions, the model download and the "installed" state.
+        let controller = IosRecitationController.activeShared
+        await controller?.deleteDownloadedModelsAsync()
+        for spec in plan.specs {
+            if let status = downloadExecutor.tasks[spec.taskId], !status.state.isTerminal {
+                downloadExecutor.cancel(taskId: spec.taskId)
+            }
+        }
         await Task.detached(priority: .utility) {
             let fm = FileManager.default
             for spec in plan.specs {
@@ -634,17 +612,8 @@ public struct StorageSettingsView: View {
             }
         }.value
 
+        controller?.modelManager.refresh()
         await refreshStorage()
-        let isArabic = settingsStore.language == .ar
-        presentAlert(
-            title: settingsStore.translateLocalized(
-                "settings:storage.success",
-                fallback: isArabic ? "تم بنجاح" : "Success"
-            ),
-            message: isArabic
-                ? "تمت إزالة نموذج التعرّف على التلاوة."
-                : "Recognition models have been removed."
-        )
     }
 
     nonisolated private static func readDeviceDiskStats() -> (total: UInt64, free: UInt64) {

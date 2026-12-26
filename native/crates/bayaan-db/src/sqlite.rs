@@ -1,10 +1,12 @@
 //! Shared SQLite connection helpers, locking, and safe integer conversions.
 
-use std::path::Path;
+use std::ops::Deref;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 use bayaan_models::{BayaanError, BayaanResult};
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags};
 
 /// Opens an existing SQLite database in strict read-only mode.
 ///
@@ -28,6 +30,128 @@ pub(crate) fn open_read_only(path: impl AsRef<Path>) -> BayaanResult<Connection>
     )
     .map_err(map_sqlite_err)?;
     Ok(conn)
+}
+
+/// A legacy database opened for reading, together with the private copy it was recovered from
+/// (removed when the connection is dropped).
+pub(crate) struct LegacyDb {
+    // Declared first, so the connection closes before its files are removed.
+    conn: Connection,
+    _copy: Option<PrivateCopy>,
+}
+
+impl Deref for LegacyDb {
+    type Target = Connection;
+
+    fn deref(&self) -> &Connection {
+        &self.conn
+    }
+}
+
+const PRIVATE_COPY_DIR_PREFIX: &str = ".bayaan-import-";
+static PRIVATE_COPY_SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// Directory holding a throwaway copy of a legacy database and its journal.
+struct PrivateCopy {
+    dir: PathBuf,
+}
+
+impl PrivateCopy {
+    /// Creates an empty directory beside `source` (on Android the system temp directory is not
+    /// writable by apps), or in the system temp directory when that fails.
+    fn create(source: &Path) -> BayaanResult<Self> {
+        let pid = std::process::id();
+        let own_prefix = format!("{PRIVATE_COPY_DIR_PREFIX}{pid}-");
+        let name = format!(
+            "{own_prefix}{}",
+            PRIVATE_COPY_SEQ.fetch_add(1, Ordering::Relaxed)
+        );
+        if let Some(parent) = source.parent() {
+            // Copies left behind by a process that was killed mid-import.
+            if let Ok(entries) = std::fs::read_dir(parent) {
+                for entry in entries.flatten() {
+                    let file_name = entry.file_name();
+                    let stale = file_name.to_str().is_some_and(|n| {
+                        n.starts_with(PRIVATE_COPY_DIR_PREFIX) && !n.starts_with(&own_prefix)
+                    });
+                    if stale {
+                        let _ = std::fs::remove_dir_all(entry.path());
+                    }
+                }
+            }
+            let dir = parent.join(&name);
+            if std::fs::create_dir(&dir).is_ok() {
+                return Ok(Self { dir });
+            }
+        }
+        let dir = std::env::temp_dir().join(&name);
+        std::fs::create_dir(&dir).map_err(|e| BayaanError::IoError {
+            message: format!("failed to create '{}': {e}", dir.display()),
+        })?;
+        Ok(Self { dir })
+    }
+}
+
+impl Drop for PrivateCopy {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// Opens a database written by the React Native app, without ever changing it.
+///
+/// A process killed while writing leaves a journal that SQLite has to roll back (or a WAL it has
+/// to index) before the database can be read, which a read-only connection cannot do. The
+/// database and its journal are then copied to a private directory and recovered there, as the
+/// old app would have done in place on its next launch.
+pub(crate) fn open_legacy_read_only(path: impl AsRef<Path>) -> BayaanResult<LegacyDb> {
+    let path_ref = path.as_ref();
+    let conn = open_read_only(path_ref)?;
+    let probe = conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| {
+        row.get::<_, i64>(0)
+    });
+    match probe {
+        Ok(_) => Ok(LegacyDb { conn, _copy: None }),
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(e.code, ErrorCode::ReadOnly | ErrorCode::CannotOpen) =>
+        {
+            drop(conn);
+            open_recovered_copy(path_ref)
+        }
+        Err(e) => Err(map_sqlite_err(e)),
+    }
+}
+
+fn open_recovered_copy(source: &Path) -> BayaanResult<LegacyDb> {
+    let Some(name) = source.file_name().and_then(|n| n.to_str()) else {
+        return Err(BayaanError::IoError {
+            message: format!("invalid database path '{}'", source.display()),
+        });
+    };
+    let copy = PrivateCopy::create(source)?;
+    let target = copy.dir.join(name);
+    for suffix in ["", "-journal", "-wal"] {
+        let from = source.with_file_name(format!("{name}{suffix}"));
+        if suffix.is_empty() || from.is_file() {
+            let to = copy.dir.join(format!("{name}{suffix}"));
+            std::fs::copy(&from, &to).map_err(|e| BayaanError::IoError {
+                message: format!("failed to copy '{}': {e}", from.display()),
+            })?;
+        }
+    }
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(&target, flags).map_err(map_sqlite_err)?;
+    // The first read rolls the journal back.
+    conn.query_row("SELECT COUNT(*) FROM sqlite_master", [], |row| {
+        row.get::<_, i64>(0)
+    })
+    .map_err(map_sqlite_err)?;
+    conn.execute_batch("PRAGMA query_only = ON;")
+        .map_err(map_sqlite_err)?;
+    Ok(LegacyDb {
+        conn,
+        _copy: Some(copy),
+    })
 }
 
 /// Opens (or creates) a read-write SQLite database in WAL mode with foreign keys enabled.

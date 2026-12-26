@@ -19,6 +19,7 @@ public struct DefaultReciterSettingsView: View {
     @State private var completeById: [String: CatalogReciter] = [:]
     @State private var searchResults: [CatalogReciter] = []
     @State private var currentReciter: CatalogReciter?
+    @FocusState private var isSearchFocused: Bool
 
     public init(
         settingsStore: AppSettingsStore,
@@ -95,7 +96,7 @@ public struct DefaultReciterSettingsView: View {
                         }
                     }
                     .padding(.horizontal, BayaanScale.ms(15))
-                    .padding(.bottom, BayaanScale.ms(80))
+                    .padding(.bottom, BayaanScale.ms(124))
                 }
                 .scrollDismissesKeyboard(.interactively)
             }
@@ -188,6 +189,7 @@ public struct DefaultReciterSettingsView: View {
             ))
             .foregroundStyle(theme.text)
             .autocorrectionDisabled()
+            .focused($isSearchFocused)
             #if os(iOS)
             .textInputAutocapitalization(.never)
             .submitLabel(.search)
@@ -214,6 +216,9 @@ public struct DefaultReciterSettingsView: View {
         .padding(1)
         .background(theme.text.opacity(0.04), in: shape)
         .overlay(shape.strokeBorder(theme.text.opacity(0.06), lineWidth: 1))
+        // The whole box opens the keyboard, not only the line of text.
+        .contentShape(shape)
+        .onTapGesture { isSearchFocused = true }
     }
 
     private func reciterResultRow(_ reciter: CatalogReciter) -> some View {
@@ -257,19 +262,24 @@ public struct DefaultReciterSettingsView: View {
                     name: reciter.name,
                     imageUrl: reciter.imageUrl,
                     size: BayaanScale.ms(50),
-                    cornerRadius: BayaanScale.ms(8),
+                    cornerRadius: BayaanScale.ms(25),
                     placeholderIconSize: BayaanScale.ms(20)
                 )
+                .clipShape(Circle())
+                .overlay {
+                    if isSelected {
+                        Circle().strokeBorder(theme.readableAccent(), lineWidth: BayaanScale.ms(1))
+                    }
+                }
 
                 VStack(alignment: .leading, spacing: BayaanScale.ms(2)) {
                     Text(displayName(for: reciter))
                         .font(BayaanFont.ui(
-                            size: BayaanScale.ms(14.5),
-                            weight: isSelected ? .semibold : .medium,
+                            size: BayaanScale.ms(14),
+                            weight: .semibold,
                             language: settingsStore.language
                         ))
                         .foregroundStyle(theme.text)
-                        .lineLimit(1)
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                     if !secondary.isEmpty {
@@ -279,7 +289,7 @@ public struct DefaultReciterSettingsView: View {
                                 weight: .regular,
                                 language: settingsStore.language
                             ))
-                            .foregroundStyle(theme.textTertiary)
+                            .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -346,15 +356,20 @@ public struct DefaultReciterSettingsView: View {
             searchResults = []
             return
         }
-        let ranked = (try? settingsStore.engine.rankReciters(query: trimmed, limit: 100, cancel: nil)) ?? []
-        var ordered: [CatalogReciter] = []
-        var seen: Set<String> = []
-        for hit in ranked {
-            if let reciter = completeById[hit.reciterId], seen.insert(reciter.id).inserted {
-                ordered.append(reciter)
-            }
-        }
-        searchResults = ordered
+        searchResults = Self.rankedReciters(engine: settingsStore.engine, query: trimmed, within: completeById)
+    }
+
+    /// The matches among `reciters`, best first. Equal matches stay in name order.
+    static func rankedReciters(
+        engine: any BayaanEngineProtocol,
+        query: String,
+        within reciters: [String: CatalogReciter]
+    ) -> [CatalogReciter] {
+        let ids = reciters.values
+            .sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+            .map(\.id)
+        let ranked = (try? engine.rankRecitersWithin(query: query, reciterIds: ids, cancel: nil)) ?? []
+        return ranked.compactMap { reciters[$0] }
     }
 
     private func displayName(for reciter: CatalogReciter) -> String {

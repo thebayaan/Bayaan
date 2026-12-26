@@ -1,7 +1,10 @@
 package com.bayaan.nativeapp.data.sync
 
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiMemoryTier
+import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
@@ -14,12 +17,15 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -221,7 +227,7 @@ class CatalogSyncServiceTest {
             assertTrue(failOpenOutcome.backendEnabled)
             assertFalse(failOpenOutcome.fallbackApplied)
             assertEquals(1, failOpenOutcome.apiPagesFetched)
-            assertEquals(225u, failOpenOutcome.activeReciterCount)
+            assertEquals("A finished sync replaces the whole list", 1u, failOpenOutcome.activeReciterCount)
             assertEquals(2, failOpenRecorded.size)
             assertNotNull(engine.getReciter("android-api-only-reciter"))
 
@@ -251,7 +257,7 @@ class CatalogSyncServiceTest {
             assertTrue(ioFailOpenOutcome.backendEnabled)
             assertFalse(ioFailOpenOutcome.fallbackApplied)
             assertEquals(1, ioFailOpenOutcome.apiPagesFetched)
-            assertEquals(225u, ioFailOpenOutcome.activeReciterCount)
+            assertEquals(1u, ioFailOpenOutcome.activeReciterCount)
             assertEquals(2, ioFailOpenRecorded.size)
         }
     }
@@ -420,12 +426,12 @@ class CatalogSyncServiceTest {
                 nowMsProvider = { clockMs.get() },
             )
 
-            // 1. Initial multi-page sync fetches pages 1 and 2 with Bearer auth and 8s first-load timeout.
+            // 1. Initial multi-page sync fetches pages 1 and 2 with Bearer auth and the 2-minute background limit.
             val first = service.syncNow()
             assertTrue(first.backendEnabled)
             assertFalse(first.fallbackApplied)
             assertEquals(2, first.apiPagesFetched)
-            assertEquals(226u, first.activeReciterCount)
+            assertEquals(2u, first.activeReciterCount)
             assertEquals(
                 listOf(
                     "https://api.thebayaan.com/v1/reciters?page=1&limit=200",
@@ -436,7 +442,7 @@ class CatalogSyncServiceTest {
             requests.forEach { req ->
                 assertEquals("Bearer secret-bearer-token", req.headers["Authorization"])
                 assertEquals("application/json", req.headers["Content-Type"])
-                assertEquals(8_000L, req.timeoutMs)
+                assertEquals(120_000L, req.timeoutMs)
             }
             assertNotNull(engine.getReciter("api-page-1-reciter"))
             assertNotNull(engine.getReciter("api-page-2-reciter"))
@@ -478,7 +484,7 @@ class CatalogSyncServiceTest {
             val recovered = service.syncNow()
             assertTrue(recovered.backendEnabled)
             assertEquals(1, recovered.apiPagesFetched)
-            assertEquals(227u, recovered.activeReciterCount)
+            assertEquals(1u, recovered.activeReciterCount)
             assertEquals(5, requests.size)
             assertNotNull(engine.getReciter("api-recovered-reciter"))
         }
@@ -668,4 +674,322 @@ class CatalogSyncServiceTest {
             server.shutdown()
         }
     }
+
+    // @ai-start
+    // ── 8. Saved Catalogue, Reconnect, Shared Deadline & Killswitch Debounce ─────────────────
+
+    private val apiConfiguration = CatalogSyncConfiguration(
+        apiBaseUrl = "https://api.thebayaan.com",
+        apiKey = "key",
+        killswitchUrl = "https://cdn.thebayaan.com/config/killswitch.json",
+    )
+
+    /** An assets folder whose bundled list holds the single reciter `bundled`. */
+    private fun newAssetsDir(name: String): File {
+        val root = tempFolder.newFolder(name)
+        File(root, "data").mkdirs()
+        File(root, "data/reciters-fallback.json")
+            .writeText(paginatedApiPayload("bundled", "Bundled Reciter", totalPages = 1))
+        return root
+    }
+
+    private fun cacheFileIn(assetsDir: File): File =
+        File(assetsDir, CatalogSyncService.CACHE_FILE_NAME)
+
+    private fun openEngine(assetsDir: File): BayaanEngine = BayaanEngine.openFast(
+        assetsDir = assetsDir.absolutePath,
+        // Rust saves the catalogue next to the user database.
+        userDbPath = File(assetsDir, "bayaan_user.db").absolutePath,
+        initialLanguage = FfiLanguageCode.EN,
+        memoryTier = FfiMemoryTier.STANDARD4_GB,
+    )
+
+    private fun ok(body: String) = CatalogSyncHttpResponse(statusCode = 200, body = body)
+
+    private fun twoPageResponse(url: String): CatalogSyncHttpResponse = when {
+        url.contains("killswitch") -> ok("""{"useBackendApi": true}""")
+        url.contains("page=1&") -> ok(paginatedApiPayload("page-1", "Page One", totalPages = 2))
+        else -> ok(paginatedApiPayload("page-2", "Page Two", totalPages = 2))
+    }
+
+    @Test
+    fun completeDownloadIsSavedOnceAndSurvivesRestartAndAssetReload() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val assetsDir = newAssetsDir("saved_catalog")
+        val changes = AtomicInteger(0)
+
+        openEngine(assetsDir).use { engine ->
+            assertNotNull(engine.getReciter("bundled"))
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = apiConfiguration,
+                transport = CatalogSyncHttpTransport { url, _, _ -> twoPageResponse(url) },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                cacheFile = cacheFileIn(assetsDir),
+                onCatalogChanged = { changes.incrementAndGet() },
+            )
+            assertEquals(2, service.syncNow().apiPagesFetched)
+            assertEquals(1, changes.get())
+
+            engine.reloadAssetsDir(assetsDir.absolutePath, null)
+            assertNotNull("An asset reload must keep the live catalogue", engine.getReciter("page-1"))
+            assertNotNull(engine.getReciter("page-2"))
+        }
+
+        openEngine(assetsDir).use { restarted ->
+            assertNotNull("An offline launch must show the saved catalogue", restarted.getReciter("page-1"))
+            assertNotNull(restarted.getReciter("page-2"))
+        }
+        assertTrue(cacheFileIn(assetsDir).isFile)
+    }
+
+    @Test
+    fun failedPageChangesNothingAndReconnectRetriesAtOnce() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val assetsDir = newAssetsDir("reconnect")
+        val clockMs = AtomicLong(1_700_000_000_000L)
+        val requests = CopyOnWriteArrayList<String>()
+        val changes = AtomicInteger(0)
+        var isServerUp = false
+
+        openEngine(assetsDir).use { engine ->
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = apiConfiguration,
+                transport = CatalogSyncHttpTransport { url, _, _ ->
+                    requests.add(url)
+                    if (!isServerUp && url.contains("page=2&")) {
+                        CatalogSyncHttpResponse(statusCode = 503, body = "")
+                    } else {
+                        twoPageResponse(url)
+                    }
+                },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                nowMsProvider = { clockMs.get() },
+                cacheFile = cacheFileIn(assetsDir),
+                onCatalogChanged = { changes.incrementAndGet() },
+            )
+
+            service.syncNow()
+            assertTrue(service.apiDisrupted.value)
+            assertNull(engine.getReciter("page-1"))
+            assertFalse(cacheFileIn(assetsDir).exists())
+            assertEquals(0, changes.get())
+
+            isServerUp = true
+            clockMs.addAndGet(1_000L)
+            requests.clear()
+            service.scheduleForegroundSync()
+            assertTrue("A foreground start is still debounced", requests.isEmpty())
+
+            service.scheduleReconnectSync()
+            assertEquals(3, requests.size)
+            assertFalse(service.apiDisrupted.value)
+            assertNotNull(engine.getReciter("page-1"))
+            assertTrue(cacheFileIn(assetsDir).isFile)
+            assertEquals(1, changes.get())
+        }
+    }
+
+    @Test
+    fun reconnectRetriesAfterVersionCheckLostWithTheConnection() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        BayaanEngine.inMemory().use { engine ->
+            val requests = CopyOnWriteArrayList<String>()
+            val connectionLost = CompletableDeferred<Unit>()
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = CatalogSyncConfiguration(
+                    catalogVersionEndpoint = "https://cdn.thebayaan.com/catalog/version.json",
+                ),
+                transport = CatalogSyncHttpTransport { url, _, _ ->
+                    requests.add(url)
+                    if (requests.size == 1) {
+                        connectionLost.await()
+                        throw IOException("Simulated connection loss")
+                    }
+                    if (url.contains("version.json")) {
+                        ok("""{"version": 9, "url": "https://cdn.thebayaan.com/catalog/v9.json"}""")
+                    } else {
+                        ok(paginatedApiPayload("versioned", "Versioned Reciter", totalPages = 1))
+                    }
+                },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+            )
+
+            service.scheduleForegroundSync()
+            service.scheduleReconnectSync()
+            assertEquals("The retry waits for the running sync", 1, requests.size)
+
+            connectionLost.complete(Unit)
+            testScheduler.runCurrent()
+            assertEquals(3, requests.size)
+            assertNotNull(engine.getReciter("versioned"))
+        }
+    }
+
+    @Test
+    fun reconnectSendsNothingWhenUnconfigured() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        BayaanEngine.inMemory().use { engine ->
+            val requests = CopyOnWriteArrayList<String>()
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = CatalogSyncConfiguration(),
+                transport = CatalogSyncHttpTransport { url, _, _ ->
+                    requests.add(url)
+                    ok("{}")
+                },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+            )
+            service.scheduleReconnectSync()
+            assertTrue(requests.isEmpty())
+            assertFalse(service.apiDisrupted.value)
+        }
+    }
+
+    @Test
+    fun activeKillswitchDropsTheSavedCatalogueAndIsAskedOncePerInterval() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val assetsDir = newAssetsDir("killswitch_cache")
+        cacheFileIn(assetsDir).writeText(paginatedApiPayload("cached", "Cached Reciter", totalPages = 1))
+        val clockMs = AtomicLong(1_700_000_000_000L)
+        val requests = CopyOnWriteArrayList<String>()
+
+        openEngine(assetsDir).use { engine ->
+            assertNotNull(engine.getReciter("cached"))
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = apiConfiguration,
+                transport = CatalogSyncHttpTransport { url, _, _ ->
+                    requests.add(url)
+                    ok("""{"useBackendApi": false}""")
+                },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                nowMsProvider = { clockMs.get() },
+                cacheFile = cacheFileIn(assetsDir),
+            )
+
+            assertFalse(service.syncNow().backendEnabled)
+            assertFalse(cacheFileIn(assetsDir).exists())
+            engine.reloadAssetsDir(assetsDir.absolutePath, null)
+            assertNull(engine.getReciter("cached"))
+            assertEquals(1, requests.size)
+
+            clockMs.addAndGet(60_000L)
+            service.syncNow()
+            assertEquals("The killswitch obeys the refresh interval", 1, requests.size)
+
+            clockMs.addAndGet(240_000L)
+            service.syncNow()
+            assertEquals(2, requests.size)
+        }
+    }
+
+    @Test
+    fun allPagesShareOneTwoMinuteLimit() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        BayaanEngine.inMemory().use { engine ->
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = apiConfiguration.copy(killswitchUrl = null),
+                transport = CatalogSyncHttpTransport { url, _, _ ->
+                    delay(70_000L)
+                    twoPageResponse(url)
+                },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+            )
+            val outcome = service.syncNow()
+            assertEquals(1, outcome.apiPagesFetched)
+            assertNull(outcome.activeReciterCount)
+            assertTrue(service.apiDisrupted.value)
+        }
+    }
+
+    @Test
+    fun versionWatermarkFollowsTheSavedCatalogue() = runTest {
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val clockMs = AtomicLong(1_700_000_000_000L)
+        val requests = CopyOnWriteArrayList<String>()
+        val versionConfiguration = CatalogSyncConfiguration(
+            catalogVersionEndpoint = "https://cdn.thebayaan.com/catalog/version.json",
+        )
+        val transport = CatalogSyncHttpTransport { url, _, _ ->
+            requests.add(url)
+            if (url.contains("version.json")) {
+                ok("""{"version": 9, "url": "https://cdn.thebayaan.com/catalog/v9.json"}""")
+            } else {
+                ok(paginatedApiPayload("versioned", "Versioned Reciter", totalPages = 1))
+            }
+        }
+
+        val assetsDir = newAssetsDir("versioned")
+        val cacheFile = cacheFileIn(assetsDir)
+        openEngine(assetsDir).use { engine ->
+            // A folder in its place: the list cannot be saved.
+            assertTrue(cacheFile.mkdirs())
+            CatalogSyncService(
+                engineProvider = { engine },
+                configuration = versionConfiguration,
+                transport = transport,
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                cacheFile = cacheFile,
+            ).syncNow()
+            assertNull("An unsaved catalogue must be downloaded again", engine.catalogLastSeenVersion())
+
+            assertTrue(cacheFile.delete())
+            val service = CatalogSyncService(
+                engineProvider = { engine },
+                configuration = versionConfiguration,
+                transport = transport,
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                nowMsProvider = { clockMs.get() },
+                cacheFile = cacheFile,
+            )
+            service.syncNow()
+            assertEquals("9", engine.catalogLastSeenVersion())
+            assertTrue(cacheFile.delete())
+
+            // The same version is downloaded again only while its saved copy is missing.
+            requests.clear()
+            clockMs.addAndGet(5 * 60_000L + 1L)
+            service.syncNow()
+            assertTrue(cacheFile.isFile)
+            assertEquals(2, requests.size)
+            clockMs.addAndGet(5 * 60_000L + 1L)
+            service.syncNow()
+            assertEquals(3, requests.size)
+        }
+    }
+
+    @Test
+    fun okHttpTransportStopsWaitingWhenCancelled() = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        server.start()
+        val okHttp = OkHttpClient()
+        try {
+            val startedAtNs = System.nanoTime()
+            val response = withTimeoutOrNull(300L) {
+                OkHttpCatalogSyncTransport(okHttp)
+                    .get(server.url("/").toString(), emptyMap(), timeoutMs = 20_000L)
+            }
+            val elapsedMs = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNs)
+            assertNull(response)
+            assertTrue("Cancellation took $elapsedMs ms", elapsedMs < 10_000L)
+        } finally {
+            okHttp.dispatcher.executorService.shutdown()
+            okHttp.connectionPool.evictAll()
+            server.shutdown()
+        }
+    }
+    // @ai-end
 }

@@ -4,7 +4,6 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -32,8 +31,10 @@ import com.bayaan.core.ffi.FfiWidgetAdhkarSessionState
 import com.bayaan.nativeapp.widget.AppBrand
 import com.bayaan.nativeapp.widget.ArabicBitmap
 import com.bayaan.nativeapp.widget.GlanceState
+import com.bayaan.nativeapp.widget.WidgetAdhkarPeriodView
 import com.bayaan.nativeapp.widget.WidgetClock
 import com.bayaan.nativeapp.widget.WidgetEngineGateway
+import com.bayaan.nativeapp.widget.WidgetSessionDhikrItem
 import com.bayaan.nativeapp.widget.WidgetStorage
 import com.bayaan.nativeapp.widget.WidgetText
 import com.bayaan.nativeapp.widget.WidgetWireModels
@@ -45,18 +46,42 @@ import com.bayaan.nativeapp.widget.ui.adhkarListenAction
 import com.bayaan.nativeapp.widget.ui.adhkarPlaying
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.contentRoot
+import com.bayaan.nativeapp.widget.ui.widgetSp
+import java.util.TimeZone
 
 class AdhkarWidget : GlanceAppWidget() {
     override val sizeMode = SizeMode.Exact
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         provideContent {
             val inputs = GlanceState.current(currentState(), stored)
             key(inputs.pushedAt) { AdhkarContent(context, System.currentTimeMillis()) }
         }
+    }
+}
+
+/** The short dhikr of the day for the 2x2 size, changing at local midnight. */
+internal fun featuredDhikr(
+    data: WidgetAdhkarPeriodView,
+    nowMs: Long,
+    tz: TimeZone = TimeZone.getDefault(),
+): WidgetSessionDhikrItem {
+    val pool = data.featuredIds
+        .mapNotNull { id -> data.items.firstOrNull { it.id == id } }
+        .ifEmpty { data.items }
+    return pool[Math.floorMod(WidgetClock.localDayNumber(nowMs, tz), pool.size.toLong()).toInt()]
+}
+
+/** Opens the list at the dhikr on the card, or at its start on the first card and once all are done. */
+internal fun adhkarLinkPath(data: WidgetAdhkarPeriodView, session: FfiWidgetAdhkarSessionState): String {
+    val index = session.index.toInt()
+    return if (session.completed || index == 0 || index !in data.items.indices) {
+        "adhkar/${data.superId}"
+    } else {
+        "adhkar/${data.superId}?dhikr=${data.items[index].id}"
     }
 }
 
@@ -70,13 +95,12 @@ fun AdhkarContent(context: Context, nowMs: Long) {
         FfiWidgetAdhkarPeriodKind.EVENING
     }
     val sessionDay = situational?.adhkarSessionDay ?: WidgetClock.localDayKey(nowMs - 4L * 3_600_000L)
-    val data = WidgetEngineGateway.adhkarPeriodData(context, period)
+    val data = WidgetEngineGateway.storedAdhkarPeriodData(context, period)
     if (data == null || data.items.isEmpty()) {
         ContentMessage(context, contentRoot().clickable(appLink(context, "")), "Open ${AppBrand.name(context)}", null)
         return
     }
-    val dayIndex = ((nowMs / 86_400_000L) % data.items.size).toInt().coerceIn(0, data.items.lastIndex)
-    val featured = data.items[dayIndex]
+    val featured = featuredDhikr(data, nowMs)
     val size = LocalSize.current
     val root = contentRoot().clickable(appLink(context, "adhkar/${data.superId}"))
     val listening = adhkarPlaying(WidgetStorage.readSnapshot(context), data.superId)
@@ -95,7 +119,7 @@ fun AdhkarContent(context: Context, nowMs: Long) {
                     text = WidgetText.fitTitle(data.title, maxOf(7, (size.width.value.toInt() - 45) / 8)),
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = style.color(style.primary), fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = style.color(style.primary), fontSize = 13.widgetSp, fontWeight = FontWeight.Bold),
                 )
             }
             Spacer(GlanceModifier.defaultWeight())
@@ -106,7 +130,7 @@ fun AdhkarContent(context: Context, nowMs: Long) {
                 widthDp = bucket.width.value - 24f,
                 maxHeightDp = (bucket.height.value - 74f).coerceAtLeast(24f),
                 maxSp = 20f,
-                minSp = 11f,
+                minDp = 11f,
                 maxLines = 2,
                 center = true,
                 wholeLines = true,
@@ -147,12 +171,7 @@ fun AdhkarContent(context: Context, nowMs: Long) {
             startedAtMs = null,
         )
     }
-    val linkPath = if (session.completed || session.index == 0u || session.index.toInt() !in data.items.indices) {
-        "adhkar/${data.superId}"
-    } else {
-        "adhkar/${data.superId}/${data.items[session.index.toInt()].id}"
-    }
-    Box(contentRoot().clickable(appLink(context, linkPath))) {
+    Box(contentRoot().clickable(appLink(context, adhkarLinkPath(data, session)))) {
         AdhkarSessionContent(
             context = context,
             data = data,

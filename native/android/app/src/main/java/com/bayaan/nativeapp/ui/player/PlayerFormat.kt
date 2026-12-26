@@ -4,15 +4,14 @@ import android.content.Context
 import androidx.compose.ui.graphics.Color
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.nativeapp.core.BayaanApplication
-import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.NumberingSystem
 import com.bayaan.nativeapp.core.model.PlaybackStatus
 import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.ui.theme.BayaanColors
-import com.bayaan.nativeapp.ui.theme.PrimaryAccent
 import kotlin.math.roundToInt
 
 /** Pure formatting + presentation helpers shared by MiniPlayer, Full Player and Queue (JVM-testable). */
@@ -91,21 +90,9 @@ object PlayerFormat {
         RepeatMode.AYAH_RANGE -> RepeatMode.OFF
     }
 
-    /** Sleep timer badge text (`mm:ss` remaining with localized digits, or `End` for end-of-surah). */
-    fun sleepBadge(
-        remainingMs: Long,
-        stopAtEndOfSurah: Boolean,
-        isActive: Boolean,
-        numbering: NumberingSystem = NumberingSystem.LATN,
-    ): String? = when {
-        !isActive -> null
-        stopAtEndOfSurah -> "End"
-        else -> clock(remainingMs, numbering)
-    }
-
     /**
-     * Strict 1:1 Rust `UserDb::is_favorite_surah` key match on
-     * `(surah_number, reciter_id.unwrap_or(""), rewayat_id.unwrap_or(""))` (`R2-MINOR-1`).
+     * Whether a Loved entry is the playing recitation (`isSameLovedRecitation`). An upload is matched only by
+     * its own id. A catalogue recitation also matches an old entry saved without a rewayah.
      */
     fun matchesFavoriteSurah(
         favSurahNumber: Int,
@@ -114,30 +101,22 @@ object PlayerFormat {
         surahId: Int,
         reciterId: String?,
         rewayatId: String?,
-    ): Boolean = favSurahNumber == surahId &&
-        favReciterId.orEmpty() == reciterId.orEmpty() &&
-        favRewayatId.orEmpty() == rewayatId.orEmpty()
-
-    /** True when the track in [state] should show the follow-along (Quran) view. */
-    fun canFollowAlong(state: PlayerUiState): Boolean {
-        val track = state.currentTrack ?: return false
-        return track.surah != null && state.activeSource != AudioSourceKind.ADHKAR
+        favUserRecitationId: String? = null,
+        uploadId: String? = null,
+    ): Boolean = when {
+        uploadId != null -> favUserRecitationId == uploadId
+        !favUserRecitationId.isNullOrBlank() -> false
+        favSurahNumber != surahId || favReciterId.orEmpty() != reciterId.orEmpty() -> false
+        else -> favRewayatId.isNullOrEmpty() || favRewayatId == rewayatId
     }
+
+    /** Whether the player shows the verses of [track]; they may still have no timings. */
+    fun showsVerses(track: AudioTrack?, source: AudioSourceKind?): Boolean =
+        track?.surah != null && source != AudioSourceKind.ADHKAR
 }
 
-/** Canonical `origin/develop` default primary accent: Blue `#2196F3` (`store/themeStore.ts:71`). */
-internal val PlayerDefaultBlueAccent: Color = PrimaryAccent.Blue.color
-
-/**
- * Active player accent color: guarantees default Blue (`#2196F3`) whenever the app is on its
- * default accent, while respecting any explicit non-default user accent choice.
- */
-internal fun BayaanColors.playerActiveAccent(): Color =
-    if (accentChoice == PrimaryAccent.Default && PrimaryAccent.Default != PrimaryAccent.Blue) {
-        PlayerDefaultBlueAccent
-    } else {
-        primary
-    }
+/** Accent of the player's active controls. */
+internal fun BayaanColors.playerActiveAccent(): Color = primary
 
 /** Resolves the process-wide Rust [BayaanEngine] handle safely (returns `null` in previews/unit tests). */
 internal fun resolveBayaanEngine(context: Context): BayaanEngine? =

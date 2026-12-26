@@ -15,9 +15,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -30,9 +32,15 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toFfi
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
+import com.bayaan.nativeapp.ui.mushaf.RangeUnitsState
+import com.bayaan.nativeapp.ui.mushaf.RepeatedUnits
+import com.bayaan.nativeapp.ui.mushaf.shortRewayahLabel
+import com.bayaan.nativeapp.ui.mushaf.unitVerseKeyOrNull
 import com.bayaan.nativeapp.ui.player.formatDigits
 import com.bayaan.nativeapp.ui.player.formatText
 import com.bayaan.nativeapp.ui.player.rememberRustSpeedPresets
@@ -59,6 +67,10 @@ data class RepeatStudioStrings(
 /** Canonical Repeat Studio pass presets: `1 time`, `2 times`, `3 times`, `0` (`Loop`). */
 private val RepeatStudioCountPresets: List<Int> = listOf(1, 2, 3, 0)
 
+/** Hafs verses to repeat; [ownVerse] is the one verse of the recited rewayah they were chosen as. */
+@Immutable
+data class RepeatSeed(val from: Int, val to: Int, val ownVerse: VerseKey? = null)
+
 /**
  * Verse A–B Repeat Studio sheet matching `develop-ref/components/sheets/MushafRepeatOptionsSheet.tsx`
  * & `VISUAL_SPEC_M8_M9_ANDROID.json`:
@@ -71,6 +83,8 @@ private val RepeatStudioCountPresets: List<Int> = listOf(1, 2, 3, 0)
  * - Flat `From` / `To` steppers under `"Verse range"`, all 7 Rust speed chips in ONE equal-weight
  *   row (`0.5x..2x`, zero orphan wrap), localized `"1 time" / "2 times" / "3 times" / "Loop"` chips
  *   under `"Play each verse"` and `"Play the range"`, and sticky footer with `0.5dp` hairline divider.
+ * - Verses are shown and stepped in the numbers of [rewayah], as the player's text has them. Only the
+ *   request holds their Hafs verses. When that rewayah's verses cannot be read the sheet counts in Hafs and says so.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +103,12 @@ fun RepeatStudioSheet(
     reciterRewayahName: String? = null,
     language: LanguageCode = LanguageCode.EN,
     strings: RepeatStudioStrings = RepeatStudioStrings(),
+    /** What the user asked to repeat; it wins over the range that is already repeating. */
+    seed: RepeatSeed? = null,
+    /** The rewayah of the recording; null until it is known. */
+    rewayah: RewayahId? = RewayahId.HAFS,
+    /** The verse being recited in [rewayah]'s own number, where the Hafs verse [currentAyah] holds several. */
+    recitedVerse: VerseKey? = null,
 ) {
     val colors = Bayaan.colors
     val i18n = LocalBayaanStrings.current
@@ -100,15 +120,44 @@ fun RepeatStudioSheet(
     val ayahCount = (surahMeta?.versesCount ?: 7).coerceAtLeast(1)
     val activeForSurah = repeatStudio.isActive && repeatStudio.surah == surahId
 
-    var fromAyah by remember(surahId, activeForSurah) {
-        mutableIntStateOf(
-            (if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount),
-        )
+    val repository = LocalBayaanRepository.current
+    val rangeUnits = remember(repository, rewayah) { RangeUnitsState(repository, rewayah ?: RewayahId.HAFS) }
+    var isNumbered by remember(rangeUnits) { mutableStateOf(rewayah == RewayahId.HAFS) }
+    LaunchedEffect(rangeUnits, surahId) {
+        if (rewayah == null) return@LaunchedEffect
+        rangeUnits.loadRange(setOf(surahId))
+        isNumbered = true
     }
-    var toAyah by remember(surahId, activeForSurah) {
-        mutableIntStateOf(
-            (if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(fromAyah, ayahCount),
-        )
+    val verseNumbers = rangeUnits.numbering
+    val verses = remember(verseNumbers, surahId) {
+        verseNumbers.verses(surahId).ifEmpty { listOf(VerseKey(surahId, 1)) }
+    }
+
+    /** The range the sheet opens on, in Hafs verses. */
+    val openedHafs = remember(surahId, activeForSurah, seed) {
+        val from = (seed?.from ?: if (activeForSurah) repeatStudio.fromAyah else currentAyah).coerceIn(1, ayahCount)
+        val to = (seed?.to ?: if (activeForSurah) repeatStudio.toAyah else currentAyah).coerceIn(from, ayahCount)
+        VerseKey(surahId, from) to VerseKey(surahId, to)
+    }
+    val openedRange = remember(verseNumbers, openedHafs, seed) {
+        // The verses it was chosen as, or a running repeat was started with.
+        val own = if (seed != null) {
+            seed.ownVerse?.let { it to it }
+        } else {
+            repository?.let { RepeatedUnits.of(it, openedHafs.first, openedHafs.second) }
+                ?.takeIf { activeForSurah && it.first == rewayah }
+                ?.let { (_, keys) -> keys.toList().mapNotNull(::unitVerseKeyOrNull) }
+                ?.takeIf { it.size == 2 }
+                ?.let { it.first() to it.last() }
+        }
+        verseNumbers.ownRange(own, openedHafs) ?: verseNumbers.rangeHolding(openedHafs, recitedVerse.takeIf { seed == null })
+    }
+    var pickedRange by remember(verseNumbers, openedHafs) { mutableStateOf<Pair<VerseKey, VerseKey>?>(null) }
+    val (fromVerse, toVerse) = pickedRange ?: openedRange
+    val fromIndex = verses.indexOf(fromVerse).coerceAtLeast(0)
+    val toIndex = verses.indexOf(toVerse).coerceAtLeast(fromIndex)
+    fun pick(from: Int, to: Int) {
+        pickedRange = verses[from] to verses[to]
     }
     var verseRepeatCount by remember(surahId, activeForSurah) {
         mutableIntStateOf(if (activeForSurah) repeatStudio.verseRepeatCount else 2)
@@ -123,18 +172,23 @@ fun RepeatStudioSheet(
     val speedPresets = rememberRustSpeedPresets()
 
     // Exact MushafRepeatOptionsSheet.tsx:89-97 format: "Al-Baqarah 2:255-257" or "Al-Baqarah 2:255"
-    val subtitle = remember(surahMeta, surahId, fromAyah, toAyah, language) {
+    val hafsLabel = if (isNumbered && verseNumbers.isHafsFallback) shortRewayahLabel(i18n, RewayahId.HAFS) else null
+    val subtitle = remember(surahMeta, surahId, fromVerse, toVerse, language, isNumbered, hafsLabel) {
         val surahName = if (language == LanguageCode.AR) {
             surahMeta?.nameArabic ?: numbering.formatDigits(surahId)
         } else {
             surahMeta?.name ?: "Surah $surahId"
         }
-        val ref = if (fromAyah == toAyah) {
-            numbering.formatText("$surahId:$fromAyah")
+        val ref = if (fromVerse == toVerse) {
+            numbering.formatText("$surahId:${fromVerse.ayah}")
         } else {
-            numbering.formatText("$surahId:$fromAyah-$toAyah")
+            numbering.formatText("$surahId:${fromVerse.ayah}-${toVerse.ayah}")
         }
-        "$surahName $ref"
+        when {
+            !isNumbered -> surahName
+            hafsLabel != null -> "$surahName $ref ($hafsLabel)"
+            else -> "$surahName $ref"
+        }
     }
 
     val prevDesc = i18n.get("player:a11y.previous", fallback = strings.previousAyah)
@@ -171,22 +225,22 @@ fun RepeatStudioSheet(
             SheetSectionLabel(i18n.get("sheets:repeat.verseRange", fallback = strings.verseRange))
             RepeatAyahStepperRow(
                 label = i18n.get("sheets:repeat.from", fallback = strings.from),
-                valueText = numbering.formatDigits(fromAyah),
-                canDecrement = fromAyah > 1,
-                canIncrement = fromAyah < toAyah,
-                onDecrement = { fromAyah = (fromAyah - 1).coerceAtLeast(1) },
-                onIncrement = { fromAyah = (fromAyah + 1).coerceAtMost(toAyah) },
+                valueText = if (isNumbered) numbering.formatDigits(fromVerse.ayah) else "",
+                canDecrement = isNumbered && fromIndex > 0,
+                canIncrement = isNumbered && fromIndex < toIndex,
+                onDecrement = { pick((fromIndex - 1).coerceAtLeast(0), toIndex) },
+                onIncrement = { pick((fromIndex + 1).coerceAtMost(toIndex), toIndex) },
                 decrementDescription = prevDesc,
                 incrementDescription = nextDesc,
             )
             Spacer(Modifier.height(8.dp))
             RepeatAyahStepperRow(
                 label = i18n.get("sheets:repeat.to", fallback = strings.to),
-                valueText = numbering.formatDigits(toAyah),
-                canDecrement = toAyah > fromAyah,
-                canIncrement = toAyah < ayahCount,
-                onDecrement = { toAyah = (toAyah - 1).coerceAtLeast(fromAyah) },
-                onIncrement = { toAyah = (toAyah + 1).coerceAtMost(ayahCount) },
+                valueText = if (isNumbered) numbering.formatDigits(toVerse.ayah) else "",
+                canDecrement = isNumbered && toIndex > fromIndex,
+                canIncrement = isNumbered && toIndex < verses.lastIndex,
+                onDecrement = { pick(fromIndex, (toIndex - 1).coerceAtLeast(fromIndex)) },
+                onIncrement = { pick(fromIndex, (toIndex + 1).coerceAtMost(verses.lastIndex)) },
                 decrementDescription = prevDesc,
                 incrementDescription = nextDesc,
             )
@@ -201,7 +255,7 @@ fun RepeatStudioSheet(
             ) {
                 speedPresets.forEach { preset ->
                     SheetPillChip(
-                        label = PlaybackSpeed.format(preset, language),
+                        label = PlaybackSpeed.label(preset, language, i18n),
                         selected = abs(selectedSpeed - preset) < 0.01f,
                         onClick = { selectedSpeed = preset },
                         modifier = Modifier.weight(1f),
@@ -258,16 +312,25 @@ fun RepeatStudioSheet(
         SheetPrimaryButton(
             label = i18n.get("sheets:repeat.start", fallback = strings.start),
             leadingIcon = BayaanIcon.Play,
-            onClick = {
+            onClick = start@{
+                if (!isNumbered) return@start
                 val targetSource = when (activeSource) {
                     AudioSourceKind.MUSHAF -> AudioSourceKind.MUSHAF
                     else -> AudioSourceKind.MAIN
                 }
+                val (hafsFrom, hafsTo) = verseNumbers.hafsRange(fromVerse, toVerse) ?: openedHafs
+                val shown = rewayah ?: RewayahId.HAFS
+                val firstUnit = verseNumbers.audioUnit(shown, fromVerse)
+                val lastUnit = verseNumbers.audioUnit(shown, toVerse)
+                repository?.let {
+                    val own = if (firstUnit != null) fromVerse.asKeyString() to toVerse.asKeyString() else null
+                    RepeatedUnits.keep(it, own?.let { keys -> RepeatedUnits(shown, keys, hafsFrom, hafsTo) })
+                }
                 val request = FfiRepeatStudioRequest(
                     source = targetSource.toFfi(),
                     surah = surahId.coerceIn(1, 114).toUShort(),
-                    fromAyah = fromAyah.coerceIn(1, ayahCount).toUShort(),
-                    toAyah = toAyah.coerceIn(fromAyah, ayahCount).toUShort(),
+                    fromAyah = hafsFrom.ayah.coerceIn(1, ayahCount).toUShort(),
+                    toAyah = hafsTo.ayah.coerceIn(hafsFrom.ayah.coerceIn(1, ayahCount), ayahCount).toUShort(),
                     verseRepeatCount = verseRepeatCount.coerceAtLeast(0).toUInt(),
                     rangeRepeatCount = rangeRepeatCount.coerceAtLeast(0).toUInt(),
                     rewayatId = rewayatId,
@@ -275,6 +338,8 @@ fun RepeatStudioSheet(
                     mushafRewayah = mushafRewayah?.toFfi(),
                     rawTimings = emptyList(),
                     seekToStart = true,
+                    rangeStartUnit = firstUnit,
+                    rangeEndUnit = lastUnit,
                 )
                 onStart(request, selectedSpeed)
                 dismiss()

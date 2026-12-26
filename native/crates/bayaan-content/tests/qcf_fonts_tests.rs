@@ -96,12 +96,22 @@ fn legacy_qcf2_sweep_removes_old_files_and_preserves_v4_fonts() {
     let valid_v4 = fonts_dir.join("p1-v4.ttf");
     let legacy_ttf = fonts_dir.join("QCF2001.ttf");
     let legacy_dl = fonts_dir.join("QCF2604.ttf.download");
-    let stale_part = fonts_dir.join("p2-v4.ttf.part");
+    // @ai-start
+    // A current page's part may be downloading or resuming right now.
+    let resumable_part = fonts_dir.join("p2-v4.ttf.part");
+    let stale_parts = ["p3-v4.ttf.download", "QCF2005.ttf.part", "p605-v4.ttf.part"]
+        .map(|name| fonts_dir.join(name));
+    // @ai-end
 
     fs::write(&valid_v4, minimal_valid_sfnt()).expect("write v4");
     fs::write(&legacy_ttf, b"legacy-v2-font").expect("write legacy ttf");
     fs::write(&legacy_dl, b"legacy-v2-partial").expect("write legacy dl");
-    fs::write(&stale_part, b"aborted-part").expect("write stale part");
+    // @ai-start
+    fs::write(&resumable_part, b"half-a-font").expect("write resumable part");
+    for part in &stale_parts {
+        fs::write(part, b"aborted-part").expect("write stale part");
+    }
+    // @ai-end
 
     assert!(is_v4_page_font_filename("p1-v4.ttf"));
     assert!(is_v4_page_font_filename("p604-v4.ttf"));
@@ -110,16 +120,26 @@ fn legacy_qcf2_sweep_removes_old_files_and_preserves_v4_fonts() {
 
     let plan = plan_legacy_qcf_cleanup(&docs);
     assert_eq!(plan.legacy_files_to_remove.len(), 2);
-    assert_eq!(plan.stale_part_files_to_remove.len(), 1);
+    // @ai-start
+    assert_eq!(plan.stale_part_files_to_remove.len(), 3);
+    // @ai-end
     assert!(plan.reclaimable_bytes > 0);
 
     let report = sweep_legacy_qcf_fonts(&docs).expect("sweep");
     assert_eq!(report.removed_legacy_files, 2);
-    assert_eq!(report.removed_stale_parts, 1);
+    // @ai-start
+    assert_eq!(report.removed_stale_parts, 3);
+    // @ai-end
     assert!(valid_v4.is_file(), "valid p1-v4.ttf MUST be preserved");
     assert!(!legacy_ttf.exists());
     assert!(!legacy_dl.exists());
-    assert!(!stale_part.exists());
+    // @ai-start
+    assert_eq!(
+        fs::read(&resumable_part).expect("resumable part kept"),
+        b"half-a-font"
+    );
+    assert!(stale_parts.iter().all(|part| !part.exists()));
+    // @ai-end
 
     let _ = fs::remove_dir_all(&docs);
 }

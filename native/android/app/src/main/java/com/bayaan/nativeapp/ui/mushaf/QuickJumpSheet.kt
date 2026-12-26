@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.model.Bookmark
 import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 
@@ -25,7 +26,8 @@ fun QuickJumpSheet(
     onJumpToJuz: (Int) -> Unit,
     onDismiss: () -> Unit,
     autoFocusSearch: Boolean = false,
-    onRecordSearchHistory: ((String) -> Unit)? = null,
+    rewayah: RewayahId? = null,
+    onOpenVerse: ((MushafVerseTarget) -> Unit)? = null,
 ) {
     MushafSearchView(
         currentPage = currentPage,
@@ -40,6 +42,7 @@ fun QuickJumpSheet(
         onJumpToJuz = onJumpToJuz,
         onDismiss = onDismiss,
         autoFocusSearch = autoFocusSearch,
-        onRecordSearchHistory = onRecordSearchHistory,
+        rewayah = rewayah,
+        onOpenVerse = onOpenVerse,
     )
 }

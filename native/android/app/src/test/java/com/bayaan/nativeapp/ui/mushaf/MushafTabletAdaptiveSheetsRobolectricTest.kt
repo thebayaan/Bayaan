@@ -6,22 +6,26 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToKey
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
-import com.bayaan.nativeapp.core.model.Reciter
+import com.bayaan.nativeapp.core.model.RecitationStyle
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
@@ -35,6 +39,7 @@ import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
 import java.io.File
 import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -66,7 +71,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private fun openFastEngine(name: String): UniFfiBayaanNativeEngine {
         val dir = tempFolder.newFolder(name)
@@ -207,22 +212,10 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
             )
             val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
             val theme = catalog.byId("parchment") ?: catalog.defaultLight
-            val reciters = listOf(
-                Reciter(
-                    id = "alafasy",
-                    name = "Mishary Rashid Alafasy",
-                    nameArabic = "مشاري راشد العفاسي",
-                    imageUrl = null,
-                    rewayat = emptyList(),
-                ),
-                Reciter(
-                    id = "husary",
-                    name = "Mahmoud Khalil Al-Husary",
-                    nameArabic = "محمود خليل الحصري",
-                    imageUrl = null,
-                    rewayat = emptyList(),
-                ),
-            )
+            val reciters = listOf( // @ai
+                reciterOption("alafasy-hafs", "Mishary Rashid Alafasy", RewayahId.HAFS), // @ai
+                reciterOption("husary-warsh", "Mahmoud Khalil Al-Husary", RewayahId.WARSH), // @ai
+            ) // @ai
             var showAudioOptions by mutableStateOf(true)
             var dismissed = false
 
@@ -231,19 +224,20 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
                     BayaanTheme(readingTheme = theme, themeCatalog = catalog) {
                         if (showAudioOptions) {
                             MushafAudioOptionsSheet(
-                                availableReciters = reciters,
-                                activeReciterId = "alafasy",
+                                reciters = reciters,
+                                selectedRewayatId = "alafasy-hafs",
                                 playbackRate = 1.0f,
                                 autoPageTurnEnabled = true,
                                 hasActiveAbRepeat = false,
-                                repeatRangeStart = null,
-                                repeatRangeEnd = null,
-                                activePlayingVerse = VerseKey(2, 255),
+                                defaultRangeStart = VerseKey(2, 255),
+                                defaultRangeEnd = VerseKey(2, 256),
+                                defaultVerseRepeatCount = 1,
+                                defaultRangeRepeatCount = 1,
                                 themeSpec = theme,
                                 onSelectReciter = {},
                                 onSetPlaybackRate = {},
                                 onToggleAutoPageTurn = {},
-                                onConfigureAbRepeat = { _, _ -> },
+                                onPlayRange = { _, _, _, _, _ -> },
                                 onClearAbRepeat = {},
                                 onDismiss = {
                                     dismissed = true
@@ -257,6 +251,7 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
 
             composeRule.waitForIdle()
             assertCenteredTabletCardGeometry()
+            composeRule.onNodeWithTag("mushaf_reciter_row").performScrollTo() // @ai
             composeRule.onNodeWithText("Mishary Rashid Alafasy").assertIsDisplayed()
 
             val dialog = ShadowDialog.getLatestDialog() as? ComponentDialog
@@ -315,19 +310,20 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
                             )
                         } else {
                             MushafAudioOptionsSheet(
-                                availableReciters = emptyList(),
-                                activeReciterId = "",
+                                reciters = emptyList(),
+                                selectedRewayatId = null,
                                 playbackRate = 1.0f,
                                 autoPageTurnEnabled = true,
                                 hasActiveAbRepeat = false,
-                                repeatRangeStart = null,
-                                repeatRangeEnd = null,
-                                activePlayingVerse = null,
+                                defaultRangeStart = null,
+                                defaultRangeEnd = null,
+                                defaultVerseRepeatCount = 1,
+                                defaultRangeRepeatCount = 1,
                                 themeSpec = theme,
                                 onSelectReciter = {},
                                 onSetPlaybackRate = {},
                                 onToggleAutoPageTurn = {},
-                                onConfigureAbRepeat = { _, _ -> },
+                                onPlayRange = { _, _, _, _, _ -> },
                                 onClearAbRepeat = {},
                                 onDismiss = {},
                             )
@@ -455,4 +451,128 @@ class MushafTabletAdaptiveSheetsRobolectricTest {
             assertTrue(composeRule.onAllNodesWithTag("adaptive_sheet_tablet_card").fetchSemanticsNodes().isEmpty())
         }
     }
+
+    // @ai-start
+    private fun reciterOption(id: String, name: String, rewayah: RewayahId) = MushafReciterOption(
+        rewayatId = id,
+        reciterName = name,
+        reciterNameArabic = null,
+        rewayahId = rewayah,
+        rewayahName = rewayah.shortLabel,
+        style = RecitationStyle.MURATTAL,
+    )
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun phoneAudioOptionsScrollToRecitersAndPlayTheChosenRange() {
+        openFastEngine("mushaf_audio_options_landscape").use { nativeEngine ->
+            val i18n = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { nativeEngine.engine },
+                initialLanguage = LanguageCode.EN,
+            )
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            val played = mutableListOf<List<Any>>()
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        MushafAudioOptionsSheet(
+                            reciters = List(10) { reciterOption("rec-$it", "Reciter $it", RewayahId.WARSH) },
+                            selectedRewayatId = "rec-0",
+                            playbackRate = 1.0f,
+                            autoPageTurnEnabled = true,
+                            hasActiveAbRepeat = false,
+                            defaultRangeStart = VerseKey(2, 1),
+                            defaultRangeEnd = VerseKey(2, 5),
+                            defaultVerseRepeatCount = 1,
+                            defaultRangeRepeatCount = 1,
+                            themeSpec = catalog.defaultLight,
+                            onSelectReciter = {},
+                            onSetPlaybackRate = {},
+                            onToggleAutoPageTurn = {},
+                            onPlayRange = { start, end, verse, range, _ -> played.add(listOf<Any>(start, end, verse, range)) },
+                            onClearAbRepeat = {},
+                            onDismiss = {},
+                            isTablet = false,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.onNodeWithTag("mushaf_reciter_row").performScrollTo().performClick()
+            composeRule.onNodeWithTag("mushaf_reciter_rec-0").assertIsDisplayed()
+            composeRule.onNodeWithTag("mushaf_reciter_picker_back").performClick()
+            composeRule.onNodeWithTag("mushaf_verse_repeat_3").performScrollTo().performClick()
+            composeRule.onNodeWithTag("mushaf_options_play").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(listOf<Any>(VerseKey(2, 1), VerseKey(2, 5), 3, 1)), played.toList())
+        }
+    }
+
+    @Test
+    fun bottomBarShowsTheRecitedVerseInArabicDigitsAndLocksPlayWhileLoading() {
+        openFastEngine("mushaf_bar_loading").use { nativeEngine ->
+            val i18n = BayaanLocalizationController(
+                rustBridge = UniFfiRustI18nBridge { nativeEngine.engine },
+                initialLanguage = LanguageCode.AR,
+            )
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            var toggles = 0
+            composeRule.setContent {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        MushafBottomChromeBar(
+                            visible = true,
+                            activeSurahName = "البقرة",
+                            activePlayingVerse = VerseKey(2, 255),
+                            isAudioPlaying = false,
+                            isAudioActive = true,
+                            themeSpec = catalog.defaultLight,
+                            onOpenSearch = {},
+                            onTogglePlayPause = { toggles++ },
+                            onSkipPrevious = {},
+                            onSkipNext = {},
+                            onOpenAudioOptions = {},
+                            onStopAudio = {},
+                            isAudioLoading = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithText("البقرة · ٢:٢٥٥").assertIsDisplayed()
+            composeRule.onNodeWithTag("mushaf_transport_play_pause").assertIsNotEnabled().performClick()
+            assertEquals(0, toggles)
+        }
+    }
+
+    @Test
+    fun thePageCountsTheBottomBarAtItsRealHeight() {
+        openFastEngine("mushaf_bar_height").use { nativeEngine ->
+            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
+            composeRule.setContent {
+                BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                    MushafBottomChromeBar(
+                        visible = true,
+                        activeSurahName = "",
+                        activePlayingVerse = null,
+                        isAudioPlaying = false,
+                        isAudioActive = false,
+                        themeSpec = catalog.defaultLight,
+                        onOpenSearch = {},
+                        onTogglePlayPause = {},
+                        onSkipPrevious = {},
+                        onSkipNext = {},
+                        onOpenAudioOptions = {},
+                        onStopAudio = {},
+                        modifier = Modifier.testTag("bar"),
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+            val bar = composeRule.onNodeWithTag("bar").getUnclippedBoundsInRoot()
+            assertEquals(ToolbarHeight.value, (bar.bottom - bar.top).value, 0.5f)
+        }
+    }
+    // @ai-end
 }

@@ -7,10 +7,10 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayReceiver
 import com.bayaan.nativeapp.widget.ayahoftheday.AyahOfTheDayWidget
-import com.bayaan.nativeapp.widget.tasbeeh.TasbeehReceiver
 import com.bayaan.nativeapp.widget.tasbeeh.TasbeehWidget
+import expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver
+import expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

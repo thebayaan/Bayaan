@@ -24,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.nio.ByteOrder
@@ -77,6 +78,8 @@ private class AndroidHardwarePcmRecorder(
 ) : PcmRecorderHandle {
     override fun startRecording() {
         audioRecord.startRecording()
+        // Refused by the system (a call or another app has the microphone), it does not throw.
+        check(audioRecord.recordingState == AudioRecord.RECORDSTATE_RECORDING) { "Microphone is in use" }
     }
 
     override fun read(buffer: ByteArray, offset: Int, size: Int): Int =
@@ -165,6 +168,8 @@ class AndroidAudioRecordCapture internal constructor(
         const val BYTES_PER_SAMPLE: Int = 2
         const val FRAME_SAMPLES: Int = 1_600 // 100 ms @ 16 kHz
         const val FRAME_BYTES: Int = FRAME_SAMPLES * BYTES_PER_SAMPLE // 3,200 bytes
+        private const val MAX_EMPTY_READS: Int = 10
+        private const val EMPTY_READ_PAUSE_MS: Long = 50L
         private const val CHANNEL_CONFIG: Int = AudioFormat.CHANNEL_IN_MONO
         private const val AUDIO_FORMAT: Int = AudioFormat.ENCODING_PCM_16BIT
         private val NATIVE_IS_BIG_ENDIAN: Boolean = ByteOrder.nativeOrder() == ByteOrder.BIG_ENDIAN
@@ -411,6 +416,7 @@ class AndroidAudioRecordCapture internal constructor(
             }
             val readBuf = ByteArray(FRAME_BYTES)
             var carryLen = 0
+            var emptyReads = 0
             while (currentCoroutineContext().isActive && !session.stopped.get()) {
                 val bytesRead = try {
                     session.recorder.read(readBuf, carryLen, readBuf.size - carryLen)
@@ -427,6 +433,7 @@ class AndroidAudioRecordCapture internal constructor(
                 if (session.stopped.get()) break
                 when {
                     bytesRead > 0 -> {
+                        emptyReads = 0
                         val totalBytes = carryLen + bytesRead
                         val evenBytes = totalBytes and 1.inv()
                         if (evenBytes > 0) {
@@ -446,9 +453,9 @@ class AndroidAudioRecordCapture internal constructor(
                             carryLen = 0
                         }
                     }
-                    bytesRead == AudioRecord.ERROR_INVALID_OPERATION ||
-                        bytesRead == AudioRecord.ERROR_BAD_VALUE ||
-                        bytesRead == AudioRecord.ERROR_DEAD_OBJECT -> {
+                    // A recorder that stopped by itself returns at once with nothing.
+                    bytesRead == 0 && ++emptyReads < MAX_EMPTY_READS -> delay(EMPTY_READ_PAUSE_MS)
+                    else -> {
                         if (!session.stopped.get()) {
                             val msg = "Microphone stream interrupted (code $bytesRead)"
                             session.onEvent(AudioCaptureEvent.StreamError(msg))

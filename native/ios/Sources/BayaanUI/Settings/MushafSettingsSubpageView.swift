@@ -33,6 +33,7 @@ public struct MushafSettingsSubpageView: View {
         themeMode: Binding<BayaanThemeMode>,
         script: Binding<MushafScript>,
         rewayah: Binding<RewayahId>,
+        studyService: (any MushafStudyDataSource)? = nil,
         hideBackButtonInSplit: Bool = false,
         onOpenReadingTheme: (() -> Void)? = nil,
         onOpenRecitationModels: (() -> Void)? = nil
@@ -55,6 +56,7 @@ public struct MushafSettingsSubpageView: View {
         let readerStore = MushafReaderStore(
             engine: engine,
             player: player,
+            dataSource: studyService,
             downloadExecutor: downloadExecutor,
             initialPage: settingsStore.lastReadPage,
             initialScript: settingsStore.mushafScript,
@@ -62,25 +64,13 @@ public struct MushafSettingsSubpageView: View {
             initialThemeMode: themeMode.wrappedValue,
             initialReadingThemeId: ReadingThemeId.fromId(settingsStore.readingTheme.rawValue),
             initialTajweedEnabled: settingsStore.tajweedEnabled,
-            initialReadingMode: settingsStore.readingMode,
             deferInitialLoad: true,
-            loadReciterCatalog: false
+            loadReciterCatalog: false,
+            deferCatalogAndSettingsHydration: true
         )
-        readerStore.applyInitialSettingsSnapshot { store in
-            store.showRewayahDiffs = settingsStore.rewayahDiffsEnabled
-            store.pageDesign = settingsStore.pageDesign
-            store.fontScale = settingsStore.arabicFontScale
-            store.arabicTextWeight = settingsStore.arabicTextWeight
-            store.showThemes = settingsStore.showThemes
-            store.wbwInlineEnabled = settingsStore.wbwEnabled
-            store.showTranslationsInVerseMode = settingsStore.readingAids.showTranslation
-            store.showTransliterationInVerseMode = settingsStore.readingAids.showTransliteration
-            store.wbwShowTranslation = settingsStore.readingAids.wbwShowTranslation
-            store.wbwShowTransliteration = settingsStore.readingAids.wbwShowTransliteration
-            store.allahNameHighlightEnabled = (settingsStore.allahHighlight != .none)
-            if let palette = AllahNameHighlightPalette(rawValue: settingsStore.allahHighlight.rawValue) {
-                store.allahNamePalette = palette
-            }
+        SavedReadingAppearance(settingsStore).apply(to: readerStore)
+        if let palette = settingsStore.lastAllahNamePalette {
+            readerStore.applyInitialSettingsSnapshot { $0.allahNamePalette = palette }
         }
         self._store = State(initialValue: readerStore)
     }
@@ -89,12 +79,41 @@ public struct MushafSettingsSubpageView: View {
         Binding(
             get: { settingsStore.appearanceMode },
             set: { next in
-                settingsStore.appearanceMode = next
+                guard next == .system else {
+                    settingsStore.appearanceMode = next
+                    return
+                }
+                // Auto shows the theme saved for the device's mode; only an explicit Light/Dark
+                // pairs by position. Updating the reader store here leaves the sheet nothing to pair.
+                let resolved = settingsStore.setAppearanceMode(
+                    .system,
+                    systemIsDark: BayaanAppearanceController.shared.currentSystemIsDark()
+                )
+                if let mapped = ReadingThemeId.fromId(resolved.rawValue), store.readingThemeId != mapped {
+                    store.readingThemeId = mapped
+                }
             }
         )
     }
 
     public var body: some View {
+        syncSizesAndRecitation(syncReadingAids(syncPageStyle(syncMushafText(syncReadingTheme(page)))))
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("settings_subpage_mushaf_settings")
+            .onAppear {
+                // SwiftUI builds and drops this view often, so the catalogs load only once it shows.
+                store.hydrateCatalogAndSettingsIfNeeded()
+                Self.applySavedMushafText(from: settingsStore, to: store)
+                SavedReadingAppearance(settingsStore).apply(to: store)
+            }
+            // The reader changes them too, while this page stays open in its tab.
+            .onChange(of: SavedReadingAppearance(settingsStore)) { _, saved in
+                saved.apply(to: store)
+            }
+    }
+
+    @ViewBuilder
+    private var page: some View {
         let title = settingsStore.translateLocalized(
             "settings:layout.mushafSettings",
             fallback: settingsStore.language == .ar ? "إعدادات المصحف" : "Mushaf Settings"
@@ -105,112 +124,204 @@ public struct MushafSettingsSubpageView: View {
                 store: store,
                 hifzController: IosRecitationController.activeShared,
                 onOpenRecitationModels: onOpenRecitationModels,
-                onSyncThemeMode: { mappedMode in
-                    themeMode = mappedMode
-                },
                 onOpenReadingTheme: onOpenReadingTheme,
                 isPushed: true,
                 appearanceMode: appearanceBinding
             )
             .settingsPageColumnCap()
         }
+        .overlay(alignment: .top) { toast }
         .settingsSubpageChrome(
             title: title,
             language: settingsStore.language,
             hideBackButton: hideBackButtonInSplit
         )
-        .onChange(of: store.readingThemeId) { _, next in
-            if let mapped = BayaanReadingTheme(rawValue: next.rawValue) {
-                settingsStore.readingTheme = mapped
-                themeMode = mapped.themeMode
+    }
+
+    private var toast: some View {
+        ZStack {
+            if let notice = store.activeToast {
+                MushafToastBannerView(
+                    notice: notice,
+                    themeSpec: store.themeSpec,
+                    onDismiss: { store.dismissToast() }
+                )
+                .padding(.top, 10)
+                .transition(.move(edge: .top).combined(with: .opacity))
             }
         }
-        .onChange(of: settingsStore.readingTheme) { _, next in
-            if let mapped = ReadingThemeId.fromId(next.rawValue), store.readingThemeId != mapped {
-                store.readingThemeId = mapped
+        .animation(.easeInOut(duration: 0.2), value: store.activeToast?.id)
+    }
+
+    /// Shows the rewayah and font that were last chosen anywhere, such as in the Mushaf reader while
+    /// this page stayed open. The order avoids IndoPak with a rewayah it cannot draw, which the reader
+    /// store would refuse or change with a message.
+    @MainActor
+    static func applySavedMushafText(from settingsStore: AppSettingsStore, to store: MushafReaderStore) {
+        let rewayah = settingsStore.rewayah
+        let renderer = MushafRenderer.from(script: settingsStore.mushafScript).effective(for: rewayah)
+        if store.renderer != renderer, renderer.isCompatible(with: store.rewayah) {
+            store.setRenderer(renderer)
+        }
+        if store.rewayah != rewayah {
+            store.setRewayah(rewayah)
+        }
+        if store.renderer != renderer {
+            store.setRenderer(renderer)
+        }
+    }
+
+    /// Saves both values at once: a rewayah can change the font with it, and a half-saved pair would
+    /// come back through `applySavedMushafText`.
+    private func saveMushafText() {
+        let nextScript = store.renderer.settingsScript
+        let nextRewayah = store.rewayah
+        if settingsStore.mushafScript != nextScript {
+            settingsStore.mushafScript = nextScript
+        }
+        if settingsStore.rewayah != nextRewayah {
+            settingsStore.rewayah = nextRewayah
+        }
+        script = nextScript
+        rewayah = nextRewayah
+    }
+
+    /// Two-way sync of theme, highlighting and reading mode with `AppSettingsStore`.
+    private func syncReadingTheme<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.readingThemeId) { _, next in
+                if let mapped = BayaanReadingTheme(rawValue: next.rawValue) {
+                    settingsStore.readingTheme = mapped
+                    themeMode = mapped.themeMode
+                }
             }
-        }
-        .onChange(of: store.renderer) { _, nextRenderer in
-            let next = nextRenderer.settingsScript
-            script = next
-            settingsStore.mushafScript = next
-        }
-        .onChange(of: store.rewayah) { _, next in
-            rewayah = next
-            settingsStore.rewayah = next
-        }
-        .onChange(of: store.tajweedEnabled) { _, next in
-            settingsStore.tajweedEnabled = next
-        }
-        .onChange(of: store.showRewayahDiffs) { _, next in
-            settingsStore.rewayahDiffsEnabled = next
-        }
-        .onChange(of: store.readingMode) { _, next in
-            if settingsStore.readingMode != next {
-                settingsStore.readingMode = next
+            .onChange(of: settingsStore.readingTheme) { _, next in
+                if let mapped = ReadingThemeId.fromId(next.rawValue), store.readingThemeId != mapped {
+                    store.readingThemeId = mapped
+                }
             }
-        }
-        .onChange(of: store.pageDesign) { _, next in
-            if settingsStore.pageDesign != next {
-                settingsStore.pageDesign = next
+            .onChange(of: store.tajweedEnabled) { _, next in
+                settingsStore.tajweedEnabled = next
             }
-        }
-        .onChange(of: store.fontScale) { _, next in
-            if abs(settingsStore.arabicFontScale - next) > 0.005 {
-                settingsStore.arabicFontScale = next
+            .onChange(of: store.showRewayahDiffs) { _, next in
+                settingsStore.rewayahDiffsEnabled = next
             }
-        }
-        .onChange(of: store.arabicTextWeight) { _, next in
-            if settingsStore.arabicTextWeight != next {
-                settingsStore.arabicTextWeight = next
+            .onChange(of: store.readingMode) { _, next in
+                if settingsStore.readingMode != next {
+                    settingsStore.readingMode = next
+                }
             }
-        }
-        .onChange(of: store.showThemes) { _, next in
-            if settingsStore.showThemes != next {
-                settingsStore.showThemes = next
+    }
+
+    private func syncMushafText<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.renderer) { _, _ in saveMushafText() }
+            .onChange(of: store.rewayah) { _, _ in saveMushafText() }
+            .onChange(of: settingsStore.mushafScript) { _, _ in
+                Self.applySavedMushafText(from: settingsStore, to: store)
             }
-        }
-        .onChange(of: store.wbwInlineEnabled) { _, next in
-            if settingsStore.wbwEnabled != next {
-                settingsStore.wbwEnabled = next
+            .onChange(of: settingsStore.rewayah) { _, _ in
+                Self.applySavedMushafText(from: settingsStore, to: store)
             }
-        }
-        .onChange(of: store.showTranslationsInVerseMode) { _, next in
-            if settingsStore.readingAids.showTranslation != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(showTranslation: next))
+    }
+
+    /// Two-way sync of page design, text size, weight and page themes.
+    private func syncPageStyle<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.pageDesign) { _, next in
+                if settingsStore.pageDesign != next {
+                    settingsStore.pageDesign = next
+                }
             }
-        }
-        .onChange(of: store.showTransliterationInVerseMode) { _, next in
-            if settingsStore.readingAids.showTransliteration != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(showTransliteration: next))
+            .onChange(of: store.fontScale) { _, next in
+                if abs(settingsStore.arabicFontScale - next) > 0.005 {
+                    settingsStore.arabicFontScale = next
+                }
             }
-        }
-        .onChange(of: store.wbwShowTranslation) { _, next in
-            if settingsStore.readingAids.wbwShowTranslation != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTranslation: next))
+            .onChange(of: store.arabicTextWeight) { _, next in
+                if settingsStore.arabicTextWeight != next {
+                    settingsStore.arabicTextWeight = next
+                }
             }
-        }
-        .onChange(of: store.wbwShowTransliteration) { _, next in
-            if settingsStore.readingAids.wbwShowTransliteration != next {
-                settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTransliteration: next))
+            .onChange(of: store.showThemes) { _, next in
+                if settingsStore.showThemes != next {
+                    settingsStore.showThemes = next
+                }
             }
-        }
-        .onChange(of: settingsStore.language) { _, _ in
-            store.reloadReadingAidsForCurrentLanguage()
-        }
-        .onChange(of: store.allahNameHighlightEnabled) { _, enabled in
-            settingsStore.allahHighlight = enabled
-                ? (AllahHighlightStyle(rawValue: store.allahNamePalette.rawValue) ?? .gold)
-                : .none
-        }
-        .onChange(of: store.allahNamePalette) { _, palette in
-            if store.allahNameHighlightEnabled,
-               let mapped = AllahHighlightStyle(rawValue: palette.rawValue)
-            {
-                settingsStore.allahHighlight = mapped
+    }
+
+    /// Sync of the scroll direction, the sizes of the texts under a verse, and the recitation switches.
+    private func syncSizesAndRecitation<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.scrollDirection) { _, next in
+                if settingsStore.scrollDirection != next {
+                    settingsStore.scrollDirection = next
+                }
             }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("settings_subpage_mushaf_settings")
+            .onChange(of: store.translationFontSizeLevel) { _, next in
+                if settingsStore.translationFontSizeLevel != next {
+                    settingsStore.translationFontSizeLevel = next
+                }
+            }
+            .onChange(of: store.transliterationFontSizeLevel) { _, next in
+                if settingsStore.transliterationFontSizeLevel != next {
+                    settingsStore.transliterationFontSizeLevel = next
+                }
+            }
+            .onChange(of: store.recitationCheckMistakes) { _, next in
+                if settingsStore.recitationCheckMistakes != next {
+                    settingsStore.recitationCheckMistakes = next
+                }
+            }
+            .onChange(of: store.recitationMistakeHaptics) { _, next in
+                if settingsStore.recitationMistakeHaptics != next {
+                    settingsStore.recitationMistakeHaptics = next
+                }
+            }
+    }
+
+    /// Sync of word by word, translation and Allah name highlighting.
+    private func syncReadingAids<Content: View>(_ content: Content) -> some View {
+        content
+            .onChange(of: store.wbwInlineEnabled) { _, next in
+                if settingsStore.wbwEnabled != next {
+                    settingsStore.wbwEnabled = next
+                }
+            }
+            .onChange(of: store.showTranslationsInVerseMode) { _, next in
+                if settingsStore.readingAids.showTranslation != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(showTranslation: next))
+                }
+            }
+            .onChange(of: store.showTransliterationInVerseMode) { _, next in
+                if settingsStore.readingAids.showTransliteration != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(showTransliteration: next))
+                }
+            }
+            .onChange(of: store.wbwShowTranslation) { _, next in
+                if settingsStore.readingAids.wbwShowTranslation != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTranslation: next))
+                }
+            }
+            .onChange(of: store.wbwShowTransliteration) { _, next in
+                if settingsStore.readingAids.wbwShowTransliteration != next {
+                    settingsStore.updateReadingAids(ReadingAidsPatchModel(wbwShowTransliteration: next))
+                }
+            }
+            .onChange(of: settingsStore.language) { _, _ in
+                store.reloadReadingAidsForCurrentLanguage()
+            }
+            .onChange(of: store.allahNameHighlightEnabled) { _, enabled in
+                settingsStore.allahHighlight = enabled
+                    ? (AllahHighlightStyle(rawValue: store.allahNamePalette.rawValue) ?? .gold)
+                    : .none
+            }
+            .onChange(of: store.allahNamePalette) { _, palette in
+                if store.allahNameHighlightEnabled,
+                   let mapped = AllahHighlightStyle(rawValue: palette.rawValue)
+                {
+                    settingsStore.allahHighlight = mapped
+                }
+            }
     }
 }

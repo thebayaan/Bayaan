@@ -14,16 +14,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -44,6 +43,7 @@ import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.SleepTimerState
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.LanguageCode
@@ -105,7 +105,7 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private fun openFastEngine(
         name: String,
@@ -391,7 +391,7 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
-    fun tabletFullPlayerOptionsOpensAnchoredDropdownAndRoutesAmbientToCenteredDialog() {
+    fun tabletFullPlayerOptionsOpensAnchoredDropdownAndRoutesRepeatToCenteredDialog() {
         openFastEngine("tablet_player_dropdown").use { nativeEngine ->
             val i18n = BayaanLocalizationController(
                 rustBridge = UniFfiRustI18nBridge { nativeEngine.engine },
@@ -419,18 +419,23 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
             // Tablet ••• opens anchored BayaanDropdownMenu (never bottom-docked PlayerOptionsSheet)
             composeRule.onNodeWithTag("bayaan_dropdown_menu").assertIsDisplayed()
             composeRule.onNodeWithTag("bayaan_dropdown_item_open_mushaf").assertIsDisplayed()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_ambient").assertIsDisplayed().assertIsSelected()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_sleep_timer").assertIsDisplayed().assertIsSelected()
-            composeRule.onNodeWithTag("bayaan_dropdown_item_close_player").assertIsDisplayed()
+            // @ai-start
+            listOf("download", "collection", "love", "share", "info", "repeat_studio").forEach { id ->
+                composeRule.onNodeWithTag("bayaan_dropdown_item_$id").assertExists()
+            }
+            composeRule.onNodeWithTag("bayaan_dropdown_item_close_player").assertDoesNotExist()
+            // @ai-end
             assertTrue(composeRule.onAllNodesWithTag("adaptive_sheet_tablet_card").fetchSemanticsNodes().isEmpty())
             assertTrue(composeRule.onAllNodesWithTag("adaptive_sheet_phone_modal").fetchSemanticsNodes().isEmpty())
 
-            // Selecting Ambient Sounds from dropdown transitions cleanly into centered tablet AdaptiveActionSheet
-            composeRule.onNodeWithTag("bayaan_dropdown_item_ambient").performClick()
+            // @ai-start
+            // Selecting Repeat Settings from dropdown transitions cleanly into centered tablet AdaptiveActionSheet
+            composeRule.onNodeWithTag("bayaan_dropdown_item_repeat_studio").performScrollTo().performClick()
+            // @ai-end
             composeRule.waitForIdle()
             assertTrue(composeRule.onAllNodesWithTag("bayaan_dropdown_menu").fetchSemanticsNodes().isEmpty())
             assertCenteredTabletCardGeometry()
-            composeRule.onNodeWithText("Ambient Sounds").assertIsDisplayed()
+            composeRule.onNodeWithText("Repeat Settings").assertIsDisplayed()
         }
     }
 
@@ -585,11 +590,11 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
         }
     }
 
-    // ── R3-MAJOR-3: BayaanTabletSidebar Arabic RTL TalkBack & Chevron Mirroring ──
+    // ── BayaanTabletSidebar: the fold button in Arabic and English ──
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w1280dp-h800dp-xhdpi")
-    fun tabletSidebarLocalizesTalkBackAndMirrorsChevronInArabicRtlAndEnglishLtr() {
+    fun tabletSidebarNamesItsFoldButtonInArabicAndEnglish() {
         val tabs = listOf(
             TabBarItem("home", "الرئيسية", BayaanIcon.Home),
             TabBarItem("surahs", "السور", BayaanIcon.Quran),
@@ -598,7 +603,6 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
             TabBarItem("settings", "الإعدادات", BayaanIcon.Settings),
         )
 
-        // 1. Arabic RTL: TalkBack uses Rust `common:actions.hideSidebar` / `showSidebar`, chevron mirrors!
         openFastEngine("tablet_sidebar_ar_rtl", language = FfiLanguageCode.AR).use { engine ->
             val i18n = BayaanLocalizationController(
                 rustBridge = UniFfiRustI18nBridge { engine.engine },
@@ -628,22 +632,13 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
                 }
             }
 
-            // Arabic RTL expanded: "إخفاء الشريط الجانبي" + mirrored ChevronRight (points right toward edge)
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("إخفاء الشريط الجانبي").assertIsDisplayed()
             assertTrue(
                 "Must never leak hardcoded English 'Collapse sidebar' in Arabic RTL",
                 composeRule.onAllNodesWithContentDescription("Collapse sidebar").fetchSemanticsNodes().isEmpty(),
             )
-            composeRule.onNodeWithTag("tablet_sidebar_toggle_chevronright", useUnmergedTree = true)
-                .assertIsDisplayed()
-            assertTrue(
-                "Expanded Arabic RTL sidebar chevron must point right, not left",
-                composeRule.onAllNodesWithTag("tablet_sidebar_toggle_chevronleft", useUnmergedTree = true)
-                    .fetchSemanticsNodes().isEmpty(),
-            )
 
-            // Click toggle -> Arabic RTL collapsed: "إظهار الشريط الجانبي" + mirrored ChevronLeft
             composeRule.onNodeWithContentDescription("إخفاء الشريط الجانبي").performClick()
             composeRule.waitForIdle()
             assertFalse(labelled)
@@ -652,11 +647,7 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
                 "Must never leak hardcoded English 'Expand sidebar' in Arabic RTL",
                 composeRule.onAllNodesWithContentDescription("Expand sidebar").fetchSemanticsNodes().isEmpty(),
             )
-            composeRule.onNodeWithTag("tablet_sidebar_toggle_chevronleft", useUnmergedTree = true)
-                .assertIsDisplayed()
 
-            // Switch live Rust localization to English LTR: expanded -> "Hide sidebar" + ChevronLeft;
-            // collapsed -> "Show sidebar" + ChevronRight
             composeRule.runOnUiThread {
                 i18n.setLanguage(LanguageCode.EN)
                 currentLanguage = LanguageCode.EN
@@ -664,14 +655,10 @@ class FullPlayerImmersiveAndTabletAdaptiveRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("Hide sidebar").assertIsDisplayed()
-            composeRule.onNodeWithTag("tablet_sidebar_toggle_chevronleft", useUnmergedTree = true)
-                .assertIsDisplayed()
 
             labelled = false
             composeRule.waitForIdle()
             composeRule.onNodeWithContentDescription("Show sidebar").assertIsDisplayed()
-            composeRule.onNodeWithTag("tablet_sidebar_toggle_chevronright", useUnmergedTree = true)
-                .assertIsDisplayed()
         }
     }
 }

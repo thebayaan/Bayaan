@@ -65,6 +65,12 @@ enum class BayaanIcon {
 
     /** Three horizontal lines (queue reorder handle). */
     Menu,
+
+    /** Feather `sidebar`. */
+    Sidebar,
+
+    /** The Bayaan star of the sidebar header. */
+    Logo,
 }
 
 private val iconCache = ConcurrentHashMap<Int, ImageVector>()

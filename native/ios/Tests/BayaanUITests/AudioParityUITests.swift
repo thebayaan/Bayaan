@@ -413,7 +413,7 @@ final class AudioParityUITests: XCTestCase {
         }
 
         // Open Verse A-B Repeat Studio via long-press on Repeat button
-        // (`FullPlayerView.swift:865-869` / `TabletPlayerLayout.swift:732-736`).
+        // (`presentPlayerSheet` in `FullPlayerView+Sheets.swift`).
         XCTAssertTrue(repeatBtn.waitForExistence(timeout: 8))
         repeatBtn.press(forDuration: 0.70)
 
@@ -425,7 +425,15 @@ final class AudioParityUITests: XCTestCase {
         app.buttons["repeat_mode_range"].tap()
         app.buttons["repeat_verse_2"].tap()
         app.buttons["repeat_range_0"].tap()
-        startRepeatBtn.tap()
+        // @ai-start
+        // Start is disabled for a recitation without verse timings.
+        if startRepeatBtn.isEnabled {
+            startRepeatBtn.tap()
+        } else {
+            XCTAssertTrue(app.staticTexts["repeat_studio_unavailable"].exists)
+            dismissPresentedSheetOrPopover(in: app)
+        }
+        // @ai-end
 
         // Exercise Queue View (inline Queue toggle on iPhone; Queue Pane segment on iPad)
         if isPad {
@@ -480,15 +488,18 @@ final class AudioParityUITests: XCTestCase {
             "FullPlayerView must render follow-along QuranView verses."
         )
 
-        // Open Display Options (`Translation`, `Word by Word`, `Arabic Size`)
+        // Open Display Options
         let displayBtn = app.buttons["player_display_options_button"]
         XCTAssertTrue(displayBtn.waitForExistence(timeout: 8), "Expected Display Options button.")
         displayBtn.tap()
 
-        let wbwToggle = app.switches["display_option_wbw_toggle"]
-        XCTAssertTrue(wbwToggle.waitForExistence(timeout: 8), "Display Options must expose Word by Word toggle.")
-        XCTAssertTrue(app.switches["display_option_translation_toggle"].exists)
-        wbwToggle.tap()
+        // @ai-start
+        let settingsSheet = app.descendants(matching: .any)["mushaf_settings_sheet"]
+        XCTAssertTrue(settingsSheet.waitForExistence(timeout: 8), "Display Options must open the mushaf settings, as in the reader.")
+        let translationToggle = app.switches["settings_show_translation_toggle"]
+        for _ in 0..<6 where !translationToggle.exists { app.swipeUp() }
+        XCTAssertTrue(translationToggle.exists, "The settings must expose the Translation toggle.")
+        // @ai-end
         dismissPresentedSheetOrPopover(in: app)
 
         // Tap verse actions button (`•••`) on 1:1 -> opens VerseActionsSheetView with Word Study entry

@@ -66,8 +66,8 @@ data class ReadingThemeSpec(
             textHex = "#1c1c1e",
             textSecondaryHex = "#5a5a5f",
             cardHex = "#f4f3ec",
-            accentHex = "#4caf50",
-            highlightTintHex = "#4caf50",
+            accentHex = "#2196f3",
+            highlightTintHex = "#2196f3",
             bookmarkTintHex = "#40bebe",
         )
 
@@ -91,8 +91,8 @@ data class ReadingThemeSpec(
             textHex = "#f2f2f7",
             textSecondaryHex = "#a1a1a6",
             cardHex = "#07121a",
-            accentHex = "#4caf50",
-            highlightTintHex = "#4caf50",
+            accentHex = "#2196f3",
+            highlightTintHex = "#2196f3",
             bookmarkTintHex = "#40bebe",
         )
 

@@ -193,34 +193,35 @@ internal enum BayaanPlayerStudyL10n {
         )
     }
 
+    /// Tracks store their names in the language they were queued in, so both languages resolve them by id.
     static func localizedTrackTitle(
         _ track: AudioTrack,
         engine: (any BayaanEngineProtocol)? = nil,
         language: LanguageCode
     ) -> String {
-        guard language == .ar, !track.id.hasPrefix("upload-"), let surahNum = track.surah else {
+        guard !track.id.hasPrefix("upload-"), let surahNum = track.surah else {
             return track.title
         }
         if let surah = try? engine?.surah(number: surahNum) {
-            let arName = surah.nameArabic.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !arName.isEmpty {
+            let name = M5Formatting.surahDisplayName(surah, language: language)
+            if !name.isEmpty {
                 if track.source == .mushaf, let ayah = track.ayah {
-                    let sNum = ListeningFormatting.localizeDigits("\(surahNum)", language: .ar)
-                    let aNum = ListeningFormatting.localizeDigits("\(ayah)", language: .ar)
+                    let sNum = ListeningFormatting.localizeDigits("\(surahNum)", language: language)
+                    let aNum = ListeningFormatting.localizeDigits("\(ayah)", language: language)
                     return tWith(
                         "reader:verseLabel",
                         params: [
-                            TranslationParam(key: "surah", value: arName),
+                            TranslationParam(key: "surah", value: name),
                             TranslationParam(key: "surahNumber", value: sNum),
                             TranslationParam(key: "ayah", value: aNum),
                         ],
                         engine: engine,
-                        language: .ar,
-                        en: "\(surah.name) \(surahNum):\(ayah)",
-                        ar: "\(arName) \(sNum):\(aNum)"
+                        language: language,
+                        en: "\(name) \(sNum):\(aNum)",
+                        ar: "\(name) \(sNum):\(aNum)"
                     )
                 }
-                return arName
+                return name
             }
         }
         return track.title
@@ -231,18 +232,103 @@ internal enum BayaanPlayerStudyL10n {
         engine: (any BayaanEngineProtocol)? = nil,
         language: LanguageCode
     ) -> String {
-        if language == .ar, let reciterId = track.reciterId, !reciterId.isEmpty {
-            if let arName = try? engine?.reciterDisplayName(reciterId: reciterId, arabic: true),
-               !arName.isEmpty {
-                return arName
+        if let reciterId = track.reciterId, !reciterId.isEmpty {
+            if let name = try? engine?.reciterDisplayName(reciterId: reciterId, arabic: language == .ar),
+               !name.isEmpty {
+                return name
             }
-            if let rec = try? engine?.reciter(id: reciterId),
+            if language == .ar,
+               let rec = try? engine?.reciter(id: reciterId),
                let arName = rec.nameArabic,
                !arName.isEmpty {
                 return arName
             }
         }
         return track.artist.isEmpty ? appName(language: language) : track.artist
+    }
+
+    /// Title of a queue row, with the surah's number (`QueueList.tsx` `useRowDisplay`).
+    static func queueRowTitle(
+        _ track: AudioTrack,
+        engine: (any BayaanEngineProtocol)? = nil,
+        language: LanguageCode
+    ) -> String {
+        let title = localizedTrackTitle(track, engine: engine, language: language)
+        guard track.source == .main, let surah = track.surah, surah > 0 else { return title }
+        return "\(ListeningFormatting.localizeDigits("\(surah)", language: language)). \(title)"
+    }
+
+    /// Second line of a queue row: the reciter, then what tells the recitation apart from others of the surah
+    /// (`QueuePane.tsx`). A Quran track's stored subtitle is not used: it keeps the language it was queued in,
+    /// and can hold the reciter's or the surah's name.
+    static func queueRowSubtitle(
+        _ track: AudioTrack,
+        upload: UserUploadRecord? = nil,
+        engine: (any BayaanEngineProtocol)? = nil,
+        language: LanguageCode
+    ) -> String {
+        let row = queueRowNames(track, upload: upload, engine: engine, language: language)
+        return ([row.artist] + row.tags).joined(separator: " · ")
+    }
+
+    /// The reciter of a queue row and its tags, such as the rewayah (`useRowDisplay` in `QueueList.tsx`).
+    static func queueRowNames(
+        _ track: AudioTrack,
+        upload: UserUploadRecord? = nil,
+        engine: (any BayaanEngineProtocol)? = nil,
+        language: LanguageCode
+    ) -> (artist: String, tags: [String]) {
+        let artist = localizedTrackArtist(track, engine: engine, language: language)
+        let tags: [String]
+        if track.source != .main {
+            let isRepeated = track.subtitle == track.artist || track.subtitle == artist
+            tags = track.subtitle.isEmpty || isRepeated ? [] : [track.subtitle]
+        } else if track.id.hasPrefix("upload-") {
+            tags = upload.map { uploadTags($0, engine: engine, language: language) } ?? []
+        } else if let reciterId = track.reciterId,
+                  let reciter = try? engine?.reciter(id: reciterId),
+                  let stream = reciter.rewayat.first(where: { $0.id == track.rewayahId }) {
+            tags = [localizedStreamName(stream, engine: engine, language: language)]
+        } else {
+            tags = []
+        }
+        return (artist, tags)
+    }
+
+    /// Verse range, recording type and category of an upload.
+    private static func uploadTags(
+        _ upload: UserUploadRecord,
+        engine: (any BayaanEngineProtocol)?,
+        language: LanguageCode
+    ) -> [String] {
+        var tags: [String] = []
+        if let start = upload.startVerse, start > 0 {
+            if let end = upload.endVerse, end > 0 {
+                tags.append(ListeningFormatting.localizeDigits("\(start)-\(end)", language: language))
+            } else {
+                let verse = ListeningFormatting.localizeDigits("\(start)", language: language)
+                tags.append(tWith(
+                    "player:queue.verseShort",
+                    params: [TranslationParam(key: "verse", value: verse)],
+                    engine: engine,
+                    language: language,
+                    en: "v{{verse}}",
+                    ar: "آية {{verse}}"
+                ))
+            }
+        }
+        switch upload.recordingType {
+        case .salah:
+            tags.append(t("player:uploads.recordingType.salah", engine: engine, language: language, en: "Salah", ar: "صلاة"))
+        case .studio:
+            tags.append(t("player:uploads.recordingType.studio", engine: engine, language: language, en: "Studio", ar: "استوديو"))
+        case nil:
+            break
+        }
+        if upload.uploadType == .other, let category = upload.category, let engine {
+            tags.append(BayaanUploadMetadataOptions.localizedCategory(category, engine: engine, language: language))
+        }
+        return tags
     }
 
     static func highlightColorName(
@@ -288,12 +374,32 @@ public enum ListeningFormatting {
 
     /// Formats playback speed with exact localized digits and decimal separator (`1.25x` / `١٫٢٥x`).
     public static func formattedSpeed(_ rate: Float, language: LanguageCode) -> String {
+        "\(formattedSpeedNumber(rate, language: language))x"
+    }
+
+    /// Speed as listed in menus and sheets, where the sign is translated (`1.25x` / `١٫٢٥×`).
+    static func formattedSpeedOption(
+        _ rate: Float,
+        engine: any BayaanEngineProtocol,
+        language: LanguageCode
+    ) -> String {
+        BayaanPlayerStudyL10n.tWith(
+            "sheets:playbackSpeed.speed",
+            params: [TranslationParam(key: "speed", value: formattedSpeedNumber(rate, language: language))],
+            engine: engine,
+            language: language,
+            en: "{{speed}}x",
+            ar: "{{speed}}×"
+        )
+    }
+
+    private static func formattedSpeedNumber(_ rate: Float, language: LanguageCode) -> String {
         let rounded = (Double(rate) * 100.0).rounded() / 100.0
         var raw = String(format: "%.2f", rounded)
         while raw.contains(".") && (raw.hasSuffix("0") || raw.hasSuffix(".")) {
             raw.removeLast()
         }
-        return "\(localizeDigits(raw, language: language))x"
+        return localizeDigits(raw, language: language)
     }
 
     /// Formats duration in milliseconds as `M:SS` or `H:MM:SS` with localized numerals.
@@ -545,7 +651,7 @@ public struct PlaybackSpeedMenu<TriggerLabel: View>: View {
                 Section(speedSectionTitle) {
                     ForEach(speedOptions, id: \.self) { speed in
                         let isSelected = abs(player.currentPlaybackRate - speed) < 0.01
-                        let title = ListeningFormatting.formattedSpeed(speed, language: language)
+                        let title = ListeningFormatting.formattedSpeedOption(speed, engine: engine, language: language)
                         Toggle(
                             title,
                             isOn: Binding(

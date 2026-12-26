@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.adhkar
 
 import android.content.Context
 import android.graphics.BitmapFactory
-import android.graphics.Typeface as AndroidTypeface
 import android.util.LruCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -17,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.Typeface
 import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.ui.mushaf.FontCopies
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
@@ -26,16 +26,27 @@ import kotlinx.coroutines.withContext
  * Bundled image & Arabic/Quran font loader for Adhkar surfaces.
  *
  * Resolves the **58 dark/light Bento PNGs** (`adhkar-images/<key>.png`) and real bundled
- * `ScheherazadeNew-Regular.ttf` / `DigitalKhattQuranicV1.otf` fonts directly from the staged
+ * `ScheherazadeNew-Regular.ttf` / `Uthmani.otf` fonts directly from the staged
  * `bayaan_data/` directory or APK assets — never Roboto fallback and zero network fetches.
+ * Quoted Quran passages use the Mushaf's own fonts instead.
  */
 object AdhkarAssets {
-    private val bitmapCache = LruCache<String, ImageBitmap>(64)
+    private const val BITMAP_CACHE_KB = 32 * 1024
+
+    /** A card decodes to about 2 MB, so the cache is bounded by size, not by the number of cards. */
+    private val bitmapCache = object : LruCache<String, ImageBitmap>(BITMAP_CACHE_KB) {
+        override fun sizeOf(key: String, value: ImageBitmap): Int = value.width * value.height * 4 / 1024
+    }
     private val fontCache = ConcurrentHashMap<String, FontFamily>()
 
     fun clearCaches() {
         bitmapCache.evictAll()
         fontCache.clear()
+    }
+
+    /** Drops the decoded illustrations; they are read again when a screen next shows them. */
+    fun trimMemory() {
+        bitmapCache.evictAll()
     }
 
     /** Resolves the active `bayaan_data` root directory from explicit override, [BayaanApplication], or `filesDir`. */
@@ -114,26 +125,6 @@ object AdhkarAssets {
     )
 
     /**
-     * Loads the canonical Hafs Digital Khatt Quran font (`DigitalKhattQuranicV1.otf` ->
-     * `DigitalKhattFont.otf` -> `Uthmani.otf`) for Quranic passages embedded inside Adhkar.
-     */
-    fun digitalKhattFontFamily(
-        context: Context,
-        assetsRootDir: File? = null,
-    ): FontFamily = loadFontFamily(
-        context = context,
-        assetsRootDir = assetsRootDir,
-        cacheTag = "digital-khatt-adhkar",
-        candidates = listOf(
-            "DigitalKhattQuranicV1.otf",
-            "DigitalKhattFont.otf",
-            "Uthmani.otf",
-            "UthmanicHafs1Ver18.ttf",
-            "ScheherazadeNew-Regular.ttf",
-        ),
-    )
-
-    /**
      * Loads the canonical `Uthmani.otf` font family for `AdhkarLayoutSheet`'s Arabic font-size
      * preview (`develop-ref/components/sheets/AdhkarLayoutSheet.tsx:171`).
      */
@@ -170,7 +161,7 @@ object AdhkarAssets {
             for (dir in fontDirs) {
                 val file = File(dir, name)
                 if (file.isFile && file.length() > 0L) {
-                    val tf = runCatching { AndroidTypeface.createFromFile(file) }.getOrNull()
+                    val tf = FontCopies.fromFile(context, file)
                     if (tf != null) {
                         val ff = FontFamily(Typeface(tf))
                         fontCache[cacheKey] = ff
@@ -178,7 +169,7 @@ object AdhkarAssets {
                     }
                 }
             }
-            val assetTf = runCatching { AndroidTypeface.createFromAsset(context.assets, "fonts/$name") }.getOrNull()
+            val assetTf = FontCopies.fromAsset(context, "fonts/$name")
             if (assetTf != null) {
                 val ff = FontFamily(Typeface(assetTf))
                 fontCache[cacheKey] = ff

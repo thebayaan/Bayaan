@@ -1,5 +1,7 @@
 package com.bayaan.nativeapp.ui.settings
 
+import android.content.Context
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -43,21 +46,32 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.work.WorkManager
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiStorageCategoryId
 import com.bayaan.core.ffi.FfiStoragePaths
+import com.bayaan.core.models.DownloadKind
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.AudioFocusCoordinator
 import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.RepeatMode
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.media.BayaanPlaybackController
+import com.bayaan.nativeapp.media.PlaybackSessionStore
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private enum class StorageConfirmAction {
@@ -99,12 +113,15 @@ fun StoragePage(
 
     val tasks by downloads?.tasks?.collectAsState() ?: remember { mutableStateOf(emptyList()) }
 
-    suspend fun stopAndResetPlayer() {
+    suspend fun stopAndResetPlayer(resetSettings: Boolean = false) {
         if (onStopAndResetPlayer != null) {
             onStopAndResetPlayer()
         } else {
-            app?.playerBridge?.let { pb ->
-                stopPlayerSequentially(pb)
+            app?.let { host ->
+                if (resetSettings) {
+                    resetPlayerForClearCache(host.playerBridge, resolvedEngine, host.repository, host.audioFocusCoordinator)
+                }
+                stopPlayerSequentially(host.playerBridge)
             }
         }
     }
@@ -177,10 +194,10 @@ fun StoragePage(
                                                 .filter { it.state != DownloadState.COMPLETED }
                                                 .forEach { task -> ctrl.cancel(task.id) }
                                         }
+                                        cancelQueuedSurahDownloads(context)
                                     },
                                     onStopAndResetPlayer = { stopAndResetPlayer() },
-                                )
-                                true
+                                ).deleteReport.errors.isEmpty()
                             }.getOrDefault(false)
                         }
                         activeAction = null
@@ -215,7 +232,7 @@ fun StoragePage(
                                 SafeStorageManager.safeClearCache(
                                     paths = paths,
                                     engine = eng,
-                                    onStopAndResetPlayer = { stopAndResetPlayer() },
+                                    onStopAndResetPlayer = { stopAndResetPlayer(resetSettings = true) },
                                 )
                                 true
                             }.getOrDefault(false)
@@ -262,6 +279,17 @@ fun StoragePageContent(
 ) {
     val strings = LocalBayaanStrings.current
     val colors = Bayaan.colors
+    val scope = rememberCoroutineScope()
+    val rowActionLock = remember { Mutex() }
+    // A tafseer group is up to 114 engine calls, too slow for the click handler. The actions still
+    // run one at a time, in the order tapped, and finish if the page is left.
+    fun runRowAction(action: () -> Unit) {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            withContext(NonCancellable) {
+                rowActionLock.withLock { withContext(Dispatchers.IO) { action() } }
+            }
+        }
+    }
     val isClearing = isClearingDownloads || isClearingCache
     val ffiLang = if (strings.language == LanguageCode.AR) FfiLanguageCode.AR else FfiLanguageCode.EN
     val hasTafseerDownload = activeDownloads.any {
@@ -449,16 +477,12 @@ fun StoragePageContent(
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         activeDownloads.forEachIndexed { idx, task ->
-                            val downloadedFormatted = StorageCalculator.formatBytesLocalized(
-                                bytes = task.bytesDownloaded.coerceAtLeast(0L).toULong(),
-                                engine = engine,
-                                strings = strings,
-                            )
-                            val totalFormatted = StorageCalculator.formatBytesLocalized(
-                                bytes = task.totalBytes.coerceAtLeast(0L).toULong(),
-                                engine = engine,
-                                strings = strings,
-                            )
+                            val failed = task.state == DownloadState.FAILED
+                            val statusLine = if (failed) {
+                                strings.get("home:translations.downloadFailedTitle")
+                            } else {
+                                downloadTaskByteLabel(task, engine, strings)
+                            }
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -475,30 +499,34 @@ fun StoragePageContent(
                                             style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
                                             color = colors.text(0.85f),
                                         )
-                                        Text(
-                                            text = "$downloadedFormatted / $totalFormatted",
-                                            style = Bayaan.type.style(11.5f, FontWeight.Normal),
-                                            color = colors.textTertiary,
-                                        )
+                                        if (statusLine.isNotEmpty()) {
+                                            Text(
+                                                text = statusLine,
+                                                style = Bayaan.type.style(11.5f, FontWeight.Normal),
+                                                color = if (failed) colors.error else colors.textTertiary,
+                                            )
+                                        }
                                     }
                                     if (task.state == DownloadState.RUNNING) {
-                                        IconButton(onClick = { downloads.pause(task.id) }) {
+                                        IconButton(onClick = { runRowAction { downloads.pause(task.id) } }) {
                                             Icon(
                                                 imageVector = Icons.Outlined.Pause,
                                                 contentDescription = strings.get("common:actions.pause"),
                                                 tint = colors.text,
                                             )
                                         }
-                                    } else if (task.state == DownloadState.PAUSED) {
-                                        IconButton(onClick = { downloads.resume(task.id) }) {
+                                    } else if (task.state == DownloadState.PAUSED || failed) {
+                                        IconButton(onClick = { runRowAction { downloads.resume(task.id) } }) {
                                             Icon(
-                                                imageVector = Icons.Outlined.PlayArrow,
-                                                contentDescription = strings.get("common:actions.play"),
+                                                imageVector = if (failed) Icons.Outlined.Refresh else Icons.Outlined.PlayArrow,
+                                                contentDescription = strings.get(
+                                                    if (failed) "common:actions.retry" else "common:actions.play",
+                                                ),
                                                 tint = colors.text,
                                             )
                                         }
                                     }
-                                    IconButton(onClick = { downloads.cancel(task.id) }) {
+                                    IconButton(onClick = { runRowAction { downloads.cancel(task.id) } }) {
                                         Icon(
                                             imageVector = BayaanMushafIcons.Close,
                                             contentDescription = strings.get("common:actions.cancel"),
@@ -507,16 +535,27 @@ fun StoragePageContent(
                                         )
                                     }
                                 }
-                                Spacer(Modifier.height(6.dp))
-                                LinearProgressIndicator(
-                                    progress = { task.progress },
-                                    modifier = Modifier
+                                if (!failed) {
+                                    Spacer(Modifier.height(6.dp))
+                                    val barModifier = Modifier
                                         .fillMaxWidth()
                                         .height(4.dp)
-                                        .clip(RoundedCornerShape(2.dp)),
-                                    color = colors.text(0.75f),
-                                    trackColor = colors.text(0.10f),
-                                )
+                                        .clip(RoundedCornerShape(2.dp))
+                                    if (task.totalBytes <= 0 && task.state == DownloadState.RUNNING) {
+                                        LinearProgressIndicator(
+                                            modifier = barModifier,
+                                            color = colors.text(0.75f),
+                                            trackColor = colors.text(0.10f),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            progress = { task.progress },
+                                            modifier = barModifier,
+                                            color = colors.text(0.75f),
+                                            trackColor = colors.text(0.10f),
+                                        )
+                                    }
+                                }
                             }
                             if (idx < activeDownloads.lastIndex) {
                                 GroupedDivider()
@@ -670,20 +709,68 @@ private val UNTITLED_SURAH_TITLE_REGEX = Regex("^Surah (\\d+)$", RegexOption.IGN
  * before `SafeStorageManager` touches disk (`R2-MAJOR-4`).
  */
 internal suspend fun stopPlayerSequentially(playerBridge: PlayerBridge) {
-    val commands = listOf(
+    listOf(
         AudioCommand.Stop,
         AudioCommand.MushafStop,
         AudioCommand.ClearQueue(),
         AudioCommand.Dismiss,
-    )
-    if (playerBridge is BayaanPlaybackController) {
-        for (command in commands) {
-            playerBridge.dispatchSuspending(command)
+    ).forEach { playerBridge.dispatchAwaiting(it) }
+}
+
+/**
+ * Puts the sleep timer, speed and repeat mode back to their defaults, as Clear Cache says it does
+ * (`cleanup`, `services/player/store/playerStore.ts`). The engine's reset also works on an empty
+ * player, which ignores the speed and repeat commands, and leaves the Mushaf player's speed alone.
+ * The saved values are reset too, so the next queue does not bring them back.
+ */
+internal suspend fun resetPlayerForClearCache(
+    playerBridge: PlayerBridge,
+    engine: BayaanEngine?,
+    repository: BayaanRepository,
+    audioFocus: AudioFocusCoordinator,
+) {
+    playerBridge.dispatchAwaiting(AudioCommand.SetSleepTimer(durationMs = null))
+    // The playback controller follows the transitions that the focus coordinator hands on.
+    engine?.let { audioFocus.applyTransition(it.audioResetPlaybackSettings()) }
+    PlaybackSessionStore(repository, Dispatchers.IO).saveRepeatMode(RepeatMode.OFF)
+    // This write can fail on a full disk, a common reason to clear the cache. The player must
+    // still be stopped afterwards.
+    try {
+        repository.updatePreferences { it.copy(playbackSpeed = 1f) }
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        Log.w("StoragePage", "Could not save the default playback speed", error)
+    }
+}
+
+private suspend fun PlayerBridge.dispatchAwaiting(command: AudioCommand) {
+    if (this is BayaanPlaybackController) dispatchSuspending(command) else dispatch(command)
+}
+
+/**
+ * Cancels surah downloads WorkManager still holds, including any that this process did not register
+ * again and that [DownloadsController.tasks] therefore does not list.
+ */
+internal suspend fun cancelQueuedSurahDownloads(context: Context) {
+    withContext(Dispatchers.IO) {
+        runCatching {
+            WorkManager.getInstance(context.applicationContext)
+                .cancelAllWorkByTag(DownloadKind.SURAH_AUDIO.name)
+                .result
+                .get()
         }
-    } else {
-        for (command in commands) {
-            playerBridge.dispatch(command)
-        }
+    }
+}
+
+/** "done / total"; only what has arrived when the total is unknown, and empty before that. */
+internal fun downloadTaskByteLabel(task: DownloadTask, engine: BayaanEngine?, strings: BayaanStrings): String {
+    fun format(bytes: Long) =
+        StorageCalculator.formatBytesLocalized(bytes.coerceAtLeast(0L).toULong(), engine, strings)
+    return when {
+        task.totalBytes > 0 -> "${format(task.bytesDownloaded)} / ${format(task.totalBytes)}"
+        task.bytesDownloaded > 0 -> format(task.bytesDownloaded)
+        else -> ""
     }
 }
 

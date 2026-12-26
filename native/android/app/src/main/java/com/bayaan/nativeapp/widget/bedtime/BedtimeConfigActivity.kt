@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -99,6 +101,11 @@ class BedtimeConfigActivity : ComponentActivity() {
 
 private enum class BedtimeStep { MENU, SURAH, RECITER, MINUTES, AMBIENT }
 
+private val BedtimeConfigSaver = Saver<BedtimeConfig, String>(
+    save = { WidgetConfigJson.encode(it) },
+    restore = { WidgetConfigJson.decodeBedtime(it) },
+)
+
 @Composable
 fun BedtimeConfigContent(
     initialConfig: BedtimeConfig,
@@ -125,8 +132,8 @@ fun BedtimeConfigContent(
     val ambientFieldLabel = strings.get("sheets:ambient.title", fallback = "Ambient sound")
     val ambientOffLabel = strings.get("sheets:ambient.none", fallback = "Off")
 
-    var config by remember(initialConfig) { mutableStateOf(initialConfig) }
-    var step by remember { mutableStateOf(BedtimeStep.MENU) }
+    var config by rememberSaveable(initialConfig, stateSaver = BedtimeConfigSaver) { mutableStateOf(initialConfig) }
+    var step by rememberSaveable { mutableStateOf(BedtimeStep.MENU) }
 
     BackHandler(enabled = step != BedtimeStep.MENU) {
         step = BedtimeStep.MENU

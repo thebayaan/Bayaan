@@ -80,12 +80,11 @@ fun SleepTimerSheet(
     }
 
     val endOfSurahSelected = SleepTimerOptions.isEndOfSurahSelected(timer)
-    val selectedPreset = remember(timer.isActive, timer.stopAtEndOfSurah, timer.selectedOptionKey, timer.durationMinutes, presetMinutes) {
+    val selectedPreset = remember(timer.isActive, timer.stopAtEndOfSurah, timer.selectedOptionKey, presetMinutes) {
         if (!timer.isActive || timer.stopAtEndOfSurah) {
             null
         } else {
             timer.selectedOptionKey?.toIntOrNull()?.takeIf { it in presetMinutes }
-                ?: timer.durationMinutes?.takeIf { it in presetMinutes }
         }
     }
     val numbering = language.numberingSystem

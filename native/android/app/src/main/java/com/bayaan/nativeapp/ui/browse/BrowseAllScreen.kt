@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.browse
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,7 +25,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -39,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -52,25 +54,33 @@ import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiBentoColumn
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiReciterCollectionKind
 import com.bayaan.core.ffi.FfiSystemPlaylistLocalizedMeta
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.TabletLayout
+import com.bayaan.nativeapp.ui.components.exploreColumns
+import com.bayaan.nativeapp.ui.components.reciterCardColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
 import com.bayaan.nativeapp.ui.reciters.BrowseReciterCard
 import com.bayaan.nativeapp.ui.reciters.RecitersScreen
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.parseHexColor
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.currentUiScale
+import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private const val BENTO_ROW_UNIT_DP = 80f
 private const val BENTO_CARD_GAP_DP = 8f
 private const val BENTO_TABLET_MIN_DP = 600f
-private const val BENTO_TABLET_MIN_TILE_DP = 180f
 private const val BENTO_TABLET_GAP_DP = 12f
 private const val BENTO_TABLET_FEATURE_HEIGHT_DP = 96f
 
@@ -126,8 +136,15 @@ fun BrowseAllScreen(
     var reciters by remember(collectionKind) { mutableStateOf<List<FfiCatalogReciter>>(emptyList()) }
     var favoriteIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var loaded by remember(collectionKind) { mutableStateOf(false) }
+    var catalogRevision by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(resolvedEngine, collectionKind, isHydrated) {
+    LaunchedEffect(repository) {
+        repository.engineEvents.collect { event ->
+            if (event is FfiEngineEvent.CatalogUpdated) catalogRevision += 1
+        }
+    }
+
+    LaunchedEffect(resolvedEngine, collectionKind, isHydrated, catalogRevision) {
         val eng = resolvedEngine
         if (eng == null) {
             loaded = true
@@ -155,15 +172,17 @@ fun BrowseAllScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= BENTO_TABLET_MIN_DP
-        val pageMargin = if (paneWidthDp >= 900f) 32.dp else if (isTablet) 24.dp else 10.dp
+        val margin = tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)
+        // Plain numbers in RN on a tablet, scaled ones on a phone.
+        val pageMargin = if (isTablet) windowDp(margin) else 10.dp
         val numColumns = if (!isTablet) {
             3
         } else {
-            ((paneWidthDp - pageMargin.value * 2f + 16f) / 176f).toInt().coerceAtLeast(3)
+            reciterCardColumns(paneWidthDp, margin)
         }
-        val gap = if (isTablet) 16.dp else 10.dp
+        val gap = if (isTablet) windowDp(16f) else 10.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Android Header.tsx: 56dp bar, 44dp start=16dp auto-mirrored arrow-left, centered 18sp SemiBold title
@@ -201,7 +220,7 @@ fun BrowseAllScreen(
 
             if (!loaded) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = colors.readablePrimary)
+                    LoadingIndicator(color = colors.readablePrimary)
                 }
             } else {
                 LazyVerticalGrid(
@@ -213,7 +232,7 @@ fun BrowseAllScreen(
                         bottom = bottomChromePadding + 24.dp,
                     ),
                     horizontalArrangement = Arrangement.spacedBy(gap),
-                    verticalArrangement = Arrangement.spacedBy(if (isTablet) 20.dp else 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (isTablet) windowDp(20f) else 10.dp),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     items(reciters, key = { it.id }) { reciter ->
@@ -344,9 +363,14 @@ fun ExploreBentoGrid(
     modifier: Modifier = Modifier,
     scrollable: Boolean = true,
     containerTestTag: String = "explore_bento_view",
+    scrollState: ScrollState = rememberScrollState(),
 ) {
     val strings = LocalBayaanStrings.current
     val colors = Bayaan.colors
+
+    // The window, not the pane: a tablet pane beside the sidebar can be under 600dp wide.
+    val configuration = LocalConfiguration.current
+    val isTablet = TabletLayout.isTablet(configuration)
 
     val browseAllLabel = strings.get("home:browse.browseAll", fallback = "Browse All")
     val recitersLabel = strings.get("common:terms.reciters", fallback = "Reciters")
@@ -406,14 +430,13 @@ fun ExploreBentoGrid(
             .background(colors.background)
             .testTag(containerTestTag),
     ) {
-        val paneWidthDp = maxWidth.value
-        val isTablet = paneWidthDp >= BENTO_TABLET_MIN_DP
+        val paneWidthDp = maxWidth.inWindowDp.value
         val horizontalPadding = if (paneWidthDp < 375f) 12.dp else 16.dp
 
         val containerModifier = if (scrollable) {
             Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = horizontalPadding)
                 .padding(top = 16.dp, bottom = bottomContentPadding)
         } else {
@@ -424,8 +447,7 @@ fun ExploreBentoGrid(
         }
 
         if (isTablet) {
-            val cols = ((paneWidthDp - horizontalPadding.value * 2f + BENTO_TABLET_GAP_DP) /
-                (BENTO_TABLET_MIN_TILE_DP + BENTO_TABLET_GAP_DP)).toInt().coerceAtLeast(3)
+            val cols = exploreColumns(paneWidthDp, padding = horizontalPadding.inWindowDp.value, scale = currentUiScale)
             val interleaved = remember(playlistTiles) {
                 playlistTiles.sortedWith(
                     compareBy<BentoTileModel> { it.order }

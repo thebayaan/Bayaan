@@ -199,19 +199,22 @@ public struct BayaanKeyLayerEntry: Sendable {
     public var bindings: [BayaanKeyBinding]
     public var covers: Set<BayaanKeyId>
     public let insertionOrder: UInt64
+    public let owner: UUID?
 
     public init(
         kind: BayaanKeyboardLayerKind,
         isBase: Bool? = nil,
         bindings: [BayaanKeyBinding],
         covers: Set<BayaanKeyId> = [],
-        insertionOrder: UInt64 = 0
+        insertionOrder: UInt64 = 0,
+        owner: UUID? = nil
     ) {
         self.kind = kind
         self.isBase = isBase ?? kind.isBase
         self.bindings = bindings
         self.covers = covers
         self.insertionOrder = insertionOrder
+        self.owner = owner
     }
 }
 
@@ -221,7 +224,8 @@ public struct BayaanKeyLayerEntry: Sendable {
 /// from `develop-ref/services/keyboard/keyCommands.ts`:
 /// - Base layers (`isBase == true`) always sit beneath screen layers.
 /// - Higher screen layers override keys bound by lower layers.
-/// - `covers` suppresses screen-layer bindings beneath without suppressing `base` app-wide bindings.
+/// - `covers` takes a key from the screen beneath, which leaves it unbound; an app-wide binding that no
+///   screen overrides keeps working.
 @MainActor
 @Observable
 public final class BayaanKeyCommandRegistry {
@@ -254,11 +258,13 @@ public final class BayaanKeyCommandRegistry {
         syncMenuSystem()
     }
 
-    /// Installs or replaces a layer in the 6-layer stack.
+    /// Installs or replaces a layer in the 6-layer stack. A view that can be replaced in place passes
+    /// its own `owner`, and the same one to `removeLayer(_:owner:)`.
     public func setLayer(
         _ kind: BayaanKeyboardLayerKind,
         bindings: [BayaanKeyBinding],
-        covers: Set<BayaanKeyId> = []
+        covers: Set<BayaanKeyId> = [],
+        owner: UUID? = nil
     ) {
         guard isSupported else { return }
         let order = layersByKind[kind]?.insertionOrder ?? {
@@ -271,13 +277,16 @@ public final class BayaanKeyCommandRegistry {
             isBase: kind.isBase,
             bindings: bindings,
             covers: covers,
-            insertionOrder: order
+            insertionOrder: order,
+            owner: owner
         )
         recomputeAndSync()
     }
 
-    /// Removes a layer from the 6-layer stack.
-    public func removeLayer(_ kind: BayaanKeyboardLayerKind) {
+    /// Removes a layer from the 6-layer stack. With an `owner`, only that owner's layer: SwiftUI can
+    /// call an outgoing view's `onDisappear` after its replacement has installed its own layer.
+    public func removeLayer(_ kind: BayaanKeyboardLayerKind, owner: UUID? = nil) {
+        if let owner, layersByKind[kind]?.owner != owner { return }
         guard layersByKind.removeValue(forKey: kind) != nil else { return }
         recomputeAndSync()
     }
@@ -338,7 +347,10 @@ public final class BayaanKeyCommandRegistry {
     public static func resolveEffectiveBindings(
         from entries: [BayaanKeyLayerEntry]
     ) -> [BayaanKeyId: BayaanKeyBinding] {
-        let sorted = entries.sorted { lhs, rhs in
+        // The reader has no keys while the full player is over it (`ReaderKeyCommands.tsx`).
+        let isPlayerOpen = entries.contains { $0.kind == .player }
+        let onScreen = entries.filter { !(isPlayerOpen && $0.kind == .reader) }
+        let sorted = onScreen.sorted { lhs, rhs in
             if lhs.isBase != rhs.isBase { return lhs.isBase }
             if lhs.kind.priorityRank != rhs.kind.priorityRank {
                 return lhs.kind.priorityRank < rhs.kind.priorityRank
@@ -346,25 +358,12 @@ public final class BayaanKeyCommandRegistry {
             return lhs.insertionOrder < rhs.insertionOrder
         }
 
-        let baseKeys: Set<BayaanKeyId> = Set(
-            sorted.filter(\.isBase).flatMap { $0.bindings.map(\.key) }
-        )
         var resolved: [BayaanKeyId: (binding: BayaanKeyBinding, fromBase: Bool)] = [:]
 
         for layer in sorted {
             for coveredKey in layer.covers {
                 if let current = resolved[coveredKey], !current.fromBase {
                     resolved.removeValue(forKey: coveredKey)
-                    // Restore base app-wide binding if a screen layer had previously overridden it
-                    // (e.g. VerseActionsSheet over FullPlayer keeps AppKeyCommands Space play/pause!).
-                    if baseKeys.contains(coveredKey),
-                       let baseBinding = sorted
-                        .filter(\.isBase)
-                        .flatMap(\.bindings)
-                        .last(where: { $0.key == coveredKey })
-                    {
-                        resolved[coveredKey] = (baseBinding, true)
-                    }
                 }
             }
             for binding in layer.bindings {
@@ -541,12 +540,25 @@ public enum BayaanSearchFocusCoordinator {
         {
             return found
         }
-        for child in vc.children {
+        for child in vc.children where !isHiddenOnScreen(child) {
             if let found = findSearchController(in: child) {
                 return found
             }
         }
         return nil
+    }
+
+    /// The shells keep the other tabs mounted at zero opacity, each with its own search controller.
+    @MainActor
+    private static func isHiddenOnScreen(_ vc: UIViewController) -> Bool {
+        var view = vc.viewIfLoaded
+        while let current = view {
+            if current.isHidden || current.alpha <= 0.01 {
+                return true
+            }
+            view = current.superview
+        }
+        return false
     }
 
     @MainActor
@@ -664,6 +676,10 @@ public final class BayaanKeyCommandCenter {
             propertyList: command.key.rawValue
         )
         key.wantsPriorityOverSystemBehavior = command.key.typesText
+        // The SDK offers this for every iOS, but iOS 18 has no such method and stops the app.
+        if key.responds(to: NSSelectorFromString("setRepeatBehavior:")) {
+            key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
+        }
         if #available(iOS 17.0, *) {
             key.allowsAutomaticLocalization = false
         }

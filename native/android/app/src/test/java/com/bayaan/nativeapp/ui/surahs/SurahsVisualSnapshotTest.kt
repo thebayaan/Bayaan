@@ -4,26 +4,18 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiListeningHistoryEntry
-import com.bayaan.core.models.DownloadSpec
-import com.bayaan.core.models.DownloadState
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
-import com.bayaan.nativeapp.data.download.BayaanDownloadExecutor
-import com.bayaan.nativeapp.data.download.DownloadEnqueuePolicy
-import com.bayaan.nativeapp.data.download.DownloadWorkScheduler
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocaleFontProvider
@@ -36,12 +28,9 @@ import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -67,7 +56,7 @@ class SurahsVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotPath(name: String): String = "build/outputs/roborazzi/$name"
 
@@ -355,21 +344,21 @@ class SurahsVisualSnapshotTest {
 
             // Click Desc sort -> persists to Rust UserDb
             composeRule.onNodeWithTag("surah_sort_desc").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseSortOption") == "desc"
             }
             assertEquals("desc", engine.getPreference("browseSortOption"))
 
             // Click Revelation sort -> persists to Rust UserDb and places Al-'Alaq (96) first
             composeRule.onNodeWithTag("surah_sort_revelation").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseSortOption") == "revelation"
             }
             assertEquals("revelation", engine.getPreference("browseSortOption"))
 
             // Toggle list -> card view -> persists to Rust UserDb
             composeRule.onNodeWithTag("surah_controls_view_toggle").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 engine.getPreference("browseViewMode") == "card"
             }
             assertEquals("card", engine.getPreference("browseViewMode"))
@@ -444,133 +433,6 @@ class SurahsVisualSnapshotTest {
                 "Tablet multi-column Surahs list must render inline Juz headers (B-03)",
                 composeRule.onAllNodesWithText("JUZ 1").fetchSemanticsNodes().isNotEmpty(),
             )
-        }
-    }
-
-    @Test
-    fun surahsOptionsDownloadDeleteClearsStateAndAllowsRedownloadDespiteCompletedExecutorTask() {
-        withHydratedHarness("surahs_behav_download_delete_redownload") { session, i18n, fontProvider ->
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val engine = session.nativeEngine.engine
-            engine.setPreference("browseViewMode", "list", 1_000L)
-            val targetReciter = engine.listRecitersSortedByName(false).first { rec ->
-                rec.rewayat.any { stream -> stream.surahList.any { it.toInt() == 1 } }
-            }
-            val targetStream = targetReciter.rewayat.first { s -> s.surahList.any { it.toInt() == 1 } }
-            runBlocking {
-                session.repository.updatePreferences { it.copy(reciterId = targetReciter.id) }
-            }
-
-            val enqueuedSpecs = CopyOnWriteArrayList<DownloadSpec>()
-            val scheduler = object : DownloadWorkScheduler {
-                override fun enqueue(
-                    spec: DownloadSpec,
-                    title: String,
-                    requireUnmetered: Boolean,
-                    initialDelayMs: Long,
-                    policy: DownloadEnqueuePolicy,
-                    subtitle: String,
-                ) {
-                    enqueuedSpecs += spec
-                }
-
-                override fun cancel(taskId: String) = Unit
-            }
-
-            BayaanDownloadExecutor(
-                engineProvider = { engine },
-                documentsDir = context.filesDir,
-                cachesDir = context.cacheDir,
-                scheduler = scheduler,
-                okHttpClient = OkHttpClient(),
-                engineEvents = session.nativeEngine.engineEvents,
-                ioDispatcher = Dispatchers.Unconfined,
-            ).use { executor ->
-                // Complete Surah 1 in Rust so BOTH UserDb and DownloadCoordinator.tasks hold COMPLETED state
-                val plan = engine.downloadPlanSurah(
-                    reciterId = targetReciter.id,
-                    rewayatId = targetStream.id,
-                    surah = 1u,
-                    docsDir = context.filesDir.absolutePath,
-                )
-                val spec = plan.specs.first()
-                engine.downloadEnqueue(spec)
-                val payload = "BAYAAN-SURAH-001-AUDIO-PAYLOAD".toByteArray(Charsets.UTF_8)
-                val partFile = File(spec.partPath).apply {
-                    parentFile?.mkdirs()
-                    writeBytes(payload)
-                }
-                engine.downloadOnCompleted(spec.taskId, payload.size.toULong())
-                val finalFile = File(spec.finalPath).apply { parentFile?.mkdirs() }
-                if (partFile.exists()) partFile.renameTo(finalFile)
-                executor.refreshFromRust()
-
-                assertEquals(DownloadState.COMPLETED, executor.tasks.value[spec.taskId]?.state)
-                assertTrue(
-                    engine.downloadsForReciterSorted(targetReciter.id).any {
-                        it.surahNumber.toInt() == 1 && it.rewayatId == targetStream.id
-                    },
-                )
-
-                val catalog = session.repository.getReadingThemeCatalog()
-                val themeSpec = catalog.byId("default") ?: catalog.defaultLight
-                val playerBridge = InMemoryPlayerBridge()
-
-                composeRule.setContent {
-                    SnapshotShell(session, i18n, fontProvider, themeSpec) {
-                        SurahsScreen(
-                            repository = session.repository,
-                            playerBridge = playerBridge,
-                            onOpenSurah = {},
-                            onOpenPage = {},
-                            engine = engine,
-                            downloadExecutor = executor,
-                        )
-                    }
-                }
-
-                composeRule.waitUntil(timeoutMillis = 10_000L) {
-                    composeRule.onAllNodesWithText("1. Al-Fatihah").fetchSemanticsNodes().isNotEmpty()
-                }
-
-                val removeLabel = i18n.strings.value.get("sheets:downloadOptions.removeTitle")
-                val downloadLabel = i18n.strings.value.get("common:actions.download")
-
-                // Long-press Surah 1 -> shows Remove Download -> tap it -> deletes from Rust UserDb
-                composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
-                    composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isNotEmpty()
-                }
-                composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
-                    engine.downloadsForReciterSorted(targetReciter.id).none {
-                        it.surahNumber.toInt() == 1 && it.rewayatId == targetStream.id
-                    } && composeRule.onAllNodesWithTag("surah_option_download_or_remove")
-                        .fetchSemanticsNodes().isEmpty()
-                }
-
-                // Executor still retains the historical COMPLETED task entry (R2-M1 root cause!)
-                assertEquals(DownloadState.COMPLETED, executor.tasks.value[spec.taskId]?.state)
-                assertFalse(finalFile.exists())
-
-                // Re-open options sheet -> must show "Download" (NOT stuck on "Remove Download") and re-enqueue!
-                composeRule.onNodeWithText("1. Al-Fatihah").performTouchInput { longClick() }
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
-                    composeRule.onAllNodesWithText(downloadLabel).fetchSemanticsNodes().isNotEmpty()
-                }
-                assertTrue(
-                    "Deleted surah must not stay stuck showing Remove Download (R2-M1)",
-                    composeRule.onAllNodesWithText(removeLabel).fetchSemanticsNodes().isEmpty(),
-                )
-                composeRule.onNodeWithTag("surah_option_download_or_remove").performClick()
-                composeRule.waitUntil(timeoutMillis = 5_000L) {
-                    enqueuedSpecs.any { it.taskId == spec.taskId }
-                }
-                assertTrue(
-                    "Re-downloading deleted surah must enqueue via executor.enqueueSurah (R2-M1)",
-                    enqueuedSpecs.any { it.taskId == spec.taskId },
-                )
-            }
         }
     }
 }

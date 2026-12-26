@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.media.car
 
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.CommandButton
+import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.nativeapp.core.model.RepeatMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,6 +97,7 @@ class CarControllerPolicyTest {
         val buttonsUnlovedOff = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = false,
             repeatMode = RepeatMode.OFF,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(3, buttonsUnlovedOff.size)
         assertEquals(CarSessionCommands.ACTION_CYCLE_RATE, buttonsUnlovedOff[0].sessionCommand?.customAction)
@@ -108,6 +110,7 @@ class CarControllerPolicyTest {
         val buttonsLovedOne = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = true,
             repeatMode = RepeatMode.ONE,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(CommandButton.ICON_REPEAT_ONE, buttonsLovedOne[1].icon)
         assertEquals(CommandButton.ICON_HEART_FILLED, buttonsLovedOne[2].icon)
@@ -115,7 +118,47 @@ class CarControllerPolicyTest {
         val buttonsLovedAll = CarSessionCommands.buildMediaButtonPreferences(
             isLoved = true,
             repeatMode = RepeatMode.ALL,
+            channel = FfiAudioChannel.MAIN,
         )
         assertEquals(CommandButton.ICON_REPEAT_ALL, buttonsLovedAll[1].icon)
     }
+
+    // @ai-start
+    @Test
+    fun theCarOffersNoRepeatWhileVerseAudioPlays() {
+        fun actions(channel: FfiAudioChannel) =
+            CarSessionCommands.buildMediaButtonPreferences(isLoved = false, repeatMode = RepeatMode.OFF, channel = channel)
+                .map { it.sessionCommand?.customAction }
+
+        assertTrue(CarSessionCommands.ACTION_CYCLE_REPEAT in actions(FfiAudioChannel.MAIN))
+        assertEquals(
+            listOf(CarSessionCommands.ACTION_CYCLE_RATE, CarSessionCommands.ACTION_TOGGLE_LOVE),
+            actions(FfiAudioChannel.MUSHAF),
+        )
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test
+    fun phoneControlsOfferTenSecondSkipsForTheMainPlayerOnly() {
+        fun buttons(channel: FfiAudioChannel) =
+            CarSessionCommands.buildPhoneMediaButtonPreferences(channel, "Back", "Forward")
+
+        val main = buttons(FfiAudioChannel.MAIN)
+        assertEquals(
+            listOf(CarSessionCommands.ACTION_SEEK_BACK, CarSessionCommands.ACTION_SEEK_FORWARD),
+            main.map { it.sessionCommand?.customAction },
+        )
+        assertEquals(
+            listOf(CommandButton.ICON_SKIP_BACK_10, CommandButton.ICON_SKIP_FORWARD_10),
+            main.map { it.icon },
+        )
+        // Previous and Next keep their own slots.
+        assertTrue(main.all { it.slots.asList() == listOf(CommandButton.SLOT_OVERFLOW) })
+
+        for (channel in listOf(FfiAudioChannel.MUSHAF, FfiAudioChannel.ADHKAR, FfiAudioChannel.IDLE)) {
+            assertTrue("$channel", buttons(channel).isEmpty())
+        }
+    }
+    // @ai-end
 }

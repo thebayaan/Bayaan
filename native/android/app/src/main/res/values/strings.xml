@@ -8,4 +8,11 @@
     <string name="nav_settings">Settings</string>
     <string name="playback_channel_name">Quran &amp; Adhkar Playback</string>
     <string name="playback_channel_description">Controls for Quran recitation, Mushaf follow-along, and Adhkar audio</string>
+    <string name="downloads_channel_name">Downloads</string>
+    <string name="downloads_channel_description">Downloading recitations, translations and tafaseer</string>
+    <string name="download_in_progress">Downloading…</string>
+    <string name="download_percent">%1$d%%</string>
+    <string name="library_open_failed_title">Couldn\'t open your library</string>
+    <string name="library_open_failed_message">Nothing was deleted. Free up some storage if your device is full, then try again.</string>
+    <string name="library_open_failed_retry">Try again</string>
 </resources>

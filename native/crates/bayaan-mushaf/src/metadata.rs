@@ -6,6 +6,9 @@
 //! Digital Khatt IndoPak, and QCF layouts.
 
 use bayaan_models::{MushafLineType, PageLayout, VerseKey};
+use bayaan_quran::{
+    HIZB_ANCHORS, JUZ_ANCHORS, MADANI_TOTAL_PAGES, QuranAnchor, RUB_ANCHORS, SURAH_ENTRIES,
+};
 use serde::{Deserialize, Serialize};
 
 /// Canonical start `(surah, ayah)` for each of the 30 Juz (1-based index `i + 1`).
@@ -73,7 +76,7 @@ pub const HIZB_STARTS: [(u16, u16); 60] = [
     (15, 1),
     (16, 51),
     (17, 1),
-    (18, 1),
+    (17, 99),
     (18, 75),
     (20, 1),
     (21, 1),
@@ -239,6 +242,43 @@ pub fn hizb_for_verse(verse: VerseKey) -> u8 {
     idx.clamp(1, 60) as u8
 }
 
+/// Returns the last division starting on or before `page`, so a page on which a division starts
+/// partway down belongs to that division. Every script shares the 604-page Madani pagination.
+fn division_for_page(anchors: &[QuranAnchor], page: u16) -> Option<u8> {
+    if !(1..=MADANI_TOTAL_PAGES).contains(&page) {
+        return None;
+    }
+    let started = anchors.partition_point(|anchor| anchor.madani_page <= page);
+    anchors
+        .get(started.checked_sub(1)?)
+        .map(|anchor| anchor.index)
+}
+
+/// Returns the Juz (`1..=30`) that `page` (`1..=604`) is labelled with.
+pub fn juz_for_page(page: u16) -> Option<u8> {
+    division_for_page(&JUZ_ANCHORS, page)
+}
+
+/// Returns the Hizb (`1..=60`) that `page` (`1..=604`) is labelled with.
+pub fn hizb_for_page(page: u16) -> Option<u8> {
+    division_for_page(&HIZB_ANCHORS, page)
+}
+
+/// Returns the Rub' al-Hizb (`1..=240`) that `page` (`1..=604`) is labelled with.
+pub fn rub_for_page(page: u16) -> Option<u8> {
+    division_for_page(&RUB_ANCHORS, page)
+}
+
+/// Returns the surah that names `page` (`1..=604`): the last one whose first ayah is on or before
+/// it. A title at the foot of a page does not count when its first ayah is on the next page.
+pub fn surah_for_page(page: u16) -> Option<u16> {
+    if !(1..=MADANI_TOTAL_PAGES).contains(&page) {
+        return None;
+    }
+    let started = SURAH_ENTRIES.partition_point(|entry| entry.start_page <= page);
+    u16::try_from(started).ok().filter(|&surah| surah > 0)
+}
+
 /// Returns `(english_name, arabic_name)` for a 1-based surah number (`1..=114`).
 pub fn surah_names(surah: u16) -> Option<(&'static str, &'static str)> {
     let idx = usize::from(surah.checked_sub(1)?);
@@ -314,11 +354,11 @@ pub fn page_header_labels(layout: &PageLayout) -> PageHeaderLabels {
         }
     }
 
-    let primary_surah_number = surah_numbers.first().copied();
+    let primary_surah_number = surah_for_page(layout.page_number);
     let primary_surah_name_en =
         primary_surah_number.and_then(|s| surah_name_en(s).map(str::to_owned));
     let primary_surah_name_ar =
-        primary_surah_number.and_then(|s| surah_name_ar(s).map(|ar| format!("سورة {ar}")));
+        primary_surah_number.and_then(|s| surah_name_ar(s).map(str::to_owned));
 
     let juz_label_en = layout.juz_number.map(|j| format!("Juz {j}"));
     let juz_label_ar = layout
@@ -404,6 +444,36 @@ mod tests {
             60
         );
     }
+
+    // @ai-start
+    #[test]
+    fn division_starts_match_the_quran_crate_anchors() {
+        let verse = |a: &QuranAnchor| (a.verse.surah, a.verse.ayah);
+        assert_eq!(JUZ_STARTS, JUZ_ANCHORS.each_ref().map(verse));
+        assert_eq!(HIZB_STARTS, HIZB_ANCHORS.each_ref().map(verse));
+        let v = |ayah| VerseKey { surah: 17, ayah };
+        assert_eq!(hizb_for_verse(v(98)), 29);
+        assert_eq!(hizb_for_verse(v(99)), 30);
+    }
+
+    #[test]
+    fn a_page_belongs_to_the_last_division_and_surah_that_start_on_it() {
+        for (page, juz) in [(61, 3), (62, 4), (121, 7), (201, 11), (502, 26), (604, 30)] {
+            assert_eq!(juz_for_page(page), Some(juz), "page {page}");
+        }
+        for (page, hizb) in [(10, 1), (11, 2), (292, 30), (293, 30), (590, 59), (591, 60)] {
+            assert_eq!(hizb_for_page(page), Some(hizb), "page {page}");
+        }
+        for (page, surah) in [(76, 3), (77, 4), (106, 5), (293, 18), (440, 36), (604, 114)] {
+            assert_eq!(surah_for_page(page), Some(surah), "page {page}");
+        }
+        assert_eq!(rub_for_page(5), Some(2));
+        for page in [0, 605] {
+            assert_eq!(juz_for_page(page), None);
+            assert_eq!(surah_for_page(page), None);
+        }
+    }
+    // @ai-end
 
     #[test]
     fn surah_names_cover_all_114_surahs() {

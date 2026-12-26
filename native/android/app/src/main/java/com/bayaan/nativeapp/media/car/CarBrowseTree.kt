@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.media.car
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
@@ -410,6 +411,7 @@ object CarBrowseTree {
                     subtitle = "${rewayah.surahIds.size} surahs",
                     extras = null,
                     artwork = reciter.artwork,
+                    reciterName = reciter.name,
                     isLightArtwork = isLightArtwork,
                     mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS,
                 )
@@ -576,6 +578,7 @@ object CarBrowseTree {
                 subtitle = "${rewayah.surahIds.size} surahs",
                 extras = null,
                 artwork = reciter.artwork,
+                reciterName = reciter.name,
                 isLightArtwork = isLightArtwork,
                 mediaType = MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS,
             )
@@ -654,6 +657,7 @@ object CarBrowseTree {
                     title = reciter.name,
                     subtitle = if (reciter.rewayat.size > 1) rw.name else null,
                     artwork = reciter.artwork,
+                    reciterName = reciter.name,
                     extras = extras,
                     isLightArtwork = isLightArtwork,
                 ),
@@ -686,6 +690,7 @@ object CarBrowseTree {
         subtitle = if (reciter.rewayat.size > 1) "${reciter.rewayat.size} rewayat" else null,
         extras = groupTitle(group),
         artwork = reciter.artwork,
+        reciterName = reciter.name,
         isLightArtwork = isLightArtwork,
         mediaType = MediaMetadata.MEDIA_TYPE_ARTIST,
     )
@@ -769,6 +774,7 @@ object CarBrowseTree {
                     subtitle = item.subtitle,
                     extras = extras,
                     artwork = item.artwork,
+                    reciterName = item.title,
                     isLightArtwork = isLightArtwork,
                     mediaType = MediaMetadata.MEDIA_TYPE_ARTIST,
                 )
@@ -824,12 +830,21 @@ object CarBrowseTree {
         )
         .build()
 
+    /** A reciter without a catalog image shows the bundled portrait before the initials tile. */
+    private fun artworkUri(artwork: FfiCarArtwork, reciterName: String?, isLight: Boolean): Uri? {
+        val portrait = reciterName
+            ?.takeIf { artwork is FfiCarArtwork.Monogram }
+            ?.let(CarArtworkProvider::reciterUriFor)
+        return portrait ?: CarArtworkProvider.uriFor(artwork, isLight = isLight)
+    }
+
     private fun browsable(
         id: String,
         title: String,
         subtitle: String?,
         extras: Bundle?,
         artwork: FfiCarArtwork? = null,
+        reciterName: String? = null,
         isLightArtwork: Boolean = false,
         mediaType: Int = MediaMetadata.MEDIA_TYPE_FOLDER_MIXED,
     ): MediaItem = MediaItem.Builder()
@@ -843,7 +858,7 @@ object CarBrowseTree {
                 .setMediaType(mediaType)
                 .setExtras(extras)
                 .apply {
-                    artwork?.let { setArtworkUri(CarArtworkProvider.uriFor(it, isLight = isLightArtwork)) }
+                    artwork?.let { setArtworkUri(artworkUri(it, reciterName, isLightArtwork)) }
                 }
                 .build(),
         )
@@ -855,6 +870,7 @@ object CarBrowseTree {
         subtitle: String?,
         artwork: FfiCarArtwork,
         extras: Bundle,
+        reciterName: String? = null,
         isLightArtwork: Boolean = false,
         mediaType: Int = MediaMetadata.MEDIA_TYPE_MUSIC,
     ): MediaItem = MediaItem.Builder()
@@ -869,7 +885,7 @@ object CarBrowseTree {
                 .setIsPlayable(true)
                 .setMediaType(mediaType)
                 .setExtras(extras)
-                .setArtworkUri(CarArtworkProvider.uriFor(artwork, isLight = isLightArtwork))
+                .setArtworkUri(artworkUri(artwork, reciterName, isLightArtwork))
                 .build(),
         )
         .build()

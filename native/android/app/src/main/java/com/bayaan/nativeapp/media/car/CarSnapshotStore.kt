@@ -43,8 +43,10 @@ class CarSnapshotStore(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val timeProvider: () -> FfiLocalTimeContext = { CarLocalTimeContextFactory.now() },
     private val onAudioTransition: ((FfiUnifiedAudioTransition) -> Unit)? = null,
+    private val elapsedMs: () -> Long = SystemClock::elapsedRealtime,
 ) {
     private val refreshLock = Any()
+    private val debounceLock = Any()
     private val recentsLock = Any()
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -69,6 +71,9 @@ class CarSnapshotStore(
     private var lastSnapshotRecentIds: List<String> = emptyList()
     private var lastAyahLabel: String? = null
     private var debounceJob: Job? = null
+
+    /** When the pending debounced refresh was first asked for. */
+    private var pendingSinceMs: Long? = null
     private var periodicJob: Job? = null
 
     /** Registers a callback invoked whenever a fresh snapshot is published. */
@@ -104,12 +109,12 @@ class CarSnapshotStore(
             .getOrNull()
             ?: return _snapshot.value
 
-        val previousJson = _snapshot.value?.snapshotJson
+        val previousJson = _snapshot.value?.snapshotJson?.let(::withoutBuildTime)
         _snapshot.value = built
         mergeSearchRecents(built.searchRecents)
 
         val wroteNewBytes = persistAtomicallyIfChanged(built.snapshotJson)
-        if (forceNotify || wroteNewBytes || built.snapshotJson != previousJson) {
+        if (forceNotify || wroteNewBytes || withoutBuildTime(built.snapshotJson) != previousJson) {
             notifySnapshotChanged()
         }
         built
@@ -121,15 +126,20 @@ class CarSnapshotStore(
 
     /**
      * 2-second debounced refresh matching `develop-ref/services/car/CarSnapshotService.ts`
-     * so rapid playback/library updates coalesce cleanly.
+     * so rapid playback/library updates coalesce cleanly. A steady stream of updates cannot hold
+     * the refresh back for more than [MAX_REFRESH_WAIT_MS]. Observers hear only of real changes.
      */
     fun scheduleRefresh(delayMs: Long = DEBOUNCE_REFRESH_MS) {
         val coroutineScope = scope ?: return
-        debounceJob?.cancel()
-        debounceJob = coroutineScope.launch(ioDispatcher) {
-            if (delayMs > 0L) delay(delayMs)
-            if (isActive) {
-                refresh(forceNotify = true)
+        synchronized(debounceLock) {
+            val now = elapsedMs()
+            val since = pendingSinceMs ?: now.also { pendingSinceMs = it }
+            val waitMs = delayMs.coerceAtMost((since + MAX_REFRESH_WAIT_MS - now).coerceAtLeast(0L))
+            debounceJob?.cancel()
+            debounceJob = coroutineScope.launch(ioDispatcher) {
+                if (waitMs > 0L) delay(waitMs)
+                synchronized(debounceLock) { pendingSinceMs = null }
+                refresh(forceNotify = false)
             }
         }
     }
@@ -231,8 +241,11 @@ class CarSnapshotStore(
 
     /** Cancels background timers and clears listeners on service destruction. */
     fun close() {
-        debounceJob?.cancel()
-        debounceJob = null
+        synchronized(debounceLock) {
+            debounceJob?.cancel()
+            debounceJob = null
+            pendingSinceMs = null
+        }
         periodicJob?.cancel()
         periodicJob = null
         listeners.clear()
@@ -264,7 +277,8 @@ class CarSnapshotStore(
 
     private fun persistAtomicallyIfChanged(snapshotJson: String): Boolean {
         val dir = snapshotDir ?: return false
-        if (snapshotJson.isBlank() || snapshotJson == lastWrittenJson) return false
+        val content = withoutBuildTime(snapshotJson)
+        if (snapshotJson.isBlank() || content == lastWrittenJson) return false
         return runCatching {
             if (!dir.exists()) dir.mkdirs()
             val target = File(dir, SNAPSHOT_FILENAME)
@@ -274,12 +288,16 @@ class CarSnapshotStore(
                 tmp.copyTo(target, overwrite = true)
                 tmp.delete()
             }
-            lastWrittenJson = snapshotJson
+            lastWrittenJson = content
             true
         }.onFailure { err ->
             Log.w(TAG, "Failed to persist car snapshot atomically", err)
         }.getOrDefault(false)
     }
+
+    /** Every build stamps its own time, which says nothing about whether the car shows something new. */
+    private fun withoutBuildTime(snapshotJson: String): String =
+        snapshotJson.replaceFirst(buildTimePattern, "")
 
     private fun startPeriodicRefresh() {
         val coroutineScope = scope ?: return
@@ -306,12 +324,14 @@ class CarSnapshotStore(
         const val SNAPSHOT_FILENAME: String = "snapshot.json"
         const val MAX_SEARCH_RECENTS: Int = 6
         const val DEBOUNCE_REFRESH_MS: Long = 2_000L
+        const val MAX_REFRESH_WAIT_MS: Long = 10_000L
         const val PERIODIC_REFRESH_MS: Long = 15L * 60L * 1_000L
 
         /** Verified i18n key in both `en/player.json` and `ar/player.json`. */
         const val CAR_AYAH_OF_KEY: String = "player:car.ayahOf"
 
         private const val DISK_LOAD_RETRY_MS: Long = 5_000L
+        private val buildTimePattern = Regex("\"generatedAtMs\":-?\\d+")
 
         /**
          * Process-wide active store published by `BayaanMediaService` so Android's

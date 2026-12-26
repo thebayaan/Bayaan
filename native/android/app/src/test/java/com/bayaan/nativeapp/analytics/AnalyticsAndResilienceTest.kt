@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.analytics
 
 import android.app.Application
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.bayaan.core.ffi.BayaanEngine
@@ -10,12 +9,14 @@ import com.bayaan.core.ffi.FfiAnalyticsLifecycleEvent
 import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryScreen
 import com.bayaan.nativeapp.ui.resilience.AppErrorBoundaryState
 import com.bayaan.nativeapp.ui.resilience.AppErrorScreen
+import com.bayaan.nativeapp.ui.resilience.ErrorBoundarySession
 import com.bayaan.nativeapp.ui.resilience.NetworkToastEvent
 import com.bayaan.nativeapp.ui.resilience.NetworkToastKind
 import com.bayaan.nativeapp.ui.resilience.NetworkStatusTracker
@@ -63,7 +64,7 @@ class AnalyticsAndResilienceTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private data class RecordedHttpPost(
         val url: String,
@@ -162,7 +163,10 @@ class AnalyticsAndResilienceTest {
                 assertTrue(sentryCall.headers["X-Sentry-Auth"].orEmpty().contains("sentry_key=publickey123"))
                 assertTrue(sentryCall.bodyText.contains("\"release\":\"com.bayaan.app@2.3.1+42\""))
                 assertTrue(sentryCall.bodyText.contains("\"dist\":\"42\""))
-                assertTrue(sentryCall.bodyText.contains("\"platform\":\"android\""))
+                // @ai-start
+                // Sentry knows no "android" platform and files such events under "other".
+                assertTrue(sentryCall.bodyText.contains("\"platform\":\"java\""))
+                // @ai-end
                 assertTrue(sentryCall.bodyText.contains("\"traces_sample_rate\":0.2"))
 
                 // 4. Rust-governed lifecycle: background launch suppresses app_opened; foreground return emits it.
@@ -245,7 +249,16 @@ class AnalyticsAndResilienceTest {
         assertEquals(1, emitted.size)
         assertEquals(NetworkToastKind.OFFLINE, emitted[0].kind)
         assertEquals(NetworkStatusTracker.KEY_OFFLINE, emitted[0].titleKey)
-        assertEquals(NetworkStatusTracker.KEY_SHOWING_CACHED, emitted[0].messageKey)
+        assertNull(emitted[0].messageKey)
+
+        // @ai-start
+        // A network that is not proven yet changes what is known, but says nothing.
+        val pending = NetworkStatusTracker()
+        pending.onConnectivityUnproven()
+        assertFalse(pending.status.value.isConnected)
+        pending.onConnectivityChanged(true)
+        assertTrue(pending.status.value.isConnected)
+        // @ai-end
 
         // Duplicate offline -> silent.
         tracker.onConnectivityChanged(false)
@@ -270,7 +283,7 @@ class AnalyticsAndResilienceTest {
         openEngine("net_i18n").use { engine ->
             val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
             val formatted = emitted[0].formatMessage(i18n.strings.value)
-            assertEquals("No internet connection: Showing cached data", formatted)
+            assertEquals("No internet connection", formatted)
         }
 
         collectJob.cancel()
@@ -279,7 +292,8 @@ class AnalyticsAndResilienceTest {
     @Test
     fun appErrorScreenRendersProviderFreeAndEnforcesTwoRetrySessionBudget() {
         openEngine("err_boundary").use { engine ->
-            val boundary = AppErrorBoundaryState.fromEngine(engine)
+            val session = ErrorBoundarySession()
+            val boundary = AppErrorBoundaryState.fromEngine(engine, session = session)
             assertEquals(2, boundary.maxRetries)
             boundary.recordError(IllegalStateException("crash 1"))
 
@@ -314,6 +328,12 @@ class AnalyticsAndResilienceTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("app_error_screen").assertIsDisplayed()
             composeRule.onNodeWithTag("app_error_retry_button").assertDoesNotExist()
+            // @ai-start
+            assertFalse(
+                "The screen a retry creates goes on counting",
+                AppErrorBoundaryState.fromEngine(engine, session = session).canRetry,
+            )
+            // @ai-end
         }
     }
 

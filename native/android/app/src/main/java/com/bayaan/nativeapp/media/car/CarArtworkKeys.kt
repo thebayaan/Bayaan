@@ -24,6 +24,12 @@ sealed class ArtworkKey {
     data class Asset(val encoded: String) : ArtworkKey()
     data class Tile(val encoded: String) : ArtworkKey()
 
+    /** A picture file shipped with the app, served as it is; [path] is one [CarArtworkKeys.isSharedPath] allows. */
+    data class SharedFile(val path: String) : ArtworkKey()
+
+    /** A reciter portrait shipped with the app, found by [slug] in [CarReciterImages]. */
+    data class Reciter(val slug: String) : ArtworkKey()
+
     /** [name] is strictly one of [CarArtworkKeys.ICON_NAMES]; [hex] (RRGGBB) only for `"playlist"`. */
     data class Icon(
         val name: String,
@@ -44,6 +50,10 @@ object CarArtworkKeys {
 
     const val DEFAULT_SURAH_BASE: String = "https://cdn.thebayaan.com/assets/car/surah/"
     const val PLAYLIST: String = "playlist"
+
+    /** The app icon as a picture file, in the cache folder. */
+    const val APP_ICON_FILE: String = "lock-screen-app-icon.png"
+    private const val SHARED_FILE_PREFIX = "file"
     const val DEFAULT_PLAYLIST_HEX: String = "6366F1"
     const val DEFAULT_TILE_HEX: String = "#333333"
     const val ICON_CORNER_RATIO: Float = 12f / 46f
@@ -63,6 +73,9 @@ object CarArtworkKeys {
 
     private val payloadPattern = Regex("^[A-Za-z0-9_-]{1,2048}$")
     private val surahKeyPattern = Regex("^surah-([0-9]{1,3})(-light)?$")
+    private val reciterKeyPattern = Regex("^reciter-(?=.{1,128}$)([a-z0-9]+(?:-[a-z0-9]+)*)$")
+    private val sharedPicturePattern =
+        Regex("^(?:reciter-images|adhkar-images)/[^/\\\\\\p{Cntrl}]{1,200}\\.(?:png|jpe?g|webp)$", RegexOption.IGNORE_CASE)
     private val drawableNamePattern = Regex("^[A-Za-z0-9_]{1,128}$")
     private val iconKeyPattern = Regex(
         "^icon-(loved|playlists|downloads|uploads|reciters|random|playlist)(?:-(light)|-([0-9A-Fa-f]{6}))?$",
@@ -110,6 +123,17 @@ object CarArtworkKeys {
             ?: return "icon-$name"
         return "icon-$name-${color.uppercase(Locale.US)}"
     }
+
+    /** Whether other apps may read the file at [path], relative to the unpacked bundle: only its pictures. */
+    fun isSharedPath(path: String): Boolean =
+        path == APP_ICON_FILE || (sharedPicturePattern.matches(path) && ".." !in path)
+
+    /** Content key for a picture file of the bundle (`"file-{base64url path}"`), or `null` when it is not shared. */
+    fun sharedFileKey(path: String): String? =
+        path.takeIf(::isSharedPath)?.let { "$SHARED_FILE_PREFIX-${encodeBase64Url(it)}" }?.takeIf { parseKey(it) != null }
+
+    /** Content key for a bundled reciter portrait (`"reciter-{slug}"`), or `null` for a malformed slug. */
+    fun reciterKey(slug: String): String? = "reciter-$slug".takeIf(reciterKeyPattern::matches)
 
     /** Builds the validated content-provider key for a Rust [FfiCarArtwork]. */
     fun keyFor(artwork: FfiCarArtwork, isLight: Boolean = false): String? {
@@ -172,6 +196,10 @@ object CarArtworkKeys {
             return ArtworkKey.Surah(surahId = id, isLight = isLight)
         }
 
+        reciterKeyPattern.matchEntire(key)?.let { m ->
+            return ArtworkKey.Reciter(slug = m.groupValues[1])
+        }
+
         val dash = key.indexOf('-')
         if (dash <= 0) return null
         val body = key.substring(dash + 1)
@@ -180,6 +208,7 @@ object CarArtworkKeys {
             "url" -> ArtworkKey.Url(body)
             "asset" -> ArtworkKey.Asset(body)
             "tile" -> ArtworkKey.Tile(body)
+            SHARED_FILE_PREFIX -> decodeBase64Url(body)?.takeIf(::isSharedPath)?.let(ArtworkKey::SharedFile)
             else -> null
         }
     }

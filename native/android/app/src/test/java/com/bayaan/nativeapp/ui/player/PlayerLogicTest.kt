@@ -4,6 +4,7 @@ import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.MiniPlayerState
 import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.TestBayaanRepository
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -78,7 +79,7 @@ class PlayerLogicTest {
 
     @Test
     fun backUnwindsSheetThenQueueThenImmersiveThenDismisses() {
-        val full = PlayerOverlayState(immersive = true, showQueue = true, sheet = PlayerSheet.SLEEP_TIMER)
+        val full = PlayerOverlayState(immersive = true, pane = PlayerPane.QUEUE, sheet = PlayerSheet.SLEEP_TIMER)
         val step1 = requireNotNull(full.backTarget())
         assertNull(step1.sheet)
         val step2 = requireNotNull(step1.backTarget())
@@ -96,7 +97,6 @@ class PlayerLogicTest {
         assertFalse(state.followAlongLocked)
         state = state.reduce(PlayerOverlayEvent.LockFollowAlong)
         assertTrue(state.followAlongLocked)
-        assertFalse(state.reduce(PlayerOverlayEvent.ToggleFollowAlong).followAlongLocked)
     }
 
     // ── Seek / scrubber ─────────────────────────────────────────────────────────────────────
@@ -139,7 +139,7 @@ class PlayerLogicTest {
         assertEquals("١\u066B٢٥x", PlayerFormat.speed(1.25f, NumberingSystem.ARAB))
     }
 
-    // ── Repeat / sleep ──────────────────────────────────────────────────────────────────────
+    // ── Repeat ──────────────────────────────────────────────────────────────────────────────
 
     @Test
     fun repeatCyclesNoneQueueTrack() {
@@ -147,14 +147,6 @@ class PlayerLogicTest {
         assertEquals(RepeatMode.ONE, PlayerFormat.nextRepeatMode(RepeatMode.ALL))
         assertEquals(RepeatMode.OFF, PlayerFormat.nextRepeatMode(RepeatMode.ONE))
         assertEquals(RepeatMode.OFF, PlayerFormat.nextRepeatMode(RepeatMode.AYAH_RANGE))
-    }
-
-    @Test
-    fun sleepBadgeShowsRemainingOrEnd() {
-        assertNull(PlayerFormat.sleepBadge(0L, false, false))
-        assertEquals("End", PlayerFormat.sleepBadge(0L, true, true))
-        assertEquals("5:00", PlayerFormat.sleepBadge(300_000L, false, true))
-        assertEquals("٥:٠٠", PlayerFormat.sleepBadge(300_000L, false, true, NumberingSystem.ARAB))
     }
 
     // ── QuranView logic ─────────────────────────────────────────────────────────────────────
@@ -217,13 +209,11 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun followAlongAvailabilityRequiresSurahTrack() {
-        val idle = PlayerUiState()
-        assertFalse(PlayerFormat.canFollowAlong(idle))
-        val withTrack = PlayerUiState(currentTrack = track(18), activeSource = AudioSourceKind.MAIN)
-        assertTrue(PlayerFormat.canFollowAlong(withTrack))
-        val adhkar = withTrack.copy(activeSource = AudioSourceKind.ADHKAR)
-        assertFalse(PlayerFormat.canFollowAlong(adhkar))
+    fun versesAreShownForATrackWithASurah() {
+        assertFalse(PlayerFormat.showsVerses(null, null))
+        assertTrue(PlayerFormat.showsVerses(track(18), AudioSourceKind.MAIN))
+        assertFalse(PlayerFormat.showsVerses(track(18).copy(surah = null), AudioSourceKind.MAIN))
+        assertFalse(PlayerFormat.showsVerses(track(18), AudioSourceKind.ADHKAR))
     }
 
     @Test
@@ -246,19 +236,7 @@ class PlayerLogicTest {
     }
 
     @Test
-    fun ffiRewayahCanonicalSlugsMatchContentJsonKeys() {
-        assertEquals("hafs", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.HAFS))
-        assertEquals("warsh", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.WARSH))
-        assertEquals("qalun", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.QALUN))
-        assertEquals("al-duri-abi-amr", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.DURI))
-        assertEquals("al-susi", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.SUSI))
-        assertEquals("shubah", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.SHUBAH))
-        assertEquals("qunbul", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.QUNBUL))
-        assertEquals("al-bazzi", ffiRewayahCanonicalSlug(com.bayaan.core.models.RewayahId.BAZZI))
-    }
-
-    @Test
-    fun matchesFavoriteSurahMatchesRustStrictTripleKeyParity() = runTest {
+    fun matchesFavoriteSurahMatchesRustKeyParity() = runTest {
         // Pure key-equality edge cases matching Rust `UserDb::is_favorite_surah` (`R2-MINOR-1`)
         assertTrue(
             PlayerFormat.matchesFavoriteSurah(
@@ -398,4 +376,119 @@ class PlayerLogicTest {
             )
         }
     }
+
+    // @ai-start
+    // ── Round 2 ─────────────────────────────────────────────────────────────────────────────
+
+    @Test
+    fun followAlongPressExplainsLocksOrToggles() {
+        assertEquals(FollowAlongPress.EXPLAIN, FollowAlongPress.of(false, isEnabled = true, isLocked = true))
+        assertEquals(FollowAlongPress.LOCK, FollowAlongPress.of(true, isEnabled = true, isLocked = false))
+        assertEquals(FollowAlongPress.TURN_OFF, FollowAlongPress.of(true, isEnabled = true, isLocked = true))
+        assertEquals(FollowAlongPress.TURN_ON, FollowAlongPress.of(true, isEnabled = false, isLocked = false))
+    }
+
+    @Test
+    fun uploadIdIsReadFromBothTrackIdForms() {
+        assertEquals("u1", uploadIdOf("upload-u1"))
+        assertEquals("u1", uploadIdOf("upload:u1"))
+        assertNull(uploadIdOf("reciter:stream:2"))
+        assertNull(uploadIdOf("upload-"))
+        assertNull(uploadIdOf(null))
+    }
+
+    @Test
+    fun aLovedUploadAndTheCatalogueRecordingOfItsSurahAreNotTheSame() {
+        fun matches(favUpload: String?, favRewayah: String?, playingUpload: String?) = PlayerFormat.matchesFavoriteSurah(
+            favSurahNumber = 36,
+            favReciterId = "r",
+            favRewayatId = favRewayah,
+            surahId = 36,
+            reciterId = "r",
+            rewayatId = "hafs",
+            favUserRecitationId = favUpload,
+            uploadId = playingUpload,
+        )
+        assertTrue(matches(favUpload = "u1", favRewayah = null, playingUpload = "u1"))
+        assertFalse(matches(favUpload = "u2", favRewayah = null, playingUpload = "u1"))
+        assertFalse(matches(favUpload = null, favRewayah = "hafs", playingUpload = "u1"))
+        assertFalse(matches(favUpload = "u1", favRewayah = null, playingUpload = null))
+        assertTrue("An entry saved without a rewayah", matches(favUpload = null, favRewayah = "", playingUpload = null))
+    }
+
+    @Test
+    fun optionsFollowWhatTheTrackIs() {
+        val catalogue = track(18).copy(reciterId = "r", rewayahId = "w")
+        assertEquals(
+            listOf(
+                PlayerOption.DOWNLOAD,
+                PlayerOption.ADD_TO_COLLECTION,
+                PlayerOption.LOVE,
+                PlayerOption.SHARE,
+                PlayerOption.GO_TO_RECITER,
+                PlayerOption.ABOUT_SURAH,
+                PlayerOption.OPEN_MUSHAF,
+                PlayerOption.REPEAT,
+            ),
+            playerOptionsFor(catalogue, canOpenReciter = true),
+        )
+        val upload = playerOptionsFor(catalogue.copy(id = "upload-1"), canOpenReciter = false)
+        assertEquals(PlayerOption.EDIT_DETAILS, upload.first())
+        assertFalse(PlayerOption.DOWNLOAD in upload)
+        assertFalse(PlayerOption.SHARE in upload)
+        assertEquals(
+            listOf(PlayerOption.EDIT_DETAILS),
+            playerOptionsFor(track(1).copy(id = "upload-1", surah = null), canOpenReciter = false),
+        )
+        assertEquals(
+            emptyList<PlayerOption>(),
+            playerOptionsFor(track(1).copy(source = AudioSourceKind.ADHKAR), canOpenReciter = true),
+        )
+    }
+
+    @Test
+    fun queueShowsTheCurrentTrackThenUpNextThenPlayed() {
+        val sections = QueueLogic.sections(queueSize = 5, currentIndex = 2)
+        assertEquals(listOf(2), sections[QueueSection.NOW_PLAYING])
+        assertEquals(listOf(3, 4), sections[QueueSection.UP_NEXT])
+        assertEquals(listOf(0, 1), sections[QueueSection.PLAYED])
+    }
+
+    @Test
+    fun aDraggedTrackStaysInUpNext() {
+        assertEquals(3, QueueLogic.dragTarget(from = 3, offsetPx = -200f, rowHeightPx = 68f, size = 6, minIndex = 3))
+        assertEquals(5, QueueLogic.dragTarget(from = 3, offsetPx = 900f, rowHeightPx = 68f, size = 6, minIndex = 3))
+        assertEquals(-1, QueueLogic.autoScrollDirection(top = 20f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = -90f))
+        assertEquals(1, QueueLogic.autoScrollDirection(top = 800f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = 90f))
+        assertEquals(0, QueueLogic.autoScrollDirection(top = 400f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = 90f))
+        // Lifted near the lower end: neither at rest nor on its way up does the list take it down.
+        for (travel in listOf(0f, -5f)) {
+            assertEquals(0, QueueLogic.autoScrollDirection(top = 800f, rowHeight = 68f, viewportEnd = 900f, edge = 72f, travel = travel))
+        }
+    }
+
+    @Test
+    fun playNextIsHiddenForTheTrackThatIsNext() {
+        assertNull(QueueLogic.playNextTarget(index = 2, currentIndex = 1))
+        assertEquals(2, QueueLogic.playNextTarget(index = 4, currentIndex = 1))
+        // Taking a played track out moves the current one up by one.
+        assertEquals(1, QueueLogic.playNextTarget(index = 0, currentIndex = 1))
+    }
+
+    @Test
+    fun aReleasedPlayerClosesPastHalfwayOrOnAFlick() {
+        assertTrue(playerStaysOpen(offset = 400f, velocity = 0f, height = 1000f))
+        assertFalse(playerStaysOpen(offset = 600f, velocity = 0f, height = 1000f))
+        assertFalse(playerStaysOpen(offset = 100f, velocity = 3000f, height = 1000f))
+        assertTrue(playerStaysOpen(offset = 600f, velocity = -3000f, height = 1000f))
+    }
+
+    @Test
+    fun aTapInTheReciterPaneStartsThereAndWrapsAround() {
+        val surahs = reciterPaneSurahs(RustQuranMetadata.surahs, surahList = listOf(1, 36, 67, 114), sort = "desc")
+        assertEquals(listOf(114, 67, 36, 1), surahs.map { it.id })
+        assertEquals(listOf(36, 1, 114, 67), queueFrom(surahs, 36).map { it.id })
+        assertEquals(emptyList<Int>(), queueFrom(surahs, 2).map { it.id })
+    }
+    // @ai-end
 }

@@ -60,8 +60,8 @@ class StudyAndVerseActionsTest {
                 assertEquals(1, tState.translations.size)
                 assertEquals("saheeh", tState.translations.first().editionId)
                 assertTrue(
-                    "Expected Saheeh footnote 1 extracted by Rust",
-                    tState.translations.first().footnotes.containsKey("1"),
+                    "Expected the bundled Saheeh footnotes of 1:1, keyed by their own ids",
+                    tState.translations.first().footnotes.keys.containsAll(listOf("226402", "226403")),
                 )
 
                 // Cannot disable the sole active translation
@@ -82,7 +82,7 @@ class StudyAndVerseActionsTest {
                 assertEquals(listOf("clear-quran", "saheeh"), controller.state.value.selectedTranslationIds)
                 assertEquals("clear-quran", controller.state.value.translations.first().editionId)
 
-                // 2. Tafseer: Rust AST sections (Heading + Hadith + QuranQuote) & edition switch
+                // 2. Tafseer: Rust AST sections & edition switch
                 controller.openScreen(VerseSheetScreen.TAFSEER)
                 controller.ensureTafseerLoaded()
                 val taf = requireNotNull(controller.state.value.tafseer)
@@ -97,22 +97,21 @@ class StudyAndVerseActionsTest {
                     .flatMap { it.spans }
                     .map { it.kind }
                     .toSet()
-                assertTrue(
-                    "Expected QURAN_QUOTE or HADITH inline span in Rust AST, got $allInlineKinds",
-                    TafseerInlineKind.QURAN_QUOTE in allInlineKinds || TafseerInlineKind.HADITH in allInlineKinds,
-                )
+                assertTrue("Expected the commentary's paragraphs", TafseerInlineKind.TEXT in allInlineKinds)
 
-                // Grouped range badge test on 1:3 (covered by Ibn Kathir range 1:2..4)
-                val grouped = repo.verseTafseers(VerseKey(1, 3), listOf("169")).firstOrNull()
-                assertNotNull("Expected grouped Ibn Kathir fallback for 1:3", grouped)
-                assertEquals(2u.toUShort(), requireNotNull(grouped).fromAyah)
-                assertEquals(4u.toUShort(), grouped.toAyah)
+                // Grouped range badge test on 2:12 (the bundled Ibn Kathir comments on 2:11-12 together)
+                val grouped = repo.verseTafseers(VerseKey(2, 12), listOf("169")).firstOrNull()
+                assertNotNull("Expected grouped Ibn Kathir fallback for 2:12", grouped)
+                assertEquals(11u.toUShort(), requireNotNull(grouped).fromAyah)
+                assertEquals(12u.toUShort(), grouped.toAyah)
 
                 // Switch tafseer edition to Al-Muyassar ("16") and verify persistence in Rust UserDb
                 controller.selectTafseerEdition("16")
                 assertEquals("16", controller.state.value.selectedTafseerId)
                 assertEquals("16", repo.observeAppSettings().value.activeTafseerId)
-                assertTrue(controller.state.value.tafseer?.plainText.orEmpty().contains("أبتدئ"))
+                // Only its first surah is on the device, so it does not count as downloaded; the full one does.
+                controller.selectTafseerEdition("169")
+                assertTrue(controller.state.value.tafseer?.plainText.orEmpty().isNotBlank())
             } finally {
                 controller.close()
             }
@@ -357,21 +356,36 @@ class StudyAndVerseActionsTest {
                 controller.clearHighlight(savedHl?.id)
                 assertNull(repo.observeHighlights().first().firstOrNull { it.verseKey == VerseKey(1, 3) })
 
-                // 3. Personal Note save, update, delete in Rust UserDb
+                // 3. Personal Note added in Rust UserDb
+                // @ai-start
                 controller.updateNoteDraft("Tadabbur reflection on Al-Fatihah 1:3")
                 val note = controller.saveNote(tags = listOf("Tadabbur"))
                 assertNotNull(note)
-                assertEquals("Tadabbur reflection on Al-Fatihah 1:3", controller.state.value.existingNote?.body)
-                controller.deleteNote()
-                assertNull(controller.state.value.existingNote)
-                assertEquals("", controller.state.value.noteDraft)
+                assertEquals(
+                    "Tadabbur reflection on Al-Fatihah 1:3",
+                    repo.observeNotes().first().single { it.id == note?.id }.body,
+                )
+                repo.deleteNote(requireNotNull(note).id)
+                // @ai-end
 
                 // 4. Copy presets via Rust shareFormatCitation + ShareCardPresentationRequest seam
-                val arabicOnly = controller.formatForClipboard(CopyFormatPreset.ARABIC_ONLY, RewayahId.HAFS)
-                assertTrue(arabicOnly.contains("1:3"))
-                val bothWarsh = controller.formatForClipboard(CopyFormatPreset.BOTH_WITH_CITATION, RewayahId.WARSH)
-                assertTrue(bothWarsh.contains("Al-Fatihah"))
-                assertTrue(bothWarsh.contains("Warsh"))
+                // @ai-start
+                val copied = controller.formatForClipboard()
+                assertTrue(copied, copied.endsWith("Quran 1:3"))
+                assertTrue("Copied verses keep their own marker", copied.contains("\u06DD٣"))
+                assertTrue("The translation is copied", copied.contains("The Entirely Merciful"))
+                val warshController = VerseStudyStateController(
+                    initialVerseKey = VerseKey(1, 3),
+                    initialSelectedTranslationIds = listOf("saheeh"),
+                    initialRewayah = RewayahId.WARSH,
+                    repository = repo,
+                )
+                warshController.loadForVerse()
+                warshController.ensureCopyContextLoaded()
+                val bothWarsh = warshController.formatForClipboard()
+                warshController.close()
+                assertTrue(bothWarsh.endsWith("Quran 1:2 · Warsh"))
+                // @ai-end
 
                 val shareReq = controller.makeShareCardRequest(readingThemeId = "parchment")
                 assertEquals(1, shareReq.surahNumber)

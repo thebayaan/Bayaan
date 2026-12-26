@@ -153,7 +153,7 @@ public struct HifzWordState: Hashable, Codable, Sendable, Identifiable {
 
     /// 1-based Hafs word position matching Mushaf canvases & `RecitationLog` v4.
     public var wordPosition1Based: UInt16 {
-        wordInAyah &+ 1
+        HifzWordText.mushafPosition(surah: surah, ayah: ayah, word: wordInAyah)
     }
 
     public init(
@@ -191,7 +191,7 @@ public struct HifzMistakeEntry: Hashable, Codable, Sendable, Identifiable {
 
     /// 1-based Hafs word position.
     public var wordPosition1Based: UInt16 {
-        wordInAyah &+ 1
+        HifzWordText.mushafPosition(surah: surah, ayah: ayah, word: wordInAyah)
     }
 
     public init(
@@ -418,6 +418,8 @@ public struct HifzPcmStepLe: Hashable, Sendable {
     public let windowCount: Int
     public let wordUpdates: [HifzWordState]
     public let judgeRequests: [HifzJudgeRequestLe]
+    /// Set on a practice step once the take should end, also when it decoded no window (silence).
+    public let shouldStopReason: PracticeStopReasonKind?
 
     public init(
         level: Float = 0,
@@ -426,7 +428,8 @@ public struct HifzPcmStepLe: Hashable, Sendable {
         fbankWindowsF32Le: Data = Data(),
         windowCount: Int = 0,
         wordUpdates: [HifzWordState] = [],
-        judgeRequests: [HifzJudgeRequestLe] = []
+        judgeRequests: [HifzJudgeRequestLe] = [],
+        shouldStopReason: PracticeStopReasonKind? = nil
     ) {
         self.level = level
         self.isSpeech = isSpeech
@@ -435,6 +438,7 @@ public struct HifzPcmStepLe: Hashable, Sendable {
         self.windowCount = windowCount
         self.wordUpdates = wordUpdates
         self.judgeRequests = judgeRequests
+        self.shouldStopReason = shouldStopReason
     }
 }
 
@@ -503,7 +507,9 @@ public struct HifzWordMark: Hashable, Codable, Sendable, Identifiable {
     public let sinceMs: UInt64
 
     /// 1-based Hafs word position.
-    public var wordPosition1Based: UInt16 { word &+ 1 }
+    public var wordPosition1Based: UInt16 {
+        HifzWordText.mushafPosition(surah: surah, ayah: ayah, word: word)
+    }
 
     public init(
         surah: UInt16,
@@ -582,13 +588,14 @@ public enum HifzStopReason: String, Hashable, Codable, Sendable {
     case background
     case superseded
     case modelRemoved = "model_removed"
+    case mushafClosed = "mushaf_closed"
 
     /// `SUMMARY_REASONS` matching `origin/develop` `RecitationTrackingService.ts:172-176`.
     public var triggersSummary: Bool {
         switch self {
         case .user, .micSilent, .interruption:
             return true
-        case .completed, .notFound, .background, .superseded, .modelRemoved:
+        case .completed, .notFound, .background, .superseded, .modelRemoved, .mushafClosed:
             return false
         }
     }

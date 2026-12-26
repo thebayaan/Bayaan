@@ -100,6 +100,14 @@ interface AdhkarBackend {
         nowMs: Long,
     ): FfiAdhkarPlaybackSession?
 
+    /** Whether a session last active at [lastActiveAtMs] is stale at [nowMs]. */
+    fun isSessionExpired(
+        listId: String,
+        lastActiveAtMs: Long,
+        tzOffsetSeconds: Int,
+        nowMs: Long,
+    ): Boolean = false
+
     fun searchAdhkar(query: String): FfiAdhkarSearchResults
     fun pickHeroTheme(sessionSeed: Long): FfiHeroColorTheme
 
@@ -232,6 +240,13 @@ class RustAdhkarBackend(
         tzOffsetSeconds: Int,
         nowMs: Long,
     ): FfiAdhkarPlaybackSession? = engine.adhkarRestoreSession(session, tzOffsetSeconds, nowMs)
+
+    override fun isSessionExpired(
+        listId: String,
+        lastActiveAtMs: Long,
+        tzOffsetSeconds: Int,
+        nowMs: Long,
+    ): Boolean = engine.adhkarIsSessionExpired(listId, lastActiveAtMs, tzOffsetSeconds, nowMs)
 
     override fun searchAdhkar(query: String): FfiAdhkarSearchResults = engine.searchAdhkar(query)
 

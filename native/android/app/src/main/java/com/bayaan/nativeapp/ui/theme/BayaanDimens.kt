@@ -45,7 +45,7 @@ object BayaanDimens {
     // Full player overlay cards
     val PlayerOverlayRadius = 38.dp
     val PlayerHeaderTopInset = 4.dp
-    val PlayerHeaderMinHeight = 54.dp
+    val PlayerHeaderMinHeight = 60.dp
     val PlayerOverlayMargin = 16.dp
     val PlayerControlsBottom = 20.dp
     val PlayerControlsPaddingHorizontal = 14.dp

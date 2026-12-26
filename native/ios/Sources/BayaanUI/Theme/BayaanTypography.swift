@@ -17,7 +17,7 @@ public enum BayaanScale {
 
     public static var isTablet: Bool {
         #if os(iOS)
-        return UIDevice.current.userInterfaceIdiom == .pad
+        return UIDevice.current.userInterfaceIdiom == .pad || BayaanTabletSidebarMetrics.isTabletWindow
         #else
         return false
         #endif
@@ -40,15 +40,15 @@ public enum BayaanScale {
     }
 
     private static var shortDimension: CGFloat {
+        guard !isTablet else { return phoneCapWidth }
         let size = screenSize
-        let shortSide = min(size.width, size.height)
-        return isTablet ? min(shortSide, phoneCapWidth) : shortSide
+        return min(size.width, size.height)
     }
 
     private static var longDimension: CGFloat {
+        guard !isTablet else { return phoneCapHeight }
         let size = screenSize
-        let longSide = max(size.width, size.height)
-        return isTablet ? min(longSide, phoneCapHeight) : longSide
+        return max(size.width, size.height)
     }
 
     public static func s(_ size: CGFloat) -> CGFloat {
@@ -277,14 +277,19 @@ public enum BayaanFont {
         return ui(size: token.baseSize, weight: weight ?? token.defaultWeight, language: language)
     }
 
-    /// Quranic display font (`UthmanicHafs1Ver18` / `ScheherazadeNew` / system fallback).
+    /// Quranic display font. `DigitalKhattFont.otf` has every mark of the mushaf text;
+    /// `UthmanicHafs1Ver18.ttf` lacks the open tanwin (U+08F0-08F2).
     public static func quranArabic(size: CGFloat = 20) -> Font {
-        .custom("UthmanicHafs1Ver18", fixedSize: size)
+        if let name = MushafFontLoader.shared.registerBundledFontIfNeeded(filename: "DigitalKhattFont.otf") {
+            return .custom(name, fixedSize: size)
+        }
+        return MushafFontLoader.shared.arabicReadingFont(size: size)
     }
 
-    /// Surah calligraphic glyph font (`surah_names.ttf` / `SurahNameQCF`).
+    /// Surah calligraphic glyph font (`surah-name-qcf.ttf`).
     public static func surahCalligraphy(size: CGFloat = 20) -> Font {
-        .custom("SurahNameQCF", fixedSize: size)
+        let registered = MushafFontLoader.shared.registerBundledFontIfNeeded(filename: "surah-name-qcf.ttf")
+        return .custom(registered ?? "QCF_FullSurah_HD_COLORv1", fixedSize: size)
     }
 }
 

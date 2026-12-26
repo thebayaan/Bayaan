@@ -161,9 +161,12 @@ if [[ "${CLEAN}" -eq 1 ]]; then
 fi
 
 if [[ "${DRY_RUN}" -eq 0 ]]; then
+  # Earlier versions bundled this retired file. Its old timings would win over the corrected ones.
+  rm -f "${ASSETS_OUT}/databases/timestamps.db"
+  # Nothing reads these: the IndoPak mushaf is drawn from the Digital Khatt words.
+  rm -rf "${ASSETS_OUT}/databases/mushaf/legacy"
   mkdir -p \
     "${ASSETS_OUT}/databases/mushaf/digitalkhatt" \
-    "${ASSETS_OUT}/databases/mushaf/legacy/indopak" \
     "${ASSETS_OUT}/databases/mushaf/qcf" \
     "${ASSETS_OUT}/databases/wbw" \
     "${ASSETS_OUT}/fonts" \
@@ -178,7 +181,6 @@ fi
 STAGED_COUNT=0
 STAGED_BYTES=0
 MISSING_COUNT=0
-OPTIONAL_SKIPPED=0
 ADHKAR_MP3_COUNT=0
 
 file_size_bytes() {
@@ -190,10 +192,9 @@ file_size_bytes() {
   fi
 }
 
-stage_file_impl() {
-  local is_optional="$1"
-  local rel_dst="$2"
-  shift 2
+stage_file() {
+  local rel_dst="$1"
+  shift
   local dst="${ASSETS_OUT}/${rel_dst}"
   local src=""
 
@@ -239,22 +240,9 @@ stage_file_impl() {
     rm -f "${tmp}"
   fi
 
-  if [[ "${is_optional}" -eq 1 ]]; then
-    echo "  [optional-skip] ${rel_dst} (not bundled in source; fetched on demand)"
-    OPTIONAL_SKIPPED=$((OPTIONAL_SKIPPED + 1))
-  else
-    echo "  [skip] ${rel_dst} (not found locally)"
-    MISSING_COUNT=$((MISSING_COUNT + 1))
-  fi
+  echo "  [skip] ${rel_dst} (not found locally)"
+  MISSING_COUNT=$((MISSING_COUNT + 1))
   return 0
-}
-
-stage_file() {
-  stage_file_impl 0 "$@"
-}
-
-stage_optional_file() {
-  stage_file_impl 1 "$@"
 }
 
 stage_directory_files() {
@@ -348,28 +336,12 @@ if [[ "${PROFILE}" == "phone" || "${PROFILE}" == "full" ]]; then
     done
   done
 
-  stage_file "databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db"
-
-  stage_file "databases/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${PRIMARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/legacy/indopak/indopak-nastaleeq.db}" \
-    "${GDRIVE_OFFLOAD}/databases/mushaf/legacy/indopak/indopak-nastaleeq.db"
-
   for qdb in qpc-mushaf-layout.db qpc-quran-script.db; do
     stage_file "databases/mushaf/qcf/${qdb}" \
       "${PRIMARY_SRC}/data/mushaf/qcf/${qdb}" \
       "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/qcf/${qdb}}" \
       "${GDRIVE_OFFLOAD}/databases/mushaf/qcf/${qdb}"
   done
-
-  # Optional offline timestamps DB (origin/develop fetches timestamps_v5.db on demand).
-  stage_optional_file "databases/timestamps.db" \
-    "${PRIMARY_SRC}/assets/data/timestamps.db" \
-    "${SECONDARY_SRC:+${SECONDARY_SRC}/assets/data/timestamps.db}" \
-    "${GDRIVE_OFFLOAD}/databases/timestamps.db"
 fi
 
 # ── 2. Fonts (single deduplicated source under assets/fonts/) ─────────────────
@@ -593,7 +565,7 @@ done
 # ── 5. Generate asset-manifest.json with SHA-256 Checksums ────────────────────
 if [[ "${DRY_RUN}" -eq 1 ]]; then
   DRY_RUN_MB="$(awk -v b="${STAGED_BYTES}" 'BEGIN { printf "%.1f", b / (1024 * 1024) }')"
-  echo "==> [dry-run] would generate ${ASSETS_OUT}/asset-manifest.json: ${STAGED_COUNT} files (${DRY_RUN_MB} MB), adhkar_mp3s=${ADHKAR_MP3_COUNT}, skipped_required=${MISSING_COUNT}, skipped_optional=${OPTIONAL_SKIPPED}"
+  echo "==> [dry-run] would generate ${ASSETS_OUT}/asset-manifest.json: ${STAGED_COUNT} files (${DRY_RUN_MB} MB), adhkar_mp3s=${ADHKAR_MP3_COUNT}, skipped_required=${MISSING_COUNT}"
   if [[ "${MISSING_COUNT}" -gt 0 && "${ALLOW_MISSING}" -eq 0 ]]; then
     echo "error: ${MISSING_COUNT} required asset(s) missing (pass --allow-missing to override)." >&2
     exit 1
@@ -623,8 +595,6 @@ def classify(rel_path: str):
         name = os.path.basename(rel_path)
         if name in ("quran-search-v1.db", "digital-khatt-15-lines.db", "digital-khatt-v2.db", "dk_readings.db"):
             return category, "MUSHAF_HAFS", True
-        if name in ("qudratullah-indopak-15-lines.db", "indopak-nastaleeq.db", "dk_words_indopak.db"):
-            return category, "MUSHAF_INDOPAK", False
         if name.startswith("dk_words_") or name.endswith("-diff.json") or name.endswith("-basmala.json"):
             return category, "MUSHAF_REWAYAT_PACK", False
         if name.startswith("qpc-"):
@@ -635,8 +605,6 @@ def classify(rel_path: str):
             return category, "WORD_STUDY_CORE", False
         if name == "wbw-en.db":
             return category, "WBW_ENGLISH", False
-        if name == "timestamps.db":
-            return category, "TIMESTAMPS", False
         return category, "CORE_BUNDLE", False
     if rel_path.startswith("fonts/"):
         category = "FONTS"
@@ -696,4 +664,4 @@ with open(out_path, "w", encoding="utf-8") as f:
 print(f"Generated {out_path}: {len(entries)} files ({total_bytes / (1024 * 1024):.1f} MB)")
 PYEOF
 
-echo "Done! Staged=${STAGED_COUNT}, AdhkarMP3s=${ADHKAR_MP3_COUNT}, SkippedRequired=${MISSING_COUNT}, SkippedOptional=${OPTIONAL_SKIPPED}."
+echo "Done! Staged=${STAGED_COUNT}, AdhkarMP3s=${ADHKAR_MP3_COUNT}, SkippedRequired=${MISSING_COUNT}."

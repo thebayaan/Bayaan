@@ -48,8 +48,8 @@ non-rooted Android 10–16 devices.
   `MushafScreen` (`ReportDrawnWhen { uiState.pageDataMap[uiState.currentPage] != null }`) report full
   display readiness directly to `StartupTimingMetric()`.
 - **UiAutomator Selectors:** `HomeScreen` exposes `testTagsAsResourceId = true` for `home_screen_root` /
-  `home_shelf_list`, and `BenchmarkConfig.waitForMushafPageRendered` matches `^Mushaf page <N>(,|$)` via
-  exact regex to eliminate prefix collisions (`1` vs `10..199`, `50` vs `500..509`).
+  `home_shelf_list`, and `BenchmarkConfig.waitForMushafPageRendered` matches the whole description
+  `Mushaf, Page <N>, <Surah>`, which a page only has once its data is loaded.
 - **Baseline Profile Resilience:** Suites configure
   `CompilationMode.Partial(baselineProfileMode = BaselineProfileMode.UseIfAvailable, warmupIterations = 3)`
   so physical-device runs work cleanly both before and after shipping custom `baseline-prof.txt` profiles.
@@ -81,6 +81,9 @@ cd android
   -PbayaanIncludeBenchmark=true
 ```
 
+> **Use a test device.** On non-rooted Android 7–13 every startup test, and every Mushaf test without the
+> `keepAppData` argument of section 3.4, reinstalls the app and deletes all of its data.
+
 ### 3.3 Run Individual Suites or Override Iterations
 
 ```bash
@@ -100,7 +103,22 @@ cd android
 ### 3.4 Benchmarking QCF V4 `COLR`/`CPAL` vs. Digital Khatt
 
 1. **Digital Khatt (`dk_v2`, default):** Run `MushafScrollBenchmark` on a fresh install.
-2. **QCF V4 (`qcf_v2`, `COLR`/`CPAL`):** Open Bayaan -> Mushaf Settings -> select **QCF 1440** -> browse pages 1, 42, 50–65, 293, 604 (or allow on-demand QCF font download to cache `<filesDir>/qcf-fonts/p{page}-v4.ttf`), then re-run `MushafScrollBenchmark` across both Light (`v4`), Dark (`v4-dark`), and Tajweed-off (`v4-mono`) themes.
+2. **QCF V4 (`qcf_v2`, `COLR`/`CPAL`):** Open Bayaan -> Mushaf Settings -> select **QCF 1440** -> browse pages 1, 2, 42–70, 293, 294, 603, 604 (or allow on-demand QCF font download to cache `<filesDir>/qcf-fonts/p{page}-v4.ttf`), then run `MushafScrollBenchmark` across both Light (`v4`), Dark (`v4-dark`), and Tajweed-off (`v4-mono`) themes with the app data kept:
+
+```bash
+./gradlew :benchmark:connectedBenchmarkAndroidTest \
+  -PbayaanIncludeBenchmark=true \
+  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+  -Pandroid.testInstrumentationRunnerArguments.bayaan.benchmark.keepAppData=true \
+  -Pandroid.testInstrumentationRunnerArguments.class=com.bayaan.nativeapp.benchmark.MushafScrollBenchmark
+```
+
+Without `keepAppData`, Macrobenchmark uninstalls and reinstalls the app on non-rooted Android 7–13 devices.
+**That deletes all app data**, the renderer choice and the cached fonts included, and the numbers are those of
+Digital Khatt. With it, the compilation state on those devices is left as it is, so compile the app once beforehand
+(`adb shell cmd package compile -m speed-profile -f com.bayaan.app`) and compare only runs made this way. The prepared
+app must be the `benchmark` build. `leaveApksInstalledAfterRun` stops Gradle from uninstalling the app after the run.
+Check that the page on screen during the run is QCF: the benchmark itself cannot tell the renderers apart.
 
 ### 3.5 Reading Results & Memory (`dumpsys meminfo`) Comparison
 

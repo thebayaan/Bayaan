@@ -1,0 +1,61 @@
+{
+  "adhkar": {
+    "playbackPosition": "Playback position"
+  },
+  "upgrade": {
+    "failed": "Couldn't finish updating your library. Your previous data is safe. Please try again.",
+    "diskFull": "There isn't enough free storage to update your library. Free up some space, then try again.",
+    "continueWithoutOldData": "Open Bayaan without the old data",
+    "continueHint": "Your old data stays on this phone. You can import it later in Settings > Data Migration.",
+    "pageTitle": "Data Migration",
+    "pageDescription": "Import the data of the old app",
+    "pageExplanation": "Bookmarks, notes, highlights, playlists, listening history and settings of the old app can still be imported. The original data stays as it is.",
+    "running": "Importing your data…",
+    "done": "Your previous data has been imported.",
+    "importNow": "Import now"
+  },
+  "downloads": {
+    "paused": "Paused"
+  },
+  "verseUnits": {
+    "sharedTranslation": "Translation of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}.",
+    "sharedTafseer": "Tafsir of all of Hafs {{hafs}}, which {{rewayah}} divides between verses {{verses}}."
+  },
+  "playlistColors": {
+    "indigo": "Indigo",
+    "purple": "Purple",
+    "pink": "Pink",
+    "red": "Red",
+    "orange": "Orange",
+    "yellow": "Yellow",
+    "green": "Green",
+    "cyan": "Cyan",
+    "blue": "Blue",
+    "lime": "Lime",
+    "amber": "Amber",
+    "emerald": "Emerald"
+  },
+  "car": {
+    "playWith": "Play with {{name}}"
+  },
+  "playFromHere": {
+    "preparing": "Preparing verse timing",
+    "unavailable": "Can't start at this verse",
+    "unmatched": "This reciter's timings for this surah can't be matched to its verses.",
+    "noTiming": "This reciter has no verse timing for this surah.",
+    "otherSurah": "The player is now on another surah."
+  },
+  "repeat": {
+    "startEarlier": "Start one verse earlier",
+    "startLater": "Start one verse later",
+    "endEarlier": "End one verse earlier",
+    "endLater": "End one verse later"
+  },
+  "queue": {
+    "sectionExpanded": "Expanded",
+    "sectionCollapsed": "Collapsed"
+  },
+  "uploads": {
+    "diskFull": "There isn't enough free storage to import this file. Free up some space, then try again."
+  }
+}

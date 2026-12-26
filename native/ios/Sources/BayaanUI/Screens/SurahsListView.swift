@@ -97,9 +97,6 @@ public enum SurahBrowseSortOption: String, CaseIterable, Sendable, Identifiable 
 ///   (left calligraphic glyph `w = ms(60), h = ms(45)`, NO octagram/star badge, `"${id}. ${displayName}"`,
 ///   and pinned Juz section headers + iPad multi-column inline Juz labels)
 public struct SurahsListView: View {
-    private static let viewModePrefKey = "browseViewMode"
-    private static let sortOptionPrefKey = "browseSortOption"
-
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -116,11 +113,9 @@ public struct SurahsListView: View {
 
     @State private var viewMode: SurahBrowseViewMode = .card
     @State private var sortOption: SurahBrowseSortOption = .asc
-    @State private var hasLoadedPrefs: Bool = false
-    @State private var latestListeningEntry: ListeningHistoryRecord?
+    @State private var listeningHeroItem: SurahsListeningHero.Item?
     @State private var cachedSurahs: [SurahMeta] = []
     @State private var cachedSurahById: [UInt16: SurahMeta] = [:]
-    @State private var cachedSavedLastReadSurahId: UInt16?
     @State private var cachedSotdId: UInt16 = 1
 
     private struct BuiltListCacheKey: Hashable {
@@ -178,7 +173,7 @@ public struct SurahsListView: View {
     }
 
     private var sessionSeed: Int64 {
-        Int64(Date().timeIntervalSince1970 / 3600)
+        HomeSession.seed
     }
 
     private var heroTheme: HeroColorThemeModel {
@@ -216,25 +211,27 @@ public struct SurahsListView: View {
         guard !allSurahs.isEmpty else { return nil }
         let lookup = surahById
         if let page = effectiveLastReadPage, page >= 1 {
-            let clampedPage = min(max(page, 1), 604)
-            // Validate persisted `lastReadSurahId` against the current page's surah range so
-            // Continue Reading never freezes on a stale migrated Surah when `lastReadPage` advances.
-            let validatedSavedId: UInt16? = {
-                guard let savedId = cachedSavedLastReadSurahId,
-                      let savedMeta = lookup[savedId]
-                else { return nil }
-                let upper = max(savedMeta.startPage, savedMeta.endPage)
-                return (savedMeta.startPage <= clampedPage && clampedPage <= upper) ? savedId : nil
-            }()
-            let surahId = engine.lastReadSurahForPage(page, savedSurahId: validatedSavedId)
+            let surahId = engine.lastReadSurahForPage(page, savedSurahId: settingsStore?.lastReadSurahId)
             if let matched = lookup[surahId] {
-                let kicker = language == .ar ? "متابعة القراءة" : "CONTINUE READING"
+                let kicker = SurahsHeroText.continueReading(engine: engine, language: language)
                 return (matched, kicker, page)
             }
         }
         let surah = lookup[cachedSotdId] ?? allSurahs[0]
-        let kicker = language == .ar ? "سورة اليوم" : "SURAH OF THE DAY"
+        let kicker = SurahsHeroText.surahOfTheDay(engine: engine, language: language)
         return (surah, kicker, nil)
+    }
+
+    /// Two cards per row on phones and in the narrowest iPad windows (`SurahsView.tsx` `tabletColumns`).
+    static func cardColumnCount(paneWidth: CGFloat, isTablet: Bool) -> Int {
+        guard isTablet else { return 2 }
+        return HomeShelfSizing.computeGridLayout(
+            containerWidth: paneWidth,
+            minCardWidth: BayaanScale.ms(150),
+            horizontalPadding: BayaanScale.ms(16),
+            gap: BayaanScale.ms(12),
+            minColumns: 2
+        ).columns
     }
 
     public var body: some View {
@@ -242,9 +239,7 @@ public struct SurahsListView: View {
             let viewportWidth = max(320, proxy.size.width)
             let isTablet = BayaanScale.isTablet || sizeClass == .regular || viewportWidth >= 720
             let listColumnCount = isTablet ? max(1, Int((viewportWidth - 32 + 24) / (300 + 24))) : 1
-            let cardColumnCount = isTablet
-                ? max(3, Int((viewportWidth - 32 + BayaanScale.ms(12)) / (BayaanScale.ms(150) + BayaanScale.ms(12))))
-                : 2
+            let cardColumnCount = Self.cardColumnCount(paneWidth: proxy.size.width, isTablet: isTablet)
 
             let activeColumns = viewMode == .list ? listColumnCount : cardColumnCount
             let built = cachedBuiltSurahList(columns: activeColumns)
@@ -267,7 +262,8 @@ public struct SurahsListView: View {
                         phonePinnedJuzList(built: built, lookup: lookup)
                     }
                 }
-                .padding(.bottom, 108)
+                // Room for the phone's tab bar and mini player. The iPad has both in its sidebar.
+                .padding(.bottom, BayaanScale.isTablet ? 0 : 108)
             }
             .background(theme.background.ignoresSafeArea())
         }
@@ -280,12 +276,12 @@ public struct SurahsListView: View {
                 cachedSurahs = loaded
                 cachedSurahById = Dictionary(uniqueKeysWithValues: loaded.map { ($0.id, $0) })
             }
-            loadPersistedPreferences()
             refreshDynamicHeroState()
         }
         .onAppear {
             refreshDynamicHeroState()
         }
+        .modifier(SurahBrowsePreferencesLoader { loadPersistedPreferences() })
         .onChange(of: effectiveLastReadPage) { _, _ in
             refreshDynamicHeroState()
         }
@@ -300,9 +296,11 @@ public struct SurahsListView: View {
     }
 
     private func refreshDynamicHeroState() {
-        cachedSavedLastReadSurahId = (try? engine.getPreference(key: "lastReadSurahId")).flatMap { UInt16($0) }
         cachedSotdId = (try? engine.surahOfTheDay(time: LocalTimeContext.now())) ?? 1
-        latestListeningEntry = (try? engine.listListeningHistory(limit: 1))?.first
+        listeningHeroItem = SurahsListeningHero.newestResumable(
+            in: (try? engine.listListeningHistory(limit: HomeRecents.historyLimit)) ?? [],
+            reciter: { try? engine.reciter(id: $0) }
+        )
     }
 
     // MARK: - Hero Section (`ContinueReadingHero` + iPad `ContinueListeningHero`)
@@ -333,24 +331,12 @@ public struct SurahsListView: View {
             .accessibilityIdentifier("surahs_continue_reading_hero")
 
             if isTablet,
-               let recent = latestListeningEntry,
-               recent.isUserUpload || (recent.surahNumber.flatMap({ lookup[$0] }) != nil) {
-                let recentSurah = recent.surahNumber.flatMap { lookup[$0] }
+               let item = listeningHeroItem,
+               let recentSurah = item.record.surahNumber.flatMap({ lookup[$0] }) {
                 HStack(spacing: 12) {
                     readingCard
-                    ContinueListeningHeroCard(
-                        entry: recent,
-                        surah: recentSurah,
-                        heroTheme: heroTheme,
-                        meshPalette: meshPalette(for: recentSurah?.id ?? 1),
-                        engine: engine,
-                        theme: theme,
-                        language: language,
-                        onTap: {
-                            playRecentListening(recent, surah: recentSurah)
-                        }
-                    )
-                    .accessibilityIdentifier("surahs_continue_listening_hero")
+                    listeningHeroCard(item, surah: recentSurah)
+                        .accessibilityIdentifier("surahs_continue_listening_hero")
                 }
                 .padding(.horizontal, BayaanScale.ms(16))
             } else {
@@ -358,6 +344,28 @@ public struct SurahsListView: View {
                     .padding(.horizontal, BayaanScale.ms(16))
             }
         }
+    }
+
+    private func listeningHeroCard(_ item: SurahsListeningHero.Item, surah: SurahMeta) -> some View {
+        let isCurrent = SurahsListeningHero.isCurrent(item.record, track: player.currentTrackSummary)
+        return ContinueListeningHeroCard(
+            entry: item.record,
+            reciter: item.reciter,
+            surah: surah,
+            isCurrentTrack: isCurrent,
+            isPlaying: isCurrent && player.isActivelyPlaying,
+            timeClock: player.timeClock,
+            engine: engine,
+            theme: theme,
+            language: language,
+            onTap: {
+                if SurahsListeningHero.isCurrent(item.record, track: player.currentTrackSummary) {
+                    player.dispatch(.togglePlayPause)
+                } else {
+                    SurahsListeningHero.resume(item.record, engine: engine, player: player, language: language)
+                }
+            }
+        )
     }
 
     // MARK: - Options Bar (`Asc` / `Desc` / `Rev` + Card/List toggle)
@@ -371,7 +379,7 @@ public struct SurahsListView: View {
                         withAnimation(.easeInOut(duration: 0.16)) {
                             sortOption = option
                         }
-                        persistSortOption(option)
+                        SurahBrowsePreferences.save(option, engine: engine)
                     } label: {
                         HStack(spacing: BayaanScale.ms(4)) {
                             M5FeatherIconView(
@@ -401,7 +409,7 @@ public struct SurahsListView: View {
                 withAnimation(.easeInOut(duration: 0.18)) {
                     let next: SurahBrowseViewMode = (viewMode == .card) ? .list : .card
                     viewMode = next
-                    persistViewMode(next)
+                    SurahBrowsePreferences.save(next, engine: engine)
                 }
             } label: {
                 M5FeatherIconView(
@@ -443,17 +451,16 @@ public struct SurahsListView: View {
         )
 
         return LazyVGrid(columns: cols, spacing: BayaanScale.ms(12)) {
+            // No now-playing mark: these cards stand for the surah, not for one recitation of it.
             ForEach(orderedSurahs) { surah in
-                let isCurrent = player.playbackState.currentTrack?.surah == surah.id
                 SurahGridCardView(
                     surah: surah,
                     theme: theme,
                     language: language,
                     engine: engine,
-                    isCurrentTrack: isCurrent,
-                    isPlaying: isCurrent && player.isActivelyPlaying,
                     onTap: { onOpenSurah(surah) },
-                    onPlayAudio: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) }
+                    onPlayAudio: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) },
+                    onLongPress: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) }
                 )
             }
         }
@@ -465,7 +472,6 @@ public struct SurahsListView: View {
     private struct PinnedJuzGroup: Identifiable {
         let id: String
         let juz: UInt8?
-        let startPage: UInt16?
         let title: String?
         let surahIds: [UInt16]
     }
@@ -473,7 +479,6 @@ public struct SurahsListView: View {
     private func groupBuiltListForPinnedSections(_ built: BuiltSurahListModel) -> [PinnedJuzGroup] {
         var groups: [PinnedJuzGroup] = []
         var currentJuz: UInt8? = nil
-        var currentPage: UInt16? = nil
         var currentTitle: String? = nil
         var currentKey: String = "group-initial"
         var currentIds: [UInt16] = []
@@ -484,7 +489,6 @@ public struct SurahsListView: View {
                 PinnedJuzGroup(
                     id: currentKey,
                     juz: currentJuz,
-                    startPage: currentPage,
                     title: currentTitle,
                     surahIds: currentIds
                 )
@@ -494,10 +498,9 @@ public struct SurahsListView: View {
 
         for row in built.items {
             switch row {
-            case let .juzHeader(juz, startPage, labelEn, labelAr, key):
+            case let .juzHeader(juz, _, labelEn, labelAr, key):
                 flush()
                 currentJuz = juz
-                currentPage = startPage
                 currentTitle = M5Formatting.juzLabel(
                     juz: juz,
                     labelEn: labelEn,
@@ -528,7 +531,7 @@ public struct SurahsListView: View {
                         }
                     }
                 } header: {
-                    juzSectionHeaderView(juz: juz, title: title, startPage: group.startPage)
+                    juzSectionHeaderView(juz: juz, title: title)
                 }
             } else {
                 ForEach(group.surahIds, id: \.self) { sid in
@@ -540,28 +543,21 @@ public struct SurahsListView: View {
         }
     }
 
-    private func juzSectionHeaderView(juz: UInt8, title: String, startPage: UInt16?) -> some View {
-        let track = BayaanTypographyRegistry.safeTracking(0.8, for: language)
-        return Button {
-            if let page = startPage, let onOpenPage {
-                onOpenPage(page)
-            }
-        } label: {
-            HStack {
-                Text(language == .ar ? title : title.uppercased())
-                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                    .tracking(track)
-                    .foregroundStyle(theme.textSecondary)
+    private func juzSectionHeaderView(juz: UInt8, title: String) -> some View {
+        HStack {
+            Text(language == .ar ? title : title.uppercased())
+                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
+                .foregroundStyle(theme.textSecondary)
 
-                Spacer()
-            }
-            .padding(.horizontal, BayaanScale.ms(16))
-            .padding(.top, BayaanScale.ms(14))
-            .padding(.bottom, BayaanScale.ms(6))
-            .background(theme.background.opacity(0.96))
+            Spacer()
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, BayaanScale.ms(16))
+        .padding(.top, BayaanScale.ms(14))
+        .padding(.bottom, BayaanScale.ms(6))
+        .background(theme.background.opacity(0.96))
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("surahs_juz_header_\(juz)")
     }
 
@@ -575,9 +571,9 @@ public struct SurahsListView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(built.items) { row in
                 switch row {
-                case let .juzHeader(juz, startPage, labelEn, labelAr, _):
+                case let .juzHeader(juz, _, labelEn, labelAr, _):
                     let title = M5Formatting.juzLabel(juz: juz, labelEn: labelEn, labelAr: labelAr, language: language)
-                    juzSectionHeaderView(juz: juz, title: title, startPage: startPage)
+                    juzSectionHeaderView(juz: juz, title: title)
 
                 case let .surahRow(_, cells, hasJuzStarts, _):
                     HStack(alignment: .top, spacing: 24) {
@@ -587,26 +583,17 @@ public struct SurahsListView: View {
                                 VStack(alignment: .leading, spacing: 0) {
                                     if hasJuzStarts {
                                         if let juz = cell.juzStart {
-                                            let juzTitle = engine.juzDisplayName(juz: juz, arabic: language == .ar)
-                                            Button {
-                                                if let onOpenPage,
-                                                   let startPage = try? engine.pageForJuz(juz: juz, script: script)
-                                                {
-                                                    onOpenPage(startPage)
-                                                }
-                                            } label: {
-                                                Text(language == .ar ? juzTitle : juzTitle.uppercased())
-                                                    .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
-                                                    .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
-                                                    .foregroundStyle(theme.textSecondary)
-                                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                                    .padding(.leading, BayaanScale.ms(12))
-                                                    .padding(.top, BayaanScale.ms(14))
-                                                    .padding(.bottom, BayaanScale.ms(2))
-                                                    .contentShape(Rectangle())
-                                            }
-                                            .buttonStyle(.plain)
-                                            .accessibilityIdentifier("surahs_juz_header_\(juz)")
+                                            let juzTitle = M5Formatting.juzLabel(juz: juz, labelEn: "", labelAr: "", language: language)
+                                            Text(language == .ar ? juzTitle : juzTitle.uppercased())
+                                                .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .semibold, language: language))
+                                                .tracking(BayaanTypographyRegistry.safeTracking(0.8, for: language))
+                                                .foregroundStyle(theme.textSecondary)
+                                                .frame(maxWidth: .infinity, alignment: .leading)
+                                                .padding(.leading, BayaanScale.ms(12))
+                                                .padding(.top, BayaanScale.ms(14))
+                                                .padding(.bottom, BayaanScale.ms(2))
+                                                .accessibilityAddTraits(.isHeader)
+                                                .accessibilityIdentifier("surahs_juz_header_\(juz)")
                                         } else {
                                             // Keep row baseline aligned across sibling columns (`SurahsView.tsx`)
                                             Text(" ")
@@ -641,6 +628,7 @@ public struct SurahsListView: View {
             isCurrentTrack: isCurrent,
             isPlaying: isPlaying,
             accessibilityIdPrefix: "surah_row",
+            pressAction: .read,
             onPress: { onOpenSurah(surah) },
             onLongPress: { player.playSurahRespectingReciterChoice(surah, sheetCoordinator: sheetCoordinator) }
         ) {
@@ -658,6 +646,7 @@ public struct SurahsListView: View {
 
             Button {
                 let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
+                BayaanAnalytics.track(.shareCreated(url: url))
                 M5ShareSheetPresenter.present(items: [url])
             } label: {
                 Label(language == .ar ? "مشاركة" : "Share", systemImage: "square.and.arrow.up")
@@ -675,526 +664,12 @@ public struct SurahsListView: View {
         }
     }
 
-    private func meshPalette(for surahId: UInt16) -> BayaanMeshPalette {
-        let rust = engine.meshPaletteForSurah(surahId)
-        if rust.colors.count >= 4 {
-            return BayaanMeshPalette(rust.colors[0], rust.colors[1], rust.colors[2], rust.colors[3])
-        }
-        return SurahMeshPalettes.palette(forSurah: Int(surahId))
-    }
-
     private func loadPersistedPreferences() {
-        guard !hasLoadedPrefs else { return }
-        hasLoadedPrefs = true
-        if let rawMode = try? engine.getPreference(key: Self.viewModePrefKey),
-           let parsedMode = SurahBrowseViewMode(rawValue: rawMode) {
-            viewMode = parsedMode
+        if let savedMode = SurahBrowsePreferences.viewMode(engine: engine), savedMode != viewMode {
+            viewMode = savedMode
         }
-        if let rawSort = try? engine.getPreference(key: Self.sortOptionPrefKey),
-           let parsedSort = SurahBrowseSortOption(rawValue: rawSort) {
-            sortOption = parsedSort
+        if let savedSort = SurahBrowsePreferences.sortOption(engine: engine), savedSort != sortOption {
+            sortOption = savedSort
         }
-    }
-
-    private func persistViewMode(_ mode: SurahBrowseViewMode) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.viewModePrefKey, value: mode.rawValue, updatedAtMs: nowMs)
-    }
-
-    private func persistSortOption(_ option: SurahBrowseSortOption) {
-        let nowMs = Int64(Date().timeIntervalSince1970 * 1000)
-        try? engine.setPreference(key: Self.sortOptionPrefKey, value: option.rawValue, updatedAtMs: nowMs)
-    }
-
-    private func playRecentListening(_ record: ListeningHistoryRecord, surah: SurahMeta?) {
-        let startPos: UInt64 = record.positionMs > 1000 ? record.positionMs : 0
-        if record.isUserUpload {
-            guard let uploadId = record.userRecitationId, !uploadId.isEmpty else { return }
-            if let collectionStore,
-               let upload = collectionStore.uploads.first(where: { $0.id == uploadId })
-            {
-                let track = collectionStore.audioTrack(for: upload)
-                player.loadQueue(
-                    source: .main,
-                    tracks: [track],
-                    startIndex: 0,
-                    autoPlay: true,
-                    startPositionMs: startPos
-                )
-                return
-            }
-            if let match = ((try? engine.listUserUploads()) ?? []).first(where: { $0.id == uploadId }) {
-                let surahMeta = surah ?? match.surahNumber.flatMap { try? engine.surah(number: $0) }
-                let artistName: String? = {
-                    if let rid = match.reciterId, !rid.isEmpty,
-                       let rec = try? engine.reciter(id: rid)
-                    {
-                        return M5Formatting.reciterDisplayName(rec, engine: engine, language: language)
-                    }
-                    return record.artistOverride
-                }()
-                _ = player.playUploadedRecitation(
-                    match,
-                    reciterName: artistName,
-                    surahMeta: surahMeta,
-                    startPositionMs: startPos
-                )
-            }
-            return
-        }
-
-        guard let resolvedSurah = surah ?? record.surahNumber.flatMap({ surahById[$0] ?? (try? engine.surah(number: $0)) }) else {
-            return
-        }
-        if let reciter = try? engine.reciter(id: record.reciterId),
-           let rew = reciter.rewayat.first(where: { $0.id == record.rewayatId }) ?? reciter.rewayat.first {
-            let localizedRewayah = M5Formatting.localizedRewayahName(
-                slug: rew.slug,
-                fallback: rew.displayName,
-                engine: engine,
-                language: language
-            )
-            player.playSurah(
-                resolvedSurah,
-                reciterId: reciter.id,
-                reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
-                rewayahId: rew.id,
-                audioBaseUrl: rew.serverUrl,
-                rewayahSubtitle: localizedRewayah,
-                startPositionMs: startPos
-            )
-        } else {
-            player.playSurah(resolvedSurah, startPositionMs: startPos)
-        }
-    }
-}
-
-// MARK: - ContinueReadingHero Card (`ContinueReadingHero.tsx` / `SurahsHero.tsx` 1:1)
-
-private struct ContinueReadingHeroCard: View {
-    let surah: SurahMeta
-    let kicker: String
-    let resumePage: UInt16?
-    let heroTheme: HeroColorThemeModel
-    let meshPalette: BayaanMeshPalette
-    let engine: any BayaanEngineProtocol
-    let theme: BayaanTheme
-    let language: LanguageCode
-    let onTap: () -> Void
-    let onPlayAudio: () -> Void
-
-    var body: some View {
-        let isDark = theme.isDarkMode
-        let baseBg = Color(bayaanHex: isDark ? heroTheme.bgStart : heroTheme.bgLightStart)
-        let kickerColor = Color(bayaanHex: isDark ? heroTheme.accentDim : heroTheme.accentDark)
-        let titleColor = Color(bayaanHex: isDark ? heroTheme.accentLight : heroTheme.accentDark)
-        let subtitleColor = Color(bayaanHex: isDark ? heroTheme.accent : heroTheme.accentDark)
-        let track = BayaanTypographyRegistry.safeTracking(BayaanScale.ms(0.8), for: language)
-        let displayName = M5Formatting.surahDisplayName(surah, language: language)
-        let meaning = M5Formatting.surahMeaning(surah, language: language)
-            ?? M5Formatting.revelationLabel(surah.revelationPlace, language: language)
-
-        Button(action: onTap) {
-            VStack(spacing: 0) {
-                HStack(alignment: .center) {
-                    Text(kicker)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                        .tracking(track)
-                        .foregroundStyle(kickerColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
-
-                    Spacer(minLength: BayaanScale.ms(6))
-
-                    BayaanIconView(
-                        surah.revelationPlace == .makkah ? .makkah : .madinah,
-                        size: surah.revelationPlace == .makkah ? BayaanScale.ms(20) : BayaanScale.ms(12),
-                        color: titleColor,
-                        secondaryColor: baseBg
-                    )
-                }
-                .padding(.bottom, BayaanScale.ms(2))
-
-                Text(BayaanSurahCalligraphy.glyph(for: surah.id))
-                    .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(30)))
-                    .foregroundStyle(titleColor)
-                    .shadow(color: .black.opacity(0.20), radius: 4, y: 1)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                    .padding(.bottom, BayaanScale.ms(3))
-
-                Text(displayName)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(18), weight: .bold, language: language))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.80)
-                    .padding(.bottom, BayaanScale.ms(1))
-
-                Text(meaning)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: language))
-                    .foregroundStyle(subtitleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.80)
-                    .padding(.bottom, BayaanScale.ms(3))
-
-                HStack(spacing: BayaanScale.ms(16)) {
-                    HStack(spacing: BayaanScale.ms(4)) {
-                        Text(M5Formatting.formatInt(Int(surah.versesCount), engine: engine))
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                            .foregroundStyle(titleColor)
-                            .lineLimit(1)
-                        Text(language == .ar ? "آية" : "VERSES")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
-                            .foregroundStyle(kickerColor)
-                            .lineLimit(1)
-                    }
-                    HStack(spacing: BayaanScale.ms(4)) {
-                        Text(M5Formatting.formatInt(Int(surah.id), engine: engine))
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                            .foregroundStyle(titleColor)
-                            .lineLimit(1)
-                        Text(language == .ar ? "رقم" : "NUMBER")
-                            .font(BayaanFont.ui(size: BayaanScale.ms(8), weight: .medium, language: language))
-                            .foregroundStyle(kickerColor)
-                            .lineLimit(1)
-                    }
-                }
-                .minimumScaleFactor(0.80)
-            }
-            .padding(BayaanScale.ms(10))
-            .frame(maxWidth: .infinity, minHeight: BayaanScale.ms(150), alignment: .top)
-            .background {
-                ZStack {
-                    baseBg
-                    SurahGradientMesh(palette: meshPalette, isDark: isDark)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
-        }
-        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.98))
-        .contextMenu {
-            Button(language == .ar ? "فتح في المصحف" : "Open in Mushaf", systemImage: "book.pages", action: onTap)
-            Button(language == .ar ? "تشغيل التلاوة" : "Play Recitation", systemImage: "play.fill", action: onPlayAudio)
-        }
-    }
-}
-
-private struct ContinueListeningHeroCard: View {
-    let entry: ListeningHistoryRecord
-    let surah: SurahMeta?
-    let heroTheme: HeroColorThemeModel
-    let meshPalette: BayaanMeshPalette
-    let engine: any BayaanEngineProtocol
-    let theme: BayaanTheme
-    let language: LanguageCode
-    let onTap: () -> Void
-
-    var body: some View {
-        let isDark = theme.isDarkMode
-        let baseBg = Color(bayaanHex: isDark ? heroTheme.bgEnd : heroTheme.bgLightEnd)
-        let kickerColor = Color(bayaanHex: isDark ? heroTheme.accentDim : heroTheme.accentDark)
-        let titleColor = Color(bayaanHex: isDark ? heroTheme.accentLight : heroTheme.accentDark)
-        let subtitleColor = Color(bayaanHex: isDark ? heroTheme.accent : heroTheme.accentDark)
-        let track = BayaanTypographyRegistry.safeTracking(0.8, for: language)
-        let primaryTitle: String = {
-            if entry.isUserUpload, let title = entry.titleOverride, !title.isEmpty {
-                return title
-            }
-            if let surah {
-                return M5Formatting.surahDisplayName(surah, language: language)
-            }
-            if let title = entry.titleOverride, !title.isEmpty {
-                return title
-            }
-            return BayaanLocalizedText.t(
-                engine,
-                "sheets:uploads.uploadedAudio",
-                language: language,
-                en: "Uploaded Audio",
-                ar: "مقطع صوتي مرفوع"
-            )
-        }()
-        let reciterName: String = {
-            if entry.isUserUpload {
-                if let override = entry.artistOverride, !override.isEmpty {
-                    return override
-                }
-                return UserAudioUpload.localizedPersonalRecordingLabel(engine: engine, language: language)
-            }
-            return (try? engine.reciterDisplayName(reciterId: entry.reciterId, arabic: language == .ar))
-                ?? entry.artistOverride
-                ?? ""
-        }()
-        let remainingSecs = Double(entry.durationMs > entry.positionMs ? entry.durationMs - entry.positionMs : 0) / 1000.0
-        let durationSecs = Double(entry.durationMs) / 1000.0
-        let remainingLabel = engine.formatRemainingTime(
-            remainingSeconds: remainingSecs,
-            effectiveDurationSeconds: durationSecs
-        )
-
-        Button(action: onTap) {
-            VStack(spacing: BayaanScale.ms(4)) {
-                HStack {
-                    Text(language == .ar ? "متابعة الاستماع" : "CONTINUE LISTENING")
-                        .font(BayaanFont.ui(size: BayaanScale.ms(9.5), weight: .bold, language: language))
-                        .tracking(track)
-                        .foregroundStyle(kickerColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
-
-                    Spacer(minLength: BayaanScale.ms(6))
-
-                    BayaanIconView(.play, size: BayaanScale.ms(14), color: titleColor)
-                }
-
-                Spacer(minLength: BayaanScale.ms(4))
-
-                Text(primaryTitle)
-                    .font(BayaanFont.ui(size: BayaanScale.ms(17), weight: .bold, language: language))
-                    .foregroundStyle(titleColor)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.80)
-
-                if !reciterName.isEmpty {
-                    Text(reciterName)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11.5), weight: .medium, language: language))
-                        .foregroundStyle(subtitleColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
-                }
-
-                if !remainingLabel.isEmpty {
-                    Text(remainingLabel)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
-                        .foregroundStyle(kickerColor)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.80)
-                        .padding(.top, BayaanScale.ms(2))
-                }
-
-                Spacer(minLength: BayaanScale.ms(4))
-            }
-            .padding(.horizontal, BayaanScale.ms(14))
-            .padding(.vertical, BayaanScale.ms(10))
-            .frame(maxWidth: .infinity, minHeight: BayaanScale.ms(150))
-            .background {
-                ZStack {
-                    baseBg
-                    SurahGradientMesh(palette: meshPalette, isDark: isDark)
-                }
-            }
-            .clipShape(RoundedRectangle(cornerRadius: BayaanScale.ms(20), style: .continuous))
-        }
-        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.98))
-    }
-}
-
-// MARK: - Vibrant Mesh Surah Card (`develop-ref/components/cards/SurahCard.tsx` 1:1)
-
-public struct SurahGridCardView: View {
-    public let surah: SurahMeta
-    public let theme: BayaanTheme
-    public let language: LanguageCode
-    public let engine: (any BayaanEngineProtocol)?
-    public let isCurrentTrack: Bool
-    public let isPlaying: Bool
-    public let isLoved: Bool
-    public let isDownloaded: Bool
-    public let isDownloading: Bool
-    public let downloadProgress: Double
-    public let onTap: () -> Void
-    public let onPlayAudio: () -> Void
-
-    public init(
-        surah: SurahMeta,
-        theme: BayaanTheme,
-        language: LanguageCode = .en,
-        engine: (any BayaanEngineProtocol)? = nil,
-        isCurrentTrack: Bool = false,
-        isPlaying: Bool = false,
-        isLoved: Bool = false,
-        isDownloaded: Bool = false,
-        isDownloading: Bool = false,
-        downloadProgress: Double = 0,
-        onTap: @escaping () -> Void,
-        onPlayAudio: @escaping () -> Void
-    ) {
-        self.surah = surah
-        self.theme = theme
-        self.language = language
-        self.engine = engine
-        self.isCurrentTrack = isCurrentTrack
-        self.isPlaying = isPlaying
-        self.isLoved = isLoved
-        self.isDownloaded = isDownloaded
-        self.isDownloading = isDownloading
-        self.downloadProgress = downloadProgress
-        self.onTap = onTap
-        self.onPlayAudio = onPlayAudio
-    }
-
-    public var body: some View {
-        let meshPalette: BayaanMeshPalette = {
-            if let engine {
-                let rust = engine.meshPaletteForSurah(surah.id)
-                if rust.colors.count >= 4 {
-                    return BayaanMeshPalette(rust.colors[0], rust.colors[1], rust.colors[2], rust.colors[3])
-                }
-            }
-            return SurahMeshPalettes.palette(forSurah: Int(surah.id))
-        }()
-        let idString = engine.map { M5Formatting.formatInt(Int(surah.id), engine: $0) } ?? "\(surah.id)"
-        let displayName = M5Formatting.surahDisplayName(surah, language: language)
-        let secondaryLabel = M5Formatting.surahMeaning(surah, language: language)
-            ?? (engine.map { M5Formatting.versesCountLabel(surah.versesCount, engine: $0, language: language) }
-                ?? "\(surah.versesCount) verses")
-        let radius = BayaanScale.ms(20)
-
-        let surahAccent = Color(bayaanHex: meshPalette.c0)
-        Button(action: onTap) {
-            ZStack {
-                SurahGradientMesh(palette: meshPalette, isDark: theme.isDarkMode)
-
-                // Top-left plain Surah Number (NO octagram badge!) & Top-right Makkah/Madinah glyph
-                VStack {
-                    HStack(alignment: .top) {
-                        Text(idString)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .bold, language: language))
-                            .foregroundStyle(theme.text)
-                            .frame(minWidth: BayaanScale.ms(16), minHeight: BayaanScale.ms(16))
-
-                        Spacer()
-
-                        BayaanIconView(
-                            surah.revelationPlace == .makkah ? .makkah : .madinah,
-                            size: BayaanScale.ms(15),
-                            color: theme.text.opacity(0.90),
-                            secondaryColor: theme.background
-                        )
-                        .padding(BayaanScale.ms(3))
-                        .opacity(0.80)
-                    }
-                    Spacer()
-
-                    // Bottom status row (heart/download left, animated NowPlayingIndicator right)
-                    if isLoved || isDownloaded || isDownloading || isCurrentTrack {
-                        HStack(spacing: BayaanScale.ms(4)) {
-                            if isLoved {
-                                M5FeatherIconView(.heart, size: BayaanScale.ms(11), color: theme.text, filled: true)
-                            }
-                            if isDownloading {
-                                M5CircularProgressRing(
-                                    progress: downloadProgress,
-                                    size: BayaanScale.ms(11),
-                                    strokeWidth: 1.5,
-                                    color: theme.textSecondary
-                                )
-                            } else if isDownloaded {
-                                Image(systemName: "arrow.down.circle.fill")
-                                    .font(.system(size: BayaanScale.ms(11)))
-                                    .foregroundStyle(theme.textSecondary)
-                            }
-                            Spacer()
-                            if isCurrentTrack {
-                                PlayerNowPlayingIndicator(isPlaying: isPlaying, surahId: Int(surah.id))
-                            }
-                        }
-                    }
-                }
-                .padding(BayaanScale.ms(4))
-
-                // Center Calligraphy + 30% Divider + Name + Meaning
-                VStack(spacing: 0) {
-                    Text(BayaanSurahCalligraphy.glyph(for: surah.id))
-                        .font(BayaanSurahCalligraphy.font(size: BayaanScale.ms(26)))
-                        .foregroundStyle(isCurrentTrack ? theme.readableAccent() : theme.text)
-                        .shadow(color: .black.opacity(0.10), radius: 2, y: 1)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                        .padding(.bottom, BayaanScale.ms(2))
-
-                    GeometryReader { divGeo in
-                        Rectangle()
-                            .fill(surahAccent.opacity(0.15))
-                            .frame(width: divGeo.size.width * 0.30, height: 1)
-                            .frame(maxWidth: .infinity, alignment: .center)
-                    }
-                    .frame(height: 1)
-                    .padding(.vertical, BayaanScale.ms(2))
-
-                    if isCurrentTrack {
-                        M5GradientText(
-                            displayName,
-                            font: BayaanFont.ui(size: BayaanScale.ms(12), weight: .bold, language: language),
-                            seed: Int(surah.id)
-                        )
-                    } else {
-                        Text(displayName)
-                            .font(BayaanFont.ui(size: BayaanScale.ms(12), weight: .bold, language: language))
-                            .tracking(BayaanTypographyRegistry.safeTracking(0.2, for: language))
-                            .foregroundStyle(theme.text)
-                            .lineLimit(1)
-                    }
-
-                    Text(secondaryLabel)
-                        .font(BayaanFont.ui(size: BayaanScale.ms(9), weight: .medium, language: language))
-                        .tracking(BayaanTypographyRegistry.safeTracking(0.1, for: language))
-                        .foregroundStyle(theme.textSecondary.opacity(0.90))
-                        .lineLimit(1)
-                }
-                .padding(BayaanScale.ms(6))
-            }
-            .frame(height: BayaanScale.ms(120))
-            .clipShape(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
-        .buttonStyle(BayaanPressScaleStyle(scaleTo: 0.96))
-        .contextMenu {
-            Button(language == .ar ? "قراءة في المصحف" : "Read in Mushaf", systemImage: "book.pages", action: onTap)
-            Button(language == .ar ? "تشغيل التلاوة" : "Play Recitation", systemImage: "play.fill", action: onPlayAudio)
-            if let engine {
-                Button {
-                    let url = engine.shareSurahUrl(surah: surah.id, ayah: nil)
-                    M5ShareSheetPresenter.present(items: [url])
-                } label: {
-                    Label(
-                        BayaanLocalizedText.t(
-                            engine,
-                            "common:actions.share",
-                            language: language,
-                            en: "Share",
-                            ar: "مشاركة"
-                        ),
-                        systemImage: "square.and.arrow.up"
-                    )
-                }
-            }
-        }
-        .accessibilityLabel("\(idString). \(displayName), \(secondaryLabel)")
-        .accessibilityIdentifier("surah_card_\(surah.id)")
-    }
-}
-
-// MARK: - Makkah (Kaaba) & Madinah (Green Dome) Vector Glyphs (Preserved Public Compatibility)
-
-public struct RevelationPlaceGlyph: View {
-    public let place: RevelationPlace
-    public let size: CGFloat
-    public let color: Color
-    public let secondaryColor: Color
-
-    public init(place: RevelationPlace, size: CGFloat, color: Color, secondaryColor: Color = .clear) {
-        self.place = place
-        self.size = size
-        self.color = color
-        self.secondaryColor = secondaryColor
-    }
-
-    public var body: some View {
-        BayaanIconView(
-            place == .makkah ? .makkah : .madinah,
-            size: size,
-            color: color,
-            secondaryColor: secondaryColor
-        )
     }
 }

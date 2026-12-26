@@ -12,6 +12,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -92,6 +94,31 @@ private sealed interface QuickSurahStep {
     data object PickReciter : QuickSurahStep
 }
 
+private val QuickSurahConfigSaver = Saver<QuickSurahConfig, String>(
+    save = { WidgetConfigJson.encode(it) },
+    restore = { WidgetConfigJson.decodeQuickSurah(it) },
+)
+
+private const val SAVED_STEP_MENU = -1
+private const val SAVED_STEP_RECITER = -2
+
+private val QuickSurahStepSaver = Saver<QuickSurahStep, Int>(
+    save = { step ->
+        when (step) {
+            QuickSurahStep.Menu -> SAVED_STEP_MENU
+            QuickSurahStep.PickReciter -> SAVED_STEP_RECITER
+            is QuickSurahStep.PickSurah -> step.slotIndex
+        }
+    },
+    restore = { saved ->
+        when (saved) {
+            SAVED_STEP_MENU -> QuickSurahStep.Menu
+            SAVED_STEP_RECITER -> QuickSurahStep.PickReciter
+            else -> QuickSurahStep.PickSurah(saved)
+        }
+    },
+)
+
 @Composable
 fun QuickSurahConfigContent(
     initialConfig: QuickSurahConfig,
@@ -112,8 +139,8 @@ fun QuickSurahConfigContent(
     val title = widgetString(R.string.bayaan_widget_quick_surah_label)
     val subtitle = widgetString(R.string.bayaan_widget_config_quick_surah_subtitle)
 
-    var config by remember(initialConfig) { mutableStateOf(initialConfig) }
-    var step by remember { mutableStateOf<QuickSurahStep>(QuickSurahStep.Menu) }
+    var config by rememberSaveable(initialConfig, stateSaver = QuickSurahConfigSaver) { mutableStateOf(initialConfig) }
+    var step by rememberSaveable(stateSaver = QuickSurahStepSaver) { mutableStateOf<QuickSurahStep>(QuickSurahStep.Menu) }
 
     BackHandler(enabled = step != QuickSurahStep.Menu) {
         step = QuickSurahStep.Menu

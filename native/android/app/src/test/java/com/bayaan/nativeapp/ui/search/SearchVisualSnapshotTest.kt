@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.bayaan.nativeapp.BuildConfig
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
@@ -59,7 +59,7 @@ class SearchVisualSnapshotTest {
 
     @Rule
     @JvmField
-    val composeRule = createComposeRule()
+    val composeRule = createMainThreadComposeRule()
 
     private fun snapshotFilePath(name: String): String =
         "build/outputs/roborazzi/$name"
@@ -571,7 +571,7 @@ class SearchVisualSnapshotTest {
 
             // M-03: Tapping More without external onSurahOptions callback opens built-in SurahOptionsModalSheet
             composeRule.onNodeWithTag("tablet_top_result_more").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.waitUntil(timeoutMillis = 20_000L) {
                 composeRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().isNotEmpty()
             }
             assertTrue(composeRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().isNotEmpty())

@@ -241,6 +241,9 @@ pub fn plan_qcf_neighbor_download_batch(
 
 /// Scans `{documents_dir}/qcf-fonts/` for legacy QCF V2 files (`QCF2\d{3}\.ttf(\.download)?`)
 /// and stale `.part`/`.download` staging files without touching any valid `p{page}-v4.ttf` font.
+///
+/// A `p{page}-v4.ttf.part` is kept: that page may be downloading or resuming right now, and
+/// removing its file would fail the download. The next download of the page reuses it.
 pub fn plan_legacy_qcf_cleanup(documents_dir: &Path) -> QcfLegacyCleanupPlan {
     let fonts_dir = qcf_fonts_dir(documents_dir);
     let mut legacy_files_to_remove = Vec::new();
@@ -256,6 +259,12 @@ pub fn plan_legacy_qcf_cleanup(documents_dir: &Path) -> QcfLegacyCleanupPlan {
             let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
                 continue;
             };
+            if name
+                .strip_suffix(".part")
+                .is_some_and(is_v4_page_font_filename)
+            {
+                continue;
+            }
             let len = font_file_len(&path);
             if is_legacy_qcf_font_filename(name) {
                 reclaimable_bytes = reclaimable_bytes.saturating_add(len);

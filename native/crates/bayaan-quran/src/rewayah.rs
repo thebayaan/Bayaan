@@ -146,9 +146,9 @@ pub const REWAYAH_CATALOG: [RewayahMeta; 8] = [
         id: RewayahId::Duri,
         slug: RewayahId::Duri.canonical_slug(),
         name_en: "Al-Duri 'an Abi 'Amr",
-        short_name_en: "Al-Duri",
+        short_name_en: "Al-Duri (Abu Amr)",
         name_arabic: "الدوري عن أبي عمرو",
-        short_name_arabic: "الدوري",
+        short_name_arabic: "الدوري (أبو عمرو)",
         qari_en: "Abu 'Amr",
         qari_arabic: "أبو عمرو",
         default_script: MushafScript::Madani1421,
@@ -305,7 +305,7 @@ pub fn parse_rewayah(input: &str) -> BayaanResult<RewayahId> {
         "حفص" | "حفص عن عاصم" => return Ok(RewayahId::Hafs),
         "ورش" | "ورش عن نافع" => return Ok(RewayahId::Warsh),
         "قالون" | "قالون عن نافع" => return Ok(RewayahId::Qalun),
-        "الدوري" | "الدوري عن أبي عمرو" | "الدوري عن ابي عمرو" =>
+        "الدوري" | "الدوري (أبو عمرو)" | "الدوري عن أبي عمرو" | "الدوري عن ابي عمرو" =>
         {
             return Ok(RewayahId::Duri);
         }
@@ -330,7 +330,9 @@ pub fn parse_rewayah(input: &str) -> BayaanResult<RewayahId> {
         "qalon an nafi" | "qalun an nafi" | "qalon an nafi men tariq abi nasheet" => {
             Ok(RewayahId::Qalun)
         }
-        "aldori an abi amr" | "al-duri-amr" | "al-duri an abi amr" => Ok(RewayahId::Duri),
+        "aldori an abi amr" | "al-duri-amr" | "al-duri an abi amr" | "al-duri (abu amr)" => {
+            Ok(RewayahId::Duri)
+        }
         "assosi an abi amr" | "al-susi an abi amr" => Ok(RewayahId::Susi),
         "shubah an assem" | "shobah an asim" | "shubah an asim" => Ok(RewayahId::Shubah),
         "qunbol an ibn katheer" | "qunbul an ibn kathir" => Ok(RewayahId::Qunbul),

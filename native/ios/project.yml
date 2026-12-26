@@ -25,6 +25,11 @@ settings:
     BAYAAN_SHARE_EXTENSION_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
     BAYAAN_API_URL: https://api.thebayaan.com
     BAYAAN_API_KEY: ""
+    BAYAAN_POSTHOG_API_KEY: ""
+    BAYAAN_SENTRY_DSN: ""
+    BAYAAN_ANALYTICS_ENABLED: ""
+    BAYAAN_CATALOG_VERSION_ENDPOINT: ""
+    BAYAAN_KILLSWITCH_URL: ""
   configs:
     Release:
       DEAD_CODE_STRIPPING: YES

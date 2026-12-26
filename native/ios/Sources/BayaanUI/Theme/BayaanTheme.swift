@@ -556,6 +556,8 @@ public struct BayaanTheme: Hashable, Sendable {
 
     public let readingThemeID: BayaanReadingThemeID
     public let primaryAccent: BayaanPrimaryAccent
+    /// Whether the core colours are those of the chosen reading theme instead of the app's own.
+    public private(set) var usesReadingSurface = false
 
     public var isDarkMode: Bool { readingThemeID.isDark }
     /// Selected Mushaf Reading Theme surface palette (scoped strictly to Mushaf canvas & preview card).
@@ -563,7 +565,8 @@ public struct BayaanTheme: Hashable, Sendable {
     /// Canonical app chrome palette (`styles/colorSchemes.ts`: Light `#f4f3ec` / Dark `#050b10`).
     /// Never tinted by Parchment/Sage/Rose/Sepia/OLED so app chrome stays decoupled from Mushaf paper (`M8-02`).
     public var chromeSpec: BayaanReadingThemeSpec {
-        isDarkMode ? BayaanReadingThemeID.darkDefault.paletteSpec : BayaanReadingThemeID.default.paletteSpec
+        if usesReadingSurface { return spec }
+        return isDarkMode ? BayaanReadingThemeID.darkDefault.paletteSpec : BayaanReadingThemeID.default.paletteSpec
     }
 
     public init(
@@ -572,6 +575,13 @@ public struct BayaanTheme: Hashable, Sendable {
     ) {
         self.readingThemeID = readingThemeID
         self.primaryAccent = primaryAccent
+    }
+
+    /// The palette of the chosen reading theme, for the verses and the queue in the player.
+    public var readingSurface: BayaanTheme {
+        var surface = self
+        surface.usesReadingSurface = true
+        return surface
     }
 
     // Core App-Chrome RGBA Tokens (1:1 `styles/colorSchemes.ts` — Light `#f4f3ec` / Dark `#050b10`)

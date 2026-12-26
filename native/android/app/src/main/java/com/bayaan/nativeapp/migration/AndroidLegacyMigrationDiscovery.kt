@@ -9,6 +9,7 @@ import com.bayaan.core.ffi.FfiAndroidMigrationPaths
 import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
 import com.bayaan.core.ffi.FfiWidgetPrefsKeyClassification
 import com.bayaan.nativeapp.core.BayaanApplication
+import com.bayaan.nativeapp.widget.WidgetStorage
 import java.io.File
 import java.io.FileInputStream
 import java.util.Locale
@@ -18,6 +19,9 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
 import org.xmlpull.v1.XmlPullParser
 
 /** Metadata for a single discovered legacy RN v2 file on disk (strictly read-only snapshot). */
@@ -347,7 +351,8 @@ class AndroidLegacyMigrationDiscovery(
      * 2. When [snapshottedWidgetValues] is provided, compares the current live `SharedPreferences`
      *    value against the exact snapshotted value passed into Rust; if a concurrent widget tap
      *    mutated the queue while migration was running, the key is NOT cleared so no fresh tap
-     *    is ever dropped.
+     *    is ever dropped. A tap increments the last `pendingTasbeeh` entry in place, so that queue
+     *    keeps only the counts added since the snapshot (see [subtractImportedTasbeeh]).
      */
     internal fun drainVerifiedLiveWidgetQueues(
         classification: FfiWidgetPrefsKeyClassification,
@@ -364,15 +369,20 @@ class AndroidLegacyMigrationDiscovery(
         )
 
         val preservedSet = preserved.toSet()
-        val liveValues = runCatching { prefs.all }.getOrNull().orEmpty()
-        val keysToClear = classification.drainableKeys
-            .filter { key ->
+        // Same monitor as the @Synchronized queue methods of WidgetStorage: a tap landing between
+        // this read and the commit would otherwise be lost.
+        return synchronized(WidgetStorage) {
+            val liveValues = runCatching { prefs.all }.getOrNull().orEmpty()
+            val editor = prefs.edit()
+            val drainedKeys = mutableListOf<String>()
+            var hasChanges = false
+            for (key in classification.drainableKeys.sorted()) {
                 if (key !in TRANSIENT_WIDGET_QUEUE_KEYS ||
                     key in preservedSet ||
                     key.startsWith(WIDGET_CONFIG_KEY_PREFIX) ||
                     !liveValues.containsKey(key)
                 ) {
-                    return@filter false
+                    continue
                 }
                 if (report != null && !wasTransientKeyDrained(
                         key = key,
@@ -382,36 +392,33 @@ class AndroidLegacyMigrationDiscovery(
                         hasPersistedShareHandoff = hasPersistedShareHandoff,
                     )
                 ) {
-                    return@filter false
+                    continue
                 }
                 if (snapshottedWidgetValues != null) {
-                    if (!snapshottedWidgetValues.containsKey(key)) {
-                        return@filter false
-                    }
-                    if (liveValues[key] != snapshottedWidgetValues[key]) {
-                        return@filter false
+                    if (!snapshottedWidgetValues.containsKey(key)) continue
+                    val live = liveValues[key]
+                    val imported = snapshottedWidgetValues[key]
+                    if (live != imported) {
+                        if (key !in TASBEEH_QUEUE_KEYS || live !is String || imported !is String) continue
+                        val remaining = subtractImportedTasbeeh(snapshotJson = imported, liveJson = live)
+                        if (remaining == live) continue
+                        if (remaining != EMPTY_QUEUE_JSON) {
+                            editor.putString(key, remaining)
+                            hasChanges = true
+                            continue
+                        }
                     }
                 }
-                true
+                editor.remove(key)
+                drainedKeys += key
+                hasChanges = true
             }
-            .sorted()
-
-        if (keysToClear.isEmpty()) {
-            return AndroidWidgetDrainResult(
-                drainedKeys = emptyList(),
+            val committed = hasChanges && editor.commit()
+            AndroidWidgetDrainResult(
+                drainedKeys = if (committed) drainedKeys else emptyList(),
                 preservedConfigKeys = preserved,
             )
         }
-
-        val editor = prefs.edit()
-        for (key in keysToClear) {
-            editor.remove(key)
-        }
-        val committed = editor.commit()
-        return AndroidWidgetDrainResult(
-            drainedKeys = if (committed) keysToClear else emptyList(),
-            preservedConfigKeys = preserved,
-        )
     }
 
     private fun wasTransientKeyDrained(
@@ -506,6 +513,11 @@ class AndroidLegacyMigrationDiscovery(
             "bayaanShareKey",
         )
 
+        /** The [TRANSIENT_WIDGET_QUEUE_KEYS] holding additive Tasbeeh counts. */
+        internal val TASBEEH_QUEUE_KEYS: Set<String> = setOf("pendingTasbeeh", "widgets.pendingTasbeeh")
+
+        private const val EMPTY_QUEUE_JSON = "[]"
+
         private val SURAH_MP3_REGEX = Regex("^\\d{3}_.+\\.mp3$", RegexOption.IGNORE_CASE)
         private val QCF_V4_FONT_REGEX = Regex("^p([1-9]|[1-9]\\d|[1-5]\\d{2}|60[0-4])-v4\\.ttf$")
         private val LEGACY_QCF_V2_FONT_REGEX = Regex("^QCF2\\d{3}\\.ttf(\\.download)?$")
@@ -514,6 +526,53 @@ class AndroidLegacyMigrationDiscovery(
             prettyPrint = false
             encodeDefaults = true
         }
+
+        /**
+         * Returns the part of the Tasbeeh queue [liveJson] that was added after [snapshotJson] was
+         * imported. Returns [liveJson] unchanged when it is not a continuation of the snapshot (the
+         * queue was drained and rebuilt meanwhile).
+         */
+        internal fun subtractImportedTasbeeh(snapshotJson: String, liveJson: String): String {
+            val live = parseQueue(liveJson) ?: return liveJson
+            // Appending a tap drops the entries of earlier days.
+            val liveDays = live.map { it.queueText("day") }.toSet()
+            val imported = parseQueue(snapshotJson)?.filter { it.queueText("day") in liveDays }
+                ?: return liveJson
+            if (imported.size > live.size) return liveJson
+
+            val remaining = mutableListOf<JsonObject>()
+            for ((index, entry) in live.withIndex()) {
+                val base = imported.getOrNull(index)
+                if (base == null) {
+                    remaining += entry
+                    continue
+                }
+                val added = entry.queueCount() - base.queueCount()
+                if (entry.queueText("dhikrId") != base.queueText("dhikrId") ||
+                    entry.queueText("day") != base.queueText("day") ||
+                    entry.queueReset() != base.queueReset() ||
+                    added < 0
+                ) {
+                    return liveJson
+                }
+                if (added > 0) {
+                    remaining += JsonObject(
+                        entry + mapOf("count" to JsonPrimitive(added), "reset" to JsonPrimitive(false)),
+                    )
+                }
+            }
+            return JsonArray(remaining).toString()
+        }
+
+        private fun parseQueue(json: String): List<JsonObject>? = runCatching {
+            (Json.parseToJsonElement(json) as JsonArray).map { it as JsonObject }
+        }.getOrNull()
+
+        private fun JsonObject.queueText(key: String): String? = (this[key] as? JsonPrimitive)?.contentOrNull
+
+        private fun JsonObject.queueCount(): Long = (this["count"] as? JsonPrimitive)?.longOrNull ?: 0L
+
+        private fun JsonObject.queueReset(): Boolean = (this["reset"] as? JsonPrimitive)?.booleanOrNull ?: false
 
         private fun isKnownBundledOrRetiredDb(name: String): Boolean {
             val lower = name.lowercase(Locale.ROOT)
@@ -652,18 +711,15 @@ class AndroidLegacyMigrationDiscovery(
 }
 
 /**
- * Migration-blocking quarantine wrapper over `bayaan_widgets` [SharedPreferences] returned by
- * [BayaanApplication.getSharedPreferences] strictly while cold-boot RN v2 upgrade migration is
- * actively running or blocked on a failure overlay (`isBlockingUpgradeStartup() == true`).
+ * Read-only quarantine view over `bayaan_widgets` [SharedPreferences] for code that may run while
+ * the RN v2 upgrade blocks startup. [BayaanApplication] does not install it: production widget
+ * drains check `isBlockingUpgradeStartup()` themselves, and taps recorded during the import are
+ * separated by [AndroidLegacyMigrationDiscovery.drainVerifiedLiveWidgetQueues].
  *
- * Guarantees two hard `ANDROID_SPEC.md` §4.6 invariants regardless of caller timing:
- * 1. **Zero 2x `pendingTasbeeh` double-counting:** Hides one-shot transient queues
- *    (`pendingTasbeeh`, `pendingEvents`, `commandQueue`, `bayaanShareKey`) from concurrent
- *    `MainActivity.onStart()` / `BayaanWidgetSyncManager` drains while Rust Stage 9 owns them.
- * 2. **Zero legacy widget deletion or snapshot clobber on failure:** All `edit()` operations are
- *    strictly no-ops (`commit() == false`, `apply()` no-op) until Rust verification succeeds and
- *    [AndroidUpgradeMigrator] dismisses the blocking overlay, while read-only display/config keys
- *    (`config.<appWidgetId>`, `snapshot`, `adhkarSession`) remain readable.
+ * - Hides the one-shot transient queues (`pendingTasbeeh`, `pendingEvents`, `commandQueue`,
+ *   `bayaanShareKey`) that Rust Stage 9 owns during the import.
+ * - All `edit()` operations are no-ops (`commit() == false`), while display/config keys
+ *   (`config.<appWidgetId>`, `snapshot`, `adhkarSession`) remain readable.
  */
 internal class MigrationQuarantinedWidgetPrefs(
     private val delegate: SharedPreferences,

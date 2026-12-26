@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents
 import com.bayaan.nativeapp.core.ShareCardPresentationRequest
 import com.bayaan.nativeapp.core.StagedRustTestHarness
 import com.bayaan.nativeapp.core.appSettingsPatch
@@ -458,7 +459,10 @@ class ShareCardRustAndCanvasTest {
                 "Warsh citation must reflect split units 2:253–254 (got ${warshInput.verseRefText})",
                 warshInput.verseRefText.contains("2:253\u2013254"),
             )
-            assertEquals("2:255", warshInput.anchorKey)
+            // @ai-start
+            // The storage anchor of Warsh 2:253: the first word of a Hafs verse it shares with 2:254.
+            assertEquals("2:255:1", warshInput.anchorKey)
+            // @ai-end
             assertEquals(255, warshInput.linkAyah)
             assertEquals(
                 "Non-Hafs Share Link MUST keep Hafs storage anchor 2:255 in URL path",
@@ -526,6 +530,34 @@ class ShareCardRustAndCanvasTest {
             }
         }
     }
+
+    // @ai-start
+    @Test
+    fun aSharedLinkIsReportedWithItsKindAndSurah() {
+        val shared = mutableListOf<Map<String, Any?>>()
+        val exporter = ShareCardExporter(
+            ApplicationProvider.getApplicationContext<Context>(),
+            BayaanAnalyticsEvents { event, properties -> if (event == "share_created") shared += properties },
+        )
+        listOf(
+            "https://app.thebayaan.com/quran/2/255?theme=light",
+            "https://app.thebayaan.com/quran/36",
+            "https://app.thebayaan.com/mushaf/42",
+            "https://app.thebayaan.com/adhkar/morning/1",
+            "https://app.thebayaan.com/reciter/some-reciter/18",
+        ).forEach { exporter.shareLink(it) }
+        assertEquals(
+            listOf(
+                mapOf("content_type" to "verse", "surah_id" to 2),
+                mapOf("content_type" to "surah", "surah_id" to 36),
+                mapOf("content_type" to "mushaf"),
+                mapOf("content_type" to "adhkar"),
+                mapOf("content_type" to "reciter", "surah_id" to 18),
+            ),
+            shared,
+        )
+    }
+    // @ai-end
 
     @Suppress("DEPRECATION")
     private fun extractExtraIntent(chooser: Intent): Intent? =

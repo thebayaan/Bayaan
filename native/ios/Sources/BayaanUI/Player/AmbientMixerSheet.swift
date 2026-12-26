@@ -74,9 +74,7 @@ internal struct PlayerFlushActionSheet<Content: View>: View {
     private static var windowBottomSafeInset: CGFloat {
         #if os(iOS)
         guard UIDevice.current.userInterfaceIdiom != .pad else { return 0 }
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        let window = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.flatMap(\.windows).first
-        return window?.safeAreaInsets.bottom ?? 0
+        return BayaanWindowInsets.shared.bottom
         #else
         return 0
         #endif
@@ -234,6 +232,8 @@ public struct AmbientMixerPanelContent: View {
     public let isPopoverLayout: Bool
     public let isMainActivelyPlaying: (() -> Bool)?
 
+    @State private var popoverContentHeight: CGFloat?
+
     public init(
         mixer: AmbientSoundsMixer,
         isPopoverLayout: Bool = false,
@@ -249,10 +249,7 @@ public struct AmbientMixerPanelContent: View {
     }
 
     private var activeSound: AmbientSoundTrack? {
-        if mixer.isMasterEnabled {
-            return mixer.activeTracks.first ?? mixer.preferredTrack
-        }
-        return mixer.preferredTrack
+        mixer.selectedTrack
     }
 
     /// Enforces strictly single active ambient sound matching `AmbientSoundsPanel.tsx:63-68`,
@@ -322,6 +319,7 @@ public struct AmbientMixerPanelContent: View {
                         identifier: "ambient_tile_none",
                         icon: { AmbientTrackArtView(track: nil, color: theme.text) }
                     ) {
+                        BayaanAnalytics.track(.ambientToggled(soundType: mixer.preferredTrack?.rawValue, enabled: false))
                         mixer.stopAll()
                     }
 
@@ -386,9 +384,17 @@ public struct AmbientMixerPanelContent: View {
 
         Group {
             if isPopoverLayout {
+                // As tall as its content; scrolls only when the window is too short.
                 ScrollView(showsIndicators: false) {
                     panelBody
+                        .onGeometryChange(for: CGFloat.self) { geo in
+                            geo.size.height
+                        } action: { newHeight in
+                            popoverContentHeight = newHeight
+                        }
                 }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(idealHeight: popoverContentHeight, maxHeight: popoverContentHeight)
                 .accessibilityIdentifier("ambient_mixer_scroll")
             } else {
                 panelBody

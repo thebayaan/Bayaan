@@ -131,8 +131,10 @@ final class BayaanLaunchUITests: XCTestCase {
             }
             saveShot("03_browse_all_reciters_sheet")
 
-            let firstStream = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'reciter_switcher_stream_'")).firstMatch
-            XCTAssertTrue(firstStream.waitForExistence(timeout: 8), "Reciter switcher must show selectable reciter rows")
+            // @ai-start
+            let firstStream = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'browse_reciter_card_'")).firstMatch
+            XCTAssertTrue(firstStream.waitForExistence(timeout: 8), "Browse All Reciters must show reciter cards")
+            // @ai-end
             firstStream.tap()
             sleep(2)
             saveShot("04_after_select_reciter_miniplayer")

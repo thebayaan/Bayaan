@@ -1,208 +1,20 @@
 package com.bayaan.nativeapp.share
 
-import android.content.Context
 import android.content.res.AssetManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.PorterDuff
-import android.graphics.PorterDuffColorFilter
-import android.graphics.Shader
 import android.graphics.Typeface
-import android.text.Layout
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.StaticLayout
-import android.text.TextDirectionHeuristics
-import android.text.TextPaint
-import android.text.style.MetricAffectingSpan
 import android.util.Log
 import androidx.core.graphics.PathParser
-import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiStudioHostMetrics
 import com.bayaan.core.ffi.FfiStudioShareCardRequest
-import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import java.io.File
-import java.util.concurrent.ConcurrentHashMap
-import kotlin.math.abs
 import kotlin.math.ceil
-import kotlin.math.cos
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
-import kotlin.math.sin
-
-/** One translation shown under the verse on aspect-ratio Share Cards. */
-data class ShareTranslation(
-    val text: String,
-    /** Optional translator / edition name (metadata for callers). */
-    val label: String? = null,
-)
-
-/**
- * Verse payload rendered on a fixed-aspect (`1:1` / `9:16` / `16:9`) or inline Share Card.
- * Field signatures are preserved for `MainActivity` and A2 `VerseActionsSheet` compatibility.
- */
-data class ShareCardContent(
-    val surahNumber: Int,
-    /** Display name used in the citation, e.g. `Al-Baqarah`. */
-    val surahName: String,
-    val ayahStart: Int,
-    /** Inclusive; `<= ayahStart` means a single verse. */
-    val ayahEnd: Int,
-    val arabicText: String,
-    val translations: List<ShareTranslation> = emptyList(),
-    /** Optional Basmallah line drawn above the verse (ignored for Surahs 1 & 9). */
-    val basmallahText: String? = null,
-    /** Optional per-verse entries preserving multi-verse ranges & cross-surah selections. */
-    val verses: List<StudioVerseEntry> = emptyList(),
-)
-
-/** Rendering options for fixed-aspect Share Cards (`planShareCard`). */
-data class ShareCardOptions(
-    val aspect: ShareAspect = ShareAspect.SQUARE,
-    val theme: ShareCardTheme = ShareCardTheme.Classic(ShareThemeMode.LIGHT),
-    val showTranslations: Boolean = true,
-    val showBasmallah: Boolean = false,
-    val showWatermark: Boolean = true,
-    val watermarkText: String = "made with Bayaan",
-    /** Digital Khatt / UthmanicHafs typeface; null uses [typefaces] or [Typeface.SERIF]. */
-    val arabicTypeface: Typeface? = null,
-    /** Manrope / IBM Plex Sans Arabic typeface for citation, translations, watermark. */
-    val latinTypeface: Typeface? = null,
-    /** Optional full font bundle loaded via [ShareCardTypefaces.load]. */
-    val typefaces: ShareCardTypefaceSet? = null,
-    /** `1f` = full 1080px export; preview sheet can pass a lower scale for memory efficiency. */
-    val outputScale: Float = 1f,
-)
-
-/** Rendering options for the `origin/develop` dynamic-height `1080px` Inline Share Card Studio. */
-data class StudioShareCardOptions(
-    val canvasWidthPx: Float = ShareCardMetrics.STUDIO_EXPORT_WIDTH_PX,
-    val isDarkMode: Boolean = false,
-    val showBasmallah: Boolean = false,
-    val showWatermark: Boolean = true,
-    val watermarkText: String = "made with Bayaan",
-    val typefaces: ShareCardTypefaceSet? = null,
-    val engine: BayaanEngine? = null,
-    val script: MushafScript? = null,
-)
-
-/** Complete set of real bundled Android [Typeface] handles used by [ShareCardRenderer]. */
-data class ShareCardTypefaceSet(
-    val arabicVerse: Typeface,
-    val basmallah: Typeface,
-    val quranCommon: Typeface?,
-    val surahNameQcf: Typeface?,
-    val uiRegular: Typeface,
-    val uiSemiBold: Typeface,
-    val resolvedArabicFontName: String,
-)
-
-/**
- * Loads real bundled Bayaan fonts (`DigitalKhattFont.otf`, `DigitalKhattQuranicV1.otf`,
- * `DigitalKhattIndoPak.otf`, `quran-common.ttf`, `surah-name-qcf.ttf`, `Manrope-*.ttf`,
- * `IBMPlexSansArabic-*.ttf`) from `<filesDir>/bayaan_data/fonts/` with APK `assets/fonts/`
- * fallback so Canvas Share Cards never fall back to Roboto when staged assets are present.
- */
-object ShareCardTypefaces {
-    private val cache = ConcurrentHashMap<String, Typeface>()
-
-    fun load(
-        context: Context,
-        rewayah: RewayahId = RewayahId.HAFS,
-        script: MushafScript? = null,
-        engine: BayaanEngine? = null,
-        preferArabicUi: Boolean = false,
-        planner: ShareCardPlanning = RustShareCardBridge,
-    ): ShareCardTypefaceSet {
-        val appContext = context.applicationContext ?: context
-        val primaryArabicFilename = planner.studioFontFilename(
-            engine = engine,
-            rewayah = rewayah,
-            script = script,
-        )
-        val arabicCandidates = listOf(
-            primaryArabicFilename,
-            "DigitalKhattFont.otf",
-            "UthmanicHafs1Ver18.ttf",
-            "ScheherazadeNew-Regular.ttf",
-        ).distinct()
-
-        val (arabicFace, resolvedArabicName) = loadFirst(appContext, arabicCandidates)
-            ?: (Typeface.SERIF to "system_serif")
-        val basmallahFace = loadFirst(
-            appContext,
-            listOf(primaryArabicFilename, "DigitalKhattFont.otf", "UthmanicHafs1Ver18.ttf").distinct(),
-        )?.first ?: arabicFace
-        val quranCommon = loadFirst(appContext, listOf("quran-common.ttf"))?.first
-        val surahNameQcf = loadFirst(appContext, listOf("surah-name-qcf.ttf"))?.first
-
-        val uiRegularCandidates = if (preferArabicUi) {
-            listOf("IBMPlexSansArabic-Regular.ttf", "Manrope-Regular.ttf")
-        } else {
-            listOf("Manrope-Regular.ttf", "IBMPlexSansArabic-Regular.ttf")
-        }
-        val uiSemiBoldCandidates = if (preferArabicUi) {
-            listOf("IBMPlexSansArabic-SemiBold.ttf", "IBMPlexSansArabic-Bold.ttf", "Manrope-SemiBold.ttf")
-        } else {
-            listOf("Manrope-SemiBold.ttf", "Manrope-Bold.ttf", "IBMPlexSansArabic-SemiBold.ttf")
-        }
-
-        val uiRegular = loadFirst(appContext, uiRegularCandidates)?.first ?: Typeface.SANS_SERIF
-        val uiSemiBold = loadFirst(appContext, uiSemiBoldCandidates)?.first ?: uiRegular
-
-        return ShareCardTypefaceSet(
-            arabicVerse = arabicFace,
-            basmallah = basmallahFace,
-            quranCommon = quranCommon,
-            surahNameQcf = surahNameQcf,
-            uiRegular = uiRegular,
-            uiSemiBold = uiSemiBold,
-            resolvedArabicFontName = resolvedArabicName,
-        )
-    }
-
-    fun clearCache() {
-        cache.clear()
-    }
-
-    private fun loadFirst(context: Context, filenames: List<String>): Pair<Typeface, String>? {
-        val fontsDir = File(context.filesDir, "bayaan_data/fonts")
-        for (name in filenames) {
-            val cacheKey = "${fontsDir.absolutePath}:$name"
-            cache[cacheKey]?.let { return it to name }
-
-            val extracted = File(fontsDir, name)
-            val loaded = when {
-                extracted.isFile && extracted.length() > 0L ->
-                    runCatching { Typeface.createFromFile(extracted) }.getOrNull()
-                else -> loadFromAssets(context.assets, name)
-            }
-            if (loaded != null) {
-                cache[cacheKey] = loaded
-                return loaded to name
-            }
-        }
-        return null
-    }
-
-    private fun loadFromAssets(assets: AssetManager, filename: String): Typeface? {
-        val assetPaths = listOf(
-            "fonts/$filename",
-            "mushaf/$filename",
-            "mushaf/digitalkhatt/$filename",
-        )
-        for (path in assetPaths) {
-            val tf = runCatching { Typeface.createFromAsset(assets, path) }.getOrNull()
-            if (tf != null) return tf
-        }
-        return null
-    }
-}
 
 /**
  * Renders Rust-planned Share Cards onto an `android.graphics.Bitmap` off the main thread.
@@ -228,13 +40,16 @@ class ShareCardRenderer(
         content: ShareCardContent,
         options: ShareCardOptions,
     ): Pair<ShareCardPlan, Bitmap>? {
+        // Another rewayah's text carries its own markers: a verse without one does not end there.
+        val numbersMissingMarkers = content.rewayah == RewayahId.HAFS
         val markedArabic = if (content.verses.size > 1) {
             content.verses.joinToString(" ") { entry ->
                 val ayahNum = entry.verseKey.substringAfter(':', "").toIntOrNull()
+                    ?.takeIf { numbersMissingMarkers }
                 ensureVerseMarker(entry.text.trim(), ayahNum)
             }
         } else {
-            val singleAyah = if (content.ayahStart > 0 && content.ayahEnd <= content.ayahStart) {
+            val singleAyah = if (numbersMissingMarkers && content.ayahStart > 0 && content.ayahEnd <= content.ayahStart) {
                 content.ayahStart
             } else {
                 null
@@ -326,6 +141,7 @@ class ShareCardRenderer(
                 basmallahText = basmallahText,
                 translationWords = translationWords,
                 watermarkText = options.watermarkText,
+                rewayahLabel = options.rewayahLabel,
                 arabicFace = arabicFace,
                 basmallahFace = basmallahFace,
                 latinFace = latinFace,
@@ -518,333 +334,6 @@ class ShareCardRenderer(
         options: StudioShareCardOptions,
     ): Bitmap? = renderStudioPlanAndBitmap(input, options)?.second
 
-    // ── Fixed-Aspect Drawing (`planShareCard`) ────────────────────────────────
-
-    private fun drawAspectCard(
-        canvas: Canvas,
-        plan: ShareCardPlan,
-        verseWords: List<String>,
-        basmallahText: String,
-        translationWords: List<List<String>>,
-        watermarkText: String,
-        arabicFace: Typeface,
-        basmallahFace: Typeface,
-        latinFace: Typeface,
-        latinBoldFace: Typeface,
-    ) {
-        val w = plan.width.toFloat()
-        val h = plan.height.toFloat()
-        val palette = plan.palette
-        val centerX = plan.contentRect.x + plan.contentRect.width / 2f
-
-        drawBackground(canvas, plan.background, w, h)
-
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val starburst = starburstPath()
-
-        if (starburst != null && plan.backdrop.scale > 0f) {
-            fill.color = palette.secondary
-            fill.alpha = (plan.backdropAlpha.coerceIn(0f, 1f) * 255f).roundToInt()
-            drawStarburst(canvas, starburst, plan.backdrop, fill)
-        }
-
-        // Header: citation + rule.
-        val citationPaint = newPaint(latinBoldFace).apply {
-            color = palette.secondary
-            textSize = plan.header.citationFontSize
-            textAlign = Paint.Align.CENTER
-        }
-        drawLine(canvas, plan.citation, plan.header.citationRect, citationPaint, centerX)
-
-        fill.color = palette.divider
-        fill.alpha = 255
-        val rule = plan.header.ruleRect
-        canvas.drawRect(rule.x, rule.y, rule.right, rule.bottom, fill)
-
-        plan.basmallah?.let { b ->
-            if (basmallahText.isNotEmpty()) {
-                val basmPaint = newTextPaint(basmallahFace, b.fontSize).apply {
-                    color = palette.text
-                    fontFeatureSettings = BASMALLAH_FEATURE_SETTINGS
-                }
-                drawRtlCenteredLine(
-                    canvas = canvas,
-                    text = basmallahText,
-                    paint = basmPaint,
-                    centerX = centerX,
-                    topY = b.rect.y,
-                    targetLineHeightPx = b.rect.height,
-                    layoutWidthPx = plan.width,
-                )
-            }
-        }
-
-        val arabicTextPaint = newTextPaint(arabicFace, plan.verse.fontSize).apply {
-            color = palette.text
-        }
-        drawRtlArabicBlock(
-            canvas = canvas,
-            block = plan.verse,
-            words = verseWords,
-            paint = arabicTextPaint,
-            centerX = centerX,
-            layoutWidthPx = plan.width,
-        )
-
-        val translationPaint = newPaint(latinFace).apply {
-            color = palette.text
-            alpha = 217 // ~85% secondary body ink
-            textAlign = Paint.Align.CENTER
-        }
-        plan.translations.forEachIndexed { i, block ->
-            val words = translationWords.getOrNull(i) ?: return@forEachIndexed
-            translationPaint.textSize = block.fontSize
-            drawBlock(canvas, block, words, translationPaint, centerX)
-        }
-
-        plan.watermark?.let { wm ->
-            if (starburst != null) {
-                fill.color = palette.secondary
-                fill.alpha = 255
-                drawStarburst(canvas, starburst, wm.icon, fill)
-            }
-            val wmPaint = newPaint(latinBoldFace).apply {
-                color = palette.secondary
-                textSize = wm.textFontSize
-                textAlign = Paint.Align.LEFT
-            }
-            canvas.drawText(watermarkText, wm.textRect.x, baselineIn(wm.textRect, wmPaint), wmPaint)
-        }
-    }
-
-    // ── Inline Studio Drawing (`planStudioShareCard`) ─────────────────────────
-
-    private fun drawStudioCard(
-        canvas: Canvas,
-        plan: StudioShareCardPlan,
-        arabicFace: Typeface,
-        basmallahFace: Typeface,
-        quranCommonFace: Typeface?,
-        surahNameQcfFace: Typeface?,
-        uiSemiBoldFace: Typeface,
-    ) {
-        val colors = plan.colors
-        val centerX = plan.padding + plan.contentWidth / 2f
-        val contentWidthInt = max(1, ceil(plan.contentWidth.toDouble()).toInt())
-
-        // Exact `#f4f3ec` light / `#050b10` dark solid fill — NO backdrop starburst.
-        canvas.drawColor(colors.background)
-
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val starburst = starburstPath()
-
-        for (section in plan.sections) {
-            // 1. Ornamental Surah Divider (`U+E000` in `quran-common.ttf`) or clean hairline fallback.
-            if (quranCommonFace != null && section.dividerChar.isNotEmpty()) {
-                val dividerPaint = newPaint(quranCommonFace).apply {
-                    color = colors.divider
-                    textSize = section.dividerFontSize
-                    textAlign = Paint.Align.CENTER
-                }
-                drawLine(canvas, section.dividerChar, section.dividerRect, dividerPaint, centerX)
-            } else {
-                val rulePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = colors.divider
-                    alpha = 90
-                    strokeWidth = max(1.5f, 2f * plan.scale)
-                    style = Paint.Style.STROKE
-                }
-                val topY = section.dividerRect.y + 4f * plan.scale
-                val botY = section.dividerRect.bottom - 4f * plan.scale
-                canvas.drawLine(section.dividerRect.x, topY, section.dividerRect.right, topY, rulePaint)
-                canvas.drawLine(section.dividerRect.x, botY, section.dividerRect.right, botY, rulePaint)
-            }
-
-            // 2. Calligraphic Surah Name (`SurahNameQCF`, recolored via SRC_IN for dark/light ink).
-            if (surahNameQcfFace != null && section.qcfSurahChar.isNotEmpty()) {
-                val namePaint = newPaint(surahNameQcfFace).apply {
-                    color = colors.text
-                    textSize = section.nameFontSize
-                    textAlign = Paint.Align.CENTER
-                    if (section.nameRecolorSrcIn) {
-                        colorFilter = PorterDuffColorFilter(colors.text, PorterDuff.Mode.SRC_IN)
-                    }
-                }
-                drawLine(canvas, section.qcfSurahChar, section.nameRect, namePaint, centerX)
-            } else {
-                val fallbackSurah = com.bayaan.nativeapp.core.RustQuranMetadata.surahById(section.surahNumber)
-                val label = fallbackSurah?.nameArabic ?: fallbackSurah?.name ?: "Surah ${section.surahNumber}"
-                val namePaint = newPaint(arabicFace).apply {
-                    color = colors.text
-                    textSize = section.nameFontSize * 0.72f
-                    textAlign = Paint.Align.CENTER
-                }
-                drawLine(canvas, label, section.nameRect, namePaint, centerX)
-            }
-
-            // 3. Rewayah-aware Basmallah (OpenType `basm = 1`, skipped on Surahs 1 & 9 by Rust).
-            section.basmallah?.let { basm ->
-                val basmPaint = newTextPaint(basmallahFace, basm.fontSize).apply {
-                    color = colors.text
-                    if (basm.opentypeBasmFeature) {
-                        fontFeatureSettings = BASMALLAH_FEATURE_SETTINGS
-                    }
-                }
-                val basmLayout = buildRtlStaticLayout(
-                    text = basm.text,
-                    paint = basmPaint,
-                    widthPx = contentWidthInt,
-                    targetLineHeightPx = basm.fontSize * 1.45f,
-                )
-                canvas.save()
-                canvas.translate(basm.rect.x, basm.rect.y)
-                basmLayout.draw(canvas)
-                canvas.restore()
-            }
-
-            // 4. RTL DigitalKhatt Verse Runs (with ayah-adjacent widened space runs).
-            if (section.verseText.isNotEmpty()) {
-                val verseLayout = buildStudioVerseLayout(
-                    section = section,
-                    arabicFace = arabicFace,
-                    color = colors.text,
-                    widthPx = contentWidthInt,
-                )
-                canvas.save()
-                canvas.translate(section.verseRect.x, section.verseRect.y)
-                verseLayout.draw(canvas)
-                canvas.restore()
-            }
-        }
-
-        // 5. Non-Hafs Rewayah Disclosure Label directly above the watermark.
-        plan.rewayahLabel?.let { label ->
-            val labelPaint = newPaint(uiSemiBoldFace).apply {
-                color = colors.secondary
-                textSize = label.fontSize
-                textAlign = Paint.Align.CENTER
-            }
-            drawLine(canvas, label.text, label.rect, labelPaint, centerX)
-        }
-
-        // 6. Centered Starburst + Localized Watermark.
-        plan.watermark?.let { wm ->
-            if (starburst != null) {
-                fill.color = colors.secondary
-                fill.alpha = 255
-                drawStarburst(canvas, starburst, wm.icon, fill)
-            }
-            val wmPaint = newPaint(uiSemiBoldFace).apply {
-                color = colors.secondary
-                textSize = wm.textFontSize
-                textAlign = Paint.Align.LEFT
-            }
-            canvas.drawText(wm.text, wm.textRect.x, baselineIn(wm.textRect, wmPaint), wmPaint)
-        }
-    }
-
-    private fun buildStudioVerseLayout(
-        section: StudioSurahSectionPlan,
-        arabicFace: Typeface,
-        color: Int,
-        widthPx: Int,
-    ): StaticLayout {
-        val paint = newTextPaint(arabicFace, section.verseFontSize).apply {
-            this.color = color
-        }
-        val spannable = SpannableStringBuilder()
-        val fontSize = section.verseFontSize.coerceAtLeast(1f)
-        if (section.verseRuns.isNotEmpty()) {
-            for (i in section.verseRuns.indices) {
-                val run = section.verseRuns[i]
-                val nextRun = section.verseRuns.getOrNull(i + 1)
-                val precedesMedallion = run.isAyahSpace && nextRun?.text?.startsWith('\u06DD') == true
-                val runText = if (precedesMedallion) {
-                    "\u00A0"
-                } else {
-                    normalizeDigitalKhattStopMarks(run.text)
-                }
-                val start = spannable.length
-                spannable.append(runText)
-                if (run.isAyahSpace && run.letterSpacing > 0f && !precedesMedallion) {
-                    val emSpacing = run.letterSpacing / fontSize
-                    spannable.setSpan(
-                        AyahSpaceLetterSpacingSpan(emSpacing),
-                        start,
-                        spannable.length,
-                        Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
-                    )
-                }
-            }
-        } else {
-            spannable.append(glueAyahMedallions(normalizeDigitalKhattStopMarks(section.verseText)))
-        }
-        return buildRtlStaticLayout(
-            text = spannable,
-            paint = paint,
-            widthPx = widthPx,
-            targetLineHeightPx = section.verseLineHeight,
-        )
-    }
-
-    private fun buildRtlStaticLayout(
-        text: CharSequence,
-        paint: TextPaint,
-        widthPx: Int,
-        targetLineHeightPx: Float,
-    ): StaticLayout {
-        val fm = paint.fontMetrics
-        val naturalHeight = (fm.descent - fm.ascent).coerceAtLeast(1f)
-        val extraSpacing = (targetLineHeightPx - naturalHeight).coerceAtLeast(0f)
-        return StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, max(1, widthPx))
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setTextDirection(TextDirectionHeuristics.RTL)
-            .setIncludePad(false)
-            .setLineSpacing(extraSpacing, 1f)
-            .build()
-    }
-
-    // ── Shared Primitives ─────────────────────────────────────────────────────
-
-    private fun drawBackground(canvas: Canvas, background: ShareCardBackground, w: Float, h: Float) {
-        when (background) {
-            is ShareCardBackground.Solid -> canvas.drawColor(background.color)
-            is ShareCardBackground.Linear -> {
-                val rad = Math.toRadians(background.angleDeg.toDouble())
-                val dx = cos(rad).toFloat()
-                val dy = sin(rad).toFloat()
-                val half = (abs(w * dx) + abs(h * dy)) / 2f
-                val cx = w / 2f
-                val cy = h / 2f
-                val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-                paint.shader = LinearGradient(
-                    cx - dx * half,
-                    cy - dy * half,
-                    cx + dx * half,
-                    cy + dy * half,
-                    background.from,
-                    background.to,
-                    Shader.TileMode.CLAMP,
-                )
-                canvas.drawRect(0f, 0f, w, h, paint)
-            }
-        }
-    }
-
-    private fun drawStarburst(
-        canvas: Canvas,
-        path: Path,
-        placement: ShareStarburstPlacement,
-        paint: Paint,
-    ) {
-        canvas.save()
-        canvas.translate(placement.x, placement.y)
-        canvas.scale(placement.scale, placement.scale)
-        canvas.drawPath(path, paint)
-        canvas.restore()
-    }
-
     private fun ensureVerseMarker(raw: String, ayahNumber: Int?): String {
         val normalized = normalizeDigitalKhattStopMarks(raw)
         if (normalized.isEmpty()) return normalized
@@ -863,107 +352,6 @@ class ShareCardRenderer(
             if (ch in '0'..'9') ('\u0660'.code + (ch - '0')).toChar() else ch
         }.joinToString("")
 
-    private fun drawRtlArabicBlock(
-        canvas: Canvas,
-        block: ShareTextBlockPlan,
-        words: List<String>,
-        paint: TextPaint,
-        centerX: Float,
-        layoutWidthPx: Int,
-    ) {
-        for ((i, line) in block.lines.withIndex()) {
-            val from = min(line.start, words.size)
-            val to = min(line.end, words.size)
-            if (to <= from) continue
-            val text = words.subList(from, to).joinToString(" ")
-            val top = block.rect.y + i * block.lineHeight
-            drawRtlCenteredLine(
-                canvas = canvas,
-                text = text,
-                paint = paint,
-                centerX = centerX,
-                topY = top,
-                targetLineHeightPx = block.lineHeight,
-                layoutWidthPx = layoutWidthPx,
-            )
-        }
-    }
-
-    private fun drawRtlCenteredLine(
-        canvas: Canvas,
-        text: String,
-        paint: TextPaint,
-        centerX: Float,
-        topY: Float,
-        targetLineHeightPx: Float,
-        layoutWidthPx: Int,
-    ) {
-        val width = max(1, layoutWidthPx)
-        val layout = StaticLayout.Builder
-            .obtain(text, 0, text.length, paint, width)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER)
-            .setTextDirection(TextDirectionHeuristics.RTL)
-            .setIncludePad(false)
-            .build()
-        val verticalOffset = ((targetLineHeightPx - layout.height) / 2f).coerceAtLeast(0f)
-        canvas.save()
-        canvas.translate(centerX - width / 2f, topY + verticalOffset)
-        layout.draw(canvas)
-        canvas.restore()
-    }
-
-    private fun drawBlock(
-        canvas: Canvas,
-        block: ShareTextBlockPlan,
-        words: List<String>,
-        paint: Paint,
-        centerX: Float,
-    ) {
-        val fm = paint.fontMetrics
-        for ((i, line) in block.lines.withIndex()) {
-            val from = min(line.start, words.size)
-            val to = min(line.end, words.size)
-            if (to <= from) continue
-            val text = words.subList(from, to).joinToString(" ")
-            val top = block.rect.y + i * block.lineHeight
-            val baseline = top + (block.lineHeight - (fm.descent - fm.ascent)) / 2f - fm.ascent
-            canvas.drawText(text, centerX, baseline, paint)
-        }
-    }
-
-    private fun drawLine(
-        canvas: Canvas,
-        text: String,
-        rect: ShareRect,
-        paint: Paint,
-        centerX: Float,
-    ) {
-        canvas.drawText(text, centerX, baselineIn(rect, paint), paint)
-    }
-
-    private fun baselineIn(rect: ShareRect, paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return rect.y + (rect.height - (fm.descent - fm.ascent)) / 2f - fm.ascent
-    }
-
-    private fun measureFontHeight(paint: Paint): Float {
-        val fm = paint.fontMetrics
-        return (fm.descent - fm.ascent).coerceAtLeast(paint.textSize)
-    }
-
-    private fun newPaint(face: Typeface): Paint =
-        Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = face
-            style = Paint.Style.FILL
-        }
-
-    private fun newTextPaint(face: Typeface, textSizePx: Float): TextPaint =
-        TextPaint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
-            typeface = face
-            style = Paint.Style.FILL
-            textSize = textSizePx
-        }
-
     private fun measure(words: List<String>, paint: Paint): ShareTextMeasure =
         ShareTextMeasure(
             wordWidths = words.map { paint.measureText(it) },
@@ -978,7 +366,7 @@ class ShareCardRenderer(
         null
     }
 
-    private fun starburstPath(): Path? {
+    internal fun starburstPath(): Path? {
         val pathData = runCatching { planner.starburstPathData() }.getOrNull() ?: return null
         if (cachedStarburstPathData == pathData && cachedStarburstPath != null) {
             return cachedStarburstPath
@@ -995,19 +383,9 @@ class ShareCardRenderer(
         }
     }
 
-    private class AyahSpaceLetterSpacingSpan(private val letterSpacingEm: Float) : MetricAffectingSpan() {
-        override fun updateDrawState(tp: TextPaint) {
-            tp.letterSpacing = letterSpacingEm
-        }
-
-        override fun updateMeasureState(tp: TextPaint) {
-            tp.letterSpacing = letterSpacingEm
-        }
-    }
-
     companion object {
-        private const val BASMALLAH_FEATURE_SETTINGS = "'basm' 1"
-        private const val ORNAMENT_DIVIDER_CHAR = "\uE000"
+        internal const val BASMALLAH_FEATURE_SETTINGS = "'basm' 1"
+        internal const val ORNAMENT_DIVIDER_CHAR = "\uE000"
         private val whitespace = Regex("[ \\t\\n\\r]+")
         private val stopMarkWhitespace = Regex("\\s+([\\u06D6-\\u06DC])")
         private val ayahMedallionSpace = Regex(" (?=\\u06DD)")
@@ -1023,6 +401,10 @@ class ShareCardRenderer(
         /** Replaces ordinary breakable space immediately before `U+06DD` with NBSP (`U+00A0`). */
         internal fun glueAyahMedallions(text: String): String =
             if (text.isEmpty()) text else text.replace(ayahMedallionSpace, "\u00A0")
+
+        /** Every card of another rewayah says which one: its numbers can name other Hafs verses. */
+        internal fun aspectCitation(citation: String, rewayahLabel: String?): String =
+            if (rewayahLabel.isNullOrBlank()) citation else "$citation · $rewayahLabel"
 
         internal fun splitWords(text: String): List<String> =
             normalizeDigitalKhattStopMarks(text).trim().split(whitespace).filter { it.isNotEmpty() }

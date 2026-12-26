@@ -5,7 +5,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.LocalSize
@@ -43,19 +42,22 @@ import com.bayaan.nativeapp.widget.WidgetWireModels
 import com.bayaan.nativeapp.widget.adhkar.AdhkarContent
 import com.bayaan.nativeapp.widget.bedtime.BedtimeContent
 import com.bayaan.nativeapp.widget.ui.ContentMessage
-import com.bayaan.nativeapp.widget.ui.Eyebrow
 import com.bayaan.nativeapp.widget.ui.PrimaryButton
 import com.bayaan.nativeapp.widget.ui.ReciterPhoto
 import com.bayaan.nativeapp.widget.ui.SurahCard
 import com.bayaan.nativeapp.widget.ui.SurahTint
+import com.bayaan.nativeapp.widget.ui.WholeText
 import com.bayaan.nativeapp.widget.ui.WidgetColors
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import com.bayaan.nativeapp.widget.ui.appLink
 import com.bayaan.nativeapp.widget.ui.commandAction
 import com.bayaan.nativeapp.widget.ui.contentRoot
 import com.bayaan.nativeapp.widget.ui.playTrackCommand
+import com.bayaan.nativeapp.widget.ui.reciterNames
 import com.bayaan.nativeapp.widget.ui.recordMissingArtwork
 import com.bayaan.nativeapp.widget.ui.surahCardShowsName
+import com.bayaan.nativeapp.widget.ui.surahNames
+import com.bayaan.nativeapp.widget.ui.widgetSp
 import org.json.JSONObject
 
 class BayaanNowWidget : GlanceAppWidget() {
@@ -65,7 +67,7 @@ class BayaanNowWidget : GlanceAppWidget() {
     override val stateDefinition: GlanceStateDefinition<*> = PreferencesGlanceStateDefinition
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
-        WidgetEngineGateway.refreshSnapshotFromEngine(context)
+        WidgetEngineGateway.refreshSnapshotIfStale(context)
         val stored = GlanceState.stored(context, GlanceState.appWidgetId(context, id))
         val snapshot = WidgetWireModels.decodeSnapshot(stored.snapshotJson)
         val track = snapshot?.nowPlaying?.track ?: snapshot?.recent?.firstOrNull() ?: snapshot?.upNext?.firstOrNull()
@@ -133,7 +135,7 @@ fun NowPlayingCard(context: Context, snapshot: WidgetSnapshot?, nowMs: Long) {
     val small = LocalSize.current.width < WidgetSizes.MEDIUM.width
     val short = WidgetSizes.isShort(LocalSize.current)
     val cardNamed = surah != null && surahCardShowsName(context, surah)
-    val art = if (small) (if (cardNamed) 52 else 40) else if (short) 80 else 92
+    val art = if (small) (if (cardNamed) 52 else 36) else if (short) 80 else 92
     val tinted = GlanceModifier.fillMaxSize()
         .background(ColorProvider(SurahTint.deep(surah?.id ?: 0)))
         .cornerRadius(20.dp)
@@ -150,28 +152,40 @@ fun NowPlayingCard(context: Context, snapshot: WidgetSnapshot?, nowMs: Long) {
 
     if (small) {
         val widthDp = LocalSize.current.width.value.toInt()
-        Column(tinted.padding(12.dp)) {
-            if (cardNamed) {
-                Art()
-            } else {
+        val reciterLine = WidgetText.fitName(track.reciterName, maxOf(6, (widthDp - 60) / 7))
+        if (!cardNamed) {
+            // The picture does not name the surah: the name gets the whole width below, as on Quick Surah.
+            Column(tinted.padding(12.dp)) {
                 Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Art()
-                    Spacer(GlanceModifier.width(8.dp))
-                    Text(
-                        text = track.surahName,
-                        maxLines = 2,
-                        modifier = GlanceModifier.defaultWeight(),
-                        style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
-                    )
+                    Spacer(GlanceModifier.defaultWeight())
+                    PrimaryButton(context, playing, "Play", action, sizeDp = 32)
                 }
+                Spacer(GlanceModifier.defaultWeight())
+                WholeText(
+                    context = context,
+                    names = surahNames(track.surahName),
+                    widthDp = widthDp - 24f,
+                    maxSp = 14,
+                    color = WidgetColors.WHITE,
+                )
+                Text(
+                    text = reciterLine,
+                    maxLines = 1,
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
+                )
             }
+            return
+        }
+        Column(tinted.padding(12.dp)) {
+            Art()
             Spacer(GlanceModifier.defaultWeight())
             Row(GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = WidgetText.fitName(track.reciterName, maxOf(6, (widthDp - 60) / 7)),
+                    text = reciterLine,
                     maxLines = 1,
                     modifier = GlanceModifier.defaultWeight(),
-                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp, fontWeight = FontWeight.Medium),
+                    style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.widgetSp, fontWeight = FontWeight.Medium),
                 )
                 Spacer(GlanceModifier.width(4.dp))
                 PrimaryButton(context, playing, "Play", action, sizeDp = 32)
@@ -179,20 +193,32 @@ fun NowPlayingCard(context: Context, snapshot: WidgetSnapshot?, nowMs: Long) {
         }
         return
     }
+    val textWidth = LocalSize.current.width.value - 24f - art - 12f - 8f - 40f
     Row(tinted.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
         Art()
         Spacer(GlanceModifier.width(12.dp))
         Column(GlanceModifier.defaultWeight()) {
-            Eyebrow(if (playing) "Now playing" else "Continue listening")
-            Text(
-                text = track.surahName,
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.WHITE, fontSize = 17.sp, fontWeight = FontWeight.Bold),
+            WholeText(
+                context = context,
+                names = listOf((if (playing) "Now playing" else "Continue listening").uppercase()),
+                widthDp = textWidth,
+                maxSp = 10,
+                color = WidgetColors.SECONDARY,
             )
-            Text(
-                text = track.reciterName,
-                maxLines = 1,
-                style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 12.sp),
+            WholeText(
+                context = context,
+                names = surahNames(track.surahName),
+                widthDp = textWidth,
+                maxSp = 17,
+                color = WidgetColors.WHITE,
+            )
+            WholeText(
+                context = context,
+                names = reciterNames(track.reciterName),
+                widthDp = textWidth,
+                maxSp = 12,
+                color = WidgetColors.SECONDARY,
+                fontWeight = FontWeight.Normal,
             )
         }
         Spacer(GlanceModifier.width(8.dp))

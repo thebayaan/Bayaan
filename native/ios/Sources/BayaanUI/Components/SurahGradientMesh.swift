@@ -160,10 +160,9 @@ public struct SurahGradientMesh: View {
         #if os(iOS)
         GeometryReader { geo in
             Image(uiImage: SurahMeshTextureCache.shared.image(palette: palette, isDark: isDark, intensity: intensity))
+                // Stretched, not cropped: the blobs sit at percentages of the frame, whatever its shape.
                 .resizable()
-                .aspectRatio(contentMode: .fill)
                 .frame(width: geo.size.width, height: geo.size.height)
-                .clipped()
         }
         .allowsHitTesting(false)
         #else

@@ -59,7 +59,11 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
     public static let tapBufferFrames: AVAudioFrameCount = 2_048
 
     private let lock = NSLock()
+    /// One rebuild of the engine at a time: a new device can report a route and a configuration change.
+    private let restartLock = NSRecursiveLock()
+    private let recoveryQueue = DispatchQueue(label: "com.bayaan.hifz.capture-recovery")
     private var engine: AVAudioEngine?
+    private var configurationObserver: NSObjectProtocol?
     private var interruptionObserver: NSObjectProtocol?
     private var routeObserver: NSObjectProtocol?
     private var resetObserver: NSObjectProtocol?
@@ -67,6 +71,8 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
     private var eventHandler: (@Sendable (AudioCaptureEvent) -> Void)?
     private var isCapturing = false
     private var isPausedForInterruption = false
+    /// Changes at every stop, so a rebuild that outlives its take never leaves a microphone open.
+    private var captureGeneration: UInt64 = 0
 
     public init() {}
 
@@ -148,13 +154,15 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
                 self?.handleMediaServicesReset()
             }
         }
+        observeConfigurationChanges(of: audioEngine)
     }
 
     public func stopCapture() {
-        let (activeEngine, intObs, rteObs, rstObs) = lock.withLock {
-            () -> (AVAudioEngine?, NSObjectProtocol?, NSObjectProtocol?, NSObjectProtocol?) in
+        let (activeEngine, observers) = lock.withLock { () -> (AVAudioEngine?, [NSObjectProtocol]) in
             defer {
+                captureGeneration &+= 1
                 engine = nil
+                configurationObserver = nil
                 interruptionObserver = nil
                 routeObserver = nil
                 resetObserver = nil
@@ -163,12 +171,13 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
                 isCapturing = false
                 isPausedForInterruption = false
             }
-            return (engine, interruptionObserver, routeObserver, resetObserver)
+            let installed = [configurationObserver, interruptionObserver, routeObserver, resetObserver]
+            return (engine, installed.compactMap { $0 })
         }
 
-        if let intObs { NotificationCenter.default.removeObserver(intObs) }
-        if let rteObs { NotificationCenter.default.removeObserver(rteObs) }
-        if let rstObs { NotificationCenter.default.removeObserver(rstObs) }
+        for observer in observers {
+            NotificationCenter.default.removeObserver(observer)
+        }
         if let activeEngine {
             activeEngine.inputNode.removeTap(onBus: 0)
             activeEngine.stop()
@@ -187,7 +196,8 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
                 options: [.defaultToSpeaker, .allowBluetoothHFP]
             )
         }
-        try? session.setPreferredSampleRate(Self.targetSampleRate)
+        // No preferred sample rate: it would stay on the shared session for later playback, and the tap
+        // resamples from whatever rate the hardware runs at.
         try? session.setPreferredIOBufferDuration(0.04)
         try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
         try session.setActive(true)
@@ -306,8 +316,10 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
             }
             guard wasCapturing else { return }
 
+            // iOS may leave out `.shouldResume`, so the microphone is tried either way, and the take
+            // ends only if it does not open (`services/recitation/sessionRunner.ts::resume`).
             var resumed = false
-            if shouldResume, let chunkCb {
+            if let chunkCb {
                 resumed = restartEngineAfterSystemEvent(onChunkLe: chunkCb)
             }
             eventCb?(.interruptionEnded(shouldResume: shouldResume, micResumed: resumed))
@@ -350,11 +362,54 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
         eventCb?(.mediaServicesReset(micResumed: resumed))
     }
 
+    /// The engine stops itself when the hardware's sample rate or channel count changes, and says so
+    /// only with this notification.
+    private func observeConfigurationChanges(of observed: AVAudioEngine) {
+        let id = ObjectIdentifier(observed)
+        let observer = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange,
+            object: observed,
+            queue: nil
+        ) { [weak self] _ in
+            guard let self else { return }
+            // Not on the posting thread, where releasing the engine can deadlock.
+            self.recoveryQueue.async { self.handleConfigurationChange(of: id) }
+        }
+        let stale = lock.withLock { () -> NSObjectProtocol? in
+            guard engine === observed else { return observer }
+            let previous = configurationObserver
+            configurationObserver = observer
+            return previous
+        }
+        if let stale { NotificationCenter.default.removeObserver(stale) }
+    }
+
+    private func handleConfigurationChange(of id: ObjectIdentifier) {
+        restartLock.lock()
+        defer { restartLock.unlock() }
+        let (current, paused, chunkCb, eventCb) = lock.withLock {
+            () -> (AVAudioEngine?, Bool, (@Sendable (Data) -> Void)?, (@Sendable (AudioCaptureEvent) -> Void)?) in
+            return (engine, isPausedForInterruption, chunkHandler, eventHandler)
+        }
+        // A replaced engine, or one that still runs, needs nothing; an interrupted one is rebuilt
+        // when the interruption ends.
+        guard let current, ObjectIdentifier(current) == id, !current.isRunning, !paused, let chunkCb else {
+            return
+        }
+        if restartEngineAfterSystemEvent(onChunkLe: chunkCb) {
+            eventCb?(.routeChanged(micResumed: true))
+        } else {
+            eventCb?(.engineStopped(reason: "audio configuration change"))
+        }
+    }
+
     private func restartEngineAfterSystemEvent(onChunkLe: @escaping @Sendable (Data) -> Void) -> Bool {
-        let oldEngine = lock.withLock { () -> AVAudioEngine? in
+        restartLock.lock()
+        defer { restartLock.unlock() }
+        let (oldEngine, generation) = lock.withLock { () -> (AVAudioEngine?, UInt64) in
             let prev = engine
             engine = nil
-            return prev
+            return (prev, captureGeneration)
         }
         if let oldEngine {
             oldEngine.inputNode.removeTap(onBus: 0)
@@ -366,7 +421,7 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
             try configureAudioSession(session)
             let newEngine = try buildAndStartEngine(onChunkLe: onChunkLe)
             let stillActive = lock.withLock { () -> Bool in
-                guard isCapturing else { return false }
+                guard isCapturing, captureGeneration == generation else { return false }
                 engine = newEngine
                 return true
             }
@@ -375,6 +430,7 @@ public final class HifzAudioCapture: AudioCaptureSource, @unchecked Sendable {
                 newEngine.stop()
                 return false
             }
+            observeConfigurationChanges(of: newEngine)
             return true
         } catch {
             return false

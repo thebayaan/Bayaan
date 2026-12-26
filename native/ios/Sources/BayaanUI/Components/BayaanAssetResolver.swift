@@ -1,3 +1,4 @@
+import BayaanCoreModels
 import CoreGraphics
 import CoreText
 import Foundation
@@ -29,12 +30,14 @@ public final class BayaanAssetResolver: @unchecked Sendable {
     private var registeredFontPaths: Set<String> = []
     private var rootDirs: [URL] = []
     private var reciterImageIndex: [String: URL] = [:]
+    /// Portrait keys by catalogue reciter id and by Arabic name, which no file is named after.
+    private var reciterPortraitAliases: [String: String] = [:]
     private var adhkarImageIndex: [String: URL] = [:]
     private var fontFileIndex: [String: URL] = [:]
     private var cgFontCache: [String: CGFont] = [:]
     private var imageCache = NSCache<NSString, BayaanPlatformImage>()
 
-    private init() {
+    init() {
         imageCache.countLimit = 260
         imageCache.totalCostLimit = 24 * 1024 * 1024 // 24 MB decoded image bitmap ceiling
     }
@@ -239,6 +242,34 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             .trimmingCharacters(in: CharacterSet(charactersIn: "- "))
     }
 
+    /// Catalogue names whose key is not the photo's file name (`utils/reciterImageKey.ts`).
+    private static let renamedReciterPortraits: [String: String] = [
+        "mahmood-alsheimy": "mahmoud-el-sheimy",
+    ]
+
+    private static func portraitKey(_ name: String) -> String {
+        let key = normalizeKey(name)
+        return renamedReciterPortraits[key] ?? key
+    }
+
+    /// Lets portraits be found by a catalogue reciter's id or Arabic name. Players only know the
+    /// name on screen, while the photos are named in English. Call again when the catalogue changes.
+    public func registerReciters(_ reciters: [CatalogReciter]) {
+        var aliases: [String: String] = [:]
+        for reciter in reciters {
+            let portrait = Self.portraitKey(reciter.name)
+            for alias in [reciter.id, reciter.nameArabic ?? ""] {
+                let key = Self.normalizeKey(alias)
+                if !key.isEmpty {
+                    aliases[key] = portrait
+                }
+            }
+        }
+        lock.withLock {
+            reciterPortraitAliases.merge(aliases) { _, new in new }
+        }
+    }
+
     /// Resolves the on-disk URL for a bundled font file (e.g. `"DigitalKhattFont.otf"`).
     public func fontURL(filename: String) -> URL? {
         ensureDefaultRootsRegistered()
@@ -303,14 +334,15 @@ public final class BayaanAssetResolver: @unchecked Sendable {
         #endif
     }
 
-    /// Resolves the on-disk portrait URL without decoding image bytes.
+    /// Resolves the on-disk portrait URL without decoding image bytes. Matches whole names only
+    /// (`utils/reciterImageLookup.ts`), so a custom reciter never gets someone else's photo.
     public func reciterPortraitURL(slug: String? = nil, id: String? = nil, name: String? = nil) -> URL? {
         ensureDefaultRootsRegistered()
         ensureReciterImagesIndexed()
         let candidates = [slug, id, name]
             .compactMap { $0 }
             .filter { !$0.isEmpty }
-            .flatMap { [$0.lowercased(), Self.normalizeKey($0)] }
+            .flatMap { [$0.lowercased(), Self.portraitKey($0)] }
 
         lock.lock()
         defer { lock.unlock() }
@@ -318,9 +350,7 @@ public final class BayaanAssetResolver: @unchecked Sendable {
             if let url = reciterImageIndex[cand] {
                 return url
             }
-        }
-        if let nameNorm = name.map(Self.normalizeKey), nameNorm.count >= 5 {
-            for (k, url) in reciterImageIndex where k == nameNorm || k.contains(nameNorm) || nameNorm.contains(k) {
+            if let portrait = reciterPortraitAliases[cand], let url = reciterImageIndex[portrait] {
                 return url
             }
         }
@@ -371,6 +401,11 @@ public final class BayaanAssetResolver: @unchecked Sendable {
         return lock.withLock {
             adhkarImageIndex[key] ?? adhkarImageIndex[Self.normalizeKey(stem)]
         }
+    }
+
+    /// The list's dark illustration as a file, for the lock screen artwork.
+    public func adhkarImageFileURL(superId: String) -> URL? {
+        adhkarImageURL(named: "\(superId)-dark")
     }
 
     /// Resolves a bundled Adhkar artwork image by filename stem (downsampled & cached).

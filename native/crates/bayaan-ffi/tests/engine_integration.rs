@@ -403,6 +403,7 @@ fn real_assets_end_to_end_bayaan_engine() {
     let db_dir = assets_root.join("db");
     let wbw_db = assets_root.join("wbw").join("wbw-en.db");
     let locales_dir = assets_root.join("locales").join("i18n-locales");
+    let timestamps_db = db_dir.join("timestamps.db"); // @ai
 
     if !mushaf_dir.is_dir() || !db_dir.is_dir() || !wbw_db.exists() {
         // CI runners without external assets-linked symlinks cleanly skip this test.
@@ -428,7 +429,12 @@ fn real_assets_end_to_end_bayaan_engine() {
         word_study_dir: Some(db_dir.to_string_lossy().into_owned()),
         wbw_base_db_path: Some(wbw_db.to_string_lossy().into_owned()),
         wbw_overlay_dir: Some(wbw_overlay_dir.to_string_lossy().into_owned()),
-        timestamps_db_path: Some(db_dir.join("timestamps.db").to_string_lossy().into_owned()),
+        // @ai-start
+        // timestamps.db is not in the repository; the app downloads timings on demand.
+        timestamps_db_path: timestamps_db
+            .is_file()
+            .then(|| timestamps_db.to_string_lossy().into_owned()),
+        // @ai-end
         user_db_path: Some(tmp.path().join("user.db").to_string_lossy().into_owned()),
         initial_language: LanguageCode::En,
         memory_tier: FfiMemoryTier::LowRam2Gb,
@@ -515,6 +521,20 @@ fn real_assets_end_to_end_bayaan_engine() {
     );
     assert!(!engine.themes_for_verse(fatiha1).expect("themes").is_empty());
 
+    // @ai-start
+    // Theme titles follow the app language.
+    let is_arabic = |text: &str| text.chars().any(|c| ('\u{0621}'..='\u{064A}').contains(&c));
+    let previous = engine.current_language();
+    for (language, arabic) in [(LanguageCode::Ar, true), (LanguageCode::En, false)] {
+        engine.set_language(language);
+        let verse = engine.themes_for_verse(fatiha1).expect("themes");
+        let surah = engine.themes_for_surah(1).expect("surah themes");
+        assert_eq!(is_arabic(&verse[0].theme), arabic);
+        assert_eq!(is_arabic(&surah[0].theme), arabic);
+    }
+    engine.set_language(previous);
+    // @ai-end
+
     // WBW + Quran.com v4 overlay caching
     let wbw_en = engine
         .wbw_for_verse(fatiha1, Some(LanguageCode::En))
@@ -546,6 +566,11 @@ fn real_assets_end_to_end_bayaan_engine() {
     assert_eq!(wbw_fr[0].translation, "Au nom");
 
     // Timestamps
+    // @ai-start
+    if !timestamps_db.is_file() {
+        return;
+    }
+    // @ai-end
     let reciters = engine.timestamp_reciters().expect("timestamp reciters");
     assert!(!reciters.is_empty());
     let first_slug = reciters[0].slug.clone();

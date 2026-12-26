@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -31,7 +32,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
@@ -39,51 +41,108 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAvailableRewayatChip
 import com.bayaan.core.ffi.FfiBrowseRecitersFilter
 import com.bayaan.core.ffi.FfiCatalogReciter
 import com.bayaan.core.ffi.FfiCatalogRewayahStream
+import com.bayaan.core.ffi.FfiEngineEvent
 import com.bayaan.core.ffi.FfiQiraatTeacherInfo
+import com.bayaan.core.ffi.FfiReciterBrowseSortMode
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.bayaanNumber
 import com.bayaan.nativeapp.i18n.bayaanPlural
 import com.bayaan.nativeapp.i18n.bayaanString
+import com.bayaan.nativeapp.ui.components.LoadingIndicator
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
+import com.bayaan.nativeapp.ui.components.fieldPlaceholder
+import com.bayaan.nativeapp.ui.components.reciterCardColumns
+import com.bayaan.nativeapp.ui.components.tabletPageMarginDp
+import com.bayaan.nativeapp.ui.components.textFieldLabel
 import com.bayaan.nativeapp.ui.search.withCancellableFfi
 import com.bayaan.nativeapp.ui.surahs.A5FeatherIcons
 import com.bayaan.nativeapp.ui.surahs.resolveBayaanEngine
 import com.bayaan.nativeapp.ui.surahs.surahDisplayName
 import com.bayaan.nativeapp.ui.surahs.toAppSurahMeta
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.inWindowDp
+import com.bayaan.nativeapp.ui.theme.windowDp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val RECITERS_TABLET_MIN_DP = 600
 private const val RECITERS_EXPANDED_MIN_DP = 900
-private const val TABLET_RECITER_MIN_CARD_DP = 160
-private const val PREF_RECITER_REWAYAH_PREFIX = "reciter_pref:"
+
+/**
+ * The stream that plays [surahId] when the user picks [reciter] for it (`BrowseReciters.tsx`):
+ * the one the active filter [matched], then the one saved for the reciter, then the first that
+ * has the surah. Null when the reciter has not recorded it.
+ */
+internal fun pickStreamForSurah(
+    reciter: FfiCatalogReciter,
+    matched: FfiCatalogRewayahStream?,
+    savedRewayatId: String?,
+    surahId: Int,
+): FfiCatalogRewayahStream? =
+    pickRewayatStream(reciter.rewayat, listOf(matched?.id, savedRewayatId), surahId)
+
+/** Keeps the filter sheet's choices while the screen is off the back stack's top. */
+internal val ReciterAdvancedFiltersSaver: Saver<ReciterAdvancedFilters, Any> =
+    listSaver<ReciterAdvancedFilters, Any>(
+        save = { listOf(ArrayList(it.styles), ArrayList(it.rewayatKeys), it.sortBy.name) },
+        restore = { saved ->
+            ReciterAdvancedFilters(
+                styles = (saved[0] as List<*>).filterIsInstance<String>().toSet(),
+                rewayatKeys = (saved[1] as List<*>).filterIsInstance<String>().toSet(),
+                sortBy = FfiReciterBrowseSortMode.entries.firstOrNull { it.name == saved[2] }
+                    ?: ReciterAdvancedFilters().sortBy,
+            )
+        },
+    )
+
+/** Identifies what the user asked to see: it differs exactly when the query or a filter does. */
+private fun reciterFilterKey(filter: FfiBrowseRecitersFilter): String =
+    listOf(
+        filter.surahId?.toString().orEmpty(),
+        filter.query.orEmpty(),
+        filter.teacher.orEmpty(),
+        filter.student.orEmpty(),
+        filter.styles.sorted().joinToString(","),
+        filter.rewayatChipKeys.sorted().joinToString(","),
+        filter.sortBy.name,
+    ).joinToString("\u001F")
 
 /**
  * Production Browse Reciters screen matching `develop-ref/components/browse/BrowseReciters.tsx`
@@ -121,8 +180,15 @@ fun RecitersScreen(
     val strings = LocalBayaanStrings.current
     val bottomChromePadding = LocalFloatingChromeBottomPadding.current
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var pickJob by remember { mutableStateOf<Job?>(null) }
 
     val isHydrated by repository.isHydrated.collectAsStateWithLifecycle()
+    // A downloaded catalogue changes the list without changing isHydrated.
+    var catalogRevision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(repository) {
+        repository.engineEvents.collect { if (it is FfiEngineEvent.CatalogUpdated) catalogRevision += 1 }
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var selectedTeacher by rememberSaveable { mutableStateOf(initialTeacher) }
@@ -132,7 +198,9 @@ fun RecitersScreen(
     var initialFilterApplied by rememberSaveable(initialTeacher, initialStudent) {
         mutableStateOf(initialStudent.isNullOrBlank() || !initialTeacher.isNullOrBlank())
     }
-    var advancedFilters by remember { mutableStateOf(ReciterAdvancedFilters()) }
+    var advancedFilters by rememberSaveable(stateSaver = ReciterAdvancedFiltersSaver) {
+        mutableStateOf(ReciterAdvancedFilters())
+    }
     var filterModalOpen by remember { mutableStateOf(false) }
 
     var reciters by remember { mutableStateOf<List<FfiCatalogReciter>>(emptyList()) }
@@ -142,6 +210,14 @@ fun RecitersScreen(
     var studentsForSelectedTeacher by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
     var availableRewayat by remember { mutableStateOf<List<FfiAvailableRewayatChip>>(emptyList()) }
     var surahTitleName by remember { mutableStateOf<String?>(null) }
+    val gridState = rememberLazyGridState()
+    // The filter behind the results last shown; saved so returning to the screen keeps its place.
+    var appliedFilterKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val focusManager = LocalFocusManager.current
+    // Scrolling the results puts the keyboard away.
+    LaunchedEffect(gridState) {
+        snapshotFlow { gridState.isScrollInProgress }.collect { if (it) focusManager.clearFocus() }
+    }
 
     // B-04 & R2-m2: Resolve initialStudent-only navigation strictly once to canonical (teacher, student) in Rust
     LaunchedEffect(resolvedEngine, initialTeacher, initialStudent, initialFilterApplied) {
@@ -188,7 +264,7 @@ fun RecitersScreen(
     }
 
     // Load static Qira'at teachers, Rewayat filter chips, favorites, and optional Surah header name
-    LaunchedEffect(resolvedEngine, isHydrated, strings.isRtl, surahId) {
+    LaunchedEffect(resolvedEngine, isHydrated, catalogRevision, strings.isRtl, surahId) {
         val eng = resolvedEngine ?: return@LaunchedEffect
         withContext(Dispatchers.Main.immediate) {
             var loadedTeachers: List<FfiQiraatTeacherInfo> = emptyList()
@@ -237,6 +313,7 @@ fun RecitersScreen(
     LaunchedEffect(
         resolvedEngine,
         isHydrated,
+        catalogRevision,
         initialFilterApplied,
         surahId,
         searchQuery,
@@ -261,11 +338,17 @@ fun RecitersScreen(
             rewayatChipKeys = advancedFilters.rewayatKeys.toList(),
             sortBy = advancedFilters.sortBy,
         )
+        val filterKey = reciterFilterKey(filter)
         withContext(Dispatchers.Main.immediate) {
             try {
                 val result = withCancellableFfi { token ->
                     eng.browseReciters(filter = filter, arabic = strings.isRtl, cancel = token)
                 }
+                // New results start at the top; the grid would otherwise follow its old first card.
+                if (appliedFilterKey != null && appliedFilterKey != filterKey) {
+                    gridState.requestScrollToItem(0)
+                }
+                appliedFilterKey = filterKey
                 reciters = result
                 loaded = true
             } catch (cancelled: CancellationException) {
@@ -289,7 +372,7 @@ fun RecitersScreen(
         requiredSurahId: Int? = null,
     ): FfiCatalogRewayahStream? {
         val candidates = if (requiredSurahId != null) {
-            reciter.rewayat.filter { s -> s.surahList.any { it.toInt() == requiredSurahId } }
+            reciter.rewayat.filter { streamHasSurah(it, requiredSurahId) }
         } else {
             reciter.rewayat
         }
@@ -329,15 +412,26 @@ fun RecitersScreen(
         val eng = resolvedEngine
 
         if (surahId != null && onPickReciterForSurah != null) {
-            scope.launch {
-                val matched = withContext(Dispatchers.IO) {
-                    findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys, surahId)
-                        ?: reciter.rewayat.firstOrNull { s -> s.surahList.any { it.toInt() == surahId } }
-                        ?: reciter.rewayat.firstOrNull()
+            // One pick only: ignore taps while a pick is being resolved, and after it has navigated.
+            if (pickJob?.isActive == true ||
+                !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                return
+            }
+            pickJob = scope.launch {
+                val picked = withContext(Dispatchers.IO) {
+                    val matched = findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys, surahId)
+                    if (matched != null && eng != null) saveRewayatIdForReciter(eng, reciter.id, matched.id)
+                    pickStreamForSurah(
+                        reciter = reciter,
+                        matched = matched,
+                        savedRewayatId = eng?.let { savedRewayatIdForReciter(it, reciter.id) },
+                        surahId = surahId,
+                    )
                 }
                 withContext(Dispatchers.Main.immediate) {
-                    if (matched != null) {
-                        onPickReciterForSurah(reciter, matched)
+                    if (picked != null) {
+                        onPickReciterForSurah(reciter, picked)
                     } else {
                         onOpenReciter(reciter.id)
                     }
@@ -360,15 +454,7 @@ fun RecitersScreen(
         scope.launch {
             val matchedId = withContext(Dispatchers.IO) {
                 val matched = findMatchingFilteredStream(reciter, eng, teacher, student, rewayatKeys)
-                if (matched != null && eng != null) {
-                    runCatching {
-                        eng.setPreference(
-                            key = "$PREF_RECITER_REWAYAH_PREFIX${reciter.id}",
-                            value = matched.id,
-                            updatedAtMs = System.currentTimeMillis(),
-                        )
-                    }
-                }
+                if (matched != null && eng != null) saveRewayatIdForReciter(eng, reciter.id, matched.id)
                 matched?.id
             }
             withContext(Dispatchers.Main.immediate) {
@@ -385,8 +471,6 @@ fun RecitersScreen(
         selectedStudent != null ||
         advancedFilters.activeCount > 0 ||
         searchQuery.isNotBlank()
-
-    val gridState = rememberLazyGridState()
 
     val resolvedTitle = when {
         !title.isNullOrBlank() -> title
@@ -409,30 +493,18 @@ fun RecitersScreen(
             .fillMaxSize()
             .background(colors.background),
     ) {
-        val paneWidthDp = maxWidth.value
+        val paneWidthDp = maxWidth.inWindowDp.value
         val isTablet = paneWidthDp >= RECITERS_TABLET_MIN_DP
-        val isExpandedTablet = paneWidthDp >= RECITERS_EXPANDED_MIN_DP
-        val chromeHorizontalMargin = when {
-            isExpandedTablet -> 32.dp
-            isTablet -> 24.dp
-            else -> 16.dp
-        }
-        // Symmetric 10dp phone grid padding matching BrowseGrid.tsx:43-66 (A5B-V06)
-        val gridHorizontalPadding = when {
-            isExpandedTablet -> 32.dp
-            isTablet -> 24.dp
-            else -> 10.dp
-        }
-        val numColumns = remember(isTablet, paneWidthDp, gridHorizontalPadding) {
-            if (!isTablet) {
-                3
-            } else {
-                val usable = paneWidthDp - gridHorizontalPadding.value * 2f
-                ((usable + 16f) / (TABLET_RECITER_MIN_CARD_DP + 16f)).toInt().coerceAtLeast(3)
-            }
-        }
-        val gridGap = if (isTablet) 16.dp else 10.dp
-        val gridRowGap = if (isTablet) 20.dp else 10.dp
+        val isExpandedTablet =
+            isTablet && LocalConfiguration.current.screenWidthDp >= RECITERS_EXPANDED_MIN_DP
+        val chromeHorizontalMargin =
+            if (isTablet) windowDp(tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)) else 16.dp
+        val margin = tabletPageMarginDp(LocalConfiguration.current.screenWidthDp)
+        // The grid's sizes are plain numbers in RN on a tablet, scaled ones on a phone (BrowseGrid.tsx).
+        val gridHorizontalPadding = if (isTablet) windowDp(margin) else 10.dp
+        val numColumns = if (isTablet) reciterCardColumns(paneWidthDp, margin) else 3
+        val gridGap = if (isTablet) windowDp(16f) else 10.dp
+        val gridRowGap = if (isTablet) windowDp(20f) else 10.dp
 
         Column(modifier = Modifier.fillMaxSize()) {
             // Android Header.tsx: 56dp bar, 44dp start=16dp auto-mirrored 24dp arrow-left, centered 18sp SemiBold
@@ -478,118 +550,129 @@ fun RecitersScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = colors.text(0.04f),
-                    border = BorderStroke(1.dp, colors.text(0.06f)),
-                    modifier = Modifier
-                        .then(
-                            if (isTablet) Modifier.widthIn(max = 480.dp).weight(1f, fill = false)
-                            else Modifier.weight(1f),
-                        )
-                        .height(40.dp),
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Row(
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.text(0.04f),
+                        border = BorderStroke(1.dp, colors.text(0.06f)),
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+                            .weight(1f, fill = false)
+                            .widthIn(max = if (isTablet) windowDp(480f) else Dp.Unspecified)
+                            .height(40.dp),
                     ) {
-                        Icon(
-                            imageVector = A5FeatherIcons.Search,
-                            contentDescription = null,
-                            tint = colors.text(0.25f),
+                        Row(
                             modifier = Modifier
-                                .padding(horizontal = 8.dp)
-                                .size(16.dp),
-                        )
-                        Box(
-                            modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = bayaanString("home:browse.searchReciters"),
-                                    style = type.style(16f, FontWeight.Medium),
-                                    color = colors.text(0.35f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = type.style(16f, FontWeight.Medium).copy(color = colors.text),
-                                cursorBrush = SolidColor(colors.readablePrimary),
+                            Icon(
+                                imageVector = A5FeatherIcons.Search,
+                                contentDescription = null,
+                                tint = colors.text(0.25f),
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("reciters_search_input"),
+                                    .padding(horizontal = 8.dp)
+                                    .size(16.dp),
                             )
-                        }
-                        if (searchQuery.isNotEmpty()) {
                             Box(
-                                modifier = Modifier
-                                    .padding(start = 8.dp)
-                                    .size(28.dp)
-                                    .clip(CircleShape)
-                                    .clickable { searchQuery = "" },
-                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.weight(1f),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                Icon(
-                                    imageVector = A5FeatherIcons.Close,
-                                    contentDescription = bayaanString("common:actions.clear"),
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(15.dp),
+                                if (searchQuery.isEmpty()) {
+                                    Text(
+                                        text = bayaanString("home:browse.searchReciters"),
+                                        style = type.style(16f, FontWeight.Medium),
+                                        color = colors.text(0.35f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.fieldPlaceholder(),
+                                    )
+                                }
+                                BasicTextField(
+                                    value = searchQuery,
+                                    onValueChange = { searchQuery = it },
+                                    singleLine = true,
+                                    textStyle = type.style(16f, FontWeight.Medium).copy(color = colors.text),
+                                    cursorBrush = SolidColor(colors.readablePrimary),
+                                    keyboardOptions = KeyboardOptions(
+                                        autoCorrectEnabled = false,
+                                        imeAction = ImeAction.Search,
+                                    ),
+                                    keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .textFieldLabel(bayaanString("home:browse.searchReciters"), searchQuery)
+                                        .testTag("reciters_search_input"),
                                 )
+                            }
+                            if (searchQuery.isNotEmpty()) {
+                                Box(
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .clickable { searchQuery = "" },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = A5FeatherIcons.Close,
+                                        contentDescription = bayaanString("common:actions.clear"),
+                                        tint = colors.textSecondary,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
                             }
                         }
                     }
-                }
 
-                // 44x44 vertical Feather sliders filter button opening ReciterFilterModal (A5B-V05)
-                val badgeCount = advancedFilters.styles.size + advancedFilters.rewayatKeys.size
-                Surface(
-                    onClick = { filterModalOpen = true },
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (badgeCount > 0) colors.text(0.10f) else colors.text(0.04f),
-                    border = BorderStroke(
-                        1.dp,
-                        if (badgeCount > 0) colors.text(0.20f) else colors.text(0.06f),
-                    ),
-                    modifier = Modifier
-                        .size(44.dp)
-                        .testTag("reciters_filter_button"),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = A5FeatherIcons.Sliders,
-                            contentDescription = bayaanString("home:filters.title"),
-                            tint = if (badgeCount > 0) colors.text else colors.text(0.70f),
-                            modifier = Modifier.size(18.dp),
-                        )
-                        if (badgeCount > 0) {
-                            Box(
-                                modifier = Modifier
-                                    .align(Alignment.TopEnd)
-                                    .padding(4.dp)
-                                    .size(15.dp)
-                                    .clip(CircleShape)
-                                    .background(colors.text),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(
-                                    text = bayaanNumber(badgeCount),
-                                    style = type.style(9f, FontWeight.Bold),
-                                    color = colors.background,
-                                )
+                    // 44x44 vertical Feather sliders filter button opening ReciterFilterModal (A5B-V05)
+                    val badgeCount = advancedFilters.styles.size + advancedFilters.rewayatKeys.size
+                    Surface(
+                        onClick = { filterModalOpen = true },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (badgeCount > 0) colors.text(0.10f) else colors.text(0.04f),
+                        border = BorderStroke(
+                            1.dp,
+                            if (badgeCount > 0) colors.text(0.20f) else colors.text(0.06f),
+                        ),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("reciters_filter_button"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = A5FeatherIcons.Sliders,
+                                contentDescription = bayaanString("home:filters.title"),
+                                tint = if (badgeCount > 0) colors.text else colors.text(0.70f),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            if (badgeCount > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(15.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.text),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        text = bayaanNumber(badgeCount),
+                                        style = type.style(9f, FontWeight.Bold),
+                                        color = colors.background,
+                                    )
+                                }
                             }
                         }
                     }
+
                 }
 
                 if (isTablet && loaded) {
-                    Spacer(modifier = Modifier.weight(1f))
                     Text(
                         text = bayaanPlural("home:browse.reciterCount", reciters.size.toLong()),
                         style = type.style(13f, FontWeight.Medium),
@@ -736,11 +819,11 @@ fun RecitersScreen(
             }
 
             // Reciters grid — symmetric margins, NO unauthorized AZJumpRail (A5B-V06)
-            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth().imePadding()) {
                 when {
                     !loaded -> {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(color = colors.readablePrimary)
+                            LoadingIndicator(color = colors.readablePrimary)
                         }
                     }
                     reciters.isEmpty() -> {
@@ -837,6 +920,7 @@ private fun QiraatFilterChip(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val chipShape = RoundedCornerShape(16.dp)
+    val focusManager = LocalFocusManager.current
     Box(
         modifier = Modifier
             .padding(horizontal = 2.dp)
@@ -847,7 +931,10 @@ private fun QiraatFilterChip(
                 color = if (selected) colors.text(0.20f) else colors.text(0.06f),
                 shape = chipShape,
             )
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(role = Role.Button) {
+                focusManager.clearFocus()
+                onClick()
+            }
             .semantics { semanticsSelected = selected },
     ) {
         Text(

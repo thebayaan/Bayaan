@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.Image
 import androidx.glance.ImageProvider
@@ -58,13 +57,13 @@ fun ShelfHeader(
                 Text(
                     text = title,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 14.widgetSp, fontWeight = FontWeight.Bold),
                 )
                 if (detail != null) {
                     Text(
                         text = "  ·  $detail",
                         maxLines = 1,
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.sp),
+                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.widgetSp),
                     )
                 }
             }
@@ -73,13 +72,13 @@ fun ShelfHeader(
                 Text(
                     text = title,
                     maxLines = 1,
-                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 15.sp, fontWeight = FontWeight.Bold),
+                    style = TextStyle(color = WidgetColors.WHITE, fontSize = 15.widgetSp, fontWeight = FontWeight.Bold),
                 )
                 if (detail != null) {
                     Text(
                         text = detail,
                         maxLines = 1,
-                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.sp),
+                        style = TextStyle(color = WidgetColors.SECONDARY, fontSize = 11.widgetSp),
                     )
                 }
             }
@@ -107,15 +106,15 @@ fun SurahTile(
         }
         if (caption != null && !(caption == surah?.name && surahCardShowsName(context, surah))) {
             Spacer(GlanceModifier.height(3.dp))
-            Text(
-                text = caption,
-                maxLines = 1,
+            WholeText(
+                context = context,
+                names = surahNames(caption),
+                widthDp = sizeDp.toFloat(),
+                maxSp = 10,
+                color = WidgetColors.SECONDARY,
+                fontWeight = FontWeight.Normal,
+                textAlign = TextAlign.Center,
                 modifier = GlanceModifier.width(sizeDp.dp),
-                style = TextStyle(
-                    color = WidgetColors.SECONDARY,
-                    fontSize = 10.sp,
-                    textAlign = TextAlign.Center,
-                ),
             )
         }
     }
@@ -138,7 +137,7 @@ fun ReciterSurahRow(
         Text(
             text = surah.name,
             maxLines = 1,
-            style = TextStyle(color = color, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+            style = TextStyle(color = color, fontSize = 13.widgetSp, fontWeight = FontWeight.Bold),
         )
         if (playing) {
             Spacer(GlanceModifier.width(5.dp))
@@ -170,7 +169,7 @@ fun ContentMessage(
             text = title,
             style = TextStyle(
                 color = WidgetColors.WHITE,
-                fontSize = 13.sp,
+                fontSize = 13.widgetSp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             ),
@@ -180,7 +179,7 @@ fun ContentMessage(
                 text = detail,
                 style = TextStyle(
                     color = WidgetColors.TERTIARY,
-                    fontSize = 11.sp,
+                    fontSize = 11.widgetSp,
                     textAlign = TextAlign.Center,
                 ),
             )

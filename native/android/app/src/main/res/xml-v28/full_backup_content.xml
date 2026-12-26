@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- As in res/xml, and a direct transfer to a new phone on Android 9 to 11 takes everything but what is unpacked
+     from the APK, like <device-transfer> in data_extraction_rules.xml. Android 8 does not know the flag and
+     would put all of it into the cloud backup. -->
+<full-backup-content>
+    <include domain="file" path="." requireFlags="deviceToDeviceTransfer" />
+    <exclude domain="file" path="bayaan_data/" />
+
+    <include domain="file" path="bayaan_user.db" />
+    <include domain="file" path="bayaan_user.db-wal" />
+    <include domain="file" path="androidx.appcompat.app.AppCompatDelegate.application_locales_record_file" />
+    <include domain="sharedpref" path="." />
+
+    <include domain="database" path="RKStorage" />
+    <include domain="file" path="SQLite/verse-annotations.db" />
+    <include domain="file" path="SQLite/verse-annotations.db-wal" />
+    <include domain="file" path="SQLite/playlists.db" />
+    <include domain="file" path="SQLite/playlists.db-wal" />
+    <include domain="file" path="SQLite/adhkar.db" />
+    <include domain="file" path="SQLite/adhkar.db-wal" />
+    <include domain="file" path="SQLite/uploads.db" />
+    <include domain="file" path="SQLite/uploads.db-wal" />
+    <include domain="file" path="SQLite/recitation-log.db" />
+    <include domain="file" path="SQLite/recitation-log.db-wal" />
+    <include domain="file" path="mmkv/" />
+    <exclude domain="file" path="mmkv/mushaf-layouts" />
+    <exclude domain="file" path="mmkv/mushaf-layouts.crc" />
+    <exclude domain="file" path="mmkv/mushaf-line-fits" />
+    <exclude domain="file" path="mmkv/mushaf-line-fits.crc" />
+</full-backup-content>

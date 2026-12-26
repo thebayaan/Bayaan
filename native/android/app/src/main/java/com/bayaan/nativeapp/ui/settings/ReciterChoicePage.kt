@@ -2,7 +2,6 @@ package com.bayaan.nativeapp.ui.settings
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +12,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -85,9 +86,9 @@ fun ReciterChoicePage(
     ) {
         Text(
             text = strings.get("settings:reciterChoice.subtitle"),
-            style = Bayaan.type.style(14f, FontWeight.Normal, lineHeight = 20f),
-            color = colors.text(0.65f),
-            modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp),
+            style = Bayaan.type.style(11.5f, FontWeight.Normal, lineHeight = 18f),
+            color = colors.textTertiary,
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         )
 
         SettingsSection(title = strings.get("settings:reciterChoice.preferenceHeader")) {
@@ -115,7 +116,8 @@ fun ReciterChoicePage(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 16.dp)
+                        .selectableGroup(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     RECITER_METHODS.forEach { option ->
@@ -124,7 +126,7 @@ fun ReciterChoicePage(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(SettingsTokens.CardRadiusPhone))
-                                .clickable(role = Role.RadioButton) {
+                                .selectable(selected = selected, role = Role.RadioButton) {
                                     bridge.update { it.copy(defaultReciterSelection = option.id) }
                                 }
                                 .testTag("reciter_choice_${option.id}"),
@@ -178,7 +180,9 @@ fun ReciterChoicePage(
                                         imageVector = SettingsVectors.CheckCircle,
                                         contentDescription = null,
                                         tint = colors.readablePrimaryIcon,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .testTag("reciter_choice_selected"),
                                     )
                                 }
                             }

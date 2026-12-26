@@ -23,6 +23,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,8 +34,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -52,18 +53,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiAllahNameHighlightOption
+import com.bayaan.core.ffi.FfiReadingThemePreviewContent
 import com.bayaan.core.ffi.FfiRewayahMeta
+import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.model.MushafRenderer
+import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.core.toAppModel
@@ -72,12 +81,21 @@ import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.AdaptiveActionSheet
 import com.bayaan.nativeapp.ui.components.AdaptiveSheetMetrics
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
+import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.components.TabletSheetPresentation
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.settings.AppearanceMode
+import com.bayaan.nativeapp.ui.settings.arabicLevelToScale
+import com.bayaan.nativeapp.ui.settings.arabicScaleToLevel
+import com.bayaan.nativeapp.ui.settings.resolveUnicodePreviewScript
+import com.bayaan.nativeapp.ui.settings.translationLevelToScale
+import com.bayaan.nativeapp.ui.settings.translationScaleToLevel
+import com.bayaan.nativeapp.ui.theme.DialogSystemBars
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
+import com.bayaan.nativeapp.ui.theme.windowDp
 
 /**
  * Exact 7-color canonical Tajweed gradient (`develop-ref/components/MushafSettingsContent.tsx:407-419`
@@ -94,9 +112,6 @@ private val TAJWEED_BAR_GRADIENT = listOf(
     Color(0xFF57CFFF),
     Color(0xFF0088C7),
 )
-
-private const val AN_NAS_PREVIEW_AR =
-    "قُلْ أَعُوذُ بِرَبِّ ٱلنَّاسِ ۝١ مَلِكِ ٱلنَّاسِ ۝٢ إِلَـٰهِ ٱلنَّاسِ ۝٣"
 
 /**
  * Exact `origin/develop` Android Mushaf Settings Bottom Sheet (`MushafSettingsContent.tsx`,
@@ -138,22 +153,31 @@ fun MushafSettingsSheet(
     onDismiss: () -> Unit,
     onSelectAppearanceMode: (AppearanceMode) -> Unit = {},
     isPlayerContext: Boolean = false,
-    recitationCheckMistakes: Boolean = true,
-    recitationMistakeHaptics: Boolean = true,
-    onSetRecitationCheckMistakes: (Boolean) -> Unit = {},
-    onSetRecitationMistakeHaptics: (Boolean) -> Unit = {},
+    onSetShowTransliteration: (Boolean) -> Unit = {},
+    onSetTransliterationFontScale: (Float) -> Unit = {},
+    recitationAvailable: Boolean = RecitationAvailability.isRecitationAvailable,
+    recitationModel: RecitationModelInfo? = null,
+    onRemoveRecitationModel: () -> Unit = {},
+    engine: BayaanEngine? = null,
 ) {
     val strings = LocalBayaanStrings.current
     val themeSpec = uiState.themeSpec
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val configuration = LocalConfiguration.current
-    val effectiveIsTablet = isTablet || AdaptiveSheetMetrics.isTabletWindow(
-        widthDp = configuration.screenWidthDp,
-        heightDp = configuration.screenHeightDp,
-    )
-    val screenHeightDp = configuration.screenHeightDp.dp
+    val effectiveIsTablet = isTablet || TabletLayout.isTablet(configuration)
+    val screenHeightDp = windowDp(configuration.screenHeightDp.toFloat())
     val maxSheetHeight = (screenHeightDp * 0.82f).coerceAtLeast(420.dp)
     val sheetShape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+
+    val context = LocalContext.current
+    val resolvedEngine = engine ?: (context.applicationContext as? BayaanApplication)?.nativeEngine?.engine
+    val repository = LocalBayaanRepository.current
+    val sheetData = rememberMushafSettingsData(
+        engine = resolvedEngine,
+        repository = repository,
+        rewayah = uiState.rewayah,
+        translationId = uiState.selectedTranslationIds.firstOrNull(),
+    )
 
     var showReadingThemeSubscreen by remember { mutableStateOf(false) }
     var rewayahAccordionExpanded by remember { mutableStateOf(false) }
@@ -164,20 +188,24 @@ fun MushafSettingsSheet(
         meta.id.toAppModel() == uiState.rewayah ||
             meta.slug.equals(uiState.rewayah.canonicalSlug, ignoreCase = true)
     }
-    val activeRewayahDisplayName = if (strings.isRtl) {
-        activeMeta?.nameArabic?.takeIf { it.isNotBlank() } ?: uiState.rewayah.arabicName
-    } else {
-        activeMeta?.nameEn?.takeIf { it.isNotBlank() } ?: uiState.rewayah.displayName
-    }
-    val activeRewayahShortLabel = if (strings.isRtl) {
-        uiState.rewayah.arabicName
-    } else {
-        uiState.rewayah.shortLabel
-    }
+    val activeRewayahDisplayName = strings.get(
+        "content:rewayah.long.${uiState.rewayah.canonicalSlug}",
+        fallback = if (strings.isRtl) {
+            activeMeta?.nameArabic?.takeIf { it.isNotBlank() } ?: uiState.rewayah.arabicName
+        } else {
+            activeMeta?.nameEn?.takeIf { it.isNotBlank() } ?: uiState.rewayah.displayName
+        },
+    )
+    val activeRewayahShortLabel = shortRewayahLabel(strings, uiState.rewayah)
 
     val sheetBody: @Composable (PaddingValues, Dp, Boolean) -> Unit = { listPadding, bodyMaxHeight, addNavBarsPadding ->
+        DialogSystemBars(isDark = themeSpec.isDark)
         if (showReadingThemeSubscreen) {
             ReadingThemeSubScreen(
+                rewayah = uiState.rewayah,
+                script = uiState.script,
+                previewContent = sheetData.themePreview,
+                isTablet = effectiveIsTablet,
                 themeSpec = themeSpec,
                 appearanceMode = uiState.appearanceMode,
                 catalog = uiState.themeCatalog,
@@ -212,34 +240,35 @@ fun MushafSettingsSheet(
                         )
                     }
 
-                    // 1. VIEW TYPE (Mushaf / List — exact `MushafSettingsContent.tsx:907-958`)
-                    item(key = "view_type") {
-                        SettingsSection(
-                            title = strings.get("settings:mushafSettings.viewTypeHeader", fallback = "View Type"),
-                            themeSpec = themeSpec,
-                        ) {
-                            SettingsGroupedCard(themeSpec = themeSpec) {
-                                RadioCheckIconRow(
-                                    label = strings.get("settings:mushafSettings.viewMushaf", fallback = "Mushaf"),
-                                    icon = BayaanMushafIcons.MushafPagePill,
-                                    selected = uiState.readingMode != MushafReadingMode.VERSE_BY_VERSE,
-                                    themeSpec = themeSpec,
-                                    onClick = { onSelectReadingMode(MushafReadingMode.CLASSIC_PAGE) },
-                                )
-                                HorizontalDivider(color = themeSpec.hairlineDivider)
-                                RadioCheckIconRow(
-                                    label = strings.get("settings:mushafSettings.viewList", fallback = "List"),
-                                    icon = BayaanMushafIcons.ListViewPill,
-                                    selected = uiState.readingMode == MushafReadingMode.VERSE_BY_VERSE,
-                                    themeSpec = themeSpec,
-                                    onClick = { onSelectReadingMode(MushafReadingMode.VERSE_BY_VERSE) },
-                                )
+                    // The player always lists verses, so it has no view type or scroll direction (`MushafSettingsContent.tsx:905`).
+                    if (!isPlayerContext) {
+                        // 1. VIEW TYPE (Mushaf / List — exact `MushafSettingsContent.tsx:907-958`)
+                        item(key = "view_type") {
+                            SettingsSection(
+                                title = strings.get("settings:mushafSettings.viewTypeHeader", fallback = "View Type"),
+                                themeSpec = themeSpec,
+                            ) {
+                                SettingsGroupedCard(themeSpec = themeSpec) {
+                                    RadioCheckIconRow(
+                                        label = strings.get("settings:mushafSettings.viewMushaf", fallback = "Mushaf"),
+                                        icon = BayaanMushafIcons.MushafPagePill,
+                                        selected = uiState.readingMode != MushafReadingMode.VERSE_BY_VERSE,
+                                        themeSpec = themeSpec,
+                                        onClick = { onSelectReadingMode(MushafReadingMode.CLASSIC_PAGE) },
+                                    )
+                                    HorizontalDivider(color = themeSpec.hairlineDivider)
+                                    RadioCheckIconRow(
+                                        label = strings.get("settings:mushafSettings.viewList", fallback = "List"),
+                                        icon = BayaanMushafIcons.ListViewPill,
+                                        selected = uiState.readingMode == MushafReadingMode.VERSE_BY_VERSE,
+                                        themeSpec = themeSpec,
+                                        onClick = { onSelectReadingMode(MushafReadingMode.VERSE_BY_VERSE) },
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    // 2. SCROLL DIRECTION (Horizontal / Vertical — `MushafSettingsContent.tsx:960-1011`)
-                    if (uiState.readingMode != MushafReadingMode.VERSE_BY_VERSE) {
+                        // 2. SCROLL DIRECTION (Horizontal / Vertical — both view types, `MushafSettingsContent.tsx:960-1011`)
                         item(key = "scroll_direction") {
                             SettingsSection(
                                 title = strings.get(
@@ -321,7 +350,7 @@ fun MushafSettingsSheet(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { showReadingThemeSubscreen = true }
+                                        .clickable(role = Role.Button) { showReadingThemeSubscreen = true }
                                         .padding(horizontal = 14.dp, vertical = 12.dp)
                                         .testTag("mushaf_settings_reading_theme_row"),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -337,7 +366,11 @@ fun MushafSettingsSheet(
                                         modifier = Modifier.weight(1f),
                                     )
                                     Icon(
-                                        imageVector = BayaanMushafIcons.ChevronRight,
+                                        imageVector = if (strings.isRtl) {
+                                            BayaanMushafIcons.ChevronLeft
+                                        } else {
+                                            BayaanMushafIcons.ChevronRight
+                                        },
                                         contentDescription = null,
                                         tint = themeSpec.text.copy(alpha = 0.20f),
                                         modifier = Modifier.size(18.dp),
@@ -357,7 +390,7 @@ fun MushafSettingsSheet(
                             themeSpec = themeSpec,
                         ) {
                             SettingsGroupedCard(themeSpec = themeSpec) {
-                                if (uiState.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
+                                if (!isPlayerContext && uiState.readingMode == MushafReadingMode.VERSE_BY_VERSE) {
                                     SettingsSwitchRow(
                                         title = strings.get(
                                             "settings:mushafSettings.wordByWord",
@@ -402,15 +435,69 @@ fun MushafSettingsSheet(
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     SettingsGroupedCard(themeSpec = themeSpec) {
-                                        FontScaleRow(
+                                        val level = arabicScaleToLevel(uiState.fontScale)
+                                        FontSizeRow(
                                             label = strings.get(
                                                 "settings:mushafSettings.arabicFontSize",
                                                 fallback = "Arabic Font Size",
                                             ),
-                                            scale = uiState.fontScale,
+                                            level = level,
                                             themeSpec = themeSpec,
-                                            onValueChange = onSetFontScale,
+                                            onLevelChange = { onSetFontScale(arabicLevelToScale(it)) },
+                                            tag = "mushaf_arabic_font_size",
                                         )
+                                        FontSizeSample(
+                                            text = sheetData.themePreview?.basmala,
+                                            level = level,
+                                            themeSpec = themeSpec,
+                                            fontFamily = rememberMushafFontFamily(
+                                                script = resolveUnicodePreviewScript(uiState.script),
+                                                rewayah = uiState.rewayah,
+                                            ),
+                                            isArabic = true,
+                                        )
+                                    }
+
+                                    // The transliteration spells Hafs; other rewayat have none.
+                                    if (isHafs) {
+                                        SettingsGroupedCard(themeSpec = themeSpec) {
+                                            SettingsSwitchRow(
+                                                title = strings.get(
+                                                    "settings:mushafSettings.transliteration",
+                                                    fallback = "Transliteration",
+                                                ),
+                                                subtitle = null,
+                                                checked = uiState.showTransliteration,
+                                                themeSpec = themeSpec,
+                                                onCheckedChange = onSetShowTransliteration,
+                                                modifier = Modifier.testTag("mushaf_list_transliteration"),
+                                            )
+                                            if (uiState.showTransliteration) {
+                                                val level = translationScaleToLevel(uiState.transliterationFontScale)
+                                                HorizontalDivider(color = themeSpec.hairlineDivider)
+                                                FontSizeRow(
+                                                    label = strings.get(
+                                                        "settings:mushafSettings.fontSize",
+                                                        fallback = "Font Size",
+                                                    ),
+                                                    accessibilityLabel = strings.get(
+                                                        "settings:mushafSettings.transliteration",
+                                                        fallback = "Transliteration",
+                                                    ),
+                                                    level = level,
+                                                    themeSpec = themeSpec,
+                                                    onLevelChange = {
+                                                        onSetTransliterationFontScale(translationLevelToScale(it))
+                                                    },
+                                                    tag = "mushaf_transliteration_font_size",
+                                                )
+                                                FontSizeSample(
+                                                    text = sheetData.sampleTransliteration,
+                                                    level = level,
+                                                    themeSpec = themeSpec,
+                                                )
+                                            }
+                                        }
                                     }
 
                                     SettingsGroupedCard(themeSpec = themeSpec) {
@@ -430,7 +517,11 @@ fun MushafSettingsSheet(
                                         if (uiState.showTranslationsInVerseMode &&
                                             uiState.availableTranslations.isNotEmpty()
                                         ) {
-                                            uiState.availableTranslations.take(6).forEach { ed: TranslationEdition ->
+                                            // An edition that is not on the phone has no text to show.
+                                            uiState.availableTranslations.filter {
+                                                it.identifier in sheetData.installedTranslationIds ||
+                                                    it.identifier in uiState.selectedTranslationIds
+                                            }.forEach { ed: TranslationEdition ->
                                                 HorizontalDivider(color = themeSpec.hairlineDivider)
                                                 val active = uiState.selectedTranslationIds.contains(ed.identifier)
                                                 CheckOptionRow(
@@ -444,14 +535,25 @@ fun MushafSettingsSheet(
                                         }
                                         if (uiState.showTranslationsInVerseMode) {
                                             HorizontalDivider(color = themeSpec.hairlineDivider)
-                                            FontScaleRow(
+                                            val level = translationScaleToLevel(uiState.translationFontScale)
+                                            FontSizeRow(
                                                 label = strings.get(
                                                     "settings:mushafSettings.fontSize",
                                                     fallback = "Font Size",
                                                 ),
-                                                scale = uiState.translationFontScale,
+                                                accessibilityLabel = strings.get(
+                                                    "settings:mushafSettings.translation",
+                                                    fallback = "Translation",
+                                                ),
+                                                level = level,
                                                 themeSpec = themeSpec,
-                                                onValueChange = onSetTranslationFontScale,
+                                                onLevelChange = { onSetTranslationFontScale(translationLevelToScale(it)) },
+                                                tag = "mushaf_translation_font_size",
+                                            )
+                                            FontSizeSample(
+                                                text = sheetData.sampleTranslation,
+                                                level = level,
+                                                themeSpec = themeSpec,
                                             )
                                         }
                                     }
@@ -524,13 +626,9 @@ fun MushafSettingsSheet(
                                         ),
                                         checked = allahEnabled,
                                         themeSpec = themeSpec,
+                                        // Switching it back on restores the colour chosen last.
                                         onCheckedChange = { on ->
-                                            if (on) {
-                                                val defaultKey = uiState.allahNameHighlightOptions.firstOrNull()?.key ?: "gold"
-                                                onSelectAllahNameColor(defaultKey)
-                                            } else {
-                                                onSelectAllahNameColor(null)
-                                            }
+                                            onSelectAllahNameColor(if (on) uiState.lastAllahNameColorKey else null)
                                         },
                                     )
                                     if (allahEnabled && uiState.allahNameHighlightOptions.isNotEmpty()) {
@@ -564,7 +662,7 @@ fun MushafSettingsSheet(
                     }
 
                     // 8b. RECITATION SECTION (strictly gated by RecitationAvailability — hidden on Android Release & in Player context; `MushafSettingsContent.tsx:1326`)
-                    if (RecitationAvailability.isMushafRecitationSettingsVisible(isPlayerContext = isPlayerContext)) {
+                    if (RecitationAvailability.isMushafRecitationSettingsVisible(isPlayerContext, recitationAvailable)) {
                         item(key = "recitation_section") {
                             SettingsSection(
                                 title = strings.get(
@@ -574,34 +672,13 @@ fun MushafSettingsSheet(
                                 themeSpec = themeSpec,
                                 modifier = Modifier.testTag("mushaf_settings_recitation_section"),
                             ) {
-                                SettingsGroupedCard(themeSpec = themeSpec) {
-                                    SettingsSwitchRow(
-                                        title = strings.get(
-                                            "settings:mushafSettings.recitation.checkLabel",
-                                            fallback = "Check mistakes",
-                                        ),
-                                        subtitle = strings.get(
-                                            "settings:mushafSettings.recitation.checkHelper",
-                                            fallback = "Flags missed, added, or misread words while reciting.",
-                                        ),
-                                        checked = recitationCheckMistakes,
-                                        themeSpec = themeSpec,
-                                        onCheckedChange = onSetRecitationCheckMistakes,
-                                    )
-                                    if (recitationCheckMistakes) {
-                                        HorizontalDivider(color = themeSpec.hairlineDivider)
-                                        SettingsSwitchRow(
-                                            title = strings.get(
-                                                "settings:mushafSettings.recitation.hapticsLabel",
-                                                fallback = "Mistake haptics",
-                                            ),
-                                            subtitle = null,
-                                            checked = recitationMistakeHaptics,
-                                            themeSpec = themeSpec,
-                                            onCheckedChange = onSetRecitationMistakeHaptics,
-                                        )
-                                    }
-                                }
+                                MushafRecitationSettings(
+                                    engine = resolvedEngine,
+                                    repository = repository,
+                                    model = recitationModel,
+                                    onRemoveModel = onRemoveRecitationModel,
+                                    themeSpec = themeSpec,
+                                )
                             }
                         }
                     }
@@ -619,9 +696,13 @@ fun MushafSettingsSheet(
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .alpha(if (isHafs) 1f else 0.50f)
-                                            .clickable(enabled = isHafs) {
-                                                onSetTajweedEnabled(!uiState.tajweedEnabled)
-                                            }
+                                            .toggleable(
+                                                value = uiState.tajweedEnabled && isHafs,
+                                                enabled = isHafs,
+                                                role = Role.Switch,
+                                                onValueChange = { onSetTajweedEnabled(!uiState.tajweedEnabled) },
+                                            )
+                                            .testTag("mushaf_tajweed_toggle")
                                             .padding(horizontal = 14.dp, vertical = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -700,30 +781,23 @@ fun MushafSettingsSheet(
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 if (!isHafs) {
-                                    val usesSilah = uiState.rewayah == RewayahId.BAZZI ||
-                                        uiState.rewayah == RewayahId.QUNBUL ||
-                                        uiState.rewayah == RewayahId.QALUN
                                     SettingsGroupedCard(themeSpec = themeSpec) {
                                         SettingsSwitchRow(
                                             title = strings.get(
                                                 "settings:mushafSettings.showDifferences",
                                                 fallback = "Show Differences",
                                             ),
-                                            subtitle = if (usesSilah) {
-                                                strings.get(
-                                                    "settings:mushafSettings.legendV2.summary.wordsAndSilah",
-                                                    fallback = "Tints words that read differently from Hafs and colors silah marks.",
-                                                )
-                                            } else {
-                                                strings.get(
-                                                    "settings:mushafSettings.legendV2.summary.words",
-                                                    fallback = "Tints words that read differently from Hafs.",
-                                                )
-                                            },
+                                            // Every bundled difference file marks silah as well as words.
+                                            subtitle = strings.get(
+                                                "settings:mushafSettings.legendV2.summary.wordsAndSilah",
+                                                fallback = "Tints words that read differently from Hafs and colors silah marks.",
+                                            ),
                                             checked = uiState.showRewayahDiffs,
                                             themeSpec = themeSpec,
                                             onCheckedChange = onSetShowRewayahDiffs,
                                         )
+                                        HorizontalDivider(color = themeSpec.hairlineDivider)
+                                        RewayahDiffLegend(themeSpec = themeSpec)
                                     }
                                 }
 
@@ -757,10 +831,23 @@ fun MushafSettingsSheet(
 
                                 // Collapsed RewayahAccordion matching RewayahAccordion.tsx
                                 SettingsGroupedCard(themeSpec = themeSpec) {
+                                    val accordionLabel = strings.format(
+                                        if (rewayahAccordionExpanded) {
+                                            "settings:mushafSettings.rewayahCollapseLabel"
+                                        } else {
+                                            "settings:mushafSettings.rewayahExpandLabel"
+                                        },
+                                        mapOf("name" to activeRewayahDisplayName),
+                                        fallback = "Rewayah: $activeRewayahDisplayName",
+                                    )
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .clickable { rewayahAccordionExpanded = !rewayahAccordionExpanded }
+                                            .clickable(role = Role.Button) {
+                                                rewayahAccordionExpanded = !rewayahAccordionExpanded
+                                            }
+                                            .semantics { contentDescription = accordionLabel }
+                                            .testTag("mushaf_rewayah_accordion")
                                             .padding(horizontal = 14.dp, vertical = 13.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -773,7 +860,7 @@ fun MushafSettingsSheet(
                                                 ).uppercase(),
                                                 fontSize = 10.sp,
                                                 fontWeight = FontWeight.SemiBold,
-                                                letterSpacing = 0.6.sp,
+                                                letterSpacing = if (strings.allowsLetterSpacing) 0.6.sp else 0.sp,
                                                 color = themeSpec.sectionLabelColor,
                                             )
                                             Spacer(modifier = Modifier.height(2.dp))
@@ -806,16 +893,22 @@ fun MushafSettingsSheet(
                                                 }
                                             entries.forEach { (rew, meta) ->
                                                 HorizontalDivider(color = themeSpec.hairlineDivider)
-                                                val title = if (strings.isRtl) {
-                                                    meta?.nameArabic?.takeIf { it.isNotBlank() } ?: rew.arabicName
-                                                } else {
-                                                    meta?.nameEn?.takeIf { it.isNotBlank() } ?: rew.displayName
-                                                }
-                                                val subtitle = if (strings.isRtl) {
-                                                    meta?.qariArabic?.takeIf { it.isNotBlank() }
-                                                } else {
-                                                    meta?.qariEn?.takeIf { it.isNotBlank() }
-                                                }
+                                                val title = strings.get(
+                                                    "content:rewayah.long.${rew.canonicalSlug}",
+                                                    fallback = if (strings.isRtl) {
+                                                        meta?.nameArabic?.takeIf { it.isNotBlank() } ?: rew.arabicName
+                                                    } else {
+                                                        meta?.nameEn?.takeIf { it.isNotBlank() } ?: rew.displayName
+                                                    },
+                                                )
+                                                val subtitle = strings.get(
+                                                    "content:rewayah.description.${rew.canonicalSlug}",
+                                                    fallback = if (strings.isRtl) {
+                                                        meta?.qariArabic.orEmpty()
+                                                    } else {
+                                                        meta?.qariEn.orEmpty()
+                                                    },
+                                                )
                                                 RadioCircleRow(
                                                     title = title,
                                                     subtitle = subtitle,
@@ -828,6 +921,10 @@ fun MushafSettingsSheet(
                                                     },
                                                 )
                                             }
+                                            UnavailableRewayat(
+                                                entries = sheetData.unavailableRewayat,
+                                                themeSpec = themeSpec,
+                                            )
                                         }
                                     }
                                 }
@@ -927,6 +1024,10 @@ fun MushafSettingsSheet(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ReadingThemeSubScreen(
+    rewayah: RewayahId,
+    script: MushafScript,
+    previewContent: FfiReadingThemePreviewContent?,
+    isTablet: Boolean,
     themeSpec: ReadingThemeSpec,
     appearanceMode: AppearanceMode,
     catalog: ReadingThemeCatalog,
@@ -944,8 +1045,6 @@ private fun ReadingThemeSubScreen(
     val displayedThemes = remember(catalog, themeSpec.isDark) {
         if (themeSpec.isDark) catalog.darkThemes else catalog.lightThemes
     }
-    val activeThemeDisplayName = strings.get(themeSpec.nameKey, fallback = themeSpec.name)
-
     LazyColumn(
         modifier = Modifier
             .fillMaxWidth()
@@ -966,7 +1065,7 @@ private fun ReadingThemeSubScreen(
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = BayaanMushafIcons.ChevronLeft,
+                        imageVector = if (strings.isRtl) BayaanMushafIcons.ChevronRight else BayaanMushafIcons.ChevronLeft,
                         contentDescription = strings.get("common:actions.back", fallback = "Back"),
                         tint = themeSpec.text,
                         modifier = Modifier.size(20.dp),
@@ -984,44 +1083,13 @@ private fun ReadingThemeSubScreen(
 
         // Miniature Surah An-Nas Preview
         item(key = "theme_preview") {
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = themeSpec.background,
-                border = BorderStroke(1.dp, themeSpec.text.copy(alpha = 0.12f)),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 20.dp, vertical = 22.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Text(
-                        text = "سُورَةُ النَّاسِ",
-                        fontFamily = scheherazadeFont,
-                        fontSize = 16.sp,
-                        color = themeSpec.textSecondary,
-                    )
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                        Text(
-                            text = AN_NAS_PREVIEW_AR,
-                            fontFamily = scheherazadeFont,
-                            fontSize = 22.sp,
-                            lineHeight = 38.sp,
-                            color = themeSpec.text,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                    Text(
-                        text = activeThemeDisplayName,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = themeSpec.textSecondary,
-                    )
-                }
-            }
+            ReadingThemePreview(
+                content = previewContent,
+                rewayah = rewayah,
+                script = script,
+                themeSpec = themeSpec,
+                isTablet = isTablet,
+            )
         }
 
         // Disclosure + Persisted System | Light | Dark Segmented Control (`ReadingThemeContent.tsx:207-210`)
@@ -1052,12 +1120,14 @@ private fun ReadingThemeSubScreen(
                     ).forEach { (mode, label) ->
                         val selected = appearanceMode == mode
                         Surface(
+                            selected = selected,
                             onClick = { onSelectAppearanceMode(mode) },
                             shape = RoundedCornerShape(8.dp),
                             color = if (selected) themeSpec.background else Color.Transparent,
                             shadowElevation = if (selected) 1.dp else 0.dp,
                             modifier = Modifier
                                 .weight(1f)
+                                .semantics { role = Role.RadioButton }
                                 .testTag("appearance_mode_${mode.name.lowercase()}"),
                         ) {
                             Text(
@@ -1094,7 +1164,7 @@ private fun ReadingThemeSubScreen(
                                 color = if (selected) themeSpec.text else themeSpec.text.copy(alpha = 0.14f),
                                 shape = RoundedCornerShape(12.dp),
                             )
-                            .clickable { onSelectTheme(spec) }
+                            .selectable(selected = selected, role = Role.RadioButton) { onSelectTheme(spec) }
                             .padding(horizontal = 4.dp, vertical = 6.dp)
                             .testTag("theme_chip_${spec.id}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1106,6 +1176,7 @@ private fun ReadingThemeSubScreen(
                             fontSize = 18.sp,
                             color = spec.text,
                             textAlign = TextAlign.Center,
+                            modifier = Modifier.clearAndSetSemantics {},
                         )
                         Text(
                             text = chipName,
@@ -1151,7 +1222,7 @@ private fun SettingsSection(
 }
 
 @Composable
-private fun SettingsGroupedCard(
+internal fun SettingsGroupedCard(
     themeSpec: ReadingThemeSpec,
     content: @Composable () -> Unit,
 ) {
@@ -1183,7 +1254,7 @@ private fun RadioCheckIconRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1231,7 +1302,7 @@ private fun RadioCircleRow(
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (enabled) 1f else 0.45f)
-            .clickable(enabled = enabled, onClick = onClick)
+            .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -1348,17 +1419,18 @@ private fun TajweedGradientTogglePill(
 }
 
 @Composable
-private fun SettingsSwitchRow(
+internal fun SettingsSwitchRow(
     title: String,
     subtitle: String?,
     checked: Boolean,
     themeSpec: ReadingThemeSpec,
     onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1381,7 +1453,7 @@ private fun SettingsSwitchRow(
         Spacer(modifier = Modifier.width(12.dp))
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = themeSpec.pageBg,
                 checkedTrackColor = themeSpec.text,
@@ -1404,7 +1476,7 @@ private fun CheckOptionRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = { onClick() })
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -1442,15 +1514,18 @@ private fun AllahColorSwatchesRow(
     themeSpec: ReadingThemeSpec,
     onSelect: (String?) -> Unit,
 ) {
+    val strings = LocalBayaanStrings.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .selectableGroup()
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         options.forEach { opt ->
             val selected = opt.key.equals(activeKey, ignoreCase = true)
+            val label = strings.get("content:allahHighlight.${opt.key.lowercase()}", fallback = opt.label)
             val swatch = Color(if (themeSpec.isDark) opt.darkArgb.toInt() else opt.lightArgb.toInt())
             Box(
                 modifier = Modifier
@@ -1461,7 +1536,8 @@ private fun AllahColorSwatchesRow(
                         color = if (selected) themeSpec.text else themeSpec.text.copy(alpha = 0.22f),
                         shape = CircleShape,
                     )
-                    .clickable { onSelect(opt.key) }
+                    .selectable(selected = selected, role = Role.RadioButton) { onSelect(opt.key) }
+                    .semantics { contentDescription = label }
                     .padding(4.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1473,50 +1549,6 @@ private fun AllahColorSwatchesRow(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun FontScaleRow(
-    label: String,
-    scale: Float,
-    themeSpec: ReadingThemeSpec,
-    onValueChange: (Float) -> Unit,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = label,
-                fontSize = 13.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = themeSpec.text,
-            )
-            Text(
-                text = "${(scale * 100).toInt()}%",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = themeSpec.textSecondary,
-            )
-        }
-        Slider(
-            value = scale.coerceIn(0.75f, 1.8f),
-            onValueChange = onValueChange,
-            valueRange = 0.75f..1.8f,
-            colors = SliderDefaults.colors(
-                thumbColor = themeSpec.text,
-                activeTrackColor = themeSpec.text,
-                inactiveTrackColor = themeSpec.text.copy(alpha = 0.16f),
-            ),
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

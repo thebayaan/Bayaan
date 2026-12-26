@@ -5,73 +5,6 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Exact iPad Player Metrics (`tablet/playerMetrics.ts` 1:1)
-
-/// Unscaled point metrics for the iPad full player (`audio_contract_reference.json:825-840`):
-/// - `medium (< 900pt)`: single reading column + floating `TransportCard` at bottom.
-/// - `expanded (900..<1280pt)` & `large (>= 1280pt)`: leading `NowPlayingColumn` + trailing switchable pane.
-public enum TabletPlayerMetrics {
-    public static let expandedMinWidth: CGFloat = 900
-    public static let largeMinWidth: CGFloat = 1280
-    public static let readingColumnMax: CGFloat = 680
-    public static let artMax: CGFloat = 420
-    public static let columnChromeHeight: CGFloat = 420
-    public static let topBarHeight: CGFloat = 52
-    public static let wrapToolsBelowWidth: CGFloat = 500
-
-    public static func pageMargin(windowWidth: CGFloat) -> CGFloat {
-        if windowWidth >= largeMinWidth { return 40 }
-        return windowWidth >= expandedMinWidth ? 32 : 24
-    }
-
-    public static func nowPlayingColumnWidth(windowWidth: CGFloat) -> CGFloat {
-        (min(520, max(380, windowWidth * 0.4))).rounded()
-    }
-
-    public static func nowPlayingArtSize(
-        columnWidth: CGFloat,
-        margin: CGFloat,
-        windowHeight: CGFloat
-    ) -> CGFloat {
-        floor(max(0, min(columnWidth - 2 * margin, artMax, windowHeight - columnChromeHeight)))
-    }
-
-    public static func artworkCornerRadius(size: CGFloat) -> CGFloat {
-        min(20, max(8, size * 0.06))
-    }
-}
-
-/// Switchable trailing pane in `TabletPlayerLayout` (`PlayerParts.tsx:53`).
-public enum TabletPlayerPane: String, CaseIterable, Hashable, Sendable, Identifiable {
-    case text
-    case queue
-    case reciters
-
-    public var id: String { rawValue }
-
-    public var title: String {
-        switch self {
-        case .text: return "Text"
-        case .queue: return "Queue"
-        case .reciters: return "Reciters"
-        }
-    }
-
-    public func localizedTitle(
-        engine: (any BayaanEngineProtocol)? = nil,
-        language: LanguageCode
-    ) -> String {
-        switch self {
-        case .text:
-            return BayaanPlayerStudyL10n.t("player:panes.text", engine: engine, language: language, en: "Text", ar: "النص")
-        case .queue:
-            return BayaanPlayerStudyL10n.t("player:panes.queue", engine: engine, language: language, en: "Queue", ar: "قائمة الانتظار")
-        case .reciters:
-            return BayaanPlayerStudyL10n.t("player:panes.reciters", engine: engine, language: language, en: "Reciters", ar: "القرّاء")
-        }
-    }
-}
-
 // MARK: - iPad Full Player Layout (`TabletPlayerLayout.tsx` 1:1)
 
 /// Production iPad split / stacked player layout matching `TabletPlayerLayout.tsx`,
@@ -86,6 +19,7 @@ public struct TabletPlayerLayout: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
     public let engine: any BayaanEngineProtocol
@@ -105,6 +39,10 @@ public struct TabletPlayerLayout: View {
     public let onOpenVerseStudy: (VerseSelectionPayload) -> Void
     public let onGoToReciter: ((String) -> Void)?
     public let onDismiss: (() -> Void)?
+    /// Vertical translation of a drag down that closes the player under the finger.
+    public let onInteractiveDragChanged: ((CGFloat) -> Void)?
+    /// Vertical translation and velocity (pt/s) at the end of that drag.
+    public let onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)?
     public let activeTranslationIds: [String]
     public let tajweedEnabled: Bool
 
@@ -113,6 +51,16 @@ public struct TabletPlayerLayout: View {
     @State private var selectedReciterRewayahId: String?
     @State private var showAmbientPopover: Bool = false
     @State private var showDisplayPopover: Bool = false
+    @State private var didLongPressRepeat = false
+    /// Measured, as the card grows with the text size; starts at its height at the default size.
+    @State private var transportCardHeight: CGFloat = 220
+    @State private var isColumnAtTop = true
+    @State private var dismissDragPhase: DismissDragPhase = .undecided
+    @GestureState private var isDismissDragging = false
+
+    private enum DismissDragPhase {
+        case undecided, following, rejected
+    }
 
     public init(
         player: BayaanAudioPlayer,
@@ -134,6 +82,8 @@ public struct TabletPlayerLayout: View {
         onOpenVerseStudy: @escaping (VerseSelectionPayload) -> Void,
         onGoToReciter: ((String) -> Void)? = nil,
         onDismiss: (() -> Void)? = nil,
+        onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
+        onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
         activeTranslationIds: [String] = ["saheeh"],
         tajweedEnabled: Bool = false
     ) {
@@ -156,6 +106,8 @@ public struct TabletPlayerLayout: View {
         self.onOpenVerseStudy = onOpenVerseStudy
         self.onGoToReciter = onGoToReciter
         self.onDismiss = onDismiss
+        self.onInteractiveDragChanged = onInteractiveDragChanged
+        self.onInteractiveDragEnded = onInteractiveDragEnded
         self.activeTranslationIds = activeTranslationIds
         self.tajweedEnabled = tajweedEnabled
     }
@@ -164,13 +116,17 @@ public struct TabletPlayerLayout: View {
         BayaanPlayerStudyL10n.t(key, engine: engine, language: language, en: en, ar: ar)
     }
 
+    private var shownTrack: AudioTrack? {
+        FullPlayerView.shownTrack(of: player, uploads: uploadStore)
+    }
+
     private var supportsSurahControls: Bool {
-        guard let track = player.currentTrackSummary else { return false }
+        guard let track = shownTrack else { return false }
         return track.surah != nil && track.source != .adhkar
     }
 
     private var hasReciter: Bool {
-        supportsSurahControls && !(player.currentTrackSummary?.reciterId ?? "").isEmpty
+        supportsSurahControls && !(shownTrack?.reciterId ?? "").isEmpty
     }
 
     private var resolvedPane: TabletPlayerPane {
@@ -203,7 +159,7 @@ public struct TabletPlayerLayout: View {
 
     public var body: some View {
         ZStack(alignment: .bottom) {
-            theme.background
+            theme.readingSurface.background
                 .ignoresSafeArea()
 
             // Single stable HStack tree across the 900pt threshold:
@@ -226,6 +182,11 @@ public struct TabletPlayerLayout: View {
             if !expanded {
                 floatingTransportCard
                     .frame(width: floatingCardWidth)
+                    .onGeometryChange(for: CGFloat.self) { geo in
+                        geo.size.height
+                    } action: { newHeight in
+                        transportCardHeight = newHeight
+                    }
                     .padding(.bottom, pageMargin)
             }
 
@@ -238,12 +199,54 @@ public struct TabletPlayerLayout: View {
                 Spacer()
             }
         }
+        .onChange(of: isDismissDragging) { _, dragging in
+            // A drag the system cancels never reaches `onEnded`.
+            if !dragging { endDismissDrag(translationY: 0, velocityY: 0) }
+        }
+        .onChange(of: [shownTrack?.reciterId, shownTrack?.rewayahId]) {
+            // The pane follows a new recitation (`TabletPlayerReciterColumn.tsx`).
+            selectedReciterRewayahId = nil
+        }
+    }
+
+    // MARK: - Drag Down to Close (`usePlayerDismissGesture`)
+
+    /// The first movement decides: a drag that starts sideways, as on the scrubber, never closes the player.
+    static func isDismissDrag(_ translation: CGSize) -> Bool {
+        translation.height > 0 && translation.height > abs(translation.width)
+    }
+
+    /// Global coordinates, because the player moves with the finger.
+    private func dismissDrag(canStart: Bool = true) -> some Gesture {
+        DragGesture(minimumDistance: 16, coordinateSpace: .global)
+            .updating($isDismissDragging) { _, state, _ in
+                state = true
+            }
+            .onChanged { value in
+                var phase = dismissDragPhase
+                if phase == .undecided {
+                    phase = canStart && Self.isDismissDrag(value.translation) ? .following : .rejected
+                    dismissDragPhase = phase
+                }
+                guard phase == .following else { return }
+                onInteractiveDragChanged?(value.translation.height)
+            }
+            .onEnded { value in
+                endDismissDrag(translationY: value.translation.height, velocityY: value.velocity.height)
+            }
+    }
+
+    private func endDismissDrag(translationY: CGFloat, velocityY: CGFloat) {
+        let wasFollowing = dismissDragPhase == .following
+        dismissDragPhase = .undecided
+        if wasFollowing { onInteractiveDragEnded?(translationY, velocityY) }
     }
 
     // MARK: - Trailing Switchable Pane Container (Preserved Across 900pt Breakpoint)
 
     private var paneContainer: some View {
-        let bottomClearance: CGFloat = expanded ? 28 : 230
+        // The player surface ignores the safe area, so the home indicator (20pt on iPad) is kept clear here.
+        let bottomClearance: CGFloat = expanded ? 20 : transportCardHeight + pageMargin
 
         return VStack(spacing: 0) {
             // 52pt Top Bar: [CloseButton if medium] | [PaneSwitcher] | [ReadingTools if Text]
@@ -269,6 +272,9 @@ public struct TabletPlayerLayout: View {
             .frame(height: TabletPlayerMetrics.topBarHeight)
             .padding(.horizontal, pageMargin)
             .padding(.top, 6)
+            .contentShape(Rectangle())
+            .highPriorityGesture(dismissDrag())
+            .accessibilityElement(children: .contain)
 
             // Pane Body capped to 680pt reading column (`READING_COLUMN_MAX`)
             Group {
@@ -279,10 +285,11 @@ public struct TabletPlayerLayout: View {
                     PlayerQueueListView(
                         player: player,
                         topInset: 8,
-                        bottomInset: bottomClearance,
+                        bottomInset: bottomClearance + 24,
                         showPlayed: $showPlayedInQueue,
                         onGoToReciter: onGoToReciter
                     )
+                    .environment(\.bayaanTheme, theme.readingSurface)
                     .frame(maxWidth: TabletPlayerMetrics.readingColumnMax)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .reciters:
@@ -351,8 +358,10 @@ public struct TabletPlayerLayout: View {
                     Text(pane.localizedTitle(engine: engine, language: language))
                         .font(BayaanFont.ui(size: 14.5, weight: .semibold, language: language))
                         .foregroundStyle(isSelected ? theme.text : theme.textSecondary)
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 16)
-                        .frame(height: 30)
+                        .frame(minHeight: 30)
                         .background(
                             isSelected ? theme.background : Color.clear,
                             in: Capsule()
@@ -365,12 +374,14 @@ public struct TabletPlayerLayout: View {
             }
         }
         .padding(3)
-        .frame(height: 36)
+        .frame(minHeight: 36)
         .background(theme.text.opacity(0.06), in: Capsule())
+        // Beyond this the three names no longer fit beside the buttons of the bar.
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private var readingTools: some View {
-        let followAvail = supportsSurahControls && player.isFollowAlongAvailable
+        let followAvail = supportsSurahControls && isFollowAlongSupported
         let followLocked = followAvail && player.followAlongEnabled && !followAlongUserScrolled
 
         return HStack(spacing: 8) {
@@ -418,17 +429,47 @@ public struct TabletPlayerLayout: View {
 
     // MARK: - Leading `NowPlayingColumn` (>= 900pt)
 
+    /// `nil` when there is no page to open, as for an upload tagged with the user's own reciter.
+    private var openableReciterId: String? {
+        guard hasReciter, onGoToReciter != nil,
+              let track = shownTrack,
+              let reciterId = track.reciterId
+        else { return nil }
+        if track.id.hasPrefix("upload-"), (try? engine.reciter(id: reciterId)) == nil { return nil }
+        return reciterId
+    }
+
+    private func goToCurrentReciter() {
+        guard let reciterId = openableReciterId else { return }
+        onGoToReciter?(reciterId)
+    }
+
     private var nowPlayingColumn: some View {
-        let track = player.currentTrackSummary
+        let track = shownTrack
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let resolvedChip = rewayahChipLabel(for: track)
         let canSwitchReciter = supportsSurahControls
+        let canOpenReciter = openableReciterId != nil
         let displayTitle = track.map {
             BayaanPlayerStudyL10n.localizedTrackTitle($0, engine: engine, language: language)
         } ?? tr("common:status.empty", en: "Nothing here yet", ar: "لا يوجد شيء هنا بعد")
         let displayArtist = track.map {
             BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language)
         } ?? tr("sheets:selectReciter.title", en: "Select Reciter", ar: "اختيار القارئ")
+        let artworkLabel = BayaanPlayerStudyL10n.tWith(
+            "player:a11y.nowPlaying",
+            params: [
+                TranslationParam(key: "title", value: displayTitle),
+                TranslationParam(key: "artist", value: displayArtist),
+            ],
+            engine: engine,
+            language: language,
+            en: "{{title}}, {{artist}}",
+            ar: "{{title}}، {{artist}}"
+        )
+        let openReciterHint = canOpenReciter
+            ? tr("player:a11y.openReciter", en: "Opens the reciter's profile", ar: "يفتح صفحة القارئ")
+            : ""
 
         return VStack(spacing: 0) {
             HStack {
@@ -438,6 +479,13 @@ public struct TabletPlayerLayout: View {
             .frame(height: TabletPlayerMetrics.topBarHeight)
             .padding(.horizontal, pageMargin)
             .padding(.top, 6)
+            // Behind the button: a gesture of the bar itself gave its only button the bar's whole width
+            // for VoiceOver and everything else that taps the middle of a control.
+            .background {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(dismissDrag())
+            }
 
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -445,12 +493,7 @@ public struct TabletPlayerLayout: View {
 
                     if artSize >= 96 {
                         Button {
-                            guard supportsSurahControls,
-                                  let rid = track?.reciterId,
-                                  !rid.isEmpty,
-                                  let goToReciter = onGoToReciter
-                            else { return }
-                            goToReciter(rid)
+                            goToCurrentReciter()
                         } label: {
                             PlayerReciterArtwork(
                                 track: track,
@@ -464,7 +507,9 @@ public struct TabletPlayerLayout: View {
                             )
                         }
                         .buttonStyle(.plain)
-                        .disabled(!supportsSurahControls || (track?.reciterId ?? "").isEmpty || onGoToReciter == nil)
+                        .disabled(!canOpenReciter)
+                        .accessibilityLabel(artworkLabel)
+                        .accessibilityHint(openReciterHint)
                         .frame(maxWidth: .infinity)
                         .padding(.bottom, 22)
                     }
@@ -478,8 +523,7 @@ public struct TabletPlayerLayout: View {
                                 .lineLimit(2)
 
                             Button {
-                                guard canSwitchReciter else { return }
-                                onOpenReciterSwitcher()
+                                goToCurrentReciter()
                             } label: {
                                 Text(displayArtist)
                                     .font(BayaanFont.ui(size: 15, weight: .medium, language: language))
@@ -487,8 +531,9 @@ public struct TabletPlayerLayout: View {
                                     .lineLimit(1)
                             }
                             .buttonStyle(.plain)
-                            .disabled(!canSwitchReciter)
-                            .accessibilityIdentifier("player_reciter_switcher_button")
+                            .disabled(!canOpenReciter)
+                            .accessibilityHint(openReciterHint)
+                            .accessibilityIdentifier("player_reciter_name_button")
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -512,6 +557,7 @@ public struct TabletPlayerLayout: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(!canSwitchReciter)
+                        .accessibilityIdentifier("player_reciter_switcher_button")
                         .padding(.top, 8)
                     }
 
@@ -542,14 +588,22 @@ public struct TabletPlayerLayout: View {
                 }
                 .padding(.horizontal, pageMargin)
                 .frame(minHeight: max(360, windowSize.height - TabletPlayerMetrics.topBarHeight - 36))
+                .onGeometryChange(for: Bool.self) { geo in
+                    geo.frame(in: .scrollView).minY > -1
+                } action: { atTop in
+                    isColumnAtTop = atTop
+                }
             }
+            // Pulled down from its top, the column closes the player instead of bouncing.
+            .scrollDisabled(dismissDragPhase == .following)
+            .simultaneousGesture(dismissDrag(canStart: isColumnAtTop))
         }
     }
 
     // MARK: - Floating `TransportCard` (< 900pt Medium Tablet)
 
     private var floatingTransportCard: some View {
-        let track = player.currentTrackSummary
+        let track = shownTrack
         let isLoved = track.map { player.isTrackLoved($0.id) } ?? false
         let chip = rewayahChipLabel(for: track)
         let canSwitchReciter = supportsSurahControls
@@ -574,12 +628,7 @@ public struct TabletPlayerLayout: View {
         return VStack(spacing: 8) {
             HStack(spacing: 12) {
                 Button {
-                    guard supportsSurahControls,
-                          let rid = track?.reciterId,
-                          !rid.isEmpty,
-                          let goToReciter = onGoToReciter
-                    else { return }
-                    goToReciter(rid)
+                    goToCurrentReciter()
                 } label: {
                     HStack(spacing: 12) {
                         PlayerReciterArtwork(track: track, size: 64, cornerRadius: 10)
@@ -603,8 +652,11 @@ public struct TabletPlayerLayout: View {
                 loveCircleButton(isLoved: isLoved)
                 moreOptionsCircleButton
             }
+            // High priority so that a drag cancels the button it started on.
+            .highPriorityGesture(dismissDrag())
 
             scrubberView
+                .simultaneousGesture(dismissDrag())
 
             if wrapTools {
                 VStack(spacing: 8) {
@@ -621,6 +673,8 @@ public struct TabletPlayerLayout: View {
                         }
                     }
                 }
+                .contentShape(Rectangle())
+                .highPriorityGesture(dismissDrag())
             } else {
                 HStack(spacing: 8) {
                     HStack(spacing: 8) {
@@ -635,6 +689,8 @@ public struct TabletPlayerLayout: View {
                         ambientToolControl
                     }
                 }
+                .contentShape(Rectangle())
+                .highPriorityGesture(dismissDrag())
             }
         }
         .padding(.horizontal, 16)
@@ -808,6 +864,11 @@ public struct TabletPlayerLayout: View {
         let allowRepeatStudio = supportsSurahControls
 
         return Button {
+            // The button also fires when the finger lifts after a long press.
+            guard !didLongPressRepeat else {
+                didLongPressRepeat = false
+                return
+            }
             player.cycleRepeatMode()
         } label: {
             BayaanIconView(
@@ -820,13 +881,17 @@ public struct TabletPlayerLayout: View {
             .contentShape(Rectangle())
         }
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                guard allowRepeatStudio else { return }
-                onOpenRepeatStudio()
-            }
+            LongPressGesture(minimumDuration: 0.45)
+                .onChanged { _ in didLongPressRepeat = false }
+                .onEnded { _ in
+                    guard allowRepeatStudio else { return }
+                    didLongPressRepeat = true
+                    onOpenRepeatStudio()
+                }
         )
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
+        .accessibilityValue(FullPlayerView.repeatModeValue(player.currentRepeatMode, engine: engine, language: language))
         .accessibilityHint(
             allowRepeatStudio
                 ? tr("sheets:repeat.title", en: "Repeat Settings", ar: "إعدادات التكرار")
@@ -852,7 +917,7 @@ public struct TabletPlayerLayout: View {
     }
 
     private var ambientToolControl: some View {
-        let hasSelectedSound = player.ambientMixer.isMasterEnabled || player.ambientMixer.preferredTrack != nil
+        let hasSelectedSound = player.ambientMixer.selectedTrack != nil
         return tabletToolButton(
             selected: hasSelectedSound,
             accessibilityLabel: tr("player:a11y.ambient", en: "Ambient sounds", ar: "أصوات محيطة"),
@@ -870,7 +935,7 @@ public struct TabletPlayerLayout: View {
                     player.isActivelyPlaying || player.currentPlaybackStatus == .loading
                 }
             )
-            .frame(width: 380, height: hasSelectedSound ? 410 : 320)
+            .frame(width: 380)
             .background(theme.background)
             .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
             .environment(\.bayaanLanguage, language)
@@ -939,11 +1004,19 @@ public struct TabletPlayerLayout: View {
         }
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier(identifier)
     }
 
+    /// The catalogue's flag as well as loaded timings (`useFollowAlong.ts`).
+    private var isFollowAlongSupported: Bool {
+        guard player.currentSurahMapping?.mode != .disabled else { return false }
+        return player.isFollowAlongAvailable
+            || FullPlayerView.hasFollowAlongTimings(track: shownTrack, engine: engine)
+    }
+
     private func handleFollowAlongTap() {
-        if !player.isFollowAlongAvailable {
+        if !isFollowAlongSupported {
             onOpenFollowAlongExplainer()
             return
         }
@@ -958,6 +1031,7 @@ public struct TabletPlayerLayout: View {
     private func rewayahChipLabel(for track: AudioTrack?) -> String? {
         guard let track, track.surah != nil, track.source != .adhkar else { return nil }
         let resolved = player.resolvedRewayah(for: track)
+        guard PlayerTrackMetadataHelper.namesRewayah(resolved) else { return nil }
         return PlayerTrackMetadataHelper.tabletRewayahChip(
             shortLabel: resolved.shortLabel,
             track: track,
@@ -965,877 +1039,5 @@ public struct TabletPlayerLayout: View {
             rewayah: resolved.rewayah,
             language: language
         )
-    }
-}
-
-// MARK: - Embedded iPad Reciters Pane (`TabletPlayerReciterColumn`)
-
-private struct TabletPlayerReciterPane: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    let player: BayaanAudioPlayer
-    let engine: any BayaanEngineProtocol
-    @Binding var selectedRewayahId: String?
-    let bottomInset: CGFloat
-    let onOpenAllReciters: () -> Void
-
-    private var activeReciter: CatalogReciter? {
-        guard let reciterId = player.currentTrackSummary?.reciterId, !reciterId.isEmpty else {
-            return nil
-        }
-        return (try? engine.reciter(id: reciterId)) ?? nil
-    }
-
-    private var resolvedStream: CatalogRewayatStream? {
-        guard let reciter = activeReciter else { return nil }
-        if let selectedRewayahId, let match = reciter.rewayat.first(where: { $0.id == selectedRewayahId }) {
-            return match
-        }
-        if let trackRewayah = player.currentTrackSummary?.rewayahId,
-           let match = reciter.rewayat.first(where: { $0.id == trackRewayah }) {
-            return match
-        }
-        return reciter.rewayat.first
-    }
-
-    var body: some View {
-        let surahs = engine.surahs()
-        let activeSurahId = player.currentTrackSummary?.surah
-        let reciterTitle: String = activeReciter.map { M5Formatting.reciterDisplayName($0, language: language) }
-            ?? player.currentTrackSummary.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
-            ?? BayaanPlayerStudyL10n.t("common:terms.reciter", engine: engine, language: language, en: "Reciter", ar: "القارئ")
-        let switchReciterLabel = BayaanPlayerStudyL10n.t(
-            "reader:playerBar.changeReciterButton",
-            engine: engine,
-            language: language,
-            en: "Change Reciter",
-            ar: "تغيير القارئ"
-        )
-
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(reciterTitle)
-                            .font(BayaanFont.ui(size: 20, weight: .bold, language: language))
-                            .foregroundStyle(theme.text)
-                        if let reciter = activeReciter {
-                            Text(
-                                BayaanPlayerStudyL10n.tPlural(
-                                    "player:reciterProfile.rewayatCount",
-                                    count: reciter.rewayat.count,
-                                    engine: engine,
-                                    language: language,
-                                    enOne: "{{count}} rewayah",
-                                    enOther: "{{count}} rewayat",
-                                    arOne: "رواية واحدة",
-                                    arTwo: "روايتان",
-                                    arFew: "{{count}} روايات",
-                                    arMany: "{{count}} رواية",
-                                    arOther: "{{count}} رواية"
-                                )
-                            )
-                            .font(BayaanFont.ui(size: 13, weight: .medium, language: language))
-                            .foregroundStyle(theme.textSecondary)
-                        }
-                    }
-                    Spacer()
-                    Button(switchReciterLabel) {
-                        onOpenAllReciters()
-                    }
-                    .font(BayaanFont.ui(size: 13.5, weight: .semibold, language: language))
-                    .foregroundStyle(theme.readableAccent())
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 7)
-                    .background(theme.readableAccent().opacity(0.12), in: Capsule())
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("tablet_reciter_switch_button")
-                }
-
-                if let reciter = activeReciter, reciter.rewayat.count > 1 {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(reciter.rewayat, id: \.id) { rw in
-                                let selected = resolvedStream?.id == rw.id
-                                Button {
-                                    selectedRewayahId = rw.id
-                                } label: {
-                                    Text(BayaanPlayerStudyL10n.localizedStreamName(rw, engine: engine, language: language))
-                                        .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                        .foregroundStyle(selected ? theme.background : theme.text)
-                                        .padding(.horizontal, 14)
-                                        .padding(.vertical, 8)
-                                        .background(
-                                            selected ? theme.text : theme.text.opacity(0.06),
-                                            in: Capsule()
-                                        )
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
-
-                LazyVStack(spacing: 6) {
-                    ForEach(surahs) { surah in
-                        let isCurrent = activeSurahId == surah.id
-                        let versesLabel = BayaanPlayerStudyL10n.tPlural(
-                            "home:surahItem.verses",
-                            count: Int(surah.versesCount),
-                            engine: engine,
-                            language: language,
-                            enOne: "{{count}} verse",
-                            enOther: "{{count}} verses",
-                            arOne: "آية واحدة",
-                            arTwo: "آيتان",
-                            arFew: "{{count}} آيات",
-                            arMany: "{{count}} آية",
-                            arOther: "{{count}} آية"
-                        )
-                        let revelationLabel = surah.revelationPlace == .makkah
-                            ? BayaanPlayerStudyL10n.t("common:revelation.Makkah", engine: engine, language: language, en: "Meccan", ar: "مكية")
-                            : BayaanPlayerStudyL10n.t("common:revelation.Madinah", engine: engine, language: language, en: "Medinan", ar: "مدنية")
-                        let rowSubtitle = language == .ar
-                            ? "\(revelationLabel) · \(versesLabel)"
-                            : "\(surah.translatedNameEnglish) · \(versesLabel)"
-
-                        Button {
-                            if let reciter = activeReciter, let stream = resolvedStream {
-                                player.playSurah(
-                                    surah,
-                                    reciterId: reciter.id,
-                                    reciterName: M5Formatting.reciterDisplayName(reciter, engine: engine, language: language),
-                                    rewayahId: stream.id,
-                                    audioBaseUrl: stream.serverUrl,
-                                    rewayahSubtitle: stream.displayName
-                                )
-                            } else {
-                                player.playSurah(surah)
-                            }
-                        } label: {
-                            HStack(spacing: 12) {
-                                Text(ListeningFormatting.localizeDigits("\(surah.id)", language: language))
-                                    .font(BayaanFont.ui(size: 13, weight: .semibold, language: language))
-                                    .foregroundStyle(isCurrent ? theme.readableAccent() : theme.textSecondary)
-                                    .frame(width: 30)
-
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(M5Formatting.surahDisplayName(surah, language: language))
-                                        .font(BayaanFont.ui(size: 15, weight: isCurrent ? .bold : .semibold, language: language))
-                                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text)
-                                    Text(rowSubtitle)
-                                        .font(BayaanFont.ui(size: 12, weight: .regular, language: language))
-                                        .foregroundStyle(theme.textSecondary)
-                                }
-
-                                Spacer()
-
-                                if language != .ar {
-                                    Text(surah.nameArabic)
-                                        .font(BayaanFont.quranArabic(size: 18))
-                                        .foregroundStyle(isCurrent ? theme.readableAccent() : theme.text.opacity(0.85))
-                                }
-                            }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 10)
-                            .background(
-                                isCurrent ? theme.readableAccent().opacity(0.10) : theme.text.opacity(0.03),
-                                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
-                            )
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-            }
-            .padding(.horizontal, 16)
-            .padding(.top, 12)
-            .padding(.bottom, bottomInset + 20)
-        }
-    }
-}
-
-// MARK: - Shared Artwork & Forced-LTR ±15s Seek Glyph
-
-public struct PlayerReciterArtwork: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    public let track: AudioTrack?
-    public let size: CGFloat
-    public let cornerRadius: CGFloat
-
-    public init(track: AudioTrack?, size: CGFloat, cornerRadius: CGFloat) {
-        self.track = track
-        self.size = size
-        self.cornerRadius = cornerRadius
-    }
-
-    private var isUploadWithoutArtwork: Bool {
-        guard let track else { return false }
-        return track.source != .adhkar
-            && track.localPath != nil
-            && (track.artworkUrl?.isEmpty ?? true)
-            && (track.reciterId?.isEmpty ?? true)
-    }
-
-    private var isAdhkarWithoutArtwork: Bool {
-        guard let track else { return false }
-        return track.source == .adhkar && (track.artworkUrl?.isEmpty ?? true)
-    }
-
-    public var body: some View {
-        let palette = SurahMeshPalettes.palette(forSurah: Int(track?.surah ?? 1))
-        let targetPx: Int = {
-            let scaled = max(150, min(960, Int((size * 3).rounded())))
-            return scaled == 360 ? 364 : scaled
-        }()
-
-        ZStack {
-            if isUploadWithoutArtwork {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(theme.groupedCardColor)
-                BayaanIconView(.microphone, size: size * 0.36, color: theme.textSecondary)
-            } else if isAdhkarWithoutArtwork {
-                SurahGradientMesh(palette: palette, isDark: theme.isDarkMode, intensity: 1.5)
-                Image(systemName: "hands.sparkles")
-                    .font(.system(size: max(18, size * 0.34), weight: .regular))
-                    .foregroundStyle(theme.text.opacity(0.85))
-            } else if let artist = track?.artist, !artist.isEmpty {
-                BayaanAsyncReciterPortraitView(
-                    artistName: artist,
-                    artworkUrl: track?.artworkUrl,
-                    maxPixelSize: targetPx
-                ) {
-                    fallbackArt(palette: palette)
-                }
-            } else if let urlStr = track?.artworkUrl, let url = URL(string: urlStr) {
-                AsyncImage(url: url) { phase in
-                    switch phase {
-                    case .success(let img):
-                        img.resizable().scaledToFill()
-                    default:
-                        fallbackArt(palette: palette)
-                    }
-                }
-            } else {
-                fallbackArt(palette: palette)
-            }
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-    }
-
-    private func fallbackArt(palette: BayaanMeshPalette) -> some View {
-        let artist = track?.artist ?? BayaanPlayerStudyL10n.appName(language: language)
-        let initials = artist
-            .split(separator: " ")
-            .prefix(2)
-            .compactMap(\.first)
-            .map(String.init)
-            .joined()
-        return ZStack {
-            SurahGradientMesh(palette: palette, isDark: theme.isDarkMode, intensity: 1.7)
-            Text(initials.isEmpty ? (language == .ar ? "ب" : "B") : initials)
-                .font(BayaanFont.ui(size: max(13, size * 0.24), weight: .bold, language: language))
-                .foregroundStyle(theme.text.opacity(0.85))
-        }
-    }
-}
-
-public struct PlayerSeekBadgeGlyph: View {
-    public let forward: Bool
-    public let color: Color
-    public let language: LanguageCode
-    public let isTablet: Bool
-
-    public init(
-        forward: Bool,
-        color: Color,
-        language: LanguageCode,
-        isTablet: Bool = false
-    ) {
-        self.forward = forward
-        self.color = color
-        self.language = language
-        self.isTablet = isTablet
-    }
-
-    public var body: some View {
-        // Exact `Controls.tsx:226-255` (phone: @ms(24) icon + tightly nested @ms(14)/@ms(13) bold "15")
-        // and `PlayerParts.tsx:648-666` (tablet: 26pt icon + tucked 12pt bold "15" centered in 30x30 box).
-        let iconSize: CGFloat = isTablet ? 26 : BayaanScale.ms(24)
-        let labelFontSize: CGFloat = isTablet ? 12 : BayaanScale.ms(forward ? 14 : 13)
-        let strokeWidth: CGFloat = iconSize * 0.02
-
-        if isTablet {
-            ZStack(alignment: forward ? .bottomTrailing : .bottomLeading) {
-                PlayerSeekArrowShape(forward: forward)
-                    .fill(color)
-                    .overlay(
-                        PlayerSeekArrowShape(forward: forward)
-                            .stroke(color, lineWidth: strokeWidth)
-                    )
-                    .frame(width: iconSize, height: iconSize)
-
-                Text(ListeningFormatting.localizeDigits("15", language: language))
-                    .font(BayaanFont.ui(size: labelFontSize, weight: .bold, language: language))
-                    .foregroundStyle(color)
-                    .offset(x: forward ? 0.5 : -0.5, y: 0.5)
-            }
-            .frame(width: iconSize, height: iconSize)
-            .frame(width: 30, height: 30)
-            .environment(\.layoutDirection, .leftToRight)
-        } else {
-            ZStack(alignment: forward ? .bottomTrailing : .bottomLeading) {
-                PlayerSeekArrowShape(forward: forward)
-                    .fill(color)
-                    .overlay(
-                        PlayerSeekArrowShape(forward: forward)
-                            .stroke(color, lineWidth: strokeWidth)
-                    )
-                    .frame(width: iconSize, height: iconSize)
-
-                Text(ListeningFormatting.localizeDigits("15", language: language))
-                    .font(.system(size: labelFontSize, weight: .bold))
-                    .foregroundStyle(color)
-                    .offset(x: forward ? 0.5 : -0.5, y: 1.0)
-            }
-            .frame(width: iconSize, height: iconSize)
-            .padding(.horizontal, BayaanScale.ms(1))
-            .environment(\.layoutDirection, .leftToRight)
-        }
-    }
-}
-
-/// Isolated leaf scrubber view driven directly by `player.timeClock` via `CALayer` + `UILabel`
-/// on iOS (`CATransaction.setDisableActions(true)`) so 5.5 Hz playback updates produce ZERO
-/// SwiftUI layout invalidations and ZERO interference with open iOS 26 native `UIMenu` popovers.
-private struct TabletLiveScrubberView: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    let player: BayaanAudioPlayer
-
-    var body: some View {
-        #if os(iOS)
-        BayaanNativeScrubberRepresentable(
-            player: player,
-            primaryColor: UIColor(theme.text),
-            secondaryColor: UIColor(theme.textSecondary),
-            language: language,
-            labelsOnTop: false,
-            labelFontSize: 13
-        )
-        .frame(height: 48)
-        #else
-        BayaanFallbackScrubberView(player: player, labelsOnTop: false, labelFontSize: 13)
-        #endif
-    }
-}
-
-#if os(iOS)
-internal struct BayaanNativeScrubberRepresentable: UIViewRepresentable {
-    let player: BayaanAudioPlayer
-    let primaryColor: UIColor
-    let secondaryColor: UIColor
-    let language: LanguageCode
-    let labelsOnTop: Bool
-    let labelFontSize: CGFloat
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(player: player)
-    }
-
-    func makeUIView(context: Context) -> BayaanNativeScrubberUIView {
-        let view = BayaanNativeScrubberUIView(
-            labelsOnTop: labelsOnTop,
-            labelFontSize: labelFontSize
-        )
-        view.applyStyle(
-            primaryColor: primaryColor,
-            secondaryColor: secondaryColor,
-            language: language
-        )
-        view.onSeekCommit = { [weak player] targetMs in
-            player?.dispatch(.seekTo(positionMs: targetMs))
-        }
-        view.onStepForward = { [weak player] in
-            player?.skipForward15()
-        }
-        view.onStepBackward = { [weak player] in
-            player?.skipBackward15()
-        }
-        context.coordinator.attach(to: view)
-        return view
-    }
-
-    func updateUIView(_ uiView: BayaanNativeScrubberUIView, context: Context) {
-        uiView.applyStyle(
-            primaryColor: primaryColor,
-            secondaryColor: secondaryColor,
-            language: language
-        )
-        context.coordinator.rebindIfNeeded(player: player, view: uiView)
-    }
-
-    @MainActor
-    final class Coordinator {
-        private weak var player: BayaanAudioPlayer?
-        private weak var view: BayaanNativeScrubberUIView?
-        private var observerToken: UUID?
-
-        init(player: BayaanAudioPlayer) {
-            self.player = player
-        }
-
-        func attach(to view: BayaanNativeScrubberUIView) {
-            self.view = view
-            bind()
-        }
-
-        func rebindIfNeeded(player: BayaanAudioPlayer, view: BayaanNativeScrubberUIView) {
-            if self.player !== player || self.view !== view || observerToken == nil {
-                detach()
-                self.player = player
-                self.view = view
-                bind()
-            }
-        }
-
-        private func bind() {
-            guard let player, let view else { return }
-            observerToken = player.timeClock.addObserver { [weak view] posMs, durMs in
-                view?.updateTime(positionMs: posMs, durationMs: durMs)
-            }
-        }
-
-        private func detach() {
-            if let token = observerToken {
-                player?.timeClock.removeObserver(token)
-                observerToken = nil
-            }
-        }
-
-        deinit {
-            if let token = observerToken, let player {
-                Task { @MainActor in
-                    player.timeClock.removeObserver(token)
-                }
-            }
-        }
-    }
-}
-
-@MainActor
-internal final class BayaanNativeScrubberUIView: UIView {
-    private let labelsOnTop: Bool
-    private let labelFontSize: CGFloat
-
-    private let trackContainer = UIView()
-    private let trackBgLayer = CALayer()
-    private let trackFillLayer = CALayer()
-    private let thumbLayer = CALayer()
-
-    private let elapsedLabel = UILabel()
-    private let remainingLabel = UILabel()
-
-    private var primaryColor: UIColor = .label
-    private var secondaryColor: UIColor = .secondaryLabel
-    private var language: LanguageCode = .en
-
-    private var durationMs: UInt64 = 0
-    private var livePositionMs: UInt64 = 0
-    private var isScrubbing: Bool = false
-    private var scrubPositionMs: UInt64 = 0
-    private var lastRenderedElapsedSec: UInt64 = UInt64.max
-    private var lastRenderedRemainingSec: UInt64 = UInt64.max
-
-    var onSeekCommit: ((UInt64) -> Void)?
-    var onStepForward: (() -> Void)?
-    var onStepBackward: (() -> Void)?
-
-    init(labelsOnTop: Bool, labelFontSize: CGFloat) {
-        self.labelsOnTop = labelsOnTop
-        self.labelFontSize = labelFontSize
-        super.init(frame: .zero)
-        semanticContentAttribute = .forceLeftToRight
-        isOpaque = false
-        backgroundColor = .clear
-
-        trackContainer.semanticContentAttribute = .forceLeftToRight
-        trackContainer.backgroundColor = .clear
-        trackContainer.isAccessibilityElement = true
-        trackContainer.accessibilityIdentifier = "player_scrubber"
-        trackContainer.accessibilityLabel = "Playback Position"
-        trackContainer.accessibilityTraits = .adjustable
-        addSubview(trackContainer)
-
-        trackContainer.layer.addSublayer(trackBgLayer)
-        trackContainer.layer.addSublayer(trackFillLayer)
-        thumbLayer.shadowColor = UIColor.black.cgColor
-        thumbLayer.shadowOpacity = 0.18
-        thumbLayer.shadowRadius = 2
-        thumbLayer.shadowOffset = CGSize(width: 0, height: 1)
-        trackContainer.layer.addSublayer(thumbLayer)
-
-        let monoFont = UIFont.monospacedDigitSystemFont(
-            ofSize: labelFontSize,
-            weight: labelsOnTop ? .regular : .medium
-        )
-        elapsedLabel.font = monoFont
-        elapsedLabel.textAlignment = .left
-        elapsedLabel.isAccessibilityElement = false
-        addSubview(elapsedLabel)
-
-        remainingLabel.font = monoFont
-        remainingLabel.textAlignment = .right
-        remainingLabel.isAccessibilityElement = false
-        addSubview(remainingLabel)
-
-        let pan = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
-        trackContainer.addGestureRecognizer(pan)
-
-        let tap = UITapGestureRecognizer(target: self, action: #selector(handleTap(_:)))
-        trackContainer.addGestureRecognizer(tap)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-
-    override var intrinsicContentSize: CGSize {
-        CGSize(width: UIView.noIntrinsicMetric, height: labelsOnTop ? (16 + BayaanScale.ms(4) + 40) : 48)
-    }
-
-    func applyStyle(primaryColor: UIColor, secondaryColor: UIColor, language: LanguageCode) {
-        let langChanged = self.language != language
-        self.primaryColor = primaryColor
-        self.secondaryColor = secondaryColor
-        self.language = language
-        trackContainer.accessibilityLabel = language == .ar ? "موضع التشغيل" : "Playback Position"
-
-        elapsedLabel.textColor = primaryColor
-        remainingLabel.textColor = secondaryColor
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackBgLayer.backgroundColor = primaryColor.withAlphaComponent(labelsOnTop ? 0.30 : 0.20).cgColor
-        trackFillLayer.backgroundColor = primaryColor.cgColor
-        thumbLayer.backgroundColor = primaryColor.cgColor
-        CATransaction.commit()
-        if langChanged {
-            lastRenderedElapsedSec = UInt64.max
-            lastRenderedRemainingSec = UInt64.max
-            refreshLabels(force: true)
-        }
-    }
-
-    func updateTime(positionMs: UInt64, durationMs: UInt64) {
-        self.durationMs = durationMs
-        self.livePositionMs = positionMs
-        if !isScrubbing {
-            layoutTrackLayers()
-            refreshLabels(force: false)
-        }
-    }
-
-    override func layoutSubviews() {
-        super.layoutSubviews()
-        let w = bounds.width
-        let h = bounds.height
-
-        if labelsOnTop {
-            // Exact `ProgressBar.tsx:98-109`: timeContainer (`~16pt` + `marginBottom: @ms(4)`) + `slider height: 40`
-            let labelHeight: CGFloat = 16
-            let labelGap: CGFloat = BayaanScale.ms(4)
-            let trackHeight: CGFloat = max(24, h - labelHeight - labelGap)
-            elapsedLabel.frame = CGRect(x: 0, y: 0, width: w * 0.5, height: labelHeight)
-            remainingLabel.frame = CGRect(x: w * 0.5, y: 0, width: w * 0.5, height: labelHeight)
-            trackContainer.frame = CGRect(x: 0, y: labelHeight + labelGap, width: w, height: trackHeight)
-        } else {
-            let labelHeight: CGFloat = 18
-            let trackHeight: CGFloat = max(24, h - labelHeight - 2)
-            trackContainer.frame = CGRect(x: 0, y: 0, width: w, height: trackHeight)
-            elapsedLabel.frame = CGRect(x: 0, y: trackHeight + 2, width: w * 0.5, height: labelHeight)
-            remainingLabel.frame = CGRect(x: w * 0.5, y: trackHeight + 2, width: w * 0.5, height: labelHeight)
-        }
-
-        layoutTrackLayers()
-        refreshLabels(force: lastRenderedElapsedSec == UInt64.max)
-    }
-
-    private func layoutTrackLayers() {
-        let w = trackContainer.bounds.width
-        let h = trackContainer.bounds.height
-        guard w > 0, h > 0 else { return }
-
-        let currentMs = isScrubbing ? scrubPositionMs : livePositionMs
-        let progress: CGFloat = durationMs > 0
-            ? min(1.0, max(0.0, CGFloat(currentMs) / CGFloat(durationMs)))
-            : 0.0
-        let barHeight: CGFloat = isScrubbing ? 7.0 : 6.0
-        let thumbDiameter: CGFloat = 16
-        let usableWidth = max(1, w - thumbDiameter)
-        let thumbCenterX = (thumbDiameter / 2) + usableWidth * progress
-        let fillWidth: CGFloat = isScrubbing
-            ? thumbCenterX
-            : (progress > 0 ? max(barHeight, w * progress) : 0)
-        let midY = h / 2
-
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        trackBgLayer.frame = CGRect(x: 0, y: midY - barHeight / 2, width: w, height: barHeight)
-        trackBgLayer.cornerRadius = barHeight / 2
-
-        trackFillLayer.frame = CGRect(
-            x: 0,
-            y: midY - barHeight / 2,
-            width: fillWidth,
-            height: barHeight
-        )
-        trackFillLayer.cornerRadius = barHeight / 2
-        trackFillLayer.opacity = fillWidth > 0 ? 1.0 : 0.0
-
-        thumbLayer.frame = CGRect(
-            x: thumbCenterX - thumbDiameter / 2,
-            y: midY - thumbDiameter / 2,
-            width: thumbDiameter,
-            height: thumbDiameter
-        )
-        thumbLayer.cornerRadius = thumbDiameter / 2
-        // Hide scrubber thumb when idle (`ProgressBar.tsx:84` & `PlayerParts.tsx:236`)
-        thumbLayer.opacity = isScrubbing ? 1.0 : 0.0
-        CATransaction.commit()
-    }
-
-    private func refreshLabels(force: Bool) {
-        let currentMs = isScrubbing ? scrubPositionMs : livePositionMs
-        let remainingMs = durationMs > currentMs ? durationMs - currentMs : 0
-        let curSec = currentMs / 1000
-        let remSec = remainingMs / 1000
-        if force || curSec != lastRenderedElapsedSec {
-            lastRenderedElapsedSec = curSec
-            let text = ListeningFormatting.formatDuration(ms: currentMs, language: language)
-            elapsedLabel.text = text
-            trackContainer.accessibilityValue = text
-        }
-        if force || remSec != lastRenderedRemainingSec {
-            lastRenderedRemainingSec = remSec
-            let prefix = labelsOnTop ? "- " : "-"
-            remainingLabel.text = prefix + ListeningFormatting.formatDuration(ms: remainingMs, language: language)
-        }
-    }
-
-    private func targetMs(forPointX x: CGFloat) -> UInt64 {
-        let w = max(1, trackContainer.bounds.width)
-        let ratio = min(1.0, max(0.0, Double(x / w)))
-        return UInt64((ratio * Double(durationMs)).rounded())
-    }
-
-    @objc private func handleTap(_ gesture: UITapGestureRecognizer) {
-        guard durationMs > 0 else { return }
-        let target = targetMs(forPointX: gesture.location(in: trackContainer).x)
-        livePositionMs = target
-        layoutTrackLayers()
-        refreshLabels(force: true)
-        onSeekCommit?(target)
-    }
-
-    @objc private func handlePan(_ gesture: UIPanGestureRecognizer) {
-        guard durationMs > 0 else { return }
-        let target = targetMs(forPointX: gesture.location(in: trackContainer).x)
-        switch gesture.state {
-        case .began, .changed:
-            isScrubbing = true
-            scrubPositionMs = target
-            layoutTrackLayers()
-            refreshLabels(force: true)
-        case .ended, .cancelled, .failed:
-            scrubPositionMs = target
-            livePositionMs = target
-            isScrubbing = false
-            layoutTrackLayers()
-            refreshLabels(force: true)
-            onSeekCommit?(target)
-        default:
-            break
-        }
-    }
-
-    override func accessibilityIncrement() {
-        onStepForward?()
-    }
-
-    override func accessibilityDecrement() {
-        onStepBackward?()
-    }
-}
-#endif
-
-internal struct BayaanFallbackScrubberView: View {
-    @Environment(\.bayaanTheme) private var theme
-    @Environment(\.bayaanLanguage) private var language
-
-    let player: BayaanAudioPlayer
-    let labelsOnTop: Bool
-    let labelFontSize: CGFloat
-
-    @State private var isScrubbing: Bool = false
-    @State private var scrubPositionMs: Double = 0
-
-    var body: some View {
-        let durMs = max(player.timeClock.durationMs, player.effectiveDurationMs)
-        let dur = max(1.0, Double(durMs))
-        let currentMs = isScrubbing ? UInt64(max(0, scrubPositionMs)) : player.timeClock.positionMs
-        let remainingMs = durMs > currentMs ? durMs - currentMs : 0
-
-        VStack(spacing: 2) {
-            if labelsOnTop {
-                labelsRow(currentMs: currentMs, remainingMs: remainingMs)
-            }
-            Slider(
-                value: Binding(
-                    get: { isScrubbing ? scrubPositionMs : Double(player.timeClock.positionMs) },
-                    set: { newVal in
-                        isScrubbing = true
-                        scrubPositionMs = newVal
-                    }
-                ),
-                in: 0...dur,
-                onEditingChanged: { editing in
-                    if !editing {
-                        player.dispatch(.seekTo(positionMs: UInt64(max(0, scrubPositionMs))))
-                        isScrubbing = false
-                    }
-                }
-            )
-            .tint(theme.text)
-            .accessibilityLabel(language == .ar ? "موضع التشغيل" : "Playback Position")
-            .accessibilityIdentifier("player_scrubber")
-
-            if !labelsOnTop {
-                labelsRow(currentMs: currentMs, remainingMs: remainingMs)
-            }
-        }
-        .environment(\.layoutDirection, .leftToRight)
-    }
-
-    private func labelsRow(currentMs: UInt64, remainingMs: UInt64) -> some View {
-        HStack {
-            Text(ListeningFormatting.formatDuration(ms: currentMs, language: language))
-                .foregroundStyle(theme.text)
-            Spacer()
-            Text((labelsOnTop ? "- " : "-") + ListeningFormatting.formatDuration(ms: remainingMs, language: language))
-                .foregroundStyle(theme.textSecondary)
-        }
-        .font(BayaanFont.ui(size: labelFontSize, weight: labelsOnTop ? .semibold : .medium, language: language))
-        .monospacedDigit()
-    }
-}
-
-/// Isolated trailing Quran text pane so word/verse follow-along updates (`activeVerseKey`,
-/// `currentMappedAyah`, `currentWordSegment`, `isInBasmalaIntro`) invalidate ONLY the right-hand
-/// Quran column without rebuilding `TabletPlayerLayout` or open native iPad `UIMenu` popovers.
-private struct TabletTextPaneView: View {
-    let player: BayaanAudioPlayer
-    let engine: any BayaanEngineProtocol
-    let showTranslation: Bool
-    let showWordByWord: Bool
-    let arabicFontSize: CGFloat
-    let activeTranslationIds: [String]
-    let tajweedEnabled: Bool
-    let bottomInset: CGFloat
-    @Binding var followAlongUserScrolled: Bool
-    let onEditUploadDetails: (() -> Void)?
-    let onOpenVerseStudy: (VerseSelectionPayload) -> Void
-
-    private var activeVerseKeySet: Set<String> {
-        if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
-            return Set(mapped.hafsKeys)
-        }
-        if let key = player.activeVerseKey {
-            return [key.keyString]
-        }
-        return []
-    }
-
-    private var activeUnitKeySet: Set<String> {
-        Set(player.currentMappedAyah?.unitKeys ?? [])
-    }
-
-    private var resolvedTrackRewayah: RewayahId {
-        player.resolvedRewayah(for: player.currentTrackSummary).rewayah
-    }
-
-    var body: some View {
-        let track = player.currentTrackSummary
-        let isUntaggedUpload = (
-            track?.localPath != nil
-            && track?.surah == nil
-            && track?.id.hasPrefix("upload-") == true
-            && track?.source != .adhkar
-        )
-        let isAdhkarOrNonSurah = (track?.source == .adhkar) || (track != nil && track?.surah == nil && !isUntaggedUpload)
-
-        if isUntaggedUpload, let track {
-            PlayerUploadPlaceholderView(
-                track: track,
-                engine: engine,
-                onEditDetails: onEditUploadDetails
-            )
-            .padding(.bottom, bottomInset)
-        } else if isAdhkarOrNonSurah, let track {
-            PlayerAdhkarNowPlayingView(
-                track: track,
-                engine: engine,
-                topInset: 12,
-                bottomInset: bottomInset
-            )
-            .frame(maxWidth: TabletPlayerMetrics.readingColumnMax)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let currentSurah = track?.surah {
-            PlayerQuranView(
-                surahNumber: currentSurah,
-                activeAyah: player.activeVerseKey?.ayah,
-                activeVerseKeys: activeVerseKeySet,
-                activeUnitKeys: activeUnitKeySet,
-                activeWordPosition: player.currentWordSegment?.wordPosition,
-                isBasmalaActive: player.isInBasmalaIntro,
-                displayedRewayah: resolvedTrackRewayah,
-                followAlongLocked: player.isActivelyPlaying && player.followAlongEnabled && player.isFollowAlongAvailable && !followAlongUserScrolled,
-                showTranslation: showTranslation,
-                showWordByWord: showWordByWord,
-                arabicFontSize: arabicFontSize,
-                activeTranslationIds: activeTranslationIds,
-                tajweedEnabled: tajweedEnabled,
-                topInset: 12,
-                bottomInset: bottomInset,
-                horizontalPadding: 0,
-                engine: engine,
-                onTapVerse: {
-                    // Tablet never toggles immersive mode (`PlayerPaneBody.tsx:14-18`)
-                },
-                onTapAyahPlay: { ayah in
-                    player.seekToAyah(ayah)
-                },
-                onTapRewayahUnitPlay: { unitKey, fallbackHafsAyah in
-                    player.seekToRewayahUnit(
-                        unitKey,
-                        rewayah: resolvedTrackRewayah,
-                        fallbackHafsAyah: fallbackHafsAyah
-                    )
-                },
-                onOpenVerseStudy: onOpenVerseStudy,
-                onUserScrolledManually: {
-                    followAlongUserScrolled = true
-                }
-            )
-            .padding(.horizontal, BayaanScale.ms(20))
-            .frame(maxWidth: TabletPlayerMetrics.readingColumnMax + BayaanScale.ms(40))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else {
-            Color.clear
-        }
     }
 }

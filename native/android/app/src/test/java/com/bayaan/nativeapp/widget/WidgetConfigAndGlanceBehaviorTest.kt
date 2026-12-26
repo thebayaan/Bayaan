@@ -11,17 +11,28 @@ import android.widget.ImageView
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
@@ -32,10 +43,12 @@ import com.bayaan.core.ffi.FfiPlaylistTrack
 import com.bayaan.core.ffi.FfiUserPlaylist
 import com.bayaan.core.ffi.FfiWidgetKind
 import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.createMainThreadAndroidComposeRule
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.widget.bedtime.BedtimeConfigContent
 import com.bayaan.nativeapp.widget.quicksurah.QuickSurahConfigContent
 import com.bayaan.nativeapp.widget.ui.BayaanWidgetConfigTheme
+import com.bayaan.nativeapp.widget.ui.WidgetConfigDialogSurface
 import com.bayaan.nativeapp.widget.ui.WidgetSizes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -75,7 +88,7 @@ class WidgetConfigAndGlanceBehaviorTest {
 
     @Rule
     @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
+    val composeRule = createMainThreadAndroidComposeRule<ComponentActivity>()
 
     private val morningFridayMs = 1_796_977_800_000L
     private val utcTz: TimeZone = TimeZone.getTimeZone("UTC")
@@ -286,6 +299,66 @@ class WidgetConfigAndGlanceBehaviorTest {
             }
         }
     }
+
+    // @ai-start
+    @Test
+    fun unsavedConfigChoicesSurviveARecreatedActivity() {
+        val surahs = listOf(
+            WidgetSurahInfo(1, "Al-Fatihah", "", "The Opening", "", "surah-1.jpg"),
+            WidgetSurahInfo(67, "Al-Mulk", "", "The Sovereignty", "", "surah-67.jpg"),
+        )
+        val restoration = StateRestorationTester(composeRule)
+        var bedtime by mutableStateOf(false)
+        restoration.setContent {
+            BayaanWidgetConfigTheme(darkTheme = false) {
+                if (bedtime) {
+                    BedtimeConfigContent(
+                        initialConfig = WidgetConfigJson.DEFAULT_BEDTIME,
+                        surahs = surahs,
+                        reciters = emptyList(),
+                        onSave = {},
+                        onCancel = {},
+                    )
+                } else {
+                    QuickSurahConfigContent(
+                        initialConfig = QuickSurahConfig(listOf(67, 67, 67, 67), null),
+                        surahs = surahs,
+                        reciters = emptyList(),
+                        onSave = {},
+                        onCancel = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Surah 1").performClick()
+        composeRule.onNodeWithText("1. Al-Fatihah").performClick()
+        composeRule.onNodeWithText("Reciter").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("Default reciter").performClick()
+        composeRule.onNodeWithText("1. Al-Fatihah").assertIsDisplayed()
+
+        composeRule.runOnUiThread { bedtime = true }
+        composeRule.onNodeWithText("67. Al-Mulk").performClick()
+        composeRule.onNodeWithText("1. Al-Fatihah").performClick()
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithText("1. Al-Fatihah").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun configDialogKeepsItsWidthLimitOnATablet() {
+        composeRule.setContent {
+            BayaanWidgetConfigTheme(darkTheme = false) {
+                WidgetConfigDialogSurface(title = "t", onCancel = {}) {
+                    Box(Modifier.fillMaxWidth().height(10.dp).testTag("body"))
+                }
+            }
+        }
+        val bounds = composeRule.onNodeWithTag("body").getUnclippedBoundsInRoot()
+        assertTrue("Dialog is ${bounds.width} wide", bounds.width <= 520.dp)
+    }
+    // @ai-end
 
     @Test
     fun allTwelveGlanceWidgetsExecuteProvideGlanceInEmptyAndPopulatedStatesAndResponsiveSizes() {

@@ -7,7 +7,10 @@
 //! foreground debounce/retry intervals, pagination URL building, and bundled-fallback decisions,
 //! while thin native platform clients (`URLSession` / `OkHttp`) perform strictly byte transport.
 
+use bayaan_models::{BayaanError, BayaanResult};
 use serde::{Deserialize, Serialize};
+
+use crate::reciters::ReciterCatalog;
 
 /// Timeout for the optional remote killswitch CDN check (`services/dataService.ts:41`).
 pub const KILLSWITCH_TIMEOUT_MS: u64 = 3_000;
@@ -321,10 +324,43 @@ pub fn parse_reciters_api_next_page(page_json: &str, current_page: u32) -> Optio
     }
 }
 
+/// Joins the pages of one complete `/v1/reciters` download into the `reciters_cache.json` that
+/// startup reads, keeping the rows as the API sent them (`services/dataService.ts`
+/// `setStoredData(RECITERS_KEY, ...)`).
+///
+/// Returns `None` when the pages hold no reciters, and an error when a page is not a reciter list:
+/// the caller must keep the cache it has.
+pub fn build_reciters_cache_json<S: AsRef<str>>(pages: &[S]) -> BayaanResult<Option<String>> {
+    let malformed = |message: String| BayaanError::SerializationError {
+        message: format!("failed to cache reciters JSON: {message}"),
+    };
+    let mut rows: Vec<serde_json::Value> = Vec::new();
+    for page in pages {
+        ReciterCatalog::from_json_str(page.as_ref(), None)?;
+        let mut value: serde_json::Value =
+            serde_json::from_str(page.as_ref()).map_err(|e| malformed(e.to_string()))?;
+        let list = match value.get_mut("data") {
+            Some(data) => data.take(),
+            None => value,
+        };
+        match list {
+            serde_json::Value::Array(items) => rows.extend(items),
+            _ => return Err(malformed("page is not a list".to_owned())),
+        }
+    }
+    if rows.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(serde_json::json!({ "data": rows }).to_string()))
+}
+
 /// Computes whether live API reciter catalog sync is configured and due right now.
 ///
 /// Mirrors `dataService.ts:240, 406-413`:
 /// - Requires BOTH `api_base_url` AND `api_key` to be configured (open-source default without key = no-op).
+/// - Names the killswitch only then: it guards the API, so RN never asks it without a key
+///   (`dataService.ts:263`). Ask it when a download is about to start, which `should_refresh_now`
+///   or a reconnect decides.
 /// - Uses `FOREGROUND_RETRY_MS` (60 s) when `is_disrupted == true`, else `FOREGROUND_REFRESH_MS` (5 min).
 #[must_use]
 pub fn catalog_api_sync_plan(
@@ -367,7 +403,7 @@ pub fn catalog_api_sync_plan(
     CatalogApiSyncPlan {
         can_fetch_from_api,
         should_refresh_now,
-        killswitch_url: clean_ks,
+        killswitch_url: clean_ks.filter(|_| can_fetch_from_api),
         killswitch_timeout_ms: KILLSWITCH_TIMEOUT_MS,
         first_page_url,
         first_load_timeout_ms: CATALOG_FIRST_LOAD_TIMEOUT_MS,

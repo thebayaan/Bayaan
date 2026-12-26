@@ -1,12 +1,21 @@
 package com.bayaan.nativeapp.ui.settings
 
 import com.bayaan.core.ffi.BayaanEngine
+import com.bayaan.core.ffi.FfiCategoryVerification
+import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiMediaContinuityReport
 import com.bayaan.core.ffi.FfiMemoryTier
 import com.bayaan.core.ffi.FfiMigrationVerificationReport
+import com.bayaan.core.ffi.FfiTafseerCatalogEntry
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.core.models.TextDirection
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
+import com.bayaan.nativeapp.core.model.RecitationStyle
+import com.bayaan.nativeapp.core.model.Reciter
+import com.bayaan.nativeapp.core.model.ReciterRewayah
+import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
 import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
@@ -87,7 +96,7 @@ class SettingsLogicTest {
             assertEquals(14, catalog.all.map { it.id }.toSet().size)
         }
         assertEquals(18, PrimaryAccent.entries.size)
-        assertEquals(PrimaryAccent.Green, PrimaryAccent.fromId("nope") ?: PrimaryAccent.Default)
+        assertEquals(PrimaryAccent.Blue, PrimaryAccent.fromId("nope") ?: PrimaryAccent.Default) // @ai
     }
 
     @Test fun normalizesContentManagerLanguageCodesAndPrefixedDownloadTaskIds() {
@@ -161,18 +170,13 @@ class SettingsLogicTest {
         tmp.deleteRecursively()
     }
 
-    @Test fun readingThemePreviewScriptNeverSelectsPuaQcfFontAndModerateScaleMatchesDevelopRef() {
+    @Test fun readingThemePreviewScriptNeverSelectsPuaQcfFont() {
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.QCF_V2))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.QCF_V1))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.MADANI_1421))
         assertEquals(MushafScript.MADANI_1421, resolveUnicodePreviewScript(MushafScript.MADANI_1441))
         assertEquals(MushafScript.MADANI_1405, resolveUnicodePreviewScript(MushafScript.MADANI_1405))
         assertEquals(MushafScript.INDO_PAK, resolveUnicodePreviewScript(MushafScript.INDO_PAK))
-
-        val phone411Factor = readingThemeModerateScaleFactor(widthDp = 411, heightDp = 915)
-        assertEquals(1.08714f, phone411Factor, 0.005f)
-        val tablet1280Factor = readingThemeModerateScaleFactor(widthDp = 1280, heightDp = 800)
-        assertEquals(1.11428f, tablet1280Factor, 0.005f)
     }
 
     @Test fun mushafFontScaleConversionsMatchRustAndDevelopRefBijectively() {
@@ -403,4 +407,150 @@ class SettingsLogicTest {
             }
         }
     }
+
+    // @ai-start
+    private fun reciter(id: String, vararg rewayat: Pair<RewayahId, Int>) = Reciter(
+        id = id,
+        name = id,
+        nameArabic = null,
+        imageUrl = null,
+        rewayat = rewayat.mapIndexed { index, (rewayah, total) ->
+            ReciterRewayah(
+                id = "$id-$index",
+                reciterId = id,
+                name = rewayah.shortLabel,
+                rewayahId = rewayah,
+                style = RecitationStyle.MURATTAL,
+                serverUrl = "",
+                surahTotal = total,
+                surahList = (1..total).toList(),
+            )
+        },
+    )
+
+    @Test fun defaultRewayahIsHafsThenTheFirstCompleteOne() {
+        fun pick(vararg rewayat: Pair<RewayahId, Int>) = reciter("r", *rewayat).defaultRewayah()?.id
+        assertEquals("r-1", pick(RewayahId.WARSH to 114, RewayahId.HAFS to 114))
+        assertEquals("r-0", pick(RewayahId.HAFS to 5, RewayahId.WARSH to 114))
+        assertEquals("r-0", pick(RewayahId.WARSH to 114))
+        assertEquals("r-1", pick(RewayahId.SUSI to 30, RewayahId.WARSH to 114))
+        assertEquals("r-0", pick(RewayahId.SUSI to 30))
+        assertNull(pick())
+    }
+
+    @Test fun defaultReciterFallsBackToTheBuiltInOneThenToHafs() {
+        val warsh = reciter("warsh", RewayahId.WARSH to 114)
+        val hafs = reciter("hafs", RewayahId.HAFS to 114)
+        val builtIn = reciter(BUILT_IN_DEFAULT_RECITER_ID, RewayahId.HAFS to 114)
+        val all = listOf(warsh, hafs, builtIn)
+        assertEquals(builtIn, resolveDefaultReciter(all, null))
+        assertEquals(builtIn, resolveDefaultReciter(all, "left-the-catalogue"))
+        assertEquals(warsh, resolveDefaultReciter(all, "warsh"))
+        assertEquals(hafs, resolveDefaultReciter(listOf(warsh, hafs), null))
+        assertEquals(warsh, resolveDefaultReciter(listOf(warsh), null))
+        assertNull(resolveDefaultReciter(emptyList(), "warsh"))
+    }
+    // @ai-end
+
+    // @ai-start
+    @Test fun deletingATranslationLeavesTheOtherActiveOnesAlone() {
+        val active = listOf("saheeh", "en.asad")
+        assertEquals(active, activeTranslationsAfterDelete(active, "pickthall", "saheeh"))
+        assertEquals(listOf("saheeh"), activeTranslationsAfterDelete(active, "en.asad", "saheeh"))
+        assertEquals(listOf("saheeh"), activeTranslationsAfterDelete(listOf("en.asad"), "en.asad", "saheeh"))
+        assertEquals(emptyList<String>(), activeTranslationsAfterDelete(emptyList(), "en.asad", "saheeh"))
+    }
+
+    private fun task(id: String, state: DownloadState) = DownloadTask(
+        id = id,
+        title = id,
+        subtitle = "",
+        category = StorageCategory.TRANSLATIONS,
+        bytesDownloaded = 0,
+        totalBytes = 1,
+        state = state,
+    )
+
+    @Test fun editionTasksAreFoundByPrefixedAndSanitisedIds() {
+        val tasks = listOf(
+            task("translation:en_yusufali", DownloadState.FAILED),
+            task("tafseer_group:16", DownloadState.PAUSED),
+            task("tafseer_group:169", DownloadState.COMPLETED),
+        )
+        assertEquals(tasks[0], editionTask("en:yusufali", isTafseer = false, tasks = tasks))
+        assertEquals(tasks[1], editionTask("16", isTafseer = true, tasks = tasks))
+        assertNull(editionTask("16", isTafseer = false, tasks = tasks))
+        assertEquals(setOf("16"), incompleteTafseerIds(listOf("16", "169", "14"), tasks))
+    }
+
+    // @ai-start
+    @Test fun aDeletedTafseerIsReplacedByTheLatestDownload() {
+        fun entry(id: String, downloadedAtMs: Long?) = FfiTafseerCatalogEntry(
+            identifier = id,
+            language = "en",
+            name = id,
+            englishName = id,
+            authorName = null,
+            direction = TextDirection.LTR,
+            installState = FfiEditionInstallState.INSTALLED,
+            isRecommended = false,
+            verseCount = 6236u,
+            downloadedAtMs = downloadedAtMs,
+        )
+        assertEquals(
+            listOf("new", "old", "unknown"),
+            tafseerIdsNewestFirst(listOf(entry("unknown", null), entry("old", 1L), entry("new", 2L))),
+        )
+    }
+    // @ai-end
+
+    @Test fun aRequestedDownloadFailsOnlyAfterItWasSeenUnderway() {
+        val edition = RequestedEdition("16", isTafseer = true)
+        fun step(seen: Boolean, state: DownloadState?, installed: Set<String> = emptySet()) =
+            trackRequestedDownloads(
+                requested = mapOf(edition to seen),
+                tasks = listOfNotNull(state?.let { task("tafseer_group:16", it) }),
+                installedIds = installed,
+            )
+        // A task left FAILED by an earlier attempt must not raise the message at the tap.
+        assertEquals(RequestedDownloads(mapOf(edition to false), null), step(false, DownloadState.FAILED))
+        assertEquals(RequestedDownloads(mapOf(edition to false), null), step(false, null))
+        assertEquals(RequestedDownloads(mapOf(edition to true), null), step(false, DownloadState.RUNNING))
+        assertEquals(RequestedDownloads(emptyMap(), edition), step(true, DownloadState.FAILED))
+        assertEquals(RequestedDownloads(emptyMap(), null), step(true, DownloadState.COMPLETED))
+        // Cancelled elsewhere, or imported from files already on disk.
+        assertEquals(RequestedDownloads(emptyMap(), null), step(true, null))
+        assertEquals(RequestedDownloads(emptyMap(), null), step(false, null, installed = setOf("16")))
+        // @ai-start
+        // A tap on a paused row keeps waiting until the resume takes hold.
+        assertEquals(RequestedDownloads(mapOf(edition to false), null), step(false, DownloadState.PAUSED))
+        assertEquals(RequestedDownloads(mapOf(edition to true), null), step(true, DownloadState.PAUSED))
+        // @ai-end
+    }
+
+    @Test fun onlyLowerCountsCountAsRemovedSinceTheImport() {
+        fun category(source: UInt, migrated: UInt, passed: Boolean) =
+            FfiCategoryVerification("bookmarks", source, migrated, passed, null)
+        fun report(categories: List<FfiCategoryVerification>, mismatches: List<String>) =
+            FfiMigrationVerificationReport(
+                passed = mismatches.isEmpty(),
+                migrationCompleted = true,
+                journalStagesCompleted = 10u,
+                journalStagesTotal = 10u,
+                categories = categories,
+                mediaContinuity = FfiMediaContinuityReport(0u, 0uL, 0u, 0u, 0u, 0u, 0u, emptyList()),
+                verificationChecksum = "abc",
+                mismatches = mismatches,
+            )
+        val lower = category(5u, 4u, passed = false)
+        assertTrue(onlyItemsRemovedSinceImport(report(listOf(lower), listOf("bookmarks"))))
+        assertFalse(onlyItemsRemovedSinceImport(report(listOf(lower), listOf("bookmarks", "journal"))))
+        assertFalse(onlyItemsRemovedSinceImport(report(emptyList(), listOf("journal"))))
+        assertFalse(onlyItemsRemovedSinceImport(report(listOf(category(5u, 5u, true)), emptyList())))
+        assertEquals(
+            "أُزيلت عناصر منذ الاستيراد",
+            localizeMigrationNote("rows removed after the import", passed = true, isArabic = true),
+        )
+    }
+    // @ai-end
 }

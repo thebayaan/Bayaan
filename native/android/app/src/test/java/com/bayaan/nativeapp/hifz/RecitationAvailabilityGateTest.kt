@@ -11,6 +11,7 @@ import com.bayaan.nativeapp.ui.hifz.MushafRecitationWordMark
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
 import com.bayaan.nativeapp.ui.hifz.resolveTappedRecitationMark
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -213,7 +214,12 @@ class RecitationAvailabilityGateTest {
                 null
             },
             isRecitationAvailable = { false },
-            onRequestModelDownload = { downloadRequestCalls += 1 },
+            // @ai-start
+            modelDownload = {
+                downloadRequestCalls += 1
+                emptyFlow()
+            },
+            // @ai-end
             computeDispatcher = dispatcher,
             judgeDispatcher = dispatcher,
         )
@@ -234,7 +240,7 @@ class RecitationAvailabilityGateTest {
 
         controller.openModelDownloadSheet()
         assertFalse(controller.uiState.value.showModelDownloadSheet)
-        assertFalse(controller.requestModelDownload(includeSecondLook = true))
+        assertFalse(controller.startRecitation(allowDownload = true)) // @ai
 
         advanceUntilIdle()
 
@@ -269,6 +275,16 @@ class RecitationAvailabilityGateTest {
             enableSecondLook: Boolean,
             checkMistakes: Boolean,
         ): List<HifzWordState> = error("should not be called")
+        // @ai-start
+        override fun startFreeFollowSessionV1(
+            pageWords: List<HifzPassageWord>,
+            hint: HifzVerseRef?,
+            hideText: Boolean,
+            enableSecondLook: Boolean,
+            checkMistakes: Boolean,
+        ): List<HifzWordState> = error("should not be called")
+        override fun isFollowLocked(): Boolean = error("should not be called")
+        // @ai-end
         override fun feedPcmChunkLe(pcmI16Le: ByteArray): HifzPcmStepLe = error("should not be called")
         override fun feedPcmChunkLeAt(pcmI16Le: ByteArray, nowMs: Long): HifzPcmStepLe = error("should not be called")
         override fun drainTailWindows(): HifzTailWindowsLe = error("should not be called")
@@ -322,6 +338,7 @@ class RecitationAvailabilityGateTest {
         override fun dismissMistakeWithKind(wordIndex: Int, added: Boolean): HifzStepDiffLe = error("should not be called")
         override fun dismissedMistakes(): List<HifzMistakeEntry> = emptyList()
         override fun setCurrentMushafPage(page: Int) = Unit
+        override fun setPageHint(hint: HifzVerseRef?, pageAyat: List<HifzVerseRef>) = Unit
         override fun checkAutoPageTurn(script: MushafScript): HifzAutoPageTurn? = null
         override fun identicalAyatOf(surah: Int, ayah: Int): List<HifzVerseRef> = emptyList()
         override fun markAtChar(

@@ -102,8 +102,19 @@ public enum MushafScriptOption: String, CaseIterable, Codable, Sendable, Identif
     }
 }
 
+/// A surah the reader was sent to, and the page it was shown on.
+public struct MushafAskedSurah: Equatable, Sendable {
+    public let surahId: UInt16
+    public let page: UInt16
+
+    public init(surahId: UInt16, page: UInt16) {
+        self.surahId = surahId
+        self.page = page
+    }
+}
+
 /// Canonical Mushaf metadata matching `Bayaan/components/mushaf/constants.ts`:
-/// 60 Hizb start pages, 30 Juz start pages, Rub' quarter labels,
+/// 30 Juz start pages, the 240 Rub' quarter (and so 60 Hizb) start pages and their labels,
 /// Eastern Arabic numeral formatting, Rewayah short labels, and Dual-Page spread pairing.
 public enum MushafMetadata {
     public static let madaniJuzStartPages: [UInt16] = [
@@ -112,14 +123,44 @@ public enum MushafMetadata {
         402, 422, 442, 462, 482, 502, 522, 542, 562, 582,
     ]
 
-    public static let madaniHizbStartPages: [UInt16] = [
-        1, 12, 22, 32, 42, 52, 62, 72, 82, 92,
-        102, 112, 121, 132, 142, 152, 162, 173, 182, 192,
-        201, 212, 222, 232, 242, 252, 262, 272, 282, 292,
-        302, 312, 322, 332, 342, 352, 362, 372, 382, 392,
-        402, 412, 422, 432, 442, 452, 462, 472, 482, 492,
-        502, 512, 522, 532, 542, 553, 562, 572, 582, 591,
+    /// Page of each of the 240 quarters of a hizb (rub'): the third column of `RUB_RAW` in
+    /// `bayaan-quran/src/rewayah.rs`, one juz to a line.
+    public static let madaniRubStartPages: [UInt16] = [
+        1, 5, 7, 9, 11, 14, 17, 19,  // Juz 1
+        22, 24, 27, 29, 32, 34, 37, 39,  // Juz 2
+        42, 44, 46, 49, 51, 54, 56, 59,  // Juz 3
+        62, 64, 67, 69, 72, 74, 77, 79,  // Juz 4
+        82, 84, 87, 89, 92, 94, 97, 100,  // Juz 5
+        102, 104, 106, 109, 112, 114, 117, 119,  // Juz 6
+        121, 124, 126, 129, 132, 134, 137, 140,  // Juz 7
+        142, 144, 146, 148, 151, 154, 156, 158,  // Juz 8
+        162, 164, 167, 170, 173, 175, 177, 179,  // Juz 9
+        182, 184, 187, 189, 192, 194, 196, 199,  // Juz 10
+        201, 204, 206, 209, 212, 214, 217, 219,  // Juz 11
+        222, 224, 226, 228, 231, 233, 236, 238,  // Juz 12
+        242, 244, 247, 249, 252, 254, 256, 259,  // Juz 13
+        262, 264, 267, 270, 272, 275, 277, 280,  // Juz 14
+        282, 284, 287, 289, 292, 295, 297, 299,  // Juz 15
+        302, 304, 306, 309, 312, 315, 317, 319,  // Juz 16
+        322, 324, 326, 329, 332, 334, 336, 339,  // Juz 17
+        342, 344, 347, 350, 352, 354, 356, 359,  // Juz 18
+        362, 364, 367, 369, 371, 374, 377, 379,  // Juz 19
+        382, 384, 386, 389, 392, 394, 396, 399,  // Juz 20
+        402, 404, 407, 410, 413, 415, 418, 420,  // Juz 21
+        422, 425, 426, 429, 431, 433, 436, 439,  // Juz 22
+        442, 444, 446, 449, 451, 454, 456, 459,  // Juz 23
+        462, 464, 467, 469, 472, 474, 477, 479,  // Juz 24
+        482, 484, 486, 488, 491, 493, 496, 499,  // Juz 25
+        502, 505, 507, 510, 513, 515, 517, 519,  // Juz 26
+        522, 524, 526, 529, 531, 534, 536, 539,  // Juz 27
+        542, 544, 547, 550, 553, 554, 558, 560,  // Juz 28
+        562, 564, 566, 569, 572, 575, 577, 579,  // Juz 29
+        582, 585, 587, 589, 591, 594, 596, 600,  // Juz 30
     ]
+
+    /// Every fourth quarter opens a hizb.
+    public static let madaniHizbStartPages: [UInt16] = stride(from: 0, to: madaniRubStartPages.count, by: 4)
+        .map { madaniRubStartPages[$0] }
 
     public static func startPageForJuz(_ juz: UInt8, script: MushafScript = .madani1421) -> UInt16 {
         let clamped = Int(min(max(1, juz), 30))
@@ -143,23 +184,24 @@ public enum MushafMetadata {
     }
 
     public static func hizbForPage(_ pageNumber: UInt16, script: MushafScript = .madani1421) -> UInt8 {
-        let madani = toMadaniPage(pageNumber, script: script)
-        var hizb: UInt8 = 1
-        for (idx, start) in madaniHizbStartPages.enumerated() {
-            if madani >= start { hizb = UInt8(idx + 1) } else { break }
-        }
-        return hizb
+        UInt8(rubIndexForPage(pageNumber, script: script) / 4 + 1)
+    }
+
+    /// The page quarter `rub` (`1...240`) starts on.
+    public static func startPageForRub(_ rub: Int, script: MushafScript = .madani1421) -> UInt16 {
+        let clamped = min(max(1, rub), madaniRubStartPages.count)
+        return fromMadaniPage(madaniRubStartPages[clamped - 1], script: script)
     }
 
     /// Computes the Rub' (quarter-hizb) index `0..3` within the active Hizb.
     public static func rubQuarterForPage(_ pageNumber: UInt16, script: MushafScript = .madani1421) -> Int {
-        let madani = Int(toMadaniPage(pageNumber, script: script))
-        let hizb = Int(hizbForPage(UInt16(madani), script: .madani1421))
-        let start = Int(madaniHizbStartPages[hizb - 1])
-        let end = hizb < 60 ? Int(madaniHizbStartPages[hizb]) : 605
-        let span = max(1, end - start)
-        let offset = max(0, madani - start)
-        return min(3, max(0, (offset * 4) / span))
+        rubIndexForPage(pageNumber, script: script) % 4
+    }
+
+    /// Index, from 0, of the last quarter that starts on or before the page (Rust `rub_for_page`).
+    private static func rubIndexForPage(_ pageNumber: UInt16, script: MushafScript) -> Int {
+        let madani = toMadaniPage(pageNumber, script: script)
+        return madaniRubStartPages.lastIndex { $0 <= madani } ?? 0
     }
 
     public static func rubMarkerLabel(_ pageNumber: UInt16, script: MushafScript = .madani1421) -> String {
@@ -188,7 +230,7 @@ public enum MushafMetadata {
         case .warsh: return "Warsh"
         case .qalun: return "Qalun"
         case .shubah: return "Shu'bah"
-        case .duri: return "Al-Duri"
+        case .duri: return "Al-Duri (Abu Amr)"
         case .susi: return "Al-Susi"
         case .bazzi: return "Al-Bazzi"
         case .qunbul: return "Qunbul"
@@ -210,20 +252,20 @@ public enum MushafMetadata {
         return out
     }
 
+    /// Digits of the language's numbering system (`bayaan-i18n/src/registry.rs`).
     public static func localizedDigits(_ value: Int, language: LanguageCode) -> String {
+        let zero: UInt32
         switch language {
-        case .ar:
-            return toEasternArabicDigits(value)
-        case .fa:
-            return String(value).map { ch -> Character in
-                if let ascii = ch.asciiValue, ascii >= 48 && ascii <= 57 {
-                    return Character(UnicodeScalar(0x06F0 + Int(ascii - 48))!)
-                }
-                return ch
-            }.reduce(into: "") { $0.append($1) }
-        default:
-            return String(value)
+        case .ar: zero = 0x0660
+        case .fa: zero = 0x06F0
+        case .bn: zero = 0x09E6
+        case .hi: zero = 0x0966
+        default: return String(value)
         }
+        return String(String(value).map { ch -> Character in
+            guard let digit = ch.wholeNumberValue, let scalar = UnicodeScalar(zero + UInt32(digit)) else { return ch }
+            return Character(scalar)
+        })
     }
 
     // MARK: - Dual-Page Spread Math
@@ -271,6 +313,20 @@ public enum MushafMetadata {
         script: MushafScript = .madani1405
     ) -> SurahMeta? {
         surahOnPageFallback(pageNumber, surahs: surahs, script: script)
+    }
+
+    /// The surah the reader's header names: the one asked for while its page is shown, else the page's
+    /// own (`askedSurah` in `components/mushaf/main.tsx`). Several surahs can start on one page.
+    public static func headerSurah(
+        page: UInt16,
+        asked: MushafAskedSurah?,
+        surahs: [SurahMeta],
+        script: MushafScript = .madani1405
+    ) -> SurahMeta? {
+        if let asked, asked.page == page, let meta = surahs.first(where: { $0.id == asked.surahId }) {
+            return meta
+        }
+        return primarySurahForPage(page, surahs: surahs, script: script)
     }
 
     /// Exact `origin/develop` `getSurahNamesForPage` (`components/mushaf/main.tsx:151-181`):
@@ -369,10 +425,13 @@ public enum QuickJumpParser {
         "آية الكرسي": VerseKey(surah: 2, ayah: 255),
     ]
 
+    /// - Parameter rewayah: the text on screen. A typed surah and ayah name its own verse; the result
+    ///   carries that verse's Hafs key, for the page and the highlight, and is labelled with its own number.
     public static func parse(
         rawQuery: String,
         script: MushafScript = .madani1421,
         surahs: [SurahMeta] = [],
+        rewayah: RewayahId = .hafs,
         engine: (any BayaanEngineProtocol)? = nil
     ) -> [QuickJumpResult] {
         let surahs = surahs.isEmpty ? (engine?.surahs() ?? []) : surahs
@@ -383,28 +442,23 @@ public enum QuickJumpParser {
 
         // 1. Named verse shortcuts
         if let vk = specialVerseAliases[lower] {
-            let surah = surahs.first { $0.id == vk.surah }
-            let surahName = surah?.name ?? "Surah \(vk.surah)"
-            results.append(.verse(
-                verseKey: vk,
-                surahName: surahName,
-                primaryLabel: "\(surahName) \(vk.keyString)",
-                secondaryLabel: "Ayat al-Kursi · Verse \(vk.ayah)"
-            ))
+            // Every alias names Ayat al-Kursi; Rust says which verse of the rewayah holds it.
+            let shown = rewayah == .hafs
+                ? RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah)
+                : engine?.parseNavigationCommandForRewayah(
+                    input: "ayatul kursi",
+                    script: script,
+                    rewayah: rewayah
+                )?.rewayahVerse
+            results.append(buildVerseResult(vk, shown: shown, detail: "Ayat al-Kursi", surahs: surahs))
             return results
         }
 
         // 2. Ask Rust / Engine parseNavigationCommand first when available
-        if let cmd = engine?.parseNavigationCommand(input: rawQuery, script: script) {
-            switch cmd {
+        if let found = navigation(rawQuery, script: script, rewayah: rewayah, engine: engine) {
+            switch found.command {
             case .verse(let vk):
-                let surahName = surahs.first { $0.id == vk.surah }?.name ?? "Surah \(vk.surah)"
-                results.append(.verse(
-                    verseKey: vk,
-                    surahName: surahName,
-                    primaryLabel: "\(surahName) \(vk.keyString)",
-                    secondaryLabel: "Verse \(vk.ayah)"
-                ))
+                results.append(buildVerseResult(vk, shown: found.shown, detail: nil, surahs: surahs))
                 return results
             case .page(let p):
                 let surah = MushafMetadata.surahOnPageFallback(p, surahs: surahs, script: script)
@@ -417,19 +471,23 @@ public enum QuickJumpParser {
                 return results
             case .juz(let j):
                 results.append(buildJuzResult(j, script: script, surahs: surahs))
+                // A nickname is a surah's too: "tabarak" is Al-Mulk, "amma" An-Naba. "juz 30" names only the juz.
+                if !q.contains(where: \.isNumber) {
+                    let ranked = rankedSurahs(q, surahs: surahs, engine: engine) ?? []
+                    results += ranked.map { buildSurahResult($0, script: script) }
+                }
                 return results
             case .hizb(let h):
                 results.append(buildHizbResult(h, script: script, surahs: surahs))
                 return results
             case .surah(let sId):
                 if let surah = surahs.first(where: { $0.id == sId }) {
-                    let page = MushafMetadata.fromMadaniPage(surah.startPage, script: script)
-                    results.append(.surah(
-                        surah: surah,
-                        startPage: page,
-                        primaryLabel: "\(surah.id). \(surah.name)",
-                        secondaryLabel: "\(surah.nameArabic) · \(surah.versesCount) verses · Page \(page)"
-                    ))
+                    results.append(buildSurahResult(surah, script: script))
+                    // A name can match others too ("nas" is also in An-Nasr); a numbered command cannot.
+                    if !q.contains(where: \.isNumber) {
+                        let ranked = rankedSurahs(q, surahs: surahs, engine: engine) ?? []
+                        results += ranked.filter { $0.id != sId }.map { buildSurahResult($0, script: script) }
+                    }
                     return results
                 }
             }
@@ -485,30 +543,19 @@ public enum QuickJumpParser {
             }
         }
 
-        // 7. Verse key N:M or N-M
+        // 7. Verse key N:M or N-M. Only Hafs: another rewayah counts its own verses (step 2).
         let normalizedSeparator = q.replacingOccurrences(of: "-", with: ":")
-        if let vk = try? VerseKey.parse(normalizedSeparator) {
-            let surahName = surahs.first { $0.id == vk.surah }?.name ?? "Surah \(vk.surah)"
+        if rewayah == .hafs, let vk = try? VerseKey.parse(normalizedSeparator) {
             let arName = surahs.first { $0.id == vk.surah }?.nameArabic ?? ""
-            results.append(.verse(
-                verseKey: vk,
-                surahName: surahName,
-                primaryLabel: "\(surahName) \(vk.keyString)",
-                secondaryLabel: "\(arName) · Verse \(vk.ayah)"
-            ))
+            let shown = RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah)
+            results.append(buildVerseResult(vk, shown: shown, detail: arName, surahs: surahs))
             return results
         }
 
         // 8. Plain integer -> Surah, Juz, Hizb, Page candidates
         if let num = Int(q) {
             if (1...114).contains(num), let surah = surahs.first(where: { $0.id == UInt16(num) }) {
-                let page = MushafMetadata.fromMadaniPage(surah.startPage, script: script)
-                results.append(.surah(
-                    surah: surah,
-                    startPage: page,
-                    primaryLabel: "\(surah.id). \(surah.name)",
-                    secondaryLabel: "\(surah.nameArabic) · \(surah.versesCount) verses · Page \(page)"
-                ))
+                results.append(buildSurahResult(surah, script: script))
             }
             if (1...Int(script.totalPages)).contains(num) {
                 let p = UInt16(num)
@@ -528,23 +575,92 @@ public enum QuickJumpParser {
             return results
         }
 
-        // 9. Surah fuzzy name search (English + Arabic + translated name)
-        let stripped = stripArabicDiacritics(q)
-        let matchingSurahs = surahs.filter { surah in
-            surah.name.localizedCaseInsensitiveContains(q)
-                || surah.translatedNameEnglish.localizedCaseInsensitiveContains(q)
+        // 9. Surah names
+        let matches = rankedSurahs(q, surahs: surahs, engine: engine) ?? surahsContaining(q, in: surahs)
+        results += matches.map { buildSurahResult($0, script: script) }
+        return results
+    }
+
+    /// The command a query names for the text on screen, and the verse number to show for a verse.
+    private static func navigation(
+        _ rawQuery: String,
+        script: MushafScript,
+        rewayah: RewayahId,
+        engine: (any BayaanEngineProtocol)?
+    ) -> (command: NavigationCommand, shown: RewayahVerseNumber?)? {
+        guard rewayah != .hafs else {
+            guard let command = engine?.parseNavigationCommand(input: rawQuery, script: script) else { return nil }
+            var shown: RewayahVerseNumber?
+            if case .verse(let vk) = command { shown = RewayahVerseNumber(surah: vk.surah, ayah: vk.ayah) }
+            return (command, shown)
+        }
+        guard let parsed = engine?.parseNavigationCommandForRewayah(
+            input: coordinateSpelling(rawQuery),
+            script: script,
+            rewayah: rewayah
+        ), case .navigate(let command) = parsed.command else { return nil }
+        return (command, parsed.rewayahVerse)
+    }
+
+    /// "2-254" as "2:254", the spelling Rust reads as a verse; other queries unchanged.
+    static func coordinateSpelling(_ query: String) -> String {
+        let parts = query.split(separator: "-", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        guard parts.count == 2, parts.allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+            return query
+        }
+        return parts.joined(separator: ":")
+    }
+
+    /// `verseKey` is the Hafs key that the page and the highlight take; `shown` is the number to name
+    /// the verse by, `nil` for none.
+    private static func buildVerseResult(
+        _ verseKey: VerseKey,
+        shown: RewayahVerseNumber?,
+        detail: String?,
+        surahs: [SurahMeta]
+    ) -> QuickJumpResult {
+        let surahName = surahs.first { $0.id == verseKey.surah }?.name ?? "Surah \(verseKey.surah)"
+        let number = shown.map { " \($0.surah):\($0.ayah)" } ?? ""
+        let secondary = [detail, shown.map { "Verse \($0.ayah)" }].compactMap { $0 }
+        return .verse(
+            verseKey: verseKey,
+            surahName: surahName,
+            primaryLabel: surahName + number,
+            secondaryLabel: secondary.joined(separator: " · ")
+        )
+    }
+
+    /// The ranked name search (RN `rankSurahs`): parts of names, typos and other names.
+    /// `nil` when it cannot be asked.
+    private static func rankedSurahs(
+        _ query: String,
+        surahs: [SurahMeta],
+        engine: (any BayaanEngineProtocol)?
+    ) -> [SurahMeta]? {
+        guard let hits = try? engine?.searchSurahs(query: query, limit: nil, cancel: nil) else { return nil }
+        return hits.compactMap { hit in surahs.first { $0.id == hit.surahId } }
+    }
+
+    /// Without an engine: names that hold the query (English, meaning or Arabic).
+    private static func surahsContaining(_ query: String, in surahs: [SurahMeta]) -> [SurahMeta] {
+        let stripped = stripArabicDiacritics(query)
+        let matching = surahs.filter { surah in
+            surah.name.localizedCaseInsensitiveContains(query)
+                || surah.translatedNameEnglish.localizedCaseInsensitiveContains(query)
                 || stripArabicDiacritics(surah.nameArabic).contains(stripped)
         }
-        for surah in matchingSurahs.prefix(20) {
-            let page = MushafMetadata.fromMadaniPage(surah.startPage, script: script)
-            results.append(.surah(
-                surah: surah,
-                startPage: page,
-                primaryLabel: "\(surah.id). \(surah.name)",
-                secondaryLabel: "\(surah.nameArabic) · \(surah.versesCount) verses · Page \(page)"
-            ))
-        }
-        return results
+        return Array(matching.prefix(20))
+    }
+
+    private static func buildSurahResult(_ surah: SurahMeta, script: MushafScript) -> QuickJumpResult {
+        let page = MushafMetadata.fromMadaniPage(surah.startPage, script: script)
+        return .surah(
+            surah: surah,
+            startPage: page,
+            primaryLabel: "\(surah.id). \(surah.name)",
+            secondaryLabel: "\(surah.nameArabic) · \(surah.versesCount) verses · Page \(page)"
+        )
     }
 
     private static func buildJuzResult(_ juz: UInt8, script: MushafScript, surahs: [SurahMeta]) -> QuickJumpResult {

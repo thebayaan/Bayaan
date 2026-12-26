@@ -315,12 +315,38 @@ public final class TilawaModelManager {
         _ = refresh()
     }
 
+    /// The intro sheet opens without the failure of an attempt made before; one going on keeps its own.
+    func forgetEarlierFailure() {
+        guard !state.isDownloading, state.lastError != nil else { return }
+        state.lastError = nil
+    }
+
+    private func trackDownload(_ result: Result<Void, Error>, startedAt: Date) {
+        var failure: String?
+        if case let .failure(error) = result, !refresh().isCoreReady {
+            guard !TilawaDownloadError.isCancellation(error) else { return }
+            failure = RecitationAnalytics.errorText(error.localizedDescription)
+        }
+        BayaanAnalytics.track(.recitationModelDownloaded(
+            succeeded: failure == nil,
+            durationMs: Int(Date().timeIntervalSince(startedAt) * 1_000),
+            errorMessage: failure
+        ))
+    }
+
     /// Downloads, verifies SHA-256 + byte length, and atomically installs required Tilawa `v1`
     /// (+ `secondLook` judge) models. Routes through M1's Rust `downloads.rs` + `BayaanDownloadExecutor`
     /// whenever available. Concurrent callers deduplicate onto any in-flight download task (`D3-18`).
     public func ensureModels(includeJudge: Bool = true) async -> Result<Void, Error> {
         if let existingTask = activeDownloadTask {
             let existingIncludedJudge = activeDownloadIncludesJudge
+            if !includeJudge, existingIncludedJudge {
+                // The judge comes last and its server may never answer: wait only for the files asked for.
+                while activeDownloadTask == existingTask, !state.isCoreReady, !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 100_000_000)
+                }
+                if state.isCoreReady { return .success(()) }
+            }
             let existingResult = await existingTask.value
             if !includeJudge || existingIncludedJudge {
                 return existingResult
@@ -358,6 +384,9 @@ public final class TilawaModelManager {
         activeDownloadGeneration &+= 1
         let myGen = activeDownloadGeneration
         activeDownloadIncludesJudge = includeJudge
+        // RN times the follower's files only; the second look's model alone sends nothing.
+        let fetchesFollower = !disk.isCoreReady
+        let startedAt = Date()
 
         let task = Task<Result<Void, Error>, Never> { @MainActor [weak self] in
             guard let self else { return .failure(CancellationError()) }
@@ -375,17 +404,17 @@ public final class TilawaModelManager {
             state.isDownloading = false
             state.activeArtifact = nil
         }
+        if fetchesFollower {
+            trackDownload(result, startedAt: startedAt)
+        }
         return result
     }
 
-    /// Removes all downloaded Tilawa `v1` and `secondLook` files + `.part` files from disk.
+    /// Removes the whole recitation folder, with the older follower's files that the React Native app
+    /// left in it (`recitationAssets.ts::deleteRecitationAssets`).
     public func deleteDownloadedModels() {
         cancelDownload()
-        let fm = FileManager.default
-        for artifact in HifzModelArtifact.allCases {
-            try? fm.removeItem(at: fileURL(for: artifact))
-            try? fm.removeItem(at: partFileURL(for: artifact))
-        }
+        try? FileManager.default.removeItem(at: modelsDirectory)
         _ = refresh()
     }
 
@@ -450,7 +479,7 @@ public final class TilawaModelManager {
             }
             try? FileManager.default.removeItem(at: targetURL)
             if let spec = plan.specs.first(where: { $0.taskId == artifact.rawValue }) {
-                pendingSpecs.append((artifact, spec))
+                pendingSpecs.append((artifact, spec.allowingCellular()))
             }
         }
 

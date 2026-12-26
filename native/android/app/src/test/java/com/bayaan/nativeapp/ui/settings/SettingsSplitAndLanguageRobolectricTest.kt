@@ -1,9 +1,6 @@
 package com.bayaan.nativeapp.ui.settings
 
 import android.app.Application
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
 import androidx.activity.ComponentActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.layout.Box
@@ -12,38 +9,49 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasImeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.core.os.LocaleListCompat
-import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiAndroidMigrationPaths
-import com.bayaan.core.ffi.FfiCancellationToken
-import com.bayaan.core.ffi.FfiCategoryVerification
-import com.bayaan.core.ffi.FfiEditionInstallState
-import com.bayaan.core.ffi.FfiMediaContinuityReport
-import com.bayaan.core.ffi.FfiMemoryTier
-import com.bayaan.core.ffi.FfiMigrationJournalEntry
-import com.bayaan.core.ffi.FfiMigrationVerificationReport
-import com.bayaan.core.ffi.FfiRnV2FullMigrationReport
-import com.bayaan.core.models.BayaanException
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
+import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
+import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustBayaanRepository
 import com.bayaan.nativeapp.core.StagedRustTestHarness
-import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
 import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_SURAHS
 import com.bayaan.nativeapp.i18n.AppLanguageChoice
@@ -51,32 +59,24 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.BayaanLocalizationProvider
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.i18n.UniFfiRustI18nBridge
-import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
-import com.bayaan.nativeapp.migration.AndroidMigrationEngineBridge
-import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
-import com.bayaan.nativeapp.migration.AndroidUpgradeState
-import com.bayaan.nativeapp.migration.UniFfiAndroidMigrationBridge
 import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
+import com.bayaan.nativeapp.ui.components.assertIsNamed
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
-import com.bayaan.nativeapp.ui.resilience.ExternalLinkLaunchResult
-import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import com.bayaan.nativeapp.ui.theme.ReadingThemeCatalog
-import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Live-JNI + Robolectric test suite verifying:
@@ -90,32 +90,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h915dp-xxhdpi")
-class SettingsSplitAndLanguageRobolectricTest {
-
-    @Rule
-    @JvmField
-    val tempFolder: TemporaryFolder = TemporaryFolder()
-
-    @Rule
-    @JvmField
-    val composeRule = createAndroidComposeRule<ComponentActivity>()
-
-    @After
-    fun resetAppLocales() {
-        runCatching { AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList()) }
-    }
-
-    private fun openFastEngine(name: String): UniFfiBayaanNativeEngine {
-        val dir = tempFolder.newFolder(name)
-        val db = File(dir, "user.db")
-        val raw = BayaanEngine.openFast(
-            assetsDir = dir.absolutePath,
-            userDbPath = db.absolutePath,
-            initialLanguage = FfiLanguageCode.EN,
-            memoryTier = FfiMemoryTier.STANDARD4_GB,
-        )
-        return UniFfiBayaanNativeEngine(initialEngine = raw, assetsRootDir = dir)
-    }
+class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h1000dp-xhdpi")
@@ -307,75 +282,6 @@ class SettingsSplitAndLanguageRobolectricTest {
     }
 
     @Test
-    fun creditsWhatsNewAndPlayReviewHelperHydrateStrictlyFromRust() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        openFastEngine("meta_credits_review").use { nativeEngine ->
-            val engine = nativeEngine.engine
-
-            // 1. Credits: exact 6 categories & 26 items, preserving Latin digits in Arabic.
-            val sections = engine.settingsCreditsSections()
-            assertEquals("Credits must have exact 6 categories", 6, sections.size)
-            assertEquals("Credits must have exact 26 items", 26, sections.sumOf { it.items.size })
-            val preserveDigitItems = sections.flatMap { it.items }.filter { it.preserveLatinDigits }
-            assertTrue("License/version credit items must mark preserveLatinDigits=true", preserveDigitItems.isNotEmpty())
-            engine.setLanguage(FfiLanguageCode.AR)
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val licenseItem = preserveDigitItems.first { it.descriptionI18nKey.contains("wikipediaNames") }
-            val resolvedDesc = resolveCreditDescription(
-                item = licenseItem,
-                engine = engine,
-                strings = i18nAr.strings.value,
-                appName = "Bayaan",
-                supportUrl = "https://bayaan.app/support",
-            )
-            assertTrue(
-                "CC BY-SA 4.0 must keep Latin digits in Arabic (got: $resolvedDesc)",
-                resolvedDesc.contains("4.0"),
-            )
-
-            // 2. WhatsNew: 5 changelog releases, 3 user-facing display sections (zero technical), 21 onboarding pages.
-            val releases = engine.settingsChangelogReleases()
-            assertEquals("Changelog must contain 5 releases", 5, releases.size)
-            val displaySections = engine.settingsChangelogDisplaySections()
-            assertEquals(listOf("features", "improvements", "fixes"), displaySections.map { it.key })
-            assertEquals("WhatsNew onboarding must contain 21 pages", 21, engine.settingsWhatsNewAllPages().size)
-
-            // 3. PlayReviewHelper: primary market:// launch + HTTPS fallback + @Bayaan:hasRated persisted in Rust.
-            assertFalse(PlayReviewHelper.hasUserRated(engine))
-            val launchedUris = mutableListOf<String>()
-            val primaryRes = PlayReviewHelper.openPlayStoreReview(
-                context = context,
-                engine = engine,
-                intentLauncher = { intent: Intent -> launchedUris.add(intent.dataString.orEmpty()) },
-            )
-            assertTrue(primaryRes is ExternalLinkLaunchResult.OpenedPrimary)
-            assertTrue(
-                "Primary review URI must use market://details?id=com.bayaan.app",
-                launchedUris.single().startsWith("market://details?id=com.bayaan.app"),
-            )
-            assertTrue(
-                "@Bayaan:hasRated must persist in Rust UserDb",
-                PlayReviewHelper.hasUserRated(engine),
-            )
-
-            // Simulate Play Store missing -> ActivityNotFoundException triggers HTTPS Play Store fallback.
-            val fallbackUris = mutableListOf<String>()
-            val fallbackRes = PlayReviewHelper.openPlayStoreReview(
-                context = context,
-                engine = engine,
-                intentLauncher = { intent: Intent ->
-                    val uri = intent.dataString.orEmpty()
-                    fallbackUris.add(uri)
-                    if (uri.startsWith("market://")) throw ActivityNotFoundException("No Play Store")
-                },
-            )
-            assertTrue(fallbackRes is ExternalLinkLaunchResult.OpenedFallback)
-            assertEquals(2, fallbackUris.size)
-            assertTrue(fallbackUris[1].startsWith("https://play.google.com/store/apps/details?id=com.bayaan.app"))
-        }
-    }
-
-    @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "w960dp-h720dp-xhdpi")
     fun tablet960dpBeside240dpSidebarActivatesSplitView() {
         openFastEngine("split_960_sidebar").use { nativeEngine ->
@@ -453,127 +359,6 @@ class SettingsSplitAndLanguageRobolectricTest {
     }
 
     @Test
-    fun mushafSettingsEnforcesPageDesignGatingListSteppersAndHafsOnlyRewayahRules() {
-        openFastEngine("mushaf_settings_ui").use { nativeEngine ->
-            val repo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
-            val bridge = RustSettingsBridge(repo, { nativeEngine.engine }, Dispatchers.Unconfined)
-            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { nativeEngine.engine }, LanguageCode.EN)
-            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalBayaanRepository provides repo) {
-                    BayaanLocalizationProvider(controller = i18n) {
-                        BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
-                            MushafSettingsPage(
-                                repository = repo,
-                                bridge = bridge,
-                                onOpenReadingTheme = {},
-                                onBack = {},
-                                engine = nativeEngine.engine,
-                                ioDispatcher = Dispatchers.Unconfined,
-                            )
-                        }
-                    }
-                }
-            }
-
-            composeRule.waitForIdle()
-            // 1. Page Design visible in Mushaf + Horizontal mode, hidden when Vertical selected.
-            composeRule.onNodeWithTag("mushaf_page_design_section").assertIsDisplayed()
-            // 1b. A8-R2-V01 / A8-R3-V01: 3 font-size/transliteration/translation cards MUST be visible
-            //     in default Mushaf mode with default Arabic level = 5 (NOT 4), while WBW inline toggle
-            //     stays gated to List mode.
-            composeRule.onNodeWithTag("mushaf_wbw_inline_toggle").assertDoesNotExist()
-            composeRule.onNodeWithTag("mushaf_list_font_steppers").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("arabic_font_level").performScrollTo().assertTextEquals("5")
-            composeRule.onNodeWithTag("arabic_font_preview").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("mushaf_list_transliteration_toggle").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("mushaf_list_translation_toggle").performScrollTo().assertIsDisplayed()
-
-            val scaleBefore = bridge.state.value.fontScale
-            composeRule.onNodeWithTag("arabic_font_plus").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            assertTrue("Tapping + must increase Arabic font scale", bridge.state.value.fontScale > scaleBefore)
-            assertEquals(1.16f, bridge.state.value.fontScale, 0.001f)
-            composeRule.onNodeWithTag("arabic_font_level").performScrollTo().assertTextEquals("6")
-
-            composeRule.onNodeWithTag("mushaf_scroll_vertical").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("mushaf_page_design_section").assertDoesNotExist()
-
-            // 2. Switching to List mode reveals inline Word-by-Word toggle & keeps font steppers visible.
-            composeRule.onNodeWithTag("mushaf_view_mode_list").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("mushaf_wbw_inline_toggle").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("mushaf_list_font_steppers").performScrollTo().assertIsDisplayed()
-
-            // 3. Expanding Rewayah accordion displays canonical unavailable header; selecting Warsh reveals
-            //    Show Differences card + canonical Color legend & Word variant labels and disables Tajweed.
-            bridge.update { it.copy(tajweed = true) }
-            composeRule.onNodeWithTag("mushaf_rewayah_accordion").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("mushaf_rewayah_unavailable_header").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("mushaf_rewayah_warsh").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            runBlocking { bridge.awaitPendingWrites() }
-            assertEquals(RewayahId.WARSH, repo.observePreferences().value.rewayah)
-            assertFalse("Switching to Warsh must force tajweed=false", bridge.state.value.tajweed)
-            composeRule.onNodeWithTag("mushaf_rewayah_diff_card").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithTag("mushaf_rewayah_legend_toggle").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText("Color legend").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("Word variant").performScrollTo().assertIsDisplayed()
-
-            bridge.close()
-            repo.close()
-        }
-    }
-
-    @Test
-    fun readingThemeShowsActivePolarityOnlyAndPreservesSystemMode() = runBlocking {
-        openFastEngine("reading_theme_ui").use { nativeEngine ->
-            val repo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
-            val bridge = RustSettingsBridge(repo, { nativeEngine.engine }, Dispatchers.Unconfined)
-            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { nativeEngine.engine }, LanguageCode.EN)
-            val catalog = ReadingThemeCatalog.fromFfi(nativeEngine.getReadingThemes())
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalBayaanRepository provides repo) {
-                    BayaanLocalizationProvider(controller = i18n) {
-                        BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
-                            ReadingThemePage(
-                                repository = repo,
-                                bridge = bridge,
-                                onBack = {},
-                                engine = nativeEngine.engine,
-                                ioDispatcher = Dispatchers.Unconfined,
-                            )
-                        }
-                    }
-                }
-            }
-
-            composeRule.waitForIdle()
-            assertEquals(AppearanceMode.SYSTEM, bridge.state.value.appearanceMode)
-            composeRule.onNodeWithTag("reading_theme_light_grid").assertIsDisplayed()
-            composeRule.onNodeWithTag("reading_theme_dark_grid").assertDoesNotExist()
-            composeRule.onNodeWithTag("reading_theme_chip_parchment").performClick()
-            composeRule.waitForIdle()
-            bridge.awaitPendingWrites()
-
-            assertEquals("parchment", bridge.state.value.readingThemeId)
-            assertEquals(
-                "Selecting a theme chip in SYSTEM mode must NOT clobber appearanceMode to LIGHT",
-                AppearanceMode.SYSTEM,
-                bridge.state.value.appearanceMode,
-            )
-
-            bridge.close()
-            repo.close()
-        }
-    }
-
-    @Test
     fun reciterChoiceHidesSelectionMethodsWhenAskEveryTimeIsEnabled() = runBlocking {
         openFastEngine("reciter_choice_ui").use { nativeEngine ->
             val repo = RustBayaanRepository(nativeEngine = nativeEngine, ioDispatcher = Dispatchers.Unconfined)
@@ -599,6 +384,10 @@ class SettingsSplitAndLanguageRobolectricTest {
             composeRule.onNodeWithTag("reciter_choice_ask_every_time").performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("reciter_choice_methods_section").assertIsDisplayed()
+            // @ai-start
+            assertNull("No method is selected until the user picks one", bridge.state.value.defaultReciterSelection)
+            composeRule.onAllNodesWithTag("reciter_choice_selected", useUnmergedTree = true).assertCountEquals(0)
+            // @ai-end
             composeRule.onNodeWithTag("reciter_choice_${BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT}").performClick()
             composeRule.waitForIdle()
             bridge.awaitPendingWrites()
@@ -606,470 +395,13 @@ class SettingsSplitAndLanguageRobolectricTest {
                 BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT,
                 bridge.state.value.defaultReciterSelection,
             )
+            // @ai-start
+            composeRule.waitForIdle()
+            composeRule.onAllNodesWithTag("reciter_choice_selected", useUnmergedTree = true).assertCountEquals(1)
+            // @ai-end
 
             bridge.close()
             repo.close()
-        }
-    }
-
-    @Test
-    fun storagePageErrorStateAndConfirmationDialogRenderCleanlyWithoutLiteralPlaceholders() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("storage_ui_test"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val i18n = BayaanLocalizationController(
-                UniFfiRustI18nBridge { session.nativeEngine.engine },
-                LanguageCode.EN,
-            )
-            val catalog = session.repository.getReadingThemeCatalog()
-
-            // Verify error state renders cleanly when snapshot fails to load (engine == null, snapshot == null)
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18n) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
-                        StoragePage(
-                            downloads = null,
-                            onBack = {},
-                            engine = null,
-                            initialSnapshot = null,
-                        )
-                    }
-                }
-            }
-
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("storage_load_error").assertIsDisplayed()
-            composeRule.onNodeWithTag("storage_clear_cache_row").performClick()
-            composeRule.waitForIdle()
-            // Confirmation dialog opens cleanly
-            composeRule.onNodeWithText("Cancel").assertIsDisplayed()
-        }
-    }
-
-    @Test
-    fun aboutPageRendersLauncherIconWithoutUntranslatedDebugOrCoreLeaksInArabic() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("about_ar_rtl"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val catalog = session.repository.getReadingThemeCatalog()
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18nAr) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, language = LanguageCode.AR, themeCatalog = catalog) {
-                        AboutPage(onBack = {}, engine = engine)
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("about_app_icon").assertIsDisplayed()
-            assertTrue(composeRule.onAllNodesWithText("Debug", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("Core", substring = true).fetchSemanticsNodes().isEmpty())
-        }
-    }
-
-    @Test
-    fun migrationPageRendersLocalizedArabicCopyWithoutHardcodedEnglish() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("migration_ar_rtl"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
-            val catalog = session.repository.getReadingThemeCatalog()
-            val fakeRunner = object : LegacyMigrationRunner {
-                override suspend fun hasLegacyData(paths: FfiAndroidMigrationPaths): Boolean = true
-                override suspend fun isCompleted(): Boolean = true
-                override suspend fun journal(): List<FfiMigrationJournalEntry> = listOf(
-                    FfiMigrationJournalEntry(
-                        stage = "verse_annotations",
-                        status = "completed",
-                        schemaVersion = 1u,
-                        checksum = "abcdef0123456789",
-                        rowsImported = 5u,
-                        updatedAtMs = 1_700_000_000_000L,
-                    ),
-                )
-                override suspend fun verifyAndroidMigration(
-                    paths: FfiAndroidMigrationPaths,
-                ): Result<FfiMigrationVerificationReport> = Result.success(
-                    FfiMigrationVerificationReport(
-                        passed = false,
-                        migrationCompleted = true,
-                        journalStagesCompleted = 10u,
-                        journalStagesTotal = 10u,
-                        categories = listOf(
-                            FfiCategoryVerification(
-                                category = "bookmarks",
-                                sourceCount = 5u,
-                                migratedCount = 5u,
-                                passed = true,
-                                note = "ok-note-english",
-                            ),
-                            FfiCategoryVerification(
-                                category = "favorite_surahs",
-                                sourceCount = 4u,
-                                migratedCount = 4u,
-                                passed = true,
-                                note = null,
-                            ),
-                            FfiCategoryVerification(
-                                category = "user_uploads",
-                                sourceCount = 2u,
-                                migratedCount = 2u,
-                                passed = true,
-                                note = null,
-                            ),
-                            FfiCategoryVerification(
-                                category = "translation_editions",
-                                sourceCount = 3u,
-                                migratedCount = 2u,
-                                passed = false,
-                                note = "raw-english-mismatch",
-                            ),
-                            FfiCategoryVerification(
-                                category = "downloaded_surahs",
-                                sourceCount = 6u,
-                                migratedCount = 6u,
-                                passed = true,
-                                note = null,
-                            ),
-                        ),
-                        mediaContinuity = FfiMediaContinuityReport(
-                            downloadedMp3FilesFound = 1u,
-                            downloadedMp3TotalBytes = 1024UL,
-                            stalePartFilesDetected = 0u,
-                            qcfV4FontsPreserved = 2u,
-                            legacyQcfV2FontsDetected = 0u,
-                            userRecitationFilesFound = 1u,
-                            tilawaOnnxModelsFound = 0u,
-                            missingTrackedUploadFiles = emptyList(),
-                        ),
-                        verificationChecksum = "0123456789abcdef",
-                        mismatches = emptyList(),
-                    ),
-                )
-            }
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18nAr) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, language = LanguageCode.AR, themeCatalog = catalog) {
-                        MigrationPage(
-                            runner = fakeRunner,
-                            onBack = {},
-                            settingsBridge = bridge,
-                            engine = engine,
-                            ioDispatcher = Dispatchers.Unconfined,
-                        )
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithText("نقل البيانات").assertIsDisplayed()
-            assertTrue(composeRule.onAllNodesWithText("Data Migration").fetchSemanticsNodes().isEmpty())
-
-            // Trigger Verify and confirm canonical Rust bayaan-i18n Arabic glossary, RTL ← arrow, and stages/statuses.
-            composeRule.onNodeWithTag("migration_verify_button").performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("migration_verification_section").assertExists()
-            composeRule.onNodeWithText("العلامات المرجعية").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("المحبّبة").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("الملفات المستوردة").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("الترجمات").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("التنزيلات").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("٥ ← ٥").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("العلامات والملاحظات والتظليلات").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("مكتمل").performScrollTo().assertIsDisplayed()
-            assertTrue("Arabic RTL count transition must NEVER render LTR arrow '→'", composeRule.onAllNodesWithText("→", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("الإشارات المرجعية", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("السور المفضلة", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("التلاوات المرفوعة", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("التراجم", substring = true).fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("bookmarks").fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("verse_annotations").fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("completed").fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("raw-english-mismatch").fetchSemanticsNodes().isEmpty())
-            bridge.close()
-        }
-    }
-
-    @Test
-    fun migrationPageDisplaysLocalizedArabicFailureBannersAndClearsOnCompletion() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("migration_ar_failures"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val context = ApplicationProvider.getApplicationContext<Context>()
-            val engine = session.nativeEngine.engine
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
-            val catalog = session.repository.getReadingThemeCatalog()
-
-            val realBridge = UniFfiAndroidMigrationBridge(engine)
-            var runAttempt = 0
-            val stagedBridge = object : AndroidMigrationEngineBridge by realBridge {
-                override fun migrateAndroidRnV2(
-                    paths: FfiAndroidMigrationPaths,
-                    cancel: FfiCancellationToken?,
-                ): FfiRnV2FullMigrationReport {
-                    runAttempt += 1
-                    if (runAttempt == 1) {
-                        throw BayaanException.Cancelled()
-                    }
-                    return realBridge.migrateAndroidRnV2(paths, cancel)
-                }
-
-                override fun listMigrationJournal(): List<FfiMigrationJournalEntry> {
-                    if (runAttempt == 1) {
-                        return listOf(
-                            "verse_annotations",
-                            "playlists",
-                            "adhkar",
-                            "uploads",
-                            "recitation_log",
-                        ).map { stage ->
-                            FfiMigrationJournalEntry(
-                                stage = stage,
-                                status = AndroidUpgradeMigrator.JOURNAL_STATUS_COMPLETED,
-                                schemaVersion = 1u,
-                                checksum = "111122223333",
-                                rowsImported = 1u,
-                                updatedAtMs = 1_700_000_000_000L,
-                            )
-                        }
-                    }
-                    return realBridge.listMigrationJournal()
-                }
-
-                override fun verifyAndroidRnV2Migration(
-                    paths: FfiAndroidMigrationPaths,
-                ): FfiMigrationVerificationReport {
-                    if (runAttempt == 2) {
-                        return FfiMigrationVerificationReport(
-                            passed = false,
-                            migrationCompleted = true,
-                            journalStagesCompleted = 10u,
-                            journalStagesTotal = 10u,
-                            categories = emptyList(),
-                            mediaContinuity = FfiMediaContinuityReport(0u, 0uL, 0u, 0u, 0u, 0u, 0u, emptyList()),
-                            verificationChecksum = "deadbeef",
-                            mismatches = listOf("bm mismatch", "notes mismatch"),
-                        )
-                    }
-                    return realBridge.verifyAndroidRnV2Migration(paths)
-                }
-            }
-            val migrator = AndroidUpgradeMigrator(
-                engine = stagedBridge,
-                discovery = AndroidLegacyMigrationDiscovery(context),
-                ioDispatcher = Dispatchers.Unconfined,
-                mainDispatcher = Dispatchers.Unconfined,
-                drainLiveWidgetQueues = false,
-                localeApplier = {},
-            )
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18nAr) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, language = LanguageCode.AR, themeCatalog = catalog) {
-                        MigrationPage(
-                            runner = null,
-                            onBack = {},
-                            upgradeMigrator = migrator,
-                            settingsBridge = bridge,
-                            engine = engine,
-                            ioDispatcher = Dispatchers.Unconfined,
-                        )
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-
-            // Attempt 1: Cancelled after 5/10 stages -> localized Arabic-Indic ٥ & ١٠, zero raw English.
-            composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("migration_error_banner").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("بعد ٥ من ١٠ مراحل", substring = true).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("إعادة المحاولة", substring = true).performScrollTo().assertIsDisplayed()
-            assertTrue(composeRule.onAllNodesWithText("Migration cancelled", substring = true).fetchSemanticsNodes().isEmpty())
-
-            // Attempt 2: VerificationFailed with 2 mismatches -> localized Arabic-Indic (٢) + data-safety reassurance.
-            composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("migration_error_banner").performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("تعذّر التحقق من اكتمال نقل البيانات (٢)", substring = true).performScrollTo().assertIsDisplayed()
-            composeRule.onNodeWithText("بياناتك السابقة محفوظة بأمان", substring = true).performScrollTo().assertIsDisplayed()
-            assertTrue(composeRule.onAllNodesWithText("bm mismatch", substring = true).fetchSemanticsNodes().isEmpty())
-
-            // Attempt 3: Completed -> stale error banner MUST clear cleanly.
-            composeRule.onNodeWithTag("migration_run_button").performScrollTo().performClick()
-            composeRule.waitForIdle()
-            assertTrue("Attempt 3 must reach Completed", migrator.state.value is AndroidUpgradeState.Completed)
-            composeRule.onNodeWithTag("migration_error_banner").assertDoesNotExist()
-            bridge.close()
-        }
-    }
-
-    @Test
-    fun contentManagerDefaultsToTafaseerInArabicAndHandlesPrefixedDownloadTaskIds() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("content_mgr_ar_rtl"),
-            ioDispatcher = Dispatchers.Unconfined,
-            seedSampleTranslationsAndTafseer = true,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
-            val catalog = session.repository.getReadingThemeCatalog()
-            val remoteArabicTafseer = engine.listTafseerCatalog(FfiLanguageCode.AR).first { entry ->
-                normalizeEditionLanguageCode(entry.language) == "ar" &&
-                    entry.installState == FfiEditionInstallState.AVAILABLE
-            }
-            val fakeDownloads = object : DownloadsController {
-                override val tasks: StateFlow<List<DownloadTask>> = MutableStateFlow(
-                    listOf(
-                        DownloadTask(
-                            id = "tafseer_group:${remoteArabicTafseer.identifier}",
-                            title = "Tafseer ${remoteArabicTafseer.identifier}",
-                            subtitle = "1/114",
-                            category = StorageCategory.TRANSLATIONS,
-                            bytesDownloaded = 512,
-                            totalBytes = 1024,
-                            state = DownloadState.RUNNING,
-                        ),
-                    ),
-                )
-                override val installed: StateFlow<Set<String>> = MutableStateFlow(emptySet())
-                override fun enqueueEdition(identifier: String) = Unit
-                override fun removeEdition(identifier: String) = Unit
-                override fun pause(id: String) = Unit
-                override fun resume(id: String) = Unit
-                override fun cancel(id: String) = Unit
-            }
-
-            composeRule.setContent {
-                CompositionLocalProvider(LocalBayaanRepository provides session.repository) {
-                    BayaanLocalizationProvider(controller = i18nAr) {
-                        BayaanTheme(readingTheme = catalog.defaultLight, language = LanguageCode.AR, themeCatalog = catalog) {
-                            ContentManagerPage(
-                                repository = session.repository,
-                                bridge = bridge,
-                                downloads = fakeDownloads,
-                                onBack = {},
-                                engine = engine,
-                                ioDispatcher = Dispatchers.Unconfined,
-                            )
-                        }
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_content_manager_page").assertIsDisplayed()
-            composeRule.onNodeWithTag("content_manager_tabs").assertIsDisplayed()
-            composeRule.onNodeWithTag("edition_downloading_spinner").assertIsDisplayed()
-            // Verify normalized Arabic language chips render in Arabic with zero raw English language names.
-            composeRule.onNodeWithText("العربية").assertIsDisplayed()
-            composeRule.onNodeWithText("الإنجليزية").assertIsDisplayed()
-            assertTrue(composeRule.onAllNodesWithText("Arabic").fetchSemanticsNodes().isEmpty())
-            assertTrue(composeRule.onAllNodesWithText("English").fetchSemanticsNodes().isEmpty())
-            bridge.close()
-        }
-    }
-
-    @Test
-    fun whatsNewModalRendersAll21PagesAndDismissesOnSkip() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("whats_new_modal_ui"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
-            val catalog = session.repository.getReadingThemeCatalog()
-            val pages = WhatsNewController.allPages(engine)
-            assertEquals(21, pages.size)
-            var dismissed = false
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18n) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
-                        WhatsNewModalContent(pages = pages, appName = "Bayaan", onDismiss = { dismissed = true })
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("whats_new_modal").assertIsDisplayed()
-            composeRule.onNodeWithTag("whats_new_dot_indicator").assertIsDisplayed()
-            composeRule.onNodeWithTag("whats_new_cta_button").assertIsDisplayed()
-            composeRule.onNodeWithTag("whats_new_skip_button").performClick()
-            composeRule.waitForIdle()
-            assertTrue("Tapping Skip must invoke onDismiss", dismissed)
-        }
-    }
-
-    @Test
-    fun whatsNewPageRenders5Releases3NonTechnicalSectionsAndLocalizedUtcDates() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("whats_new_page_ui"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
-            val catalog = session.repository.getReadingThemeCatalog()
-            val releases = engine.settingsChangelogReleases()
-            assertEquals(5, releases.size)
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18n) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
-                        WhatsNewPage(onBack = {}, engine = engine)
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_whats_new_page").assertIsDisplayed()
-            composeRule.onNodeWithTag("whats_new_release_pills").assertIsDisplayed()
-            releases.forEach { rel ->
-                composeRule.onNodeWithTag("whats_new_release_${rel.version}").assertExists()
-            }
-            composeRule.onNodeWithTag("whats_new_section_technical").assertDoesNotExist()
-            val enDate = formatUtcReleaseDate(releases.first().releaseDate, LanguageCode.EN, engine)
-            val arDate = formatUtcReleaseDate(releases.first().releaseDate, LanguageCode.AR, engine)
-            assertTrue("EN UTC date must be non-blank", enDate.isNotBlank())
-            assertTrue("AR UTC date must contain Arabic-Indic digits (got: $arDate)", arDate.any { it in '\u0660'..'\u0669' })
-        }
-    }
-
-    @Test
-    fun creditsPageRendersAll6SectionsAndPreservesLatinDigitsInArabic() {
-        StagedRustTestHarness.openHydratedSession(
-            tempRoot = tempFolder.newFolder("credits_page_ui"),
-            ioDispatcher = Dispatchers.Unconfined,
-        ).use { session ->
-            val engine = session.nativeEngine.engine
-            val i18nAr = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.AR)
-            val catalog = session.repository.getReadingThemeCatalog()
-            val sections = engine.settingsCreditsSections()
-            assertEquals(6, sections.size)
-
-            composeRule.setContent {
-                BayaanLocalizationProvider(controller = i18nAr) {
-                    BayaanTheme(readingTheme = catalog.defaultLight, language = LanguageCode.AR, themeCatalog = catalog) {
-                        CreditsPage(onBack = {}, engine = engine)
-                    }
-                }
-            }
-            composeRule.waitForIdle()
-            composeRule.onNodeWithTag("settings_credits_page").assertIsDisplayed()
-            sections.forEach { section ->
-                composeRule.onNodeWithTag("credits_section_${section.id}").performScrollTo().assertIsDisplayed()
-            }
-            assertTrue(
-                "CreditsPage must preserve Latin '4.0' license digits in Arabic UI",
-                composeRule.onAllNodesWithText("4.0", substring = true).fetchSemanticsNodes().isNotEmpty(),
-            )
         }
     }
 
@@ -1108,7 +440,7 @@ class SettingsSplitAndLanguageRobolectricTest {
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("settings_default_reciter_page").assertIsDisplayed()
-            composeRule.onNodeWithTag("default_reciter_search_input").assertIsDisplayed()
+            composeRule.onNodeWithTag("default_reciter_search_input").assertIsDisplayed().assertIsNamed()
             composeRule.onNodeWithTag("default_reciter_row_${targetReciter.id}").assertIsDisplayed().performClick()
             composeRule.waitForIdle()
             runBlocking { bridge.awaitPendingWrites() }
@@ -1117,6 +449,243 @@ class SettingsSplitAndLanguageRobolectricTest {
             bridge.close()
         }
     }
+
+    // @ai-start
+    private fun showDefaultReciterPage(
+        repository: BayaanRepository,
+        bridge: RustSettingsBridge,
+        engine: BayaanEngine,
+    ) {
+        val i18n = BayaanLocalizationController(UniFfiRustI18nBridge { engine }, LanguageCode.EN)
+        val catalog = repository.getReadingThemeCatalog()
+        composeRule.setContent {
+            CompositionLocalProvider(LocalBayaanRepository provides repository) {
+                BayaanLocalizationProvider(controller = i18n) {
+                    BayaanTheme(readingTheme = catalog.defaultLight, themeCatalog = catalog) {
+                        DefaultReciterPage(
+                            repository = repository,
+                            bridge = bridge,
+                            onBack = {},
+                            hideBackButton = true,
+                            engine = engine,
+                            ioDispatcher = Dispatchers.Unconfined,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun defaultReciterPageShowsTheBuiltInReciterUntilOneIsPickedAndSavesHafs() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_fallback"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val reciters = runBlocking { session.repository.getReciters() }
+            val builtIn = reciters.first { it.id == BUILT_IN_DEFAULT_RECITER_ID }
+            val abdulbasit = reciters.first { it.name.startsWith("Abdulbasit") }
+            assertEquals(RewayahId.WARSH, abdulbasit.rewayat.first().rewayahId)
+            showDefaultReciterPage(session.repository, bridge, engine)
+
+            val card = composeRule.onNodeWithTag("default_reciter_current").assertIsDisplayed()
+            card.assert(hasAnyDescendant(hasText(builtIn.name)))
+            assertNull("The fallback must not be saved as a pick", bridge.state.value.defaultReciterId)
+
+            val search = composeRule.onNodeWithTag("default_reciter_search_input")
+            search.assert(hasImeAction(ImeAction.Search))
+            search.performTextInput("Abdulbasit")
+            composeRule.waitForIdle()
+            search.performImeAction()
+            composeRule.onNodeWithTag("default_reciter_row_${abdulbasit.id}")
+                .assert(hasText("${abdulbasit.rewayat.size} rewayat available"))
+                .performClick()
+            composeRule.waitForIdle()
+            runBlocking { bridge.awaitPendingWrites() }
+
+            assertEquals(abdulbasit.id, bridge.state.value.defaultReciterId)
+            assertEquals(
+                abdulbasit.rewayat.first { it.rewayahId == RewayahId.HAFS }.id,
+                engine.getAppSettings().defaultRewayatId,
+            )
+            card.assert(hasAnyDescendant(hasText(abdulbasit.name)))
+            card.assert(hasAnyDescendant(hasText("Hafs", substring = true)))
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun defaultReciterSearchRanksOnlyRecitersWithTheWholeQuran() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_search"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val reciters = runBlocking { session.repository.getReciters() }
+            // The best match, Sami Al-Dosari, has recorded 53 surahs and cannot be the default.
+            assertEquals("Sami Al-Dosari", reciters.first { it.id == engine.rankReciters("sami dosari", 1u, null).single().reciterId }.name)
+            showDefaultReciterPage(session.repository, bridge, engine)
+            composeRule.onNodeWithTag("default_reciter_search_input").performTextInput("sami dosari")
+            composeRule.waitForIdle()
+
+            val yasser = reciters.first { it.name == "Yasser Al-Dosari" }
+            composeRule.onNodeWithTag("default_reciter_row_${yasser.id}").assertIsDisplayed()
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun defaultReciterPageWaitsForTheFirstLaunchUnpackingInsteadOfSayingNoReciters() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("default_reciter_unpacking"),
+            ioDispatcher = Dispatchers.Unconfined,
+        ).use { session ->
+            val engine = session.nativeEngine.engine
+            val hydrated = MutableStateFlow(false)
+            val repository = object : BayaanRepository by session.repository {
+                override val isHydrated: StateFlow<Boolean> = hydrated
+                override suspend fun getReciters(): List<Reciter> =
+                    if (hydrated.value) session.repository.getReciters() else emptyList()
+            }
+            val bridge = RustSettingsBridge(session.repository, { engine }, Dispatchers.Unconfined)
+            val noResults = engine.translate("settings:defaultReciter.noResults")
+            composeRule.mainClock.autoAdvance = false
+            showDefaultReciterPage(repository, bridge, engine)
+            composeRule.mainClock.advanceTimeBy(500)
+            composeRule.onNodeWithText(noResults).assertDoesNotExist()
+            composeRule.onNodeWithTag("default_reciter_current").assertDoesNotExist()
+
+            hydrated.value = true
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("default_reciter_current").assertIsDisplayed()
+            composeRule.onNodeWithText(noResults).assertDoesNotExist()
+            assertTrue(
+                composeRule.onAllNodes(hasTestTagPrefix("default_reciter_row_")).fetchSemanticsNodes().isNotEmpty(),
+            )
+            bridge.close()
+        }
+    }
+
+    @Test
+    fun theOpenSettingsPageSurvivesLeavingTheTab() = withSettingsHarness("restore_page") {
+        val restoration = StateRestorationTester(composeRule)
+        restoration.setContent { Themed { Screen() } }
+        composeRule.waitForIdle()
+        click("hub_row_${SettingsRoutes.STORAGE}")
+        composeRule.onNodeWithTag("settings_storage_page").assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("settings_storage_page").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h500dp-xxhdpi")
+    fun goingBackKeepsTheHubsScrollAndAReopenedPageStartsAtTheTop() = withSettingsHarness("hub_scroll") {
+        val sections = engine.settingsCreditsSections()
+        val first = "credits_section_${sections.first().id}"
+        val creditsRow = "hub_row_${SettingsRoutes.CREDITS}"
+        show { Screen() }
+        composeRule.onNodeWithTag(creditsRow).assertIsNotDisplayed()
+
+        click(creditsRow)
+        composeRule.onNodeWithTag("credits_section_${sections.last().id}").performScrollTo()
+        composeRule.onNodeWithTag(first).assertIsNotDisplayed()
+        goBack()
+
+        composeRule.onNodeWithTag(creditsRow).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(first).assertIsDisplayed()
+    }
+
+    /** No line dropped or ellipsised. */
+    private fun assertNothingCutOff() {
+        composeRule.onAllNodes(
+            SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult),
+            useUnmergedTree = true,
+        ).fetchSemanticsNodes().forEach { node ->
+            val layout = textLayout(node)
+            // Not hasVisualOverflow: the rebuilt layout of a short label reports a width overflow.
+            val cut = layout.multiParagraph.didExceedMaxLines ||
+                (0 until layout.lineCount).any { layout.isLineEllipsized(it) }
+            assertFalse("Cut off: ${layout.layoutInput.text}", cut)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h800dp-xhdpi")
+    fun longSettingsTextsAreShownWhole() = withSettingsHarness("no_ellipsis") {
+        var page by mutableStateOf(0)
+        val appName = engine.settingsAboutMetadata().appName
+        val analytics = i18n.strings.value.format("settings:index.analytics.description", mapOf("appName" to appName))
+        show {
+            CompositionLocalProvider(
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f),
+            ) {
+                when (page) {
+                    0 -> Screen()
+                    1 -> CreditsPage(onBack = {}, engine = engine)
+                    else -> TabletSettingsListColumn(
+                        isSplitMode = false,
+                        selectedRoute = null,
+                        appearanceMode = AppearanceMode.SYSTEM,
+                        analyticsConsent = true,
+                        appName = appName,
+                        canRateApp = true,
+                        showMigrationRow = true,
+                        onSelectAppearanceMode = {},
+                        onSelectRoute = {},
+                        onOpenExternalLink = {},
+                        onToggleAnalyticsConsent = {},
+                        modifier = Modifier.width(280.dp),
+                    )
+                }
+            }
+        }
+        val note = composeRule.onNodeWithText(analytics, useUnmergedTree = true).fetchSemanticsNode()
+        assertFalse(textLayout(note).hasVisualOverflow)
+
+        page = 1
+        composeRule.waitForIdle()
+        val tanzil = composeRule.onNodeWithText("CC BY 3.0", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNode()
+        assertTrue("The credit must need more than the old three lines", textLayout(tanzil).lineCount > 3)
+        assertFalse(textLayout(tanzil).hasVisualOverflow)
+
+        page = 2
+        composeRule.waitForIdle()
+        assertNothingCutOff()
+    }
+
+    @Test
+    fun talkBackSaysWhichLanguageAndReciterMethodAreSelected() = withSettingsHarness("selected_state") {
+        bridge.update { it.copy(languageChoice = AppLanguageChoice.EN, askEveryTime = false) }
+        var page by mutableStateOf(0)
+        show {
+            if (page == 0) {
+                LanguageSettingsPage(bridge = bridge, onLanguageChanged = {}, onBack = {}, engine = engine)
+            } else {
+                ReciterChoicePage(bridge = bridge, onBack = {})
+            }
+        }
+        composeRule.onNodeWithTag("language_option_en").assertIsSelected()
+        composeRule.onNodeWithTag("language_option_ar").assertIsNotSelected()
+
+        page = 1
+        composeRule.waitForIdle()
+        val method = "reciter_choice_${BayaanSettingsState.RECITER_SELECTION_USE_DEFAULT}"
+        composeRule.onNodeWithTag(method).assertIsNotSelected().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(method).assertIsSelected()
+    }
+    // @ai-end
 
     @Test
     @Config(sdk = [34], application = Application::class, qualifiers = "ar-rEG-w411dp-h915dp-xxhdpi")
@@ -1178,4 +747,68 @@ class SettingsSplitAndLanguageRobolectricTest {
             repo.close()
         }
     }
+
+    // @ai-start
+    @Test
+    fun theLanguagePageDoesNotAskForARestart() = withSettingsHarness("no_restart_note") {
+        show { LanguageSettingsPage(bridge = bridge, onLanguageChanged = {}, onBack = {}, engine = engine) }
+        composeRule.onNodeWithTag("language_option_en").assertIsDisplayed()
+        composeRule.onNodeWithText(text("common:language.restartNote")).assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun thePhoneToggleRowIsOneSwitchWithItsNameAndState() = withSettingsHarness("phone_toggle") {
+        show { Screen() }
+        composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
+        val row = composeRule.onNodeWithTag("settings_analytics_toggle")
+        row.assert(hasText(text("settings:index.analytics.title")))
+        row.assertIsOn().performClick()
+        composeRule.waitForIdle()
+        row.assertIsOff()
+        // The hub's appearance buttons say the option's name once.
+        composeRule.onNodeWithTag("theme_picker_light")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+    }
+
+    @Test
+    @Config(sdk = [34], application = Application::class, qualifiers = "w411dp-h4000dp-xhdpi")
+    fun theTabletListSaysThePageOnShowItsHeadingsAndTheAnalyticsState() = withSettingsHarness("tablet_list") {
+        var split by mutableStateOf(true)
+        val consentChanges = mutableListOf<Boolean>()
+        show {
+            TabletSettingsListColumn(
+                isSplitMode = split,
+                selectedRoute = SettingsRoutes.STORAGE,
+                appearanceMode = AppearanceMode.SYSTEM,
+                analyticsConsent = true,
+                appName = "Bayaan",
+                canRateApp = true,
+                showMigrationRow = false,
+                onSelectAppearanceMode = {},
+                onSelectRoute = {},
+                onOpenExternalLink = {},
+                onToggleAnalyticsConsent = { consentChanges += it },
+            )
+        }
+        composeRule.onNodeWithTag("split_row_${SettingsRoutes.STORAGE}").assertIsSelected()
+        composeRule.onNodeWithTag("split_row_${SettingsRoutes.MUSHAF_SETTINGS}").assertIsNotSelected()
+        val heading = SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)
+        composeRule.onNodeWithText(text("common:tabs.settings")).assert(heading)
+        composeRule.onNodeWithText(text("settings:index.sections.audio").uppercase()).assert(heading)
+
+        composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
+        val analytics = composeRule.onNodeWithTag("settings_analytics_toggle")
+        analytics.assert(hasText(text("settings:index.analytics.title")))
+        analytics.assertIsOn().performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(false), consentChanges)
+
+        // The stacked list has no page on show.
+        split = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hub_row_${SettingsRoutes.STORAGE}")
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.Selected))
+    }
+    // @ai-end
 }
