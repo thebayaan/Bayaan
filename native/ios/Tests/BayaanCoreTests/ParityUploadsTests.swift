@@ -312,6 +312,65 @@ final class ParityUploadsTests: XCTestCase {
         XCTAssertEqual(cleared.title, stem)
     }
 
+    /// The queue keeps the tags a recording was queued with; the player shows the ones it has now.
+    @MainActor
+    func testThePlayerShowsTheTagsARecordingHasNow() throws {
+        let (engine, directory) = try makeEngine()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let store = UserCollectionStore(engine: engine, documentsDirectory: directory)
+        let source = directory.appendingPathComponent("evening.mp3")
+        try Data([0, 1, 2]).write(to: source)
+        let imported = try store.importAudioFile(from: source)
+        let tagged = try XCTUnwrap(store.organizeUploadThrowing(
+            uploadId: imported.id,
+            update: UserUploadOrganizeUpdateModel(uploadType: .set(.surah), surahNumber: .set(2))
+        ))
+
+        let suite = "bayaan_shown_track_\(UUID().uuidString)"
+        defer { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let player = BayaanAudioPlayer(
+            engine: engine,
+            backend: RecordingPlayerBackend(),
+            documentsDirectory: directory,
+            sessionPersistenceDefaults: try XCTUnwrap(UserDefaults(suiteName: suite))
+        )
+        player.playPlaylist(tracks: [store.audioTrack(for: tagged)], autoPlay: false)
+        let queued = try XCTUnwrap(player.currentTrackSummary)
+        func shown() throws -> BayaanCoreModels.AudioTrack { try XCTUnwrap(FullPlayerView.shownTrack(of: player, uploads: store)) }
+        XCTAssertEqual(try shown().surah, 2)
+        XCTAssertTrue(FullPlayerView.verseTimesFit(try shown(), player: player))
+
+        let reciter = try store.createCustomReciter(name: "Grandfather")
+        _ = try store.organizeUploadThrowing(
+            uploadId: imported.id,
+            update: UserUploadOrganizeUpdateModel(customReciterId: .set(reciter.id), surahNumber: .set(36))
+        )
+        XCTAssertEqual(player.currentTrackSummary?.surah, 2, "The queue still has the old tag")
+        let retagged = try shown()
+        XCTAssertEqual(retagged.surah, 36)
+        XCTAssertEqual(retagged.title, M5Formatting.surahDisplayName(try engine.surah(number: 36), language: .en))
+        XCTAssertEqual(retagged.artist, "Grandfather")
+        XCTAssertEqual(retagged.id, queued.id)
+        XCTAssertEqual(retagged.url, queued.url)
+        XCTAssertEqual(retagged.localPath, queued.localPath)
+        // The times of Al-Baqarah must not mark or start verses of Ya-Sin.
+        XCTAssertFalse(FullPlayerView.verseTimesFit(retagged, player: player))
+
+        _ = try store.organizeUploadThrowing(
+            uploadId: imported.id,
+            update: UserUploadOrganizeUpdateModel(uploadType: .set(.other), title: .set("Lecture"))
+        )
+        XCTAssertNil(try shown().surah, "Without a surah there is no text to show")
+        XCTAssertEqual(try shown().title, "Lecture")
+
+        // Not in the store, or no recording of the user's: as queued.
+        XCTAssertEqual(FullPlayerView.shownTrack(of: player, uploads: nil), queued)
+        let catalogue = makeMainTrack(id: "alafasy-18", title: "Al-Kahf", surah: 18)
+        XCTAssertEqual(store.shownTrack(catalogue), catalogue)
+        let unknown = makeMainTrack(id: "upload-gone", title: "Gone", surah: 18)
+        XCTAssertEqual(store.shownTrack(unknown), unknown)
+    }
+
     /// An import has its file before its row, so the weekly clean-up would take the recording for a leftover.
     @MainActor
     func testCleanUpLeavesEverythingWhileARecordingIsImported() async throws {

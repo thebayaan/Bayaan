@@ -163,6 +163,28 @@ final class ReaderPlaceRegressionTests: ReaderStoreTestCase {
 
     // MARK: - C093: surah names in the reader search
 
+    /// A juz known by the name of its first surah: the juz first, then that surah.
+    @MainActor
+    func testTheNicknameOfAJuzAlsoFindsItsSurah() throws {
+        let engine = try makeReader().engine
+        for (query, juz, surah): (String, UInt8, UInt16) in [
+            ("tabarak", 29, 67), ("تبارك", 29, 67), ("amma", 30, 78), ("عم", 30, 78),
+        ] {
+            let results = QuickJumpParser.parse(rawQuery: query, engine: engine)
+            guard results.count > 1, case let .juz(firstJuz, _, _, _) = results[0],
+                  case let .surah(next, _, _, _) = results[1]
+            else {
+                XCTFail("\(query): \(results)")
+                continue
+            }
+            XCTAssertEqual(firstJuz, juz, query)
+            XCTAssertEqual(next.id, surah, query)
+        }
+        for query in ["juz 30", "جزء ٣٠"] {
+            XCTAssertEqual(QuickJumpParser.parse(rawQuery: query, engine: engine).count, 1, query)
+        }
+    }
+
     @MainActor
     func testTheReaderSearchFindsSurahsAsTheRankedSearchDoes() throws {
         let engine = try makeReader().engine

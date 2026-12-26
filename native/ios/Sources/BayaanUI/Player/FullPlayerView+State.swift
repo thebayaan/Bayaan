@@ -140,8 +140,24 @@ extension FullPlayerView {
     }
 
     var currentTrack: AudioTrack? {
-        player.currentTrackSummary
+        Self.shownTrack(of: player, uploads: uploadStore)
     }
+
+    /// The loaded track, an own recording with the tags it has now.
+    static func shownTrack(of player: BayaanAudioPlayer, uploads: UserCollectionStore?) -> AudioTrack? {
+        player.currentTrackSummary.map { uploads?.shownTrack($0) ?? $0 }
+    }
+
+    /// False after an own recording got another surah or rewayah: the player still has the verse times of the
+    /// one it was queued with, and they say nothing about the text on screen.
+    static func verseTimesFit(_ shown: AudioTrack?, player: BayaanAudioPlayer) -> Bool {
+        guard let shown, let loaded = player.currentTrackSummary, loaded.id == shown.id else { return true }
+        guard loaded.surah == shown.surah else { return false }
+        return loaded.rewayahId == shown.rewayahId
+            || player.resolvedRewayah(for: loaded).rewayah == player.resolvedRewayah(for: shown).rewayah
+    }
+
+    var verseTimesFit: Bool { Self.verseTimesFit(currentTrack, player: player) }
 
     var currentSurahMeta: SurahMeta? {
         guard currentTrack?.source != .adhkar, let surahNum = currentTrack?.surah else {
@@ -191,6 +207,7 @@ extension FullPlayerView {
     }
 
     var activeVerseKeySet: Set<String> {
+        guard verseTimesFit else { return [] }
         if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
             return Set(mapped.hafsKeys)
         }
@@ -201,7 +218,7 @@ extension FullPlayerView {
     }
 
     var activeUnitKeySet: Set<String> {
-        Set(player.currentMappedAyah?.unitKeys ?? [])
+        verseTimesFit ? Set(player.currentMappedAyah?.unitKeys ?? []) : []
     }
 
     public static func formatDuration(ms: UInt64) -> String {

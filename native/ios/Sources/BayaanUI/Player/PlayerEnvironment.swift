@@ -13,6 +13,10 @@ private struct PlayerVerseTrackingUnavailableKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct PlayerUploadsKey: EnvironmentKey {
+    static let defaultValue: UserCollectionStore? = nil
+}
+
 private struct PlayerStudiedWordKey: EnvironmentKey {
     static let defaultValue: VerseSelectionPayload? = nil
 }
@@ -29,6 +33,12 @@ private struct PlayerPullDownActionKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
+    /// Knows what the user's own recordings are called now; see `UserCollectionStore.shownTrack`.
+    var playerUploads: UserCollectionStore? {
+        get { self[PlayerUploadsKey.self] }
+        set { self[PlayerUploadsKey.self] = newValue }
+    }
+
     /// Set for the lists of the phone player, nil elsewhere.
     var playerPullDownAction: PlayerPullDownAction? {
         get { self[PlayerPullDownActionKey.self] }
