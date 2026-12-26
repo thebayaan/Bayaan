@@ -4,6 +4,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiAudioEffect
 import com.bayaan.core.ffi.FfiAudioNoticeKind
+import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
 import com.bayaan.core.ffi.FfiMushafPlayerEffect
 import com.bayaan.core.ffi.FfiSleepTimerMode
 import com.bayaan.core.ffi.FfiTimingNumberingMode
@@ -114,6 +115,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
     var deferredFocusPauseChannel: FfiAudioChannel? = null
     var deferredFocusAmbientStart: Pair<AmbientSound, Float>? = null
     var deferredFocusWordStop = false
+    var goesOnAfterSurahEnd = false
 
     // 3. Execute EVERY FfiUnifiedAudioEffect imperatively against Android backends.
     for (effect in transition.effects) {
@@ -515,6 +517,9 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                             transition.activeChannel == FfiAudioChannel.IDLE ||
                             (previous.activeChannel == FfiAudioChannel.MUSHAF && !loadedOrResumedPrimaryInBatch)
                         if (ownsSharedPlayer) {
+                        } else if (effectiveAutoPlay && primaryEngine.hasEnded && transition.mushafState.goesOnAfterSurah()) {
+                            // The "End of surah" timer paused at the end: what follows plays now.
+                            goesOnAfterSurahEnd = true
                             if (pendingPreBindPrimaryState?.source == AudioSourceKind.MUSHAF) {
                                 pendingPreBindPrimaryState = null
                             }
@@ -935,6 +940,26 @@ private suspend fun BayaanPlaybackController.reloadPausedTrack(
     playback: PlaybackState,
     channel: FfiAudioChannel,
 ) {
+
+    if (goesOnAfterSurahEnd) goOnAfterSurahEnd(transition.sleepTimer?.mode)
+}
+
+/** Whether anything is left to recite after this surah: the next one, or another pass of the range. */
+private fun FfiMushafPlaybackSnapshot.goesOnAfterSurah(): Boolean {
+    val lastSurah = rangeEndSurah ?: 114u
+    val repeatsVerse = verseRepeatCount == 0u || versePlayCount < verseRepeatCount
+    val repeatsRange = rangeEndSurah != null && (rangeRepeatCount == 0u || rangePlayCount < rangeRepeatCount)
+    return currentSurah < lastSurah || repeatsVerse || repeatsRange
+}
+
+/** Goes on after a surah whose end was reported already. A timer set since then counts for the next surah. */
+private suspend fun BayaanPlaybackController.goOnAfterSurahEnd(timer: FfiSleepTimerMode?) {
+    val isTimedAgain = timer is FfiSleepTimerMode.EndOfSurah
+    if (isTimedAgain) repository.audioSetSleepTimer(null)
+    handleTrackEnded()
+    if (isTimedAgain) {
+        applyUnifiedTransition(transition = repository.audioSetSleepTimer(FfiSleepTimerMode.EndOfSurah), owned = true)
+    }
     if (channel != FfiAudioChannel.MAIN && channel != FfiAudioChannel.ADHKAR) return
     if (playback.status != PlaybackStatus.PAUSED || isRestoringSession) return
     if (primaryEngine === NoOpPrimaryPlaybackEngine) return

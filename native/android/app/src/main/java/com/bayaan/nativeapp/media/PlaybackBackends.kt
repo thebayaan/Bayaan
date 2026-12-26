@@ -33,6 +33,10 @@ interface PrimaryPlaybackEngine {
     val wantsToPlay: Boolean
         get() = isPlaying
 
+    /** The loaded track was played to its end and not moved since. */
+    val hasEnded: Boolean
+        get() = false
+
     fun loadAndPlay(track: AudioTrack, startPositionMs: Long, autoPlay: Boolean)
 
     fun loadAndPlay(
