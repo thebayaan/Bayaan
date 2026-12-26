@@ -139,9 +139,10 @@ def round_on(name, link, *phone_settings, play=False):
 
 ARABIC = f"cmd locale set-app-locales {PACKAGE} --locales ar"
 DARK = "cmd uimode night yes"
-# 1280x800 dp with fewer pixels than a real tablet: the emulator draws them without a graphics chip.
-TABLET = "wm size 1920x1200; wm density 240"
-SMALL = "wm size 720x1280; wm density 320; settings put system font_scale 1.3"
+# 1280x800 dp with fewer pixels than a real tablet: the emulator draws them without a graphics chip. At these sizes
+# it can hang with its usual renderer (smoke-android.sh).
+TABLET = "setprop debug.hwui.renderer skiavk; wm size 1920x1200; wm density 240"
+SMALL = "setprop debug.hwui.renderer skiavk; wm size 720x1280; wm density 320; settings put system font_scale 1.3"
 
 ROUNDS = [
     round_on("home", "bayaan://home"),
@@ -164,6 +165,7 @@ ORDER = [flow.__name__ for flow in ROUNDS]
 def restore():
     """The phone as it was, and the app closed."""
     shell("wm size reset; wm density reset; settings put system font_scale 1.0; cmd uimode night no")
+    shell("setprop debug.hwui.renderer skiagl")
     shell("cmd window user-rotation lock 0; settings put system accelerometer_rotation 0")
     shell(f"cmd locale set-app-locales {PACKAGE} --locales ''")
     phone.network(False)

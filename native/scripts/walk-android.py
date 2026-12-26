@@ -345,6 +345,14 @@ def appearance():
     find("Settings", seconds=30)
 
 
+def renderer(name):
+    """At a tablet's or a small phone's size the emulator of Android 13 and newer can hang with its usual renderer,
+    "skiagl" (smoke-android.sh). "skiavk" does not, and is taken by the app's next start."""
+    sdk = shell("getprop ro.build.version.sdk").strip()
+    if sdk.isdigit() and int(sdk) >= 33:
+        shell(f"setprop debug.hwui.renderer {name}")
+
+
 def restart():
     """What the other flows saved is still there after a restart."""
     shell(f"am force-stop {PACKAGE}")
