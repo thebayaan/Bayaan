@@ -93,6 +93,8 @@ def monkey(name, seed):
         idle = re.search(r'^"main" prio.*\n(?:  .*\n)*?  at android\.os\.MessageQueue\.nativePollOnce', said, re.M)
         if "does not have a focused window" in short and idle and home_gesture_was_running():
             raise AndroidsFault("the app was started during the swipe to the launcher, and no window got the focus")
+        if re.search(r"null object reference\s+at android\.view\.ScrollCaptureConnection\.lambda\$startCapture", crashes):
+            raise AndroidsFault("it closed a long screenshot in the moment it began, which crashes any app that is open")
         raise Failed(f"{short.strip('/ ')} (seed {seed})")
 
 
