@@ -179,6 +179,7 @@ extension ReciterDetailView {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityIdentifier(accessibilityId)
         .id(index)
     }
