@@ -18,7 +18,6 @@ appId: com.bayaan.app
     element:
       text: "Warsh 'an Nafi'.*"
     direction: DOWN
-    centerElement: true
     visibilityPercentage: 100
     timeout: 60000
 # Let the list stop moving, or the tap can land on a neighbouring rewayah.
