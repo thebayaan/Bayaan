@@ -9,7 +9,7 @@ final class AppWalkTapUITests: AppWalkCase {
     private enum Touch: String, CaseIterable { case play = "tap on Play", title = "tap on the title", swipe = "swipe up" }
 
     /// Every touch from every place, `times` times.
-    private func touchAfterStarts(times: Int, touches: [Touch], arguments: [String] = [], mustWork: Bool) {
+    private func touchAfterStarts(times: Int = 2, touches: [Touch] = Touch.allCases) {
         flow = "tap"
         executionTimeAllowance = 660
         openMishary()
@@ -18,7 +18,7 @@ final class AppWalkTapUITests: AppWalkCase {
         for round in 0..<(times * touches.count * Start.allCases.count) {
             let touch = touches[round % touches.count]
             let start = Start.allCases[(round / touches.count) % Start.allCases.count]
-            open(start, arguments)
+            open(start)
             let name = "\(touch.rawValue) after \(start)"
             let window = app.windows.firstMatch.frame
             for element in [smallPlayer, smallPlayerButton] {
@@ -56,16 +56,16 @@ final class AppWalkTapUITests: AppWalkCase {
         }
         for touch in touches {
             let line = "\(touch.rawValue): \(worked[touch] ?? 0) of \(tried[touch] ?? 0) acted"
-            print("by hand: \(line) \(arguments)")
-            if mustWork { note(worked[touch] == tried[touch], line) }
+            print("by hand: \(line)")
+            note(worked[touch] == tried[touch], line)
         }
         report()
     }
 
-    private func open(_ start: Start, _ arguments: [String]) {
+    private func open(_ start: Start) {
         launch(
             (start == .reader ? ["-BayaanStartMushafPage", "3"] : ["-BayaanStartTab", "home"])
-                + ["-BayaanLanguage", "en"] + arguments
+                + ["-BayaanLanguage", "en"]
         )
         if start == .reader {
             seeReader(page: 3)
@@ -80,28 +80,6 @@ final class AppWalkTapUITests: AppWalkCase {
         }
     }
 
-    func testA_AsShipped() { touchAfterStarts(times: 2, touches: Touch.allCases, mustWork: false) }
-
-    // The buttons alone, with the bar a moment after the first picture.
-    func testB_BarAfter100ms() { touchAfterStarts(times: 3, touches: [.play, .swipe], arguments: late(100), mustWork: false) }
-    func testC_BarAfter600ms() { touchAfterStarts(times: 3, touches: [.play, .swipe], arguments: late(600), mustWork: false) }
-
-    private func late(_ milliseconds: Int) -> [String] {
-        ["-BayaanMiniPlayerWithoutRescue", "-BayaanMiniPlayerBarDelayMs", "\(milliseconds)"]
-    }
-
-    /// Films two starts, to see whether the bar flickers or moves the page (`film-….mp4`).
-    func testD_FilmsOfAStart() {
-        flow = "tap-start"
-        openMishary()
-        play(surah: 2)
-        for (name, arguments) in [("shipped", []), ("late", ["-BayaanMiniPlayerBarDelayMs", "600"])] {
-            app.terminate()
-            note(askScript("film-\(name)"), "no film of the start \(name)")
-            launch(["-BayaanStartTab", "home", "-BayaanLanguage", "en"] + arguments)
-            waitUntil(12) { false }
-            shot(name)
-        }
-        report()
-    }
+    func testA_FirstTouch() { touchAfterStarts() }
+    func testB_FirstTouchAgain() { touchAfterStarts() }
 }
