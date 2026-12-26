@@ -135,6 +135,7 @@ struct TabletPlayerReciterPane: View {
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.bayaanPlayerIsParked) private var isParked
+    @Environment(\.playerUploads) private var uploadStore
 
     let player: BayaanAudioPlayer
     let engine: any BayaanEngineProtocol
@@ -146,8 +147,12 @@ struct TabletPlayerReciterPane: View {
     @State private var sortOption: SurahBrowseSortOption = .asc
     @State private var viewMode: SurahBrowseViewMode = .list
 
+    private var shownTrack: AudioTrack? {
+        FullPlayerView.shownTrack(of: player, uploads: uploadStore)
+    }
+
     private var activeReciter: CatalogReciter? {
-        guard let reciterId = player.currentTrackSummary?.reciterId, !reciterId.isEmpty else {
+        guard let reciterId = shownTrack?.reciterId, !reciterId.isEmpty else {
             return nil
         }
         return (try? engine.reciter(id: reciterId)) ?? nil
@@ -158,7 +163,7 @@ struct TabletPlayerReciterPane: View {
         if let selectedRewayahId, let match = reciter.rewayat.first(where: { $0.id == selectedRewayahId }) {
             return match
         }
-        if let trackRewayah = player.currentTrackSummary?.rewayahId,
+        if let trackRewayah = shownTrack?.rewayahId,
            let match = reciter.rewayat.first(where: { $0.id == trackRewayah }) {
             return match
         }
@@ -485,7 +490,7 @@ struct TabletPlayerReciterPane: View {
 
     private func isCurrentRow(_ surah: SurahMeta, reciter: CatalogReciter?, stream: CatalogRewayatStream?) -> Bool {
         TabletReciterPaneQueue.isCurrent(
-            player.currentTrackSummary,
+            shownTrack,
             surah: surah.id,
             reciterId: reciter?.id,
             rewayatId: stream?.id
@@ -628,7 +633,7 @@ struct TabletPlayerReciterPane: View {
         let rows = TabletReciterPaneQueue.listRows(of: available, sort: sortOption, viewMode: viewMode, engine: engine)
         let surahs = TabletReciterPaneQueue.listedSurahs(rows, from: available)
         let reciterTitle: String = activeReciter.map { M5Formatting.reciterDisplayName($0, language: language) }
-            ?? player.currentTrackSummary.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
+            ?? shownTrack.map { BayaanPlayerStudyL10n.localizedTrackArtist($0, engine: engine, language: language) }
             ?? BayaanPlayerStudyL10n.t("common:terms.reciter", engine: engine, language: language, en: "Reciter", ar: "القارئ")
         let switchReciterLabel = BayaanPlayerStudyL10n.t(
             "reader:playerBar.changeReciterButton",
@@ -710,6 +715,7 @@ struct TabletPlayerReciterPane: View {
 /// Quran column without rebuilding `TabletPlayerLayout` or open native iPad `UIMenu` popovers.
 struct TabletTextPaneView: View {
     @Environment(\.bayaanTheme) private var theme
+    @Environment(\.playerUploads) private var uploadStore
 
     let player: BayaanAudioPlayer
     let engine: any BayaanEngineProtocol
@@ -723,7 +729,14 @@ struct TabletTextPaneView: View {
     let onEditUploadDetails: (() -> Void)?
     let onOpenVerseStudy: (VerseSelectionPayload) -> Void
 
+    private var shownTrack: AudioTrack? {
+        FullPlayerView.shownTrack(of: player, uploads: uploadStore)
+    }
+
+    private var verseTimesFit: Bool { FullPlayerView.verseTimesFit(shownTrack, player: player) }
+
     private var activeVerseKeySet: Set<String> {
+        guard verseTimesFit else { return [] }
         if let mapped = player.currentMappedAyah, !mapped.hafsKeys.isEmpty {
             return Set(mapped.hafsKeys)
         }
@@ -734,11 +747,11 @@ struct TabletTextPaneView: View {
     }
 
     private var activeUnitKeySet: Set<String> {
-        Set(player.currentMappedAyah?.unitKeys ?? [])
+        verseTimesFit ? Set(player.currentMappedAyah?.unitKeys ?? []) : []
     }
 
     private var resolvedTrackRewayah: RewayahId {
-        player.resolvedRewayah(for: player.currentTrackSummary).rewayah
+        player.resolvedRewayah(for: shownTrack).rewayah
     }
 
     private var scrollAction: (() -> Void)? {
@@ -752,7 +765,7 @@ struct TabletTextPaneView: View {
     }
 
     var body: some View {
-        let track = player.currentTrackSummary
+        let track = shownTrack
         let isUntaggedUpload = (
             track?.localPath != nil
             && track?.surah == nil
@@ -780,13 +793,14 @@ struct TabletTextPaneView: View {
         } else if let currentSurah = track?.surah {
             PlayerQuranView(
                 surahNumber: currentSurah,
-                activeAyah: player.activeVerseKey?.ayah,
+                activeAyah: verseTimesFit ? player.activeVerseKey?.ayah : nil,
                 activeVerseKeys: activeVerseKeySet,
                 activeUnitKeys: activeUnitKeySet,
-                activeWordPosition: player.currentWordSegment?.wordPosition,
-                isBasmalaActive: player.isInBasmalaIntro,
+                activeWordPosition: verseTimesFit ? player.currentWordSegment?.wordPosition : nil,
+                isBasmalaActive: player.isInBasmalaIntro && verseTimesFit,
                 displayedRewayah: resolvedTrackRewayah,
-                followAlongLocked: player.followAlongEnabled && player.isFollowAlongAvailable && !followAlongUserScrolled,
+                followAlongLocked: player.followAlongEnabled && player.isFollowAlongAvailable && !followAlongUserScrolled
+                    && verseTimesFit,
                 showTranslation: showTranslation,
                 showWordByWord: showWordByWord,
                 arabicFontSize: arabicFontSize,
@@ -800,9 +814,11 @@ struct TabletTextPaneView: View {
                     // Tablet never toggles immersive mode (`PlayerPaneBody.tsx:14-18`)
                 },
                 onTapAyahPlay: { ayah in
+                    guard verseTimesFit else { return FullPlayerView.postOtherSurahNotice(player) }
                     player.seekToAyah(ayah)
                 },
                 onTapRewayahUnitPlay: { unitKey, fallbackHafsAyah in
+                    guard verseTimesFit else { return FullPlayerView.postOtherSurahNotice(player) }
                     player.seekToRewayahUnit(
                         unitKey,
                         rewayah: resolvedTrackRewayah,

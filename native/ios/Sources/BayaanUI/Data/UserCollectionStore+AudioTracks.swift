@@ -118,6 +118,32 @@ extension UserCollectionStore {
         )
     }
 
+    /// `track` as its recording is tagged now. The queue keeps the surah, title and reciter that an own recording
+    /// had when it was queued; Edit Details can change them. Other tracks, and a recording that is not in the
+    /// store, stay as they are.
+    func shownTrack(_ track: AudioTrack) -> AudioTrack {
+        let prefix = "upload-"
+        guard track.id.hasPrefix(prefix), track.source != .adhkar,
+              let upload = uploads.first(where: { $0.id == track.id.dropFirst(prefix.count) })
+        else { return track }
+        let current = audioTrack(for: upload)
+        return AudioTrack(
+            id: track.id,
+            source: track.source,
+            title: current.title,
+            subtitle: current.subtitle,
+            artist: current.artist,
+            artworkUrl: current.reciterId == track.reciterId ? track.artworkUrl : nil,
+            url: track.url,
+            durationMs: track.durationMs,
+            surah: upload.uploadType == .other ? nil : current.surah,
+            ayah: track.ayah,
+            localPath: track.localPath,
+            reciterId: current.reciterId,
+            rewayahId: current.rewayahId
+        )
+    }
+
     public func audioTrack(for queueItem: DownloadQueueItemModel) -> AudioTrack {
         catalogAudioTrack(
             id: "dl-\(queueItem.id)",

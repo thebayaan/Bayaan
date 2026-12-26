@@ -336,8 +336,7 @@ public final class BayaanAudioSessionCoordinator {
                     isSessionActive = false
                     sessionNeedsReactivation = true
                 } else {
-                    isSessionActive = true
-                    sessionNeedsReactivation = false
+                    sessionBecameActive()
                 }
                 return
 
@@ -358,8 +357,7 @@ public final class BayaanAudioSessionCoordinator {
                     isSessionActive = false
                     sessionNeedsReactivation = true
                 } else {
-                    isSessionActive = true
-                    sessionNeedsReactivation = false
+                    sessionBecameActive()
                 }
                 return
 
@@ -401,8 +399,7 @@ public final class BayaanAudioSessionCoordinator {
                             self.isSessionActive = false
                             self.sessionNeedsReactivation = false
                         } else {
-                            self.isSessionActive = true
-                            self.sessionNeedsReactivation = false
+                            self.sessionBecameActive()
                         }
                     }
                 }
@@ -417,9 +414,16 @@ public final class BayaanAudioSessionCoordinator {
             isSessionActive = false
             sessionNeedsReactivation = false
         } else {
-            isSessionActive = true
-            sessionNeedsReactivation = false
+            sessionBecameActive()
         }
+    }
+
+    /// iOS does not always report the end of an interruption. It is over when the session can be active again;
+    /// otherwise no later pause would release it, and other apps would stay silent.
+    private func sessionBecameActive() {
+        isSessionActive = true
+        sessionNeedsReactivation = false
+        isInterrupted = false
     }
 
     #if os(iOS)

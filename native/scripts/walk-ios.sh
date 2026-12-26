@@ -307,6 +307,20 @@ help_flows() {
         -name snapshot.json -exec cat {} + >"$ask/widget-snapshot-part" 2>/dev/null || true
       mv "$ask/widget-snapshot-part" "$ask/widget-snapshot-done"
     fi
+    for request in "$ask"/film-*; do
+      [[ -e "$request" && "$request" != *-done ]] || continue
+      rm -f "$request"
+      (
+        xcrun simctl io "$UDID" recordVideo --codec h264 --force "$OUT/$(basename "$request").mp4" >/dev/null 2>&1 &
+        film=$!
+        sleep 20
+        # It writes the end of the film only when it is interrupted.
+        kill -INT "$film"
+        wait "$film"
+      ) >/dev/null 2>&1 &
+      sleep 2
+      touch "$request-done"
+    done
     if [[ -e "$ask/share-state" ]]; then
       rm -f "$ask/share-state"
       (share_state) 2>&1 | tr '\n' ' ' | cut -c1-3000 >"$ask/share-state-part" || true
