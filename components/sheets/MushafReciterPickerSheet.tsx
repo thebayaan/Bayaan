@@ -11,7 +11,7 @@ import {
 } from '@/components/reciter-picker/ReciterPickerSheet';
 import {getStyleLabel} from './sheetLabels';
 import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
-import {useFavoriteRecitersStore} from '@/store/favoriteRecitersStore'; // @ai
+import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore'; // @ai
 
 /**
  * Single-select reciter picker for Mushaf playback. Lists only rewayat that
@@ -26,7 +26,9 @@ export const MushafReciterPickerSheet = (
   const selectedRewayatId = props.payload?.selectedRewayatId ?? null;
   // @ai-start: Recent, Favorites and rewayah filters for the Listen sheet
   const recentRewayatIds = useMushafPlayerStore(s => s.recentRewayatIds);
-  const favoriteReciters = useFavoriteRecitersStore(s => s.favoriteReciters);
+  const favoriteReciterIds = useFavoriteRecitersStore(
+    s => s.favoriteReciterIds,
+  );
   // @ai-end
 
   useEffect(() => {
@@ -100,11 +102,11 @@ export const MushafReciterPickerSheet = (
   }, [recentRewayatIds, selectedRewayatId, storeRewayatId, rewayahOf]);
 
   const favoriteIds = useMemo(() => {
-    const fav = new Set(favoriteReciters.map(r => r.id));
+    const fav = new Set(favoriteReciterIds);
     return availableReciters
       .filter(r => fav.has(r.reciterId))
       .map(r => r.rewayatId);
-  }, [favoriteReciters, availableReciters]);
+  }, [favoriteReciterIds, availableReciters]);
   // @ai-end
 
   const selectedIds = useMemo(
