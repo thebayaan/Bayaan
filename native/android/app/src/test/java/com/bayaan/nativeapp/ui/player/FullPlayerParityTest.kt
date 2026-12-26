@@ -39,7 +39,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
@@ -659,6 +661,42 @@ class FullPlayerParityTest {
             assertEquals("u1", saved.userRecitationId)
             assertTrue(saved.rewayatId.isNullOrEmpty())
         }
+    }
+
+    private fun chooseOption(label: String) {
+        composeRule.onNodeWithContentDescription("More options").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(label).performScrollTo().performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun anUploadGoesIntoANewPlaylistAsItself() = withEngine { engine, i18n ->
+        engine.engine.upsertUserUpload(
+            UserUpload(
+                id = "u1",
+                localPath = "u1.mp3",
+                originalFilename = "lesson.mp3",
+                createdAtMs = 1L,
+                updatedAtMs = 1L,
+            ).toFfi(),
+        )
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                FullPlayerSheet(playing(track(36, id = "upload-u1")), PlayerActions(), onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+        chooseOption("Add to Collection")
+        composeRule.onNodeWithTag("playlist_picker_name").performTextReplacement("Lessons")
+        composeRule.onNodeWithTag("playlist_picker_create").performClick()
+        composeRule.waitUntil(10_000L) {
+            composeRule.waitForIdle()
+            engine.engine.listPlaylists().singleOrNull()?.itemCount == 1u
+        }
+        val saved = engine.engine.listPlaylistTracks(engine.engine.listPlaylists().single().id).single()
+        assertEquals("u1", saved.userRecitationId)
+        assertTrue(saved.rewayatId.isNullOrEmpty())
     }
 
     @Test

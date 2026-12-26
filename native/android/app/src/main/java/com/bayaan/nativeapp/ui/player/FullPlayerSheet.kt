@@ -400,7 +400,8 @@ fun FullPlayerSheet(
             PlayerOption.DOWNLOAD -> handleDownload()
             PlayerOption.ADD_TO_COLLECTION ->
                 if (surahId != null && reciterId != null) {
-                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId, uploadId != null, details?.upload)
+                    // As in React Native, an upload is stored without a rewayah: its own id names it.
+                    playlistPick = PlaylistPick(surahId, reciterId, track.rewayahId.takeIf { uploadId == null }, uploadId)
                 }
             PlayerOption.LOVE -> handleToggleLove()
             PlayerOption.SHARE -> shareRecording(context, strings, track, details, positionMs())
@@ -766,21 +767,14 @@ fun FullPlayerSheet(
     )
 
     playlistPick?.let { pick ->
-        if (!pick.isUpload) {
-            PlaylistPickerDialog(
-                surahId = pick.surahId,
-                reciterId = pick.reciterId,
-                rewayatId = pick.rewayatId,
-                engine = engine,
-                onDismiss = { playlistPick = null },
-            )
-        } else if (engine != null && pick.upload != null) {
-            PlayerUploadPlaylistSheet(
-                engine = engine,
-                upload = pick.upload,
-                onDismiss = { playlistPick = null },
-            )
-        }
+        PlaylistPickerDialog(
+            surahId = pick.surahId,
+            reciterId = pick.reciterId,
+            rewayatId = pick.rewayatId,
+            engine = engine,
+            userRecitationId = pick.uploadId,
+            onDismiss = { playlistPick = null },
+        )
     }
     editedUpload?.takeIf { engine != null }?.let { upload ->
         PlayerOrganizeUpload(
@@ -819,8 +813,7 @@ private data class PlaylistPick(
     val surahId: Int,
     val reciterId: String,
     val rewayatId: String?,
-    val isUpload: Boolean,
-    val upload: UserUpload?,
+    val uploadId: String?,
 )
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {
