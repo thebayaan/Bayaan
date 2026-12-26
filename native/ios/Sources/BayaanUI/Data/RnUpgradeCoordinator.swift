@@ -238,6 +238,11 @@ public final class RnUpgradeCoordinator {
     nonisolated static let migratingTasbeehKey = "rnUpgrade.migratingPendingTasbeeh"
 
     private nonisolated static let widgetJournalStage = "widgets_and_app_group"
+    /// The stage that imports the analytics choice.
+    private nonisolated static let preferencesJournalStage = "key_value_and_mmkv"
+
+    /// Set once analytics was switched off for a missing import. The same key as on Android.
+    nonisolated static let analyticsChoiceSettledKey = "migration.analytics_choice_settled"
 
     /// How the last import ended when it did not simply succeed.
     nonisolated static let importStateKey = "migration.ios_v2_import_state"
@@ -449,12 +454,14 @@ public final class RnUpgradeCoordinator {
     }
 
     /// Opens the app after a failed import without the data that is missing. What was imported stays and
-    /// no old file is touched. Returns `false`, and the app stays closed, when no import failed or when the
-    /// clean-up of unknown recordings cannot be put on hold, because it would delete the old recordings.
+    /// no old file is touched. Returns `false`, and the app stays closed, when no import failed, when the
+    /// clean-up of unknown recordings cannot be put on hold, because it would delete the old recordings, or
+    /// when analytics cannot be switched off for a choice that is unknown.
     public func continueWithoutImport(engine: any BayaanEngineProtocol) -> Bool {
         guard case .failed = state else { return false }
         do {
             try holdUploadCleanup(engine)
+            try settleAnalyticsChoiceWithoutImport(engine)
         } catch {
             state = .failed(error.localizedDescription)
             return false
@@ -505,6 +512,17 @@ public final class RnUpgradeCoordinator {
         try engine.markUploadOrphanCheckRan(nowMs: .max)
     }
 
+    /// Without a saved choice Rust takes consent for given, but the old app's choice, which may be a no, was
+    /// not imported. Only once: this can run again after a later import fails, and by then the choice in
+    /// Settings is the user's own.
+    private func settleAnalyticsChoiceWithoutImport(_ engine: any BayaanEngineProtocol) throws {
+        guard try !Self.hasCompletedStage(Self.preferencesJournalStage, engine),
+              try engine.getPreference(key: Self.analyticsChoiceSettledKey) == nil
+        else { return }
+        try engine.analyticsSetConsent(false)
+        try engine.setPreference(key: Self.analyticsChoiceSettledKey, value: "true", updatedAtMs: Self.nowMs())
+    }
+
     private func releaseUploadCleanup(_ engine: any BayaanEngineProtocol) {
         guard let saved = Self.importState(engine), saved != Self.importVerified else { return }
         guard (try? engine.markUploadOrphanCheckRan(nowMs: Self.nowMs())) != nil else { return }
@@ -543,7 +561,14 @@ public final class RnUpgradeCoordinator {
     // MARK: - Widget Tasbeeh Queue
 
     private nonisolated static func hasCommittedWidgetStage(_ engine: any BayaanEngineProtocol) throws -> Bool {
-        try engine.listMigrationJournal().contains { $0.stage == widgetJournalStage && $0.status == "completed" }
+        try hasCompletedStage(widgetJournalStage, engine)
+    }
+
+    private nonisolated static func hasCompletedStage(
+        _ stage: String,
+        _ engine: any BayaanEngineProtocol
+    ) throws -> Bool {
+        try engine.listMigrationJournal().contains { $0.stage == stage && $0.status == "completed" }
     }
 
     private func rememberMigratingTasbeeh(_ paths: IosMigrationPathsModel) {

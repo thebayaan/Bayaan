@@ -204,7 +204,23 @@ public final class BayaanAudioPlayer: AudioPlaybackDelegate {
         let playbackRate: Float
         let repeatModeRaw: String
         let updatedAtMs: Int64
+        /// Joins `PersistedMainPlace` to this very write. Sessions of earlier versions have none.
+        var writeId: String?
     }
+
+    /// Where the saved queue stands now. Kept apart from it so that the write every few seconds stays small.
+    struct PersistedMainPlace: Codable, Sendable {
+        let writeId: String
+        let trackId: String
+        let currentIndex: UInt32
+        let positionMs: UInt64
+        let durationMs: UInt64
+        let updatedAtMs: Int64
+    }
+
+    /// What the last full write held, apart from the place.
+    @ObservationIgnored
+    var lastFullSession: (writeId: String, tracks: [AudioTrack], playbackRate: Float, repeatModeRaw: String)?
 
     @ObservationIgnored
     let historyPersistQueue = DispatchQueue(label: "com.bayaan.history.persist", qos: .utility)

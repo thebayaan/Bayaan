@@ -3,6 +3,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import SQLite3
 import XCTest
 
 @MainActor
@@ -15,7 +16,11 @@ final class ParityRnUpgradeTests: XCTestCase {
         let defaults: UserDefaults
     }
 
-    private func makeSandbox(withLegacyData: Bool = true) throws -> Sandbox {
+    private func makeSandbox(
+        withLegacyData: Bool = true,
+        analyticsChoice: Bool? = nil,
+        engine: UniFfiBayaanEngine? = nil
+    ) throws -> Sandbox {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("bayaan_rn_parity_\(UUID().uuidString)", isDirectory: true)
         let documentsDir = root.appendingPathComponent("Documents", isDirectory: true)
@@ -27,7 +32,10 @@ final class ParityRnUpgradeTests: XCTestCase {
         try FileManager.default.createDirectory(at: appGroupDir, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: documentsDir, withIntermediateDirectories: true)
         if withLegacyData {
-            let manifest = ["tafseer-store": #"{"state":{"selectedTafseerId":null},"version":3}"#]
+            var manifest = ["tafseer-store": #"{"state":{"selectedTafseerId":null},"version":3}"#]
+            if let analyticsChoice {
+                manifest["analytics-consent-store"] = #"{"state":{"analyticsEnabled":\#(analyticsChoice)},"version":0}"#
+            }
             try JSONSerialization.data(withJSONObject: manifest)
                 .write(to: asyncDir.appendingPathComponent("manifest.json"))
         }
@@ -47,7 +55,7 @@ final class ParityRnUpgradeTests: XCTestCase {
             appGroupDefaults: defaults,
             appleLanguagesProvider: { ["en-US"] }
         )
-        return Sandbox(engine: try UniFfiBayaanEngine.inMemory(), coordinator: coordinator, defaults: defaults)
+        return Sandbox(engine: try engine ?? UniFfiBayaanEngine.inMemory(), coordinator: coordinator, defaults: defaults)
     }
 
     private func taps(_ count: Int, dhikrId: String = "1", day: String = LocalTimeContext.now().localYmd) -> String {
@@ -187,6 +195,73 @@ final class ParityRnUpgradeTests: XCTestCase {
             .notNeeded,
             "The next launch opens directly"
         )
+    }
+
+    // MARK: Analytics after a failed import
+
+    /// What the app starts with after the upgrade: the switch in Settings, and whether anything may be sent.
+    private func analytics(_ engine: UniFfiBayaanEngine) -> (isSwitchOn: Bool, sends: Bool) {
+        let store = AppSettingsStore(engine: engine)
+        let status = store.analyticsPolicyStatus(buildAnalyticsEnabled: true, posthogAttached: true)
+        return (store.analyticsConsent, status.canCapturePosthog || status.isSentryEnabled)
+    }
+
+    func testAnalyticsStaysOffWhenTheOldChoiceWasNotImported() async throws {
+        let sandbox = try makeSandbox(analyticsChoice: false)
+        _ = try requiredPaths(sandbox)
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine))
+        XCTAssertFalse(analytics(sandbox.engine).isSwitchOn)
+        XCTAssertFalse(analytics(sandbox.engine).sends)
+
+        // The user turns it on. A later import that fails brings the same screen back.
+        AppSettingsStore(engine: sandbox.engine).analyticsConsent = true
+        XCTAssertTrue(analytics(sandbox.engine).sends)
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine))
+        XCTAssertTrue(analytics(sandbox.engine).isSwitchOn, "The choice made since stays")
+
+        // Nor does an import that succeeds replace it.
+        await sandbox.coordinator.runLaterImport(engine: sandbox.engine)
+        XCTAssertTrue(sandbox.coordinator.state.isCompleted)
+        XCTAssertTrue(analytics(sandbox.engine).isSwitchOn)
+    }
+
+    func testAnImportedAnalyticsChoiceIsKeptWhenTheImportFailsAfterIt() throws {
+        for choice in [true, false] {
+            let sandbox = try makeSandbox(analyticsChoice: choice)
+            _ = try sandbox.engine.migrateIosRnV2(paths: try requiredPaths(sandbox), cancel: nil)
+            sandbox.coordinator.importDidFail(.verificationFailed(mismatches: []), engine: sandbox.engine)
+            XCTAssertTrue(sandbox.coordinator.continueWithoutImport(engine: sandbox.engine))
+            XCTAssertEqual(analytics(sandbox.engine).isSwitchOn, choice)
+        }
+    }
+
+    func testTheAppStaysClosedWhenAnalyticsCannotBeSettled() throws {
+        let dataDir = URL(fileURLWithPath: "\(#filePath)")
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
+        let userDb = FileManager.default.temporaryDirectory
+            .appendingPathComponent("bayaan_rn_parity_\(UUID().uuidString).db")
+        defer { try? FileManager.default.removeItem(at: userDb) }
+        let engine = try UniFfiBayaanEngine.openFast(
+            dataDir.path,
+            userDbPath: userDb.path,
+            initialLanguage: .en,
+            memoryTier: .standard4Gb
+        )
+        let sandbox = try makeSandbox(engine: engine)
+        sandbox.coordinator.importDidFail(.migrationFailed("broken file"), engine: engine)
+
+        var db: OpaquePointer?
+        XCTAssertEqual(sqlite3_open(userDb.path, &db), SQLITE_OK)
+        defer { sqlite3_close(db) }
+        XCTAssertEqual(sqlite3_exec(db, "DROP TABLE user_preferences", nil, nil, nil), SQLITE_OK)
+
+        XCTAssertFalse(sandbox.coordinator.continueWithoutImport(engine: engine))
+        XCTAssertNotNil(sandbox.coordinator.state.errorMessage)
     }
 
     func testSettingsImportsTheLeftOutDataLater() async throws {

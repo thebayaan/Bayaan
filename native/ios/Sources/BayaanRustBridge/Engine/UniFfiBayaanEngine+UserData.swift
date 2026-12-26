@@ -127,6 +127,10 @@ extension UniFfiBayaanEngine {
         }
     }
 
+    public func analyticsSetConsent(_ enabled: Bool) throws {
+        try mapError { try engine.analyticsSetConsent(enabled: enabled) }
+    }
+
     /// Rust's settings hold one nullable highlight colour, so switching the highlight off would lose the
     /// reader's choice. It is kept here, where the RN upgrade also imports it (as a JSON string).
     private static let keptAllahHighlightKey = "mushaf.allahNameHighlightColor"
