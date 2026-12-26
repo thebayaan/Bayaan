@@ -4,6 +4,14 @@ appId: com.bayaan.app
 ---
 - runFlow:
     when:
+      platform: iOS
+      visible: 'Options'
+    commands:
+      - tapOn: 'Back'
+      - waitForAnimationToEnd:
+          timeout: 10000
+- runFlow:
+    when:
       visible:
         id: 'BackButton'
     commands:
@@ -16,23 +24,28 @@ appId: com.bayaan.app
     env:
       LINK: 'bayaan://mushaf-settings'
       NAME: settings-before-${SCRIPT}
-# The row is below the fold on a phone. The long timeouts are for the CI
-# Android emulator, where one read of the screen can take a minute.
-- scrollUntilVisible:
-    element:
-      text: 'Mushaf text.*'
-    direction: DOWN
-    timeout: 240000
-# Bring the row clear of the floating tab bar.
-- swipe:
-    direction: UP
-- waitForAnimationToEnd:
-    timeout: 8000
-- tapOn:
-    text: 'Mushaf text.*'
-- waitForAnimationToEnd:
-    timeout: 8000
-- takeScreenshot: script-picker-${SCRIPT}
+# The settings screen can come back with the script list still open.
+- runFlow:
+    when:
+      notVisible: '.*Subcontinent style.*'
+    commands:
+      # The row is below the fold on a phone. The long timeouts are for the CI
+      # Android emulator, where one read of the screen can take a minute.
+      - scrollUntilVisible:
+          element:
+            text: 'Mushaf text.*'
+          direction: DOWN
+          timeout: 240000
+      # Bring the row clear of the floating tab bar.
+      - swipe:
+          direction: UP
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - tapOn:
+          text: 'Mushaf text.*'
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: script-picker-${SCRIPT}
 - scrollUntilVisible:
     element:
       text: '${SCRIPT}.*'

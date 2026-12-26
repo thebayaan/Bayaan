@@ -2,20 +2,35 @@
 appId: com.bayaan.app
 ---
 - runFlow: ../common/launch.yaml
+# Android picks the language in the app.
 - runFlow:
-    file: ../common/visit.yaml
-    env:
-      LINK: 'bayaan://language'
-      NAME: language
-- tapOn: 'العربية'
-- tapOn:
-    text: 'Restart|Open Settings|OK'
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 10000
-# Start it again in case the in-app restart did not bring it back.
-- stopApp
-- launchApp
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../common/visit.yaml
+          env:
+            LINK: 'bayaan://language'
+            NAME: language
+      - tapOn: 'العربية'
+      - tapOn:
+          text: 'Restart|OK'
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 10000
+      # Start it again in case the in-app restart did not bring it back.
+      - stopApp
+      - launchApp
+# iOS keeps the language in Settings, so launch in Arabic instead.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopApp
+      - launchApp:
+          arguments:
+            AppleLanguages: '(ar)'
+            AppleLocale: 'ar'
 - extendedWaitUntil:
     visible: 'الرئيسية'
     timeout: 90000

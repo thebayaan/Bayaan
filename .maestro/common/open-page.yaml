@@ -12,6 +12,15 @@ appId: com.bayaan.app
       - back
       - waitForAnimationToEnd:
           timeout: 10000
+# iOS 26 draws the reader's back button in the navigation bar, labelled only.
+- runFlow:
+    when:
+      platform: iOS
+      visible: 'Options'
+    commands:
+      - tapOn: 'Back'
+      - waitForAnimationToEnd:
+          timeout: 10000
 - runFlow:
     when:
       visible:

@@ -31,6 +31,15 @@ appId: com.bayaan.app
 - takeScreenshot: search-juz-30
 - eraseText: 20
 - hideKeyboard
+# iOS 26 stays on Search while its field is open: go Home first.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: '13%,93%'
+      - waitForAnimationToEnd:
+          timeout: 8000
 # The view, sort and filter menus.
 - runFlow:
     file: ../common/visit.yaml
@@ -76,6 +85,11 @@ appId: com.bayaan.app
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: word-details
+- swipe:
+    direction: UP
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: word-details-languages
 # IndoPak: the Listen sheet's Juz preset on a page of juz 30.
 - runFlow:
     file: ../common/pick-script.yaml
@@ -87,7 +101,7 @@ appId: com.bayaan.app
       LINK: 'bayaan://mushaf?page=600&edition=indopak'
       NAME: indopak-600
 - tapOn:
-    text: 'Playback options'
+    text: 'Options|Playback options'
     optional: true
 - waitForAnimationToEnd:
     timeout: 10000
