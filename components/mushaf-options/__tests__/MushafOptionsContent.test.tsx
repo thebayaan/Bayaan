@@ -145,6 +145,9 @@ jest.mock('@/store/tajweedStore', () => ({
   useTajweedStore: (selector: (s: object) => unknown) =>
     selector({indexedTajweedData: null}),
 }));
+jest.mock('@/services/recitation/engineHost', () => ({
+  recitationModelOnPhone: jest.fn(async () => ({downloaded: true, sizeMb: 79})),
+}));
 jest.mock('@/components/sheets/rewayahSelection', () => ({
   chooseMushafRewayah: jest.fn(() => Promise.resolve({kind: 'switched'})),
   chooseMushafRenderer: jest.fn(() => Promise.resolve({kind: 'switched'})),
@@ -463,6 +466,28 @@ describe('settings written through the Reading sheet', () => {
     expect(state()).toMatchObject({
       wbwShowTranslation: true,
       wbwShowTransliteration: true,
+    });
+  });
+
+  it('Recitation card exposes mistake checking, Tashkeel Beta, Tajweed Alpha, and haptics', () => {
+    useMushafSettingsStore.setState({
+      recitationCheckMistakes: false,
+      recitationCheckTashkeel: false,
+      recitationCheckTajweed: false,
+      recitationMistakeHaptics: false,
+    });
+    const r = render(<MushafOptionsContent context="settings" />);
+    press(r, 'mushaf-options-card-recitation');
+    expect(has(r, 'mushaf-options-recitation-tashkeel')).toBe(false);
+    flip(r, 'mushaf-options-recitation-check');
+    expect(state().recitationCheckMistakes).toBe(true);
+    flip(r, 'mushaf-options-recitation-tashkeel');
+    flip(r, 'mushaf-options-recitation-tajweed');
+    flip(r, 'mushaf-options-recitation-haptics');
+    expect(state()).toMatchObject({
+      recitationCheckTashkeel: true,
+      recitationCheckTajweed: true,
+      recitationMistakeHaptics: true,
     });
   });
 

@@ -112,7 +112,12 @@ export function pairedThemeId(
 }
 
 /** The folded cards. One is open at a time. */
-export type OptionsCard = 'text' | 'verse' | 'highlights' | 'words';
+export type OptionsCard =
+  | 'text'
+  | 'verse'
+  | 'highlights'
+  | 'words'
+  | 'recitation';
 
 /** Taps a card's header: opens it and closes the others, or closes it. */
 export function toggleCard(

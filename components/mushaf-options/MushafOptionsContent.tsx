@@ -30,6 +30,7 @@ import type {Theme} from '@/utils/themeUtils';
 import {FallbackBanner} from './FallbackBanner';
 import {HighlightsCard} from './HighlightsCard';
 import {MushafTextRow, MushafTextScreen} from './MushafTextScreen';
+import {RecitationCard} from './RecitationCard';
 import {TextCard} from './TextCard';
 import {LayoutSection, ThemeSection, ViewSection} from './TopSections';
 import {UnderVerseCard, WordDetailsCard} from './WordCards';
@@ -74,6 +75,7 @@ export function MushafOptionsContent({
   onGrow,
   onShrink,
   crossfadeBackground = false,
+  initialCard = null,
 }: {
   context?: MushafOptionsContext;
   /** The sheet passes its own ScrollView so drags scroll before closing. */
@@ -86,6 +88,8 @@ export function MushafOptionsContent({
   onShrink?: () => void;
   /** Fade the sheet's own background on a theme change (no native sheet). */
   crossfadeBackground?: boolean;
+  /** Optional card to start expanded (e.g. from a deep link). */
+  initialCard?: OptionsCard | null;
 }): React.JSX.Element {
   const styles = useOptionStyles();
   const {theme} = useTheme();
@@ -98,9 +102,29 @@ export function MushafOptionsContent({
   // The player reads verse by verse, as the List view does.
   const listLike = fromPlayer || viewMode === 'list';
 
-  const [openCard, setOpenCard] = useState<OptionsCard | null>(null);
+  const [openCard, setOpenCard] = useState<OptionsCard | null>(initialCard);
   const [pushed, setPushed] = useState(false);
   const [pushMounted, setPushMounted] = useState(false);
+  const scrollRef = useRef<RNScrollView>(null);
+
+  useEffect(() => {
+    if (initialCard) setOpenCard(initialCard);
+  }, [initialCard]);
+
+  useEffect(() => {
+    if (initialCard === 'recitation') {
+      const t1 = setTimeout(() => {
+        scrollRef.current?.scrollToEnd({animated: false});
+      }, 150);
+      const t2 = setTimeout(() => {
+        scrollRef.current?.scrollToEnd({animated: false});
+      }, 650);
+      return () => {
+        clearTimeout(t1);
+        clearTimeout(t2);
+      };
+    }
+  }, [initialCard]);
   // Where the options are scrolled to: the sheet only drops back to its
   // opening height when the last card closes near the top.
   const scrollY = useRef(0);
@@ -217,6 +241,8 @@ export function MushafOptionsContent({
             importantForAccessibility={pushed ? 'no-hide-descendants' : 'auto'}>
             <LoopsActiveContext.Provider value={!pushed}>
               <ScrollComponent
+                // @ts-expect-error ScrollComponent may be a forwardRef or function wrapper
+                ref={scrollRef}
                 style={local.scroll}
                 showsVerticalScrollIndicator={false}
                 onScroll={onScroll}
@@ -252,6 +278,12 @@ export function MushafOptionsContent({
                   open={openCard === 'words'}
                   onToggle={toggle('words')}
                 />
+                {fromPlayer ? null : (
+                  <RecitationCard
+                    open={openCard === 'recitation'}
+                    onToggle={toggle('recitation')}
+                  />
+                )}
                 <MushafTextRow onPress={openScreen} />
               </ScrollComponent>
             </LoopsActiveContext.Provider>

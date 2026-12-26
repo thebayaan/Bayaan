@@ -12,7 +12,6 @@ import UIKit
 /// connection is replaced. Everything else is inherited: warm deep links and
 /// universal links reach React Native through the scene API, and life cycle
 /// events and quick actions reach `ExpoAppDelegate` subscribers.
-@objc(SceneDelegate)
 class SceneDelegate: ExpoAppSceneDelegate {
   override func scene(
     _ scene: UIScene,

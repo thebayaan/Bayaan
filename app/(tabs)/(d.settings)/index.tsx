@@ -165,6 +165,7 @@ function PhoneSettingsScreen() {
 const ROW_ICONS: Record<string, SettingsIconName> = {
   mushafSettings: 'book-open',
   translations: 'type',
+  reminders: 'bell',
   defaultReciter: 'mic',
   reciterChoice: 'sliders',
   language: 'globe',
