@@ -2,6 +2,7 @@
 package com.bayaan.nativeapp.ui.collection
 
 import android.app.Application
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.LayoutDirection
@@ -14,7 +15,11 @@ import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.PlaybackStatus
+import com.bayaan.nativeapp.ui.uploads.RustUploadsRepository
+import com.bayaan.nativeapp.ui.uploads.UploadOrganizeDraft
+import com.bayaan.nativeapp.ui.uploads.UploadType
 import com.bayaan.nativeapp.ui.uploads.UserUpload
+import com.bayaan.nativeapp.ui.uploads.userRecitationsDir
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +47,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.bayaan.nativeapp.core.InMemoryPlayerBridge
 import com.bayaan.nativeapp.core.PlayerBridge
 import com.bayaan.nativeapp.ui.navigation.LocalCollectionSinglePane
+import java.io.File
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
@@ -345,6 +351,37 @@ class CollectionPlaylistsRobolectricTest : CollectionRobolectricTestBase() {
 
     private val nowPlayingRows =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Now Playing")
+
+    @Test
+    fun anOpenPlaylistFollowsTheNewDetailsOfARecording() {
+        withHarness("ui_recording_changed") { session, controller, i18n, fontProvider ->
+            val engine = session.nativeEngine.engine
+            val (playlistId, _) = controller.playlistOf("Mine", 1..1)
+            runBlocking {
+                engine.upsertUserUpload(upload("mine", 2, "mine.mp3"))
+                controller.addTrackToPlaylist(playlistId, 2, "upload", null, "mine")
+            }
+            File(userRecitationsDir(session.documentsDir).apply { mkdirs() }, "mine.mp3").writeBytes(ByteArray(256))
+            val bridge = RecordingPlayerBridge()
+            composeRule.setContent {
+                TestShell(session, i18n, fontProvider) {
+                    PlayerScreen(session, controller, bridge, CollectionDestination.PlaylistDetail(playlistId))
+                }
+            }
+            composeRule.waitUntil(10_000L) { countOf("2. Al-Baqarah") == 1 }
+
+            // Edit Details in the full player, which opens above this page.
+            RustUploadsRepository(engine, session.documentsDir)
+                .organizeUpload("mine", UploadOrganizeDraft(uploadType = UploadType.SURAH, surahNumber = 114))
+            composeRule.waitUntil(10_000L) {
+                Snapshot.sendApplyNotifications()
+                countOf("114. An-Nas") == 1
+            }
+            composeRule.onNodeWithText("114. An-Nas").performClick()
+            composeRule.waitUntil(10_000L) { bridge.queues.isNotEmpty() }
+            assertEquals(114, bridge.queues.single().first.first())
+        }
+    }
 
     @Test
     fun onlyThePlayingRowIsMarked() {

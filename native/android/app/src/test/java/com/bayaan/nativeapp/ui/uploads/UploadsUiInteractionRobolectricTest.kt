@@ -606,6 +606,28 @@ class UploadsUiInteractionRobolectricTest {
         }
     }
 
+    // @ai-start
+    @Test
+    fun whatThePlayerChangesShowsInTheList() {
+        withHarness("ui_player_changes") { session, repo, i18n, fontProvider ->
+            val reciterId = repo.listCatalogReciters(arabic = false).first().id
+            val upload = seedUpload(repo).copy(reciterId = reciterId).also(repo::upsertUpload)
+            showUploads(session, i18n, fontProvider, repo)
+            assertPresent("2. Al-Baqarah")
+
+            // The full player opens above the page, which stays as it is under it.
+            repo.toggleLovedUpload(upload)
+            repo.organizeUpload(
+                upload.id,
+                UploadOrganizeDraft(uploadType = UploadType.SURAH, surahNumber = 36, reciterId = reciterId),
+            )
+            waitForText("36. Ya-Sin")
+            openOptions()
+            assertPresent("Remove from Loved")
+        }
+    }
+    // @ai-end
+
     @Test
     fun deletingUploadsRemovesThemFromTheQueueAndMovesOn() {
         withHarness("ui_queue_cleanup") { session, repo, i18n, fontProvider ->
