@@ -15,7 +15,6 @@ import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {currentLanguageConfig} from '@/i18n/language';
 import {useAyahOfTheDay} from '@/hooks/useAyahOfTheDay';
 import {getBundledTranslation} from '@/utils/translationLookup';
-import {stripTranslationMarkup} from '@/utils/translationMarkup';
 import {useRewayahVerseTexts} from '@/components/share/useRewayahVerseTexts';
 import SkiaVerseText from '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
@@ -108,10 +107,10 @@ export function AyahOfTheDay() {
     surahNumber: localizeDigits(surahId),
     ayah: localizeDigits(ayah),
   });
-  // Readers of Arabic read the ayah itself; others get Saheeh International.
+  // Readers of Arabic read the ayah itself; others get the bundled translation.
   const translation = currentLanguageConfig.understandsArabic
     ? ''
-    : stripTranslationMarkup(getBundledTranslation(verseKey, 'saheeh'));
+    : getBundledTranslation(verseKey, 'clear-quran');
 
   const open = () => {
     Haptics.selectionAsync().catch(ignoreHaptics);
