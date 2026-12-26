@@ -212,6 +212,8 @@ describe('quick Which ayah?', () => {
         expect.any(Number),
       );
       expect(useQuickIdentifyStore.getState().phase).toBe('off');
+      // The failed state is cleared, so the next press listens again.
+      expect(mockStop).toHaveBeenCalled();
     });
 
     it('asks to open Bayaan when the model or the mic permission is missing', async () => {

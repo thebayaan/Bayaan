@@ -36,7 +36,7 @@ const SECTION_HEIGHT = moderateScale(150);
  * the bundled surah list, which numbers Madani pages; an IndoPak page gets
  * the surah the reader's header names on that IndoPak page.
  */
-function pageToSurahFor(
+export function pageToSurahFor(
   page: number,
   edition: PageEdition,
 ): Record<number, number> {
@@ -78,7 +78,8 @@ export function useContinueReading(): {
   // have the same number.
   const lastReadEdition = mushafSessionStore.getLastReadEdition();
   // The surah the reader's header showed on that page, saved with it.
-  const lastReadSurahId = mushafSessionStore.getLastReadSurahId(lastReadEdition);
+  const lastReadSurahId =
+    mushafSessionStore.getLastReadSurahId(lastReadEdition);
 
   const surahOfTheDay = useMemo(() => getSurahOfTheDay(new Date()), []);
 

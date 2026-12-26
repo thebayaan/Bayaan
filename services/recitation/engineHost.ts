@@ -25,6 +25,7 @@ import {
   getV1Assets,
   hasPendingV1Release,
   installOrUpdateV1Assets,
+  pendingV1ReleaseReplacesVerifier,
   rollbackPendingV1Release,
   type V1AssetPaths,
 } from './v1/assets';
@@ -197,7 +198,17 @@ function watchMemory(): void {
   });
 }
 
-async function loadV1Engine(): Promise<RecitationEngine> {
+function adoptV1(created: RecitationEngine): RecitationEngine {
+  engine = created;
+  engineKind = 'v1';
+  watchMemory();
+  return created;
+}
+
+/** `onRollback` hears that a new release failed and the previous one loaded. */
+async function loadV1Engine(
+  onRollback?: (cause: unknown) => void,
+): Promise<RecitationEngine> {
   let assets: V1AssetPaths | null;
   try {
     assets = await getV1Assets();
@@ -220,11 +231,15 @@ async function loadV1Engine(): Promise<RecitationEngine> {
 
   let created: RecitationEngine;
   try {
+    // An update that replaces a working verifier has to load the new one too.
+    const requireVerifier =
+      typeof pendingV1ReleaseReplacesVerifier === 'function' &&
+      (await pendingV1ReleaseReplacesVerifier());
     // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
-    created = await createTilawaV1Engine(assets, msg => listener?.(msg));
-    if (typeof commitPendingV1Release === 'function') {
-      await commitPendingV1Release();
-    }
+    created = await createTilawaV1Engine(
+      requireVerifier ? {...assets, requireVerifier} : assets,
+      msg => listener?.(msg),
+    );
   } catch (error) {
     const isPending =
       typeof hasPendingV1Release === 'function' &&
@@ -236,12 +251,12 @@ async function loadV1Engine(): Promise<RecitationEngine> {
       );
       const fallback = await rollbackPendingV1Release();
       if (fallback) {
+        onRollback?.(error);
         try {
-          created = await createTilawaV1Engine(fallback, msg => listener?.(msg));
-          engine = created;
-          engineKind = 'v1';
-          watchMemory();
-          return created;
+          created = await createTilawaV1Engine(fallback, msg =>
+            listener?.(msg),
+          );
+          return adoptV1(created);
         } catch (rollbackError) {
           throw new EngineAcquireError('model_load', rollbackError);
         }
@@ -249,10 +264,13 @@ async function loadV1Engine(): Promise<RecitationEngine> {
     }
     throw new EngineAcquireError('model_load', error);
   }
-  engine = created;
-  engineKind = 'v1';
-  watchMemory();
-  return created;
+  if (typeof commitPendingV1Release === 'function') {
+    // A model that loaded is not undone because noting it down failed.
+    await commitPendingV1Release().catch(error =>
+      console.warn('[recitation] could not commit the model release', error),
+    );
+  }
+  return adoptV1(created);
 }
 
 async function loadEngine(kind: EngineChoice): Promise<RecitationEngine> {
@@ -326,9 +344,10 @@ export async function acquireEngine(
 const POST_UPDATE_IDLE_UNLOAD_MS = 60 * 1000;
 
 /**
- * Downloads, verifies, atomically swaps, and smoke-loads an updated Tilawa v5+
- * model plan in ONNX Runtime. If the new release fails ONNX load, it is
- * automatically rolled back and quarantined while keeping the previous model.
+ * Downloads, verifies and atomically swaps in an updated Tilawa v5+ model plan,
+ * then smoke-loads it. If the new release fails ONNX load, it is rolled back to
+ * the previous model and this throws. If a take started during the download,
+ * the take keeps its model and the new one is checked at the next load.
  */
 export async function updateRecitationModel(
   plan: DeviceModelPlan,
@@ -339,33 +358,33 @@ export async function updateRecitationModel(
   }
   await unloadRecitationModel();
 
-  const assets = await installOrUpdateV1Assets(plan, {
+  await installOrUpdateV1Assets(plan, {
     onDownload: callbacks.onDownload,
     onVerify: callbacks.onVerify,
   });
 
+  if (busy || loading) return {rolledBack: false};
   callbacks.onApply?.();
+  // A take that started and ended during the download left its model loaded.
+  await unloadRecitationModel();
+  if (busy || loading) return {rolledBack: false};
 
-  // Verify the new release actually loads in ONNX Runtime right away so any
-  // incompatible model rolls back & quarantines immediately.
-  const {createTilawaV1Engine} =
-    require('./v1/engine') as typeof import('./v1/engine');
-  try {
-    const created = await createTilawaV1Engine(assets, msg => listener?.(msg));
-    await commitPendingV1Release();
-    engine = created;
-    engineKind = 'v1';
-    watchMemory();
-    scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
-    return {rolledBack: false};
-  } catch (error) {
-    console.warn(
-      '[recitation] OTA model update failed ONNX verification; rolling back',
-      error,
-    );
-    await rollbackPendingV1Release();
-    throw new EngineAcquireError('model_load', error);
+  // Through the shared load, so a take starting now waits for this model
+  // instead of loading a second one.
+  const rollback: {cause?: unknown} = {};
+  loadingKind = 'v1';
+  loading = loadV1Engine(cause => {
+    rollback.cause = cause;
+  }).finally(() => {
+    loading = null;
+    loadingKind = null;
+  });
+  await loading;
+  if (rollback.cause !== undefined) {
+    throw new EngineAcquireError('model_load', rollback.cause);
   }
+  scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
+  return {rolledBack: false};
 }
 
 export function cancelUnload(): void {

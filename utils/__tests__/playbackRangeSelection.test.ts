@@ -40,6 +40,7 @@ const PAGES: Record<number, string[]> = {
 
 const env: RangeEnv = {
   numbering: HAFS,
+  edition: 'madani',
   hafsKeysOfPage: page => PAGES[page] ?? [],
   pageOfHafsKey: key => {
     for (const [page, list] of Object.entries(PAGES)) {
@@ -79,6 +80,30 @@ describe('playbackRangeSelection', () => {
       start: '1:1',
       end: '2:141',
     });
+  });
+
+  it("takes juz pages from the served edition's own tables", () => {
+    // IndoPak's juz 30 opens page 586 of 610 (Madani's opens 582 of 604).
+    const indopak: Record<number, string[]> = {
+      582: keys(75, 1, 5),
+      586: keys(78, 1, 30),
+      604: keys(96, 1, 5),
+      610: keys(114, 1, 6),
+    };
+    const pages: number[] = [];
+    const range = juzRange(
+      {
+        ...env,
+        edition: 'indopak',
+        hafsKeysOfPage: page => {
+          pages.push(page);
+          return indopak[page] ?? [];
+        },
+      },
+      30,
+    );
+    expect(pages).toEqual([586, 610]);
+    expect(range).toEqual({start: '78:1', end: '114:6'});
   });
 
   it('detects the preset a range matches', () => {

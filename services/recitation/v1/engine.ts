@@ -64,6 +64,7 @@ export interface V1Sdk {
     modelPath: string,
     tier?: V1ModelTier,
     verifierPath?: string,
+    requireVerifier?: boolean,
   ) => Promise<LoadedModel>;
   loadReference: (
     referencePath: string,
@@ -86,7 +87,7 @@ const tierSpec = (tier: V1ModelTier = 'full') => {
 };
 
 export const defaultV1Sdk: V1Sdk = {
-  async loadModel(modelPath, tier = 'full', verifierPath) {
+  async loadModel(modelPath, tier = 'full', verifierPath, requireVerifier) {
     const spec = tierSpec(tier);
     const ortOpts = {executionProviders: ['cpu'], intraOpNumThreads: 1};
     const backend = await ortBackend(
@@ -101,11 +102,7 @@ export const defaultV1Sdk: V1Sdk = {
       supported: spec.supported,
     };
     const vSpec = MODEL_REGISTRY.verifier;
-    if (
-      verifierPath &&
-      vSpec &&
-      vSpec.inventory === spec.manifest.inventory
-    ) {
+    if (verifierPath && vSpec && vSpec.inventory === spec.manifest.inventory) {
       try {
         const vBackend = await ortBackend(
           ort as never,
@@ -115,6 +112,10 @@ export const defaultV1Sdk: V1Sdk = {
         );
         loaded.wordVerifier = createWordVerifier(vSpec, vBackend);
       } catch (error) {
+        if (requireVerifier) {
+          await backend.release().catch(() => undefined);
+          throw error;
+        }
         console.warn('[recitation] v5 word verifier failed to load', error);
       }
     }
@@ -136,14 +137,20 @@ const wordKey = (w: {surah: number; ayah: number; word: number}) =>
   `${w.surah}:${w.ayah}:${w.word}`;
 
 export async function createTilawaV1Engine(
-  assets: V1AssetPaths,
+  // requireVerifier: fail, rather than go on without, if the verifier won't load.
+  assets: V1AssetPaths & {requireVerifier?: boolean},
   onEvent: (msg: EngineMessage) => void,
   sdk: V1Sdk = defaultV1Sdk,
 ): Promise<V1Engine> {
   const tier: V1ModelTier = assets.tier ?? 'full';
   const loadStart = performance.now();
   const [model, reference] = await Promise.all([
-    sdk.loadModel(assets.modelPath, tier, assets.verifierPath),
+    sdk.loadModel(
+      assets.modelPath,
+      tier,
+      assets.verifierPath,
+      assets.requireVerifier,
+    ),
     sdk.loadReference(assets.referencePath),
   ]);
   let tilawa: Tilawa;
@@ -255,7 +262,9 @@ export async function createTilawaV1Engine(
       }
       if (e.withdrawn?.length) {
         for (const w of e.withdrawn) {
-          words.delete(wordKey({surah: w.surah, ayah: w.ayah, word: w.word - 1}));
+          words.delete(
+            wordKey({surah: w.surah, ayah: w.ayah, word: w.word - 1}),
+          );
         }
       }
       lastConfidence = best.confidence;

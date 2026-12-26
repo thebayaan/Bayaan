@@ -211,3 +211,77 @@ describe('choosing the follower', () => {
     expect(createTilawaV1Engine).not.toHaveBeenCalled();
   });
 });
+
+describe('updating the Tilawa v5 model', () => {
+  const PATHS = {
+    modelPath: 'file:///v1/model.onnx',
+    referencePath: 'file:///v1/ref-v3.json',
+    verifierPath: 'file:///v1/verifier.onnx',
+  };
+  const PLAN = {} as never;
+  // Made per test: the file's restoreAllMocks clears their implementations.
+  const mocks = () => ({
+    create: jest.fn(async (..._args: unknown[]) => ({
+      dispose: jest.fn(async () => undefined),
+    })),
+    assets: {
+      getV1Assets: jest.fn(async () => PATHS),
+      installOrUpdateV1Assets: jest.fn(async () => PATHS),
+      pendingV1ReleaseReplacesVerifier: jest.fn(async () => true),
+      hasPendingV1Release: jest.fn(async () => true),
+      rollbackPendingV1Release: jest.fn(async () => PATHS),
+      commitPendingV1Release: jest.fn(async () => undefined),
+      ensureV1Assets: jest.fn(),
+      v1DownloadMb: jest.fn(() => 79),
+      V1_FULL_DOWNLOAD_MB: 79,
+      V1_LITE_DOWNLOAD_MB: 36,
+    },
+  });
+  let create: ReturnType<typeof mocks>['create'];
+  let assets: ReturnType<typeof mocks>['assets'];
+
+  beforeEach(() => {
+    // The loader requires the engine when it runs, past isolateModules.
+    jest.resetModules();
+    ({create, assets} = mocks());
+    jest.doMock('@/services/recitation/v1/assets', () => assets);
+    jest.doMock('@/services/recitation/v1/engine', () => ({
+      createTilawaV1Engine: create,
+    }));
+    jest.isolateModules(() => {
+      host = require('../engineHost');
+    });
+  });
+
+  afterEach(() => {
+    host.cancelUnload();
+    jest.dontMock('@/services/recitation/v1/assets');
+    jest.dontMock('@/services/recitation/v1/engine');
+  });
+
+  it('loads the new release, its verifier required, and commits it', async () => {
+    await host.updateRecitationModel(PLAN);
+    expect(create).toHaveBeenCalledWith(
+      {...PATHS, requireVerifier: true},
+      expect.any(Function),
+    );
+    expect(assets.commitPendingV1Release).toHaveBeenCalled();
+  });
+
+  it('leaves a take that started during the download its model', async () => {
+    assets.installOrUpdateV1Assets.mockImplementationOnce(async () => {
+      host.markEngineBusy(true);
+      return PATHS;
+    });
+    await host.updateRecitationModel(PLAN);
+    expect(create).not.toHaveBeenCalled();
+    expect(assets.commitPendingV1Release).not.toHaveBeenCalled();
+  });
+
+  it('fails when the new release will not load and the old one is restored', async () => {
+    create.mockRejectedValueOnce(new Error('bad model'));
+    await expect(host.updateRecitationModel(PLAN)).rejects.toThrow('bad model');
+    expect(assets.rollbackPendingV1Release).toHaveBeenCalled();
+    expect(assets.commitPendingV1Release).not.toHaveBeenCalled();
+  });
+});

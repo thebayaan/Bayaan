@@ -41,7 +41,6 @@ import {
   countVerses,
   detectPreset,
   isKeyInRange,
-  juzOfPage,
   orderedRange,
   pageOfKey,
   presetRange,
@@ -51,6 +50,8 @@ import {
   type VerseRange,
 } from '@/utils/playbackRangeSelection';
 import {useMushafRangePickStore} from '@/store/mushafRangePickStore';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {juzOfPage} from '@/services/mushaf/pageEditions';
 import {showSheet, hideSheet} from '@/components/sheets/sheetControl';
 import {useNativeSheetId} from '@/components/native/nativeSheetContext';
 import {getStyleLabel} from './sheetLabels';
@@ -93,14 +94,16 @@ function defaultListenReciter(
 function useRangeEnv(
   numbering: ReturnType<typeof rangePickerNumbering>,
 ): RangeEnv {
+  const edition = useServedPageEdition();
   return useMemo(
     () => ({
       numbering,
+      edition,
       hafsKeysOfPage: page =>
         mushafVerseMapService.getOrderedVerseKeysForPage(page),
       pageOfHafsKey: key => digitalKhattDataService.getPageForVerse(key),
     }),
-    [numbering],
+    [numbering, edition],
   );
 }
 
@@ -335,7 +338,7 @@ export const MushafPlayerOptionsSheet = (
         return t('mushafPlayer.rangeSubtitleSurah', {surah: startSurah});
       case 'juz':
         return t('mushafPlayer.rangeSubtitleJuz', {
-          juz: localizeDigits(juzOfPage(startPage)),
+          juz: localizeDigits(juzOfPage(startPage, env.edition)),
         });
       default:
         return crosses
@@ -351,7 +354,7 @@ export const MushafPlayerOptionsSheet = (
       ? startSurah
       : preset === 'juz'
         ? t('mushafPlayer.rangeSubtitleJuz', {
-            juz: localizeDigits(juzOfPage(startPage)),
+            juz: localizeDigits(juzOfPage(startPage, env.edition)),
           })
         : rangeLabel(range);
 
