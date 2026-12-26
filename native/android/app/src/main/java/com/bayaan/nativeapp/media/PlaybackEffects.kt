@@ -700,8 +700,14 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
     trackAsQueued = effectiveTrack
     lockScreenAsQueued = rawLockScreen
 
+    // A word clip and the microphone only set the recitation aside: it goes on with a resume, which
+    // loads no timings, so what is known about its verses stays.
+    val recitationBefore = recitationChannel
+    if (transition.activeChannel != FfiAudioChannel.WORD && transition.activeChannel != FfiAudioChannel.MIC_ACTIVE) {
+        recitationChannel = transition.activeChannel
+    }
     val trackOrChannelChanged = effectiveTrack?.id != previous.currentTrack?.id ||
-        transition.activeChannel != previous.activeChannel
+        recitationChannel != recitationBefore
 
     if (trackOrChannelChanged) {
         currentSurahMapping = null

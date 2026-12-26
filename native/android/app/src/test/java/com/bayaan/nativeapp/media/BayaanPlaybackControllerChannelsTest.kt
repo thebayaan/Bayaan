@@ -26,6 +26,7 @@ import com.bayaan.nativeapp.core.toFfi
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -684,6 +685,47 @@ class BayaanPlaybackControllerChannelsTest : BayaanPlaybackControllerTestBase() 
             assertEquals(PlaybackStatus.PAUSED, harness.controller.uiState.value.status)
             assertFalse(harness.engine.wantsToPlay)
             assertFalse(harness.engine.isPlaying)
+        }
+    }
+
+    @Test
+    fun aWordClipOrTheMicrophoneLeavesTheVersesOfThePausedSurahKnown() = runTest {
+        TestBayaanRepository().use { repo ->
+            val words = FakeWordBackend()
+            val harness = createControllerHarness(
+                repo = repo,
+                wordBackend = words,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+            )
+            val track = sampleSurahTrack(surah = 2, source = AudioSourceKind.MAIN)
+            repo.cacheTimings("word", requireNotNull(track.rewayahId), surah = 2, verses = 286, startMs = 0L)
+            harness.controller.dispatchSuspending(AudioCommand.LoadQueue(AudioSourceKind.MAIN, listOf(track)))
+            runCurrent()
+            assertTrue(harness.controller.uiState.value.isFollowAlongAvailable)
+
+            suspend fun assertVersesGoOn(positionMs: Long, ayah: Int) {
+                assertEquals(FfiAudioChannel.MAIN, harness.controller.uiState.value.activeChannel)
+                harness.controller.dispatchSuspending(AudioCommand.Play)
+                harness.engine.simulatedPositionMs = positionMs
+                advanceTimeBy(100L)
+                runCurrent()
+                val state = harness.controller.uiState.value
+                assertTrue(state.isFollowAlongAvailable)
+                assertEquals(VerseKey(2, ayah), state.activeVerseKey)
+            }
+
+            harness.controller.dispatchSuspending(
+                AudioCommand.PlayWord(VerseKey(2, 255), 1, "https://example.com/word.mp3"),
+            )
+            assertEquals(FfiAudioChannel.WORD, harness.controller.uiState.value.activeChannel)
+            words.onEnded?.invoke()
+            runCurrent()
+            assertVersesGoOn(positionMs = 4_500L, ayah = 5)
+
+            harness.controller.applyUnifiedTransition(repo.setMicActive(true), owned = true)
+            assertEquals(FfiAudioChannel.MIC_ACTIVE, harness.controller.uiState.value.activeChannel)
+            harness.controller.applyUnifiedTransition(repo.setMicActive(false), owned = true)
+            assertVersesGoOn(positionMs = 7_500L, ayah = 8)
         }
     }
 }
