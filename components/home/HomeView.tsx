@@ -13,6 +13,7 @@ import {useBottomInset} from '@/hooks/useBottomInset';
 import {useSettings} from '@/hooks/useSettings';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import branding, {type HomeRow, type HomeRowId} from '@/config/branding';
+import {HifzHomeRow} from '@/components/hifz/HifzHomeRow';
 import {SurpriseButton} from './SurpriseButton';
 import {BayaanNowHero} from './BayaanNowHero';
 import {HomeDoors} from './HomeDoors';
@@ -21,6 +22,7 @@ import {YourReciters} from './YourReciters';
 import {AyahOfTheDay} from './AyahOfTheDay';
 import {FindAVoice} from './FindAVoice';
 import {AdhkarShelf, PlaylistsShelf} from './HomeShelves';
+import {SECTION_TOP} from './homeKit';
 
 const ALL_ROWS: readonly HomeRow[] = [
   {id: 'continue-listening', enabled: true},
@@ -33,6 +35,7 @@ const ALL_ROWS: readonly HomeRow[] = [
   {id: 'exclusives', enabled: true},
   {id: 'tajweed', enabled: true},
   {id: 'memorization', enabled: true},
+  {id: 'hifz', enabled: true},
   {id: 'rewayat', enabled: true},
   {id: 'collection', enabled: true},
 ];
@@ -89,6 +92,7 @@ export function HomeView() {
       {enabled.has('favorites') ? <YourReciters /> : null}
       <AyahOfTheDay />
       {adhkar ? <AdhkarShelf /> : null}
+      {enabled.has('hifz') ? <HifzHomeRow style={styles.hifz} /> : null}
       <FindAVoice enabled={enabled} />
       {enabled.has('playlists') ? <PlaylistsShelf /> : null}
       <View style={styles.end} />
@@ -105,6 +109,10 @@ const styles = StyleSheet.create({
   },
   gap: {
     marginTop: moderateScale(23),
+  },
+  hifz: {
+    marginTop: SECTION_TOP,
+    marginBottom: 0,
   },
   end: {
     height: moderateScale(36),

@@ -482,7 +482,12 @@
       "memorised": "Memorised surahs",
       "memorisedNote": "Tick the surahs you can recite from memory.",
       "markAmma": "Tick all of Juz' 'Amma",
-      "clearAmma": "Untick Juz' 'Amma"
+      "clearAmma": "Untick Juz' 'Amma",
+      "discard": {
+        "title": "Leave this lesson?",
+        "body": "What you have learnt of {{surah}}, up to ayah {{ayah}}, will no longer count as memorised.",
+        "confirm": "Leave lesson"
+      }
     },
     "heatmap": {
       "title": "Page map",
@@ -539,6 +544,10 @@
       "ayat": "Ayat: {{ayat}}",
       "ayatAndChecks": "Ayat: {{ayat}} · to check: {{checks}}",
       "privacy": "Only what happened is kept, never your voice, and only on this phone."
+    },
+    "hafsOnly": {
+      "title": "Text left showing",
+      "body": "Bayaan can only follow Hafs recitation, so it can’t check you in this rewayah."
     }
   }
 }

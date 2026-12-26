@@ -92,6 +92,7 @@ import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
+import {endMemoryVisit} from '@/services/hifz/openPage';
 import {RecitationModelUpdateBanner} from './RecitationModelUpdateBanner';
 import SkiaPage from './skia/SkiaPage';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
@@ -1237,6 +1238,8 @@ export default function MushafViewer({
     : {};
 
   useRecitationFollowAlong(currentPage);
+  // "Recite from memory" changed the settings for this visit only.
+  useEffect(() => () => endMemoryVisit(), []);
 
   // @ai-start
   // The asked surah in the edition shown; turning the page makes the

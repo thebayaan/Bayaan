@@ -8,6 +8,7 @@ import {
   type AyahRef,
   type HifzProfile,
 } from '@/services/hifz/types';
+import type {MushafViewMode} from './mushafSettingsStore';
 
 // The hifz coach's own facts, on this phone only: what the reader has
 // memorised, their daily amounts, and how each look-alike drill went. Page
@@ -18,6 +19,11 @@ export interface HifzState {
   /** The reader has saved the setup at least once. */
   setUp: boolean;
   drills: Record<string, PairResult>;
+  /** The Mushaf's settings before "Recite from memory" changed them. */
+  memoryVisit: {
+    recitationHideText: boolean;
+    viewMode: MushafViewMode;
+  } | null;
   updateProfile: (patch: Partial<HifzProfile>) => void;
   toggleSurah: (surah: number) => void;
   /** The day's sabaq is learnt: move on, and finish the surah at its end. */
@@ -50,6 +56,7 @@ export const useHifzStore = create<HifzState>()(
       profile: DEFAULT_HIFZ_PROFILE,
       setUp: false,
       drills: {},
+      memoryVisit: null,
       updateProfile: patch =>
         set(state => ({profile: {...state.profile, ...patch}, setUp: true})),
       toggleSurah: surah =>
@@ -78,6 +85,7 @@ export const useHifzStore = create<HifzState>()(
         profile: state.profile,
         setUp: state.setUp,
         drills: state.drills,
+        memoryVisit: state.memoryVisit,
       }),
     },
   ),

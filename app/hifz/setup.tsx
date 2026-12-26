@@ -1,6 +1,6 @@
 // @ai-generated
 import React, {useEffect} from 'react';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {
   HifzButton,
@@ -22,7 +22,7 @@ const JUZ_AMMA = Array.from({length: 37}, (_, i) => 78 + i);
 export default function HifzSetupScreen(): React.JSX.Element {
   const {theme} = useTheme();
   const styles = hifzStyles(theme);
-  const {t} = useTranslation('home');
+  const {t} = useTranslation(['home', 'common']);
   const profile = useHifzStore(s => s.profile);
   const update = useHifzStore(s => s.updateProfile);
   const toggleSurah = useHifzStore(s => s.toggleSurah);
@@ -37,6 +37,33 @@ export default function HifzSetupScreen(): React.JSX.Element {
     if (!useHifzStore.getState().setUp) update({});
   }, [update]);
   const allAmma = JUZ_AMMA.every(s => profile.memorizedSurahs.includes(s));
+  // Part of a surah counts as memorised only through `sabaq`, so leaving the
+  // lesson is confirmed once some of it has been learnt.
+  const leaveLesson = (leave: () => void) => {
+    if (
+      !sabaq ||
+      sabaq.ayah === 1 ||
+      profile.memorizedSurahs.includes(sabaq.surah)
+    ) {
+      leave();
+      return;
+    }
+    Alert.alert(
+      t('hifz.setup.discard.title'),
+      t('hifz.setup.discard.body', {
+        surah: surahName(sabaq.surah),
+        ayah: localizeDigits(sabaq.ayah - 1),
+      }),
+      [
+        {text: t('common:actions.cancel'), style: 'cancel'},
+        {
+          text: t('hifz.setup.discard.confirm'),
+          style: 'destructive',
+          onPress: leave,
+        },
+      ],
+    );
+  };
 
   return (
     <HifzPage>
@@ -80,7 +107,9 @@ export default function HifzSetupScreen(): React.JSX.Element {
               label={t('hifz.setup.surah')}
               value={sabaq.surah}
               display={surahName(sabaq.surah)}
-              onChange={surah => update({sabaq: {surah, ayah: 1}})}
+              onChange={surah =>
+                leaveLesson(() => update({sabaq: {surah, ayah: 1}}))
+              }
               min={1}
               max={114}
               {...stepLabels}
@@ -98,7 +127,7 @@ export default function HifzSetupScreen(): React.JSX.Element {
             <HifzButton
               kind="secondary"
               label={t('hifz.setup.stopLearning')}
-              onPress={() => update({sabaq: null})}
+              onPress={() => leaveLesson(() => update({sabaq: null}))}
             />
           </>
         ) : (
