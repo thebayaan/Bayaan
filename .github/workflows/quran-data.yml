@@ -8,7 +8,7 @@ name: Quran Data
 # @ai-start
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - 'scripts/rewayah/**'
       - 'data/mushaf/digitalkhatt/**'
@@ -18,7 +18,7 @@ on:
       - 'services/mushaf/mushafTables*.ts'
       - '.github/workflows/quran-data.yml'
   pull_request:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - 'scripts/rewayah/**'
       - 'data/mushaf/digitalkhatt/**'

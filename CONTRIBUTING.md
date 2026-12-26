@@ -22,10 +22,14 @@ Thank you for contributing to Bayaan. This guide covers everything you need to g
 
 ### Prerequisites
 
-- Node.js 18+
-- Expo CLI: `npm install -g expo-cli`
-- iOS: macOS with Xcode 15+
-- Android: Android Studio with an emulator
+- **React Native / Expo app (root):**
+  - Node.js 20+ (Expo CLI is bundled — invoke via `npx expo`, no global `expo-cli` install needed)
+  - iOS: macOS with Xcode 16+
+  - Android: Android Studio with an emulator and JDK 17
+- **Native Rust + Swift / Kotlin app (`native/`):**
+  - Rust 1.89+ (`rustup` with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` for iOS and `aarch64-linux-android`, `x86_64-linux-android` for Android)
+  - iOS: macOS with Xcode 16+ and `xcodegen` (`brew install xcodegen`)
+  - Android: JDK 17, Android SDK 36, NDK r27 (`27.2.12479018`), and `cargo-ndk`
 
 ### Clone and install
 
@@ -120,6 +124,40 @@ npm run version:patch      # Bump patch version (1.0.0 → 1.0.1)
 npm run version:minor      # Bump minor version (1.0.0 → 1.1.0)
 npm run version:major      # Bump major version (1.0.0 → 2.0.0)
 ```
+
+### Native (`native/`) commands
+
+Run these from inside `native/`:
+
+```bash
+cd native
+
+# Link read-only assets from the parent Bayaan checkout (for Rust integration tests)
+./scripts/sync-assets.sh
+
+# Rust formatting, clippy, workspace tests, and UniFFI binding drift check
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+./scripts/build-uniffi.sh --check          # or --sync after FFI changes
+
+# Swift 6 <-> live Rust UniFFI integration tests (macOS)
+cargo build -p bayaan-ffi
+(cd ios && swift test -Xlinker -L../target/debug -Xlinker -lbayaan_ffi -Xlinker -rpath -Xlinker "$(cd ../target/debug && pwd)")
+
+# Build iOS XCFramework, stage assets & ORT, and generate Xcode project
+./scripts/build-xcframework.sh
+./scripts/stage-ios-ort.sh
+./scripts/stage-ios-assets.sh --profile phone
+(cd ios && xcodegen generate)
+
+# Android unit tests & zero-RN source audits
+(cd android && ./gradlew testDebugUnitTest lintDebug)
+./scripts/audit-zero-rn.sh
+./scripts/audit-android-zero-rn.sh --source-only
+```
+
+See [`native/README.md`](native/README.md) for full iOS/Android native build instructions.
 
 ### How versioning works (for forks)
 
@@ -290,33 +328,32 @@ Keep machine-local Claude state ignored: `.claude/settings.local.json`, `schedul
 ## Architecture navigation
 
 
-| What you're looking for | Where to find it                                  |
-| ----------------------- | ------------------------------------------------- |
-| App startup sequence    | `services/AppInitializer.ts`                      |
-| Audio playback engine   | `services/audio/ExpoAudioService.ts`              |
-| Audio React bridge      | `services/audio/ExpoAudioProvider.tsx`            |
-| Player state            | `services/player/store/playerStore.ts`            |
-| Download state          | `services/player/store/downloadStore.ts`          |
-| What syncs across devices | `docs/architecture/sync-registry.md`            |
-| Mushaf rendering        | `services/mushaf/` + `components/mushaf/`         |
-| Tab screens             | `app/(tabs)/`                                     |
-| Settings screens        | `app/(tabs)/(d.settings)/`                        |
-| Shared types            | `types/`                                          |
-| Zustand stores          | `store/` (24 modules)                             |
-| Constants               | `constants/`                                      |
-| Global hooks            | `hooks/`                                          |
-| Static data             | `data/` (reciters.json, surahs.json, adhkar.json) |
+| What you're looking for | Where to find it |
+| --- | --- |
+| Native Rust core (9 crates) | `native/crates/` (`bayaan-models`, `quran`, `i18n`, `db`, `content`, `mushaf`, `audio`, `hifz`, `ffi`) |
+| Native iOS app (Swift 6 / SwiftUI) | `native/ios/` (`BayaanApp/`, `Sources/BayaanUI/`, `BayaanWidgets/`, `ShareExtension/`) |
+| Native Android app (Kotlin / Compose) | `native/android/` (`app/`, `benchmark/`) |
+| RN app startup sequence | `services/AppInitializer.ts` |
+| RN audio playback engine | `services/audio/ExpoAudioService.ts` |
+| RN audio React bridge | `services/audio/ExpoAudioProvider.tsx` |
+| RN player & download state | `services/player/store/playerStore.ts`, `downloadStore.ts` |
+| What syncs across devices | `docs/architecture/sync-registry.md` |
+| RN Mushaf rendering | `services/mushaf/` + `components/mushaf/` |
+| RN tab & settings screens | `app/(tabs)/`, `app/(tabs)/(d.settings)/` |
+| RN Zustand stores | `store/` (31 modules) |
+| Shared localization bundles | `i18n/locales/` |
+| Shared static data & databases | `data/`, `assets/data/` |
 
 
-Full architecture documentation: [docs/architecture/current-state.md](docs/architecture/current-state.md)
+Full architecture documentation: [native/docs/ARCHITECTURE.md](native/docs/ARCHITECTURE.md) (native apps) and [docs/architecture/current-state.md](docs/architecture/current-state.md) (React Native app).
 
 ---
 
 ## Pull request workflow
 
-1. **Branch from `develop`**, never from `main`:
+1. **Branch from `main`**:
   ```bash
-   git checkout develop
+   git checkout main
    git pull
    git checkout -b feature/your-feature-name
   ```
@@ -327,12 +364,17 @@ Full architecture documentation: [docs/architecture/current-state.md](docs/archi
   - `docs/description` — documentation only
   - `rfc/NNN-short-title` — Architectural RFC (see [Architectural RFCs](#architectural-rfcs) below)
 3. **Before submitting:**
-  ```bash
-   npx prettier --write .
-   npx tsc --noEmit
-   # Test on iOS and Android
-  ```
-4. **Open a PR targeting `develop`** with a clear description of what changed and why.
+   - For React Native / TypeScript changes:
+     ```bash
+     npx prettier --write <changed files>
+     npx tsc --noEmit
+     ```
+   - For `native/` changes:
+     ```bash
+     (cd native && cargo fmt --all -- --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace && ./scripts/build-uniffi.sh --check)
+     ```
+   - Test affected screens and flows on iOS and/or Android.
+4. **Open a PR targeting `main`** with a clear description of what changed and why. See [docs/development/git-workflow.md](docs/development/git-workflow.md) for the full trunk-based branching and release workflow.
 5. **Keep PRs focused** — one feature or fix per PR. Large scope changes are harder to review and more likely to introduce regressions.
 
 ### Commit message format

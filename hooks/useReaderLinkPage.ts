@@ -1,7 +1,9 @@
 // @ai-generated
 import {useEffect, useRef} from 'react';
 import {useRoute} from 'expo-router';
+import {SheetManager} from 'react-native-actions-sheet';
 import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
+import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {
   SELECTION_FLASH_MS,
   flashedSelectionClearer,
@@ -57,7 +59,8 @@ export function useReaderLinkPage(
     if (route.params === handled.current) return;
     handled.current = route.params;
     if (!ready) return;
-    const {page, surahId, verseKey, anchor, words} = resolveTarget(params);
+    const {page, surahId, verseKey, anchor, words, playerOptions} =
+      resolveTarget(params);
     const unitSelection = anchor ? selectionForAnchor(anchor) : null;
     useMushafNavigationStore.getState().navigateTo({
       page,
@@ -77,6 +80,14 @@ export function useReaderLinkPage(
     }
     if (verseKey && words?.length) {
       useMushafWordFlashStore.getState().show(verseKey, words);
+    }
+    // Player Repeat sent to the already-open reader via dismissTo
+    // (VerseActionsSheet): show the options on the target verse's page.
+    if (playerOptions) {
+      useMushafPlayerStore.setState({currentPage: page});
+      SheetManager.show('mushaf-player-options', {
+        payload: {currentPage: page},
+      });
     }
   }, [route.params, ready, params]);
 }

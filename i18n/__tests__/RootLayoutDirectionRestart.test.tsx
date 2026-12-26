@@ -51,7 +51,13 @@ jest.mock('expo-router', () => {
   };
   return {
     Stack,
+    router: {push: jest.fn()},
     useRouter: () => ({push: jest.fn()}),
+    useNavigationContainerRef: () => ({
+      isReady: () => true,
+      getRootState: () => ({key: 'root', index: 0, routes: [{name: '(tabs)'}]}),
+      dispatch: jest.fn(),
+    }),
     // The QF page_view reporter in AnalyticsConnector. @ai
     usePathname: () => '/',
     useSegments: () => [],
@@ -107,9 +113,11 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('expo-router/react-navigation', () => {
   const ReactActual = jest.requireActual('react');
+  const navActual = jest.requireActual('expo-router/react-navigation');
   return {
     LocaleDirContext: ReactActual.createContext('ltr'),
     ThemeProvider: mockChildren,
+    StackActions: navActual.StackActions,
   };
 });
 jest.mock('@/components/player/v2/PlayerHost', () => ({

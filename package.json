@@ -4,7 +4,7 @@
   "version": "2.3.0",
   "license": "AGPL-3.0-or-later",
   "scripts": {
-    "postinstall": "patch-package && node scripts/bootstrap-android-local-properties.js",
+    "postinstall": "patch-package --error-on-fail && node scripts/bootstrap-android-local-properties.js",
     "start": "expo start",
     "reset-project": "node ./scripts/reset-project.js",
     "android": "expo run:android",
@@ -60,11 +60,19 @@
       "^@tilawa/core-v1/react-native$": "<rootDir>/node_modules/@tilawa/core-v1/dist/react-native.js"
     },
     "modulePathIgnorePatterns": [
+      "<rootDir>/native",
       "<rootDir>/scripts/recitation-bench/.out",
       "<rootDir>/scripts/recitation-bench/tilawa1/.out"
     ],
+    "testPathIgnorePatterns": [
+      "/node_modules/",
+      "<rootDir>/native/"
+    ],
+    "watchPathIgnorePatterns": [
+      "<rootDir>/native/"
+    ],
     "transformIgnorePatterns": [
-      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@tilawa))",
+      "/node_modules/(?!(.pnpm|react-native|@react-native|@react-native-community|expo|@expo|@expo-google-fonts|react-navigation|@react-navigation|@sentry/react-native|native-base|standard-navigation|@shopify/flash-list|@tilawa))",
       "/node_modules/react-native-reanimated/plugin/",
       "/node_modules/@react-native/babel-preset/"
     ]
@@ -97,7 +105,7 @@
     "dotenv": "^16.4.7",
     "expo": "^58.0.21",
     "expo-asset": "~58.0.19",
-    "expo-audio": "~58.0.10",
+    "expo-audio": "58.0.10",
     "expo-blur": "~58.0.5",
     "expo-build-properties": "~58.0.11",
     "expo-clipboard": "~58.0.4",

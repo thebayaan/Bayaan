@@ -1,8 +1,10 @@
 # Architecture Overview
 
-This document describes the current architecture of Bayaan — the app's layers, how they fit together, and where to find what.
+This document describes the architecture of the **React Native / Expo app** at the root of `thebayaan/Bayaan` — its startup sequence, audio layer, navigation, state stores, and SQLite databases.
 
-> **Stack:** React Native 0.83 · Expo SDK 55 · Expo Router v4 · expo-audio · Zustand · expo-sqlite · MMKV · Skia
+> **Two-track repository:** Alongside the shipped React Native app documented here, the next-generation native rewrite (shared 9-crate **Rust** core via UniFFI + native **Swift 6 / SwiftUI** iOS + native **Kotlin / Jetpack Compose / Media3** Android) lives isolated under [`native/`](../../native/README.md). See [`native/docs/ARCHITECTURE.md`](../../native/docs/ARCHITECTURE.md) for the native architecture.
+>
+> **React Native stack:** React 19.3 · React Native 0.88 · Expo SDK 58 · Expo Router 58 · TypeScript 6.0 · `expo-audio` · Zustand · `expo-sqlite` · MMKV · Skia 2.14
 
 ---
 
@@ -106,7 +108,7 @@ appInitializer.registerService({
 
 ## Navigation structure
 
-Bayaan uses **Expo Router v4** with a file-based routing system.
+Bayaan's React Native app uses **Expo Router (SDK 58)** with a file-based routing system.
 
 ```
 app/

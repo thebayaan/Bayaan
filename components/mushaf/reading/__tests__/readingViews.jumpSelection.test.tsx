@@ -18,6 +18,9 @@ interface VerseItemProps {
 
 const mockVerseItems: VerseItemProps[] = [];
 const mockHeaders: object[] = [];
+// @ai — the list's props and its scrollToIndex calls
+const mockListProps: {initialScrollIndex?: number; onLoad?: () => void}[] = [];
+const mockScrollToIndex = jest.fn();
 
 // jest.mock factories run before this module's top-level code: build the
 // verses lazily.
@@ -70,11 +73,14 @@ jest.mock('@shopify/flash-list', () => {
       props: {
         data: unknown[];
         renderItem: (info: {item: unknown; index: number}) => unknown;
+        initialScrollIndex?: number; // @ai
+        onLoad?: () => void; // @ai
       },
       ref: unknown,
     ) => {
+      mockListProps.push(props); // @ai
       ReactActual.useImperativeHandle(ref, () => ({
-        scrollToIndex: () => undefined,
+        scrollToIndex: mockScrollToIndex, // @ai
       }));
       return ReactActual.createElement(
         ReactActual.Fragment,
@@ -268,6 +274,8 @@ const selection = () => useMushafVerseSelectionStore.getState();
 beforeEach(() => {
   mockVerseItems.length = 0;
   mockHeaders.length = 0;
+  mockListProps.length = 0; // @ai
+  mockScrollToIndex.mockClear(); // @ai
   useMushafSettingsStore.setState({mushafRenderer: 'dk_v2', rewayah: 'hafs'});
   useMushafVerseSelectionStore.getState().clearSelection();
 });
@@ -444,3 +452,50 @@ describe('ReadingPageView', () => {
     expect(scrollTo()).toHaveBeenLastCalledWith({y: 0, animated: false});
   });
 });
+
+// @ai-start
+describe('ContinuousListView start position', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('scrolls to the start row again once the list has drawn', () => {
+    jest.useFakeTimers();
+    act(() => {
+      renderer = TestRenderer.create(views.ContinuousListView());
+    });
+    const list = mockListProps[mockListProps.length - 1];
+    const start = list.initialScrollIndex;
+    expect(typeof start).toBe('number');
+    // Nothing moves before FlashList reports its first draw.
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(mockScrollToIndex).not.toHaveBeenCalled();
+
+    act(() => list.onLoad?.());
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
+    expect(mockScrollToIndex).toHaveBeenCalledWith({
+      index: start,
+      animated: false,
+    });
+
+    // Only once: a later draw report does not pull the reader back.
+    const latest = mockListProps[mockListProps.length - 1];
+    act(() => latest.onLoad?.());
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+    expect(mockScrollToIndex).toHaveBeenCalledTimes(1);
+  });
+});
+// @ai-end

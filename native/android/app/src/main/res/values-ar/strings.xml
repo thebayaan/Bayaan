@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">بيان</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_surahs">السور</string>
+    <string name="nav_search">بحث</string>
+    <string name="nav_collection">مكتبتي</string>
+    <string name="nav_settings">الإعدادات</string>
+    <string name="playback_channel_name">تشغيل القرآن والأذكار</string>
+    <string name="playback_channel_description">عناصر التحكم لتلاوة القرآن والمتابعة مع المصحف وصوتيات الأذكار</string>
+    <string name="downloads_channel_name">التنزيلات</string>
+    <string name="downloads_channel_description">تنزيل التلاوات والترجمات والتفاسير</string>
+    <string name="download_in_progress">جارٍ التنزيل…</string>
+    <string name="download_percent">%1$d٪</string>
+    <string name="library_open_failed_title">تعذّر فتح مكتبتك</string>
+    <string name="library_open_failed_message">لم يُحذف أي شيء. إذا كانت مساحة التخزين ممتلئة، فأفرغ بعضها ثم حاول مرة أخرى.</string>
+    <string name="library_open_failed_retry">إعادة المحاولة</string>
+</resources>

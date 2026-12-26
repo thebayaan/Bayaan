@@ -1,0 +1,9 @@
+[bindings.kotlin]
+package_name = "com.bayaan.core.ffi"
+cdylib_name = "bayaan_ffi"
+# Android 7 and 8 have no `Reference.reachabilityFence`, which every call would use otherwise.
+java_8_compatible = true
+
+[bindings.swift]
+module_name = "BayaanFFI"
+cdylib_name = "bayaan_ffi"

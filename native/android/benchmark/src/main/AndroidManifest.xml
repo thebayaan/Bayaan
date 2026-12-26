@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+        Android 11+ (API 30+) package visibility declaration required by self-instrumenting
+        Jetpack Macrobenchmark tests to query, launch, and deep-link into com.bayaan.app.
+    -->
+    <queries>
+        <package android:name="com.bayaan.app" />
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="bayaan" />
+        </intent>
+    </queries>
+
+</manifest>

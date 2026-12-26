@@ -1,7 +1,7 @@
 // @ai-generated
 import React from 'react';
 import {View} from 'react-native';
-import {QuranIdArt} from './QuranIdArt';
+import {QuranIdArt} from './QuranIdArtworkView';
 
 interface QuranIdMarkProps {
   /** Side length in points. */

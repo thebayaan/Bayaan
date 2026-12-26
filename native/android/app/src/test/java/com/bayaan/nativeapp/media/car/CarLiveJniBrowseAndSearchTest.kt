@@ -1,0 +1,585 @@
+package com.bayaan.nativeapp.media.car
+
+import android.app.Application
+import android.os.Bundle
+import android.provider.MediaStore
+import androidx.media3.common.MediaItem
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaConstants
+import com.bayaan.core.ffi.FfiCarArtwork
+import com.bayaan.core.ffi.FfiCarPlayRequest
+import com.bayaan.core.ffi.FfiCarReciter
+import com.bayaan.core.ffi.FfiCarRewayah
+import com.bayaan.core.ffi.FfiCarSnapshot
+import com.bayaan.core.ffi.FfiDownloadedSurah
+import com.bayaan.core.ffi.FfiEngineEvent
+import com.bayaan.core.ffi.FfiListeningHistoryEntry
+import com.bayaan.core.ffi.FfiLocalTimeContext
+import com.bayaan.core.ffi.FfiPlaylistTrack
+import com.bayaan.core.ffi.FfiUserDataDomain
+import com.bayaan.core.ffi.FfiUserPlaylist
+import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.InMemoryPlayerBridge
+import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.StagedRustTestHarness
+import com.bayaan.nativeapp.core.model.RewayahId
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Authentic live-JNI + Robolectric integration tests executing against the real compiled Rust
+ * `BayaanEngine` (`libbayaan_ffi.so`) + real staged Quran/Reciters/i18n assets:
+ * - [CarSnapshotStore] `carBuildSnapshot`, `carValidateSnapshotCoverage`, atomic `snapshot.json`,
+ *   6-item search recents cap, `audioSetCarMode`, and localized `audioSetCarAyahLabel` (EN + AR).
+ * - [CarBrowseTree] exact 4 root tabs (`tab:home`, `tab:library`, `tab:reciters`, `tab:surahs`),
+ *   grid/list styles, 250-reciter cap, 114 surahs grouped across Juz 1–30, download & completion
+ *   extras, `MAX_CHILDREN = 500` slicing, `onGetItem`, and `play:` ID round-trip codec.
+ * - [CarSearch] live Rust `carVoiceSearch` (surah+reciter, phonetic folding, Levenshtein fuzz,
+ *   Arabic & surah numbers, list aliases `loved`/`downloads`, blank-query resume, max 10 cap).
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+@androidx.annotation.OptIn(UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], application = Application::class)
+class CarLiveJniBrowseAndSearchTest : CarLiveJniTestBase() {
+
+    @Test
+    fun liveRustSnapshotBuildsAll4TabsJuzGroupingCoverageAndAtomicDiskCache() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_tabs"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rawEngine = session.nativeEngine.engine
+            val port = UniFfiCarEnginePort(rawEngine)
+            val snapshotDir = tempFolder.newFolder("bayaan_car_disk")
+            val store = CarSnapshotStore(
+                engine = port,
+                snapshotDir = snapshotDir,
+                timeProvider = { fridayAfternoon },
+            )
+
+            // Seed real user data via Rust UserDb using a real reciter from the live catalog!
+            val firstSnapshot = store.refresh(fridayAfternoon, forceNotify = true)
+            assertNotNull("Expected live Rust carBuildSnapshot", firstSnapshot)
+            val sampleReciter = firstSnapshot!!.reciters.first()
+            val sampleRewayah = sampleReciter.rewayat.first()
+
+            rawEngine.toggleFavoriteReciter(sampleReciter.id, sampleRewayah.id, 1_700_000_001L)
+            rawEngine.toggleFavoriteSurah(18u, sampleReciter.id, sampleRewayah.id, null, 1_700_000_002L)
+            rawEngine.upsertDownloadedSurah(
+                FfiDownloadedSurah(
+                    reciterId = sampleReciter.id,
+                    rewayatId = sampleRewayah.id,
+                    surahNumber = 18u,
+                    localPath = "/tmp/018_${sampleReciter.id}.mp3",
+                    fileSizeBytes = 12_345_678uL,
+                    downloadedAtMs = 1_700_000_003L,
+                ),
+            )
+            // Seed 8 listening history items to verify Rust caps searchRecents strictly at 6!
+            // The car shows one card per reciter, so each entry needs its own.
+            firstSnapshot.reciters.take(8).forEachIndexed { i, reciter ->
+                val idx = i + 1
+                rawEngine.recordListeningHistory(
+                    entry = FfiListeningHistoryEntry(
+                        id = "hist-$idx",
+                        reciterId = reciter.id,
+                        rewayatId = reciter.rewayat.first().id,
+                        surahNumber = idx.toUShort(),
+                        positionMs = 45_000uL,
+                        durationMs = 180_000uL,
+                        isUserUpload = false,
+                        userRecitationId = null,
+                        titleOverride = null,
+                        artistOverride = null,
+                        playCount = 1u,
+                        updatedAtMs = 1_700_000_100L + idx * 1000L,
+                    ),
+                    incrementPlays = true,
+                )
+            }
+            rawEngine.createPlaylist(
+                FfiUserPlaylist(
+                    id = "pl-commute",
+                    name = "Morning Commute",
+                    description = null,
+                    color = "#22C55E",
+                    createdAtMs = 1_700_000_010L,
+                    updatedAtMs = 1_700_000_010L,
+                    itemCount = 1u,
+                ),
+            )
+            rawEngine.addPlaylistTrack(
+                FfiPlaylistTrack(
+                    id = "pt-1",
+                    playlistId = "pl-commute",
+                    surahNumber = 36u,
+                    reciterId = sampleReciter.id,
+                    rewayatId = sampleRewayah.id,
+                    userRecitationId = null,
+                    orderIndex = 0u,
+                    addedAtMs = 1_700_000_011L,
+                ),
+            )
+
+            // Rebuild snapshot with seeded user data and validate coverage report from Rust.
+            val snapshot = store.refresh(fridayAfternoon, forceNotify = true)!!
+            val coverage = store.validateCoverage(fridayAfternoon)
+            assertTrue("Rust coverage errors: ${coverage.errors}", coverage.isValid)
+            assertEquals(4, coverage.rootTabs.size)
+            assertEquals(114u, coverage.surahsCount)
+            assertTrue(coverage.juzSpanComplete)
+            assertEquals(30u, coverage.juz30Count)
+            assertTrue(coverage.recitersCount <= CarBrowseTree.MAX_RECITERS.toUInt())
+            assertTrue(coverage.voiceAliasesPresent)
+            assertEquals(CarArtworkKeys.DEFAULT_SURAH_BASE, snapshot.surahArtworkBase)
+            assertEquals(CarSnapshotStore.MAX_SEARCH_RECENTS, snapshot.searchRecents.size)
+            assertEquals(CarSnapshotStore.MAX_SEARCH_RECENTS, store.searchRecents.value.size)
+
+            // Verify atomic snapshot.json written to disk and parseable for cold artwork startup.
+            val persisted = File(snapshotDir, CarSnapshotStore.SNAPSHOT_FILENAME)
+            assertTrue("Expected atomic snapshot.json on disk", persisted.isFile && persisted.length() > 100L)
+            val diskMeta = CarArtworkKeys.extractDiskSnapshotMetadata(persisted.readText())
+            assertNotNull(diskMeta)
+            assertEquals(CarArtworkKeys.DEFAULT_SURAH_BASE, diskMeta!!.surahArtworkBase)
+
+            // Verify voice aliases present in Rust snapshot metadata.
+            val aliases = snapshot.voiceSearch?.listAliases.orEmpty()
+            assertTrue(aliases.containsKey("loved"))
+            assertTrue(aliases.containsKey("downloads"))
+            assertTrue(aliases.containsKey("uploads"))
+
+            // ── Tab Root: Strictly 4 Root Tabs (Home, Library, Reciters, Surahs) ──
+            val rootItem = CarBrowseTree.root()
+            assertEquals(CarBrowseTree.ROOT_ID, rootItem.mediaId)
+            assertTrue(rootItem.mediaMetadata.isBrowsable == true)
+
+            val rootTabs = CarBrowseTree.children(CarBrowseTree.ROOT_ID, snapshot)
+            assertEquals(
+                listOf("tab:home", "tab:library", "tab:reciters", "tab:surahs"),
+                rootTabs.map { it.mediaId },
+            )
+            assertEquals(
+                listOf("Home", "Library", "Reciters", "Surahs"),
+                rootTabs.map { it.mediaMetadata.title.toString() },
+            )
+            // Grid style on Home, Library, Reciters; List style on Surahs.
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                rootTabs[0].mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE),
+            )
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                rootTabs[1].mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE),
+            )
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                rootTabs[2].mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE),
+            )
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+                rootTabs[3].mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE),
+            )
+
+            // ── Tab 1: Home (situational Friday Al-Kahf, Jump back in progress, grid single-item hint) ──
+            val homeItems = CarBrowseTree.children(CarBrowseTree.TAB_HOME, snapshot)
+            assertTrue("Home tab must not be empty", homeItems.isNotEmpty())
+            val jumpBackInPlayable = homeItems.firstOrNull { item ->
+                item.mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE) == "Jump back in"
+            }
+            assertNotNull("Expected Jump back in items on Home", jumpBackInPlayable)
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+                jumpBackInPlayable!!.mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM),
+            )
+            assertEquals(
+                MediaConstants.EXTRAS_VALUE_COMPLETION_STATUS_PARTIALLY_PLAYED,
+                jumpBackInPlayable.mediaMetadata.extras?.getInt(MediaConstants.EXTRAS_KEY_COMPLETION_STATUS),
+            )
+            val pct = jumpBackInPlayable.mediaMetadata.extras?.getDouble(MediaConstants.EXTRAS_KEY_COMPLETION_PERCENTAGE)
+            assertNotNull(pct)
+            assertTrue("Expected partial completion ~0.25, got $pct", pct!! in 0.2..0.3)
+
+            // ── Tab 2: Library & drill-down into Loved / Downloads / Playlists ──
+            val libraryItems = CarBrowseTree.children(CarBrowseTree.TAB_LIBRARY, snapshot)
+            val libraryIds = libraryItems.map { it.mediaId }
+            assertTrue(libraryIds.contains("list:loved"))
+            assertTrue(libraryIds.contains("list:playlists"))
+            assertTrue(libraryIds.contains("list:downloads"))
+
+            val downloadedItems = CarBrowseTree.children("list:downloads", snapshot)
+            assertEquals(1, downloadedItems.size)
+            assertEquals(
+                CarBrowseTree.STATUS_DOWNLOADED,
+                downloadedItems.first().mediaMetadata.extras?.getLong(CarBrowseTree.DOWNLOAD_STATUS_EXTRA),
+            )
+
+            // ── Tab 3: Reciters (favorites-first, <= 250 cap) ──
+            val reciterItems = CarBrowseTree.children(CarBrowseTree.TAB_RECITERS, snapshot)
+            assertTrue(reciterItems.isNotEmpty())
+            assertTrue(reciterItems.size <= CarBrowseTree.MAX_RECITERS)
+            assertEquals("reciter:${sampleReciter.id}", reciterItems.first().mediaId)
+            assertEquals(
+                "Favorite reciters",
+                reciterItems.first().mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE),
+            )
+
+            // ── Tab 4: Surahs (all 114 surahs grouped across Juz 1..30) ──
+            val surahItems = CarBrowseTree.children(CarBrowseTree.TAB_SURAHS, snapshot)
+            assertEquals(114, surahItems.size)
+            assertEquals("surah:1", surahItems.first().mediaId)
+            assertEquals("surah:114", surahItems.last().mediaId)
+            val firstJuzGroup = surahItems.first().mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE)
+            val lastJuzGroup = surahItems.last().mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE)
+            assertTrue("First surah must be in Juz 1, got $firstJuzGroup", firstJuzGroup?.startsWith("Juz 1") == true)
+            assertEquals("Juz 30", lastJuzGroup)
+
+            // Drilling into Surah 18 offers playable reciter items & onGetItem resolves nodes cleanly.
+            val surah18Reciters = CarBrowseTree.children("surah:18", snapshot)
+            assertTrue(surah18Reciters.isNotEmpty())
+            assertTrue(surah18Reciters.all { it.mediaMetadata.isPlayable == true })
+
+            val resolvedSurah18 = CarBrowseTree.getItem("surah:18", snapshot)
+            assertNotNull(resolvedSurah18)
+            assertEquals("surah:18", resolvedSurah18!!.mediaId)
+            assertTrue(resolvedSurah18.mediaMetadata.artworkUri.toString().endsWith("/surah-18"))
+            assertNotNull(CarBrowseTree.getItem(surah18Reciters.first().mediaId, snapshot))
+            assertNull(CarBrowseTree.getItem("nonexistent:node", snapshot))
+        }
+    }
+
+    @Test
+    fun browseTreeStrictlyCapsRecitersAt250AndSlicesAt500() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_reciter_cap"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val base = UniFfiCarEnginePort(session.nativeEngine.engine).carBuildSnapshot(fridayAfternoon)
+            val synthetic310 = (1..310).map { i ->
+                FfiCarReciter(
+                    id = "r-$i",
+                    name = "Reciter $i",
+                    artwork = FfiCarArtwork.Monogram("R$i", "#0F766E"),
+                    isFavorite = i > 305, // last 5 are favorites -> must float to top!
+                    rewayat = listOf(FfiCarRewayah("hafs", "Hafs", "hafs", listOf(1u, 18u))),
+                )
+            }
+            val bloatedSnapshot = base.copy(reciters = synthetic310)
+            val recitersTab = CarBrowseTree.children(CarBrowseTree.TAB_RECITERS, bloatedSnapshot)
+
+            assertEquals("Reciters tab must strictly cap at 250", 250, recitersTab.size)
+            for (idx in 0 until 5) {
+                assertEquals(
+                    "Favorites must appear first in Reciters tab",
+                    "Favorite reciters",
+                    recitersTab[idx].mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE),
+                )
+            }
+            assertEquals(
+                "All reciters",
+                recitersTab[5].mediaMetadata.extras?.getString(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_GROUP_TITLE),
+            )
+
+            // Pagination slicing safety & MAX_CHILDREN = 500 cap.
+            val big = (1..2000).toList()
+            assertEquals(500, CarBrowseTree.slice(big, 0, Int.MAX_VALUE).size)
+            assertEquals(listOf(1, 2, 3, 4), CarBrowseTree.slice((1..10).toList(), 0, 4))
+            assertEquals(listOf(9, 10), CarBrowseTree.slice((1..10).toList(), 2, 4))
+            assertTrue(CarBrowseTree.slice((1..10).toList(), -1, 4).isEmpty())
+            assertTrue(CarBrowseTree.slice((1..10).toList(), 0, 0).isEmpty())
+            assertTrue(CarBrowseTree.slice((1..10).toList(), Int.MAX_VALUE, Int.MAX_VALUE).isEmpty())
+        }
+    }
+
+    @Test
+    fun playIdCodecRoundTripsAll7RequestsWithArabicAndTildes() {
+        val requests = listOf(
+            FfiCarPlayRequest.Surah("alafasy", "hafs", 18u, 42.5),
+            FfiCarPlayRequest.Playlist("a~b ق/ر?x=1&y", system = false, startIndex = 2u),
+            FfiCarPlayRequest.Loved(shuffle = true, startIndex = 0u),
+            FfiCarPlayRequest.Downloads(startIndex = 1u),
+            FfiCarPlayRequest.Uploads(startIndex = 0u),
+            FfiCarPlayRequest.Resume("rec-1"),
+            FfiCarPlayRequest.Random,
+        )
+        requests.forEach { req ->
+            val id = CarBrowseTree.playId(req, key = "key~with~tildes")
+            assertEquals(req, CarBrowseTree.playRequestFromPlayId(id))
+        }
+        val kahf = CarBrowseTree.surahRequest("r1", "hafs", 18)
+        assertNotEquals(
+            CarBrowseTree.playId(kahf, "now:kahf"),
+            CarBrowseTree.playId(kahf, "more:r1:18"),
+        )
+        assertNull(CarBrowseTree.playRequestFromPlayId("tab:home"))
+    }
+
+    /** The "Y" of "Ayah X of Y". */
+    @Test
+    fun aSurahHasTheVersesOfItsRewayah() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_verse_count"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            assertEquals(286, port.verseCount(2u, RewayahId.HAFS))
+            assertEquals(285, port.verseCount(2u, RewayahId.WARSH))
+            assertEquals(7, port.verseCount(1u, RewayahId.WARSH))
+        }
+    }
+
+    @Test
+    fun liveRustVoiceSearchHandlesSurahsRecitersPhoneticsAliasesResumeAndMax10() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_voice_search"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rawEngine = session.nativeEngine.engine
+            val port = UniFfiCarEnginePort(rawEngine)
+            val initial = port.carBuildSnapshot(fridayAfternoon)
+            val mishary = initial.reciters.firstOrNull { it.name.contains("Mishary", ignoreCase = true) }
+                ?: initial.reciters.first()
+            val rw = mishary.rewayat.first()
+
+            // Seed loved, download, and listening history so list aliases & blank resume return real hits.
+            rawEngine.toggleFavoriteSurah(18u, mishary.id, rw.id, null, 1_700_000_001L)
+            rawEngine.upsertDownloadedSurah(
+                FfiDownloadedSurah(
+                    reciterId = mishary.id,
+                    rewayatId = rw.id,
+                    surahNumber = 36u,
+                    localPath = "/tmp/036.mp3",
+                    fileSizeBytes = 100_000uL,
+                    downloadedAtMs = 1_700_000_002L,
+                ),
+            )
+            rawEngine.recordListeningHistory(
+                entry = FfiListeningHistoryEntry(
+                    id = "resume-1",
+                    reciterId = mishary.id,
+                    rewayatId = rw.id,
+                    surahNumber = 2u,
+                    positionMs = 90_000uL,
+                    durationMs = 300_000uL,
+                    isUserUpload = false,
+                    userRecitationId = null,
+                    titleOverride = null,
+                    artistOverride = null,
+                    playCount = 1u,
+                    updatedAtMs = 1_700_000_003L,
+                ),
+                incrementPlays = true,
+            )
+
+            val search = CarSearch(engine = port, timeProvider = { fridayAfternoon })
+
+            // 1. Surah + Reciter split ("al kahf by mishary")
+            val kahfByMishary = search.searchMatches("al kahf by ${mishary.name.substringBefore(' ')}")
+            assertTrue("Expected match for kahf by reciter", kahfByMishary.isNotEmpty())
+            val req1 = kahfByMishary.first().request as FfiCarPlayRequest.Surah
+            assertEquals(18.toUShort(), req1.surahId)
+
+            // 2. Phonetic folding ("Yaseen" -> Surah 36), translation ("the cave" -> 18), number ("18"), Arabic ("الكهف"), fuzzy ("surat al kahaf")
+            assertEquals(36.toUShort(), (search.searchMatches("Yaseen").first().request as FfiCarPlayRequest.Surah).surahId)
+            assertEquals(18.toUShort(), (search.searchMatches("the cave").first().request as FfiCarPlayRequest.Surah).surahId)
+            assertEquals(18.toUShort(), (search.searchMatches("18").first().request as FfiCarPlayRequest.Surah).surahId)
+            assertEquals(18.toUShort(), (search.searchMatches("الكهف").first().request as FfiCarPlayRequest.Surah).surahId)
+            assertEquals(18.toUShort(), (search.searchMatches("surat al kahaf").first().request as FfiCarPlayRequest.Surah).surahId)
+
+            // 3. List aliases ("favorites" -> Loved, "offline" -> Downloads)
+            val favMatch = search.searchMatches("my favorites", shuffle = true).first()
+            val lovedReq = favMatch.request as FfiCarPlayRequest.Loved
+            assertEquals(true, lovedReq.shuffle)
+
+            val offlineMatch = search.searchMatches("offline").first()
+            assertTrue(offlineMatch.request is FfiCarPlayRequest.Downloads)
+
+            // 4. Blank query resumes via Jump back in
+            val resumeMatches = search.searchMatches("")
+            assertTrue(resumeMatches.firstOrNull()?.request is FfiCarPlayRequest.Resume)
+
+            // 5. MediaItem mapping & Android Assistant extras hint extraction + max 10 cap
+            val extras = Bundle().apply {
+                putString(MediaStore.EXTRA_MEDIA_ARTIST, mishary.name)
+                putString(MediaStore.EXTRA_MEDIA_FOCUS, "vnd.android.cursor.item/playlist")
+                putBoolean(CarSearch.EXTRA_SHUFFLE, true)
+            }
+            val hints = CarSearch.extractSearchHints(extras)
+            assertEquals(mishary.name, hints.artistHint)
+            assertTrue(hints.wantsPlaylist)
+            assertTrue(hints.shuffle)
+
+            val mediaItems = search.searchMediaItems("Surah Kahf", maxResults = 50)
+            assertTrue(mediaItems.isNotEmpty() && mediaItems.size <= CarSearch.MAX_RESULTS)
+            assertTrue(mediaItems.first().mediaMetadata.isPlayable == true)
+            assertTrue(mediaItems.first().mediaId.startsWith(CarBrowseTree.PREFIX_PLAY))
+
+            // 6. Voice-play MediaItem resolution (blank query -> Resume)
+            val blankVoiceItem = MediaItem.Builder()
+                .setMediaId("")
+                .setRequestMetadata(MediaItem.RequestMetadata.Builder().setSearchQuery("").build())
+                .build()
+            assertEquals(FfiCarPlayRequest.Resume(null), search.resolvePlayRequest(blankVoiceItem))
+        }
+    }
+
+    // @ai-start
+    @Test
+    fun voiceRequestsThatNameTheReciterResolveWhenAssistantAlsoSendsTheArtist() {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_voice_artist"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val port = UniFfiCarEnginePort(session.nativeEngine.engine)
+            val search = CarSearch(engine = port, timeProvider = { fridayAfternoon })
+            val mishary = port.carBuildSnapshot(fridayAfternoon).reciters
+                .first { it.name.contains("Mishary", ignoreCase = true) }
+            val artist = Bundle().apply { putString(MediaStore.EXTRA_MEDIA_ARTIST, mishary.name) }
+            fun spoken(query: String) = MediaItem.Builder()
+                .setRequestMetadata(
+                    MediaItem.RequestMetadata.Builder().setSearchQuery(query).setExtras(artist).build(),
+                )
+                .build()
+
+            val byName = search.resolvePlayRequest(spoken(mishary.name)) as FfiCarPlayRequest.Surah
+            assertEquals(mishary.id, byName.reciterId)
+
+            // The surah alone still honours the artist extra.
+            for (query in listOf("Al-Kahf by ${mishary.name}", "Al-Kahf")) {
+                val kahf = search.resolvePlayRequest(spoken(query)) as FfiCarPlayRequest.Surah
+                assertEquals(query, 18.toUShort(), kahf.surahId)
+                assertEquals(query, mishary.id, kahf.reciterId)
+            }
+            assertTrue(search.searchMediaItems("Al-Kahf by ${mishary.name}", extras = artist).isNotEmpty())
+        }
+    }
+
+    @Test
+    fun scheduledRefreshCannotBeHeldBackAndOnlyReportsRealChanges() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_debounce"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val rawEngine = session.nativeEngine.engine
+            var builds = 0
+            val live = UniFfiCarEnginePort(rawEngine)
+            val port = object : CarEnginePort by live {
+                override fun carBuildSnapshot(time: FfiLocalTimeContext): FfiCarSnapshot {
+                    builds++
+                    return live.carBuildSnapshot(time)
+                }
+            }
+            val store = CarSnapshotStore(
+                engine = port,
+                snapshotDir = tempFolder.newFolder("car_debounce_disk"),
+                scope = backgroundScope,
+                ioDispatcher = StandardTestDispatcher(testScheduler),
+                timeProvider = { fridayAfternoon.copy(nowUnixMs = fridayAfternoon.nowUnixMs + builds) },
+                elapsedMs = { testScheduler.currentTime },
+            )
+            store.refresh()
+            var reports = 0
+            store.addSnapshotListener { reports++ }
+
+            repeat(7) {
+                store.scheduleRefresh()
+                advanceTimeBy(1_500L)
+            }
+            runCurrent()
+            assertEquals("10.5 s of steady updates must rebuild once", 2, builds)
+            assertEquals("A rebuild that changes only its own time is not a change", 0, reports)
+
+            val reciter = store.latestSnapshot!!.reciters.first()
+            rawEngine.toggleFavoriteSurah(18u, reciter.id, reciter.rewayat.first().id, null, 1_000L)
+            store.scheduleRefresh()
+            advanceTimeBy(10_001L)
+            assertEquals(1, reports)
+            store.close()
+        }
+    }
+
+    @Test
+    fun libraryChangesAndPlaybackProgressRefreshTheCarOnlyWhileConnected() = runTest {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("car_live_updates"),
+            ioDispatcher = Dispatchers.Unconfined,
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            var builds = 0
+            val live = UniFfiCarEnginePort(session.nativeEngine.engine)
+            val port = object : CarEnginePort by live {
+                override fun carBuildSnapshot(time: FfiLocalTimeContext): FfiCarSnapshot {
+                    builds++
+                    return live.carBuildSnapshot(time)
+                }
+            }
+            val dispatcher = StandardTestDispatcher(testScheduler)
+            val store = CarSnapshotStore(
+                engine = port,
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                timeProvider = { fridayAfternoon },
+                elapsedMs = { testScheduler.currentTime },
+            )
+            val events = MutableSharedFlow<FfiEngineEvent>()
+            val bridge = InMemoryPlayerBridge(PlayerUiState(durationMs = 100_000L))
+            val callback = CarMediaLibraryCallback(
+                ownPackage = context.packageName,
+                snapshotStore = store,
+                carSearch = CarSearch(engine = port, timeProvider = { fridayAfternoon }),
+                playbackExecutor = CarPlaybackExecutor(port, store, playerBridgeProvider = { bridge }),
+                playerBridgeProvider = { bridge },
+                scope = backgroundScope,
+                ioDispatcher = dispatcher,
+                engineEventsProvider = { events },
+            )
+            backgroundScope.launch { callback.refreshOnChangesWhileConnected() }
+            runCurrent()
+
+            suspend fun buildsAfter(change: suspend () -> Unit): Int {
+                val before = builds
+                change()
+                advanceTimeBy(2_500L)
+                return builds - before
+            }
+            val loved = FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.LOVED_TRACKS))
+
+            assertEquals(0, buildsAfter { events.emit(loved) })
+            assertEquals("Connecting refreshes once", 1, buildsAfter { store.setCarConnected(true) })
+            assertEquals(1, buildsAfter { events.emit(loved) })
+            assertEquals(
+                0,
+                buildsAfter { events.emit(FfiEngineEvent.UserDataChanged(listOf(FfiUserDataDomain.NOTES))) },
+            )
+            assertEquals(0, buildsAfter { bridge.dispatch(AudioCommand.SeekTo(9_000L)) })
+            assertEquals(1, buildsAfter { bridge.dispatch(AudioCommand.SeekTo(11_000L)) })
+            store.setCarConnected(false)
+            runCurrent()
+            assertEquals(0, buildsAfter { events.emit(loved) })
+            store.close()
+        }
+    }
+    // @ai-end
+}

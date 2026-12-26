@@ -20,6 +20,7 @@ import androidx.media3.session.SessionResult
 import com.google.common.collect.ImmutableList
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.google.common.util.concurrent.SettableFuture
 import org.json.JSONObject
 
 @UnstableApi
@@ -227,10 +228,9 @@ class BayaanLibraryService : MediaLibraryService() {
       page: Int,
       pageSize: Int,
       params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> =
-      Futures.immediateFuture(
-        LibraryResult.ofItemList(ImmutableList.copyOf(CarBrowseTree.slice(CarBrowseTree.children(parentId), page, pageSize)), params),
-      )
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = afterFirstLoad {
+      LibraryResult.ofItemList(ImmutableList.copyOf(CarBrowseTree.slice(CarBrowseTree.children(parentId), page, pageSize)), params)
+    }
 
     override fun onSetMediaItems(
       mediaSession: MediaSession,
@@ -238,14 +238,13 @@ class BayaanLibraryService : MediaLibraryService() {
       mediaItems: MutableList<MediaItem>,
       startIndex: Int,
       startPositionMs: Long,
-    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> {
+    ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = afterFirstLoad {
       val chosen = mediaItems.getOrNull(maxOf(startIndex, 0)) ?: mediaItems.firstOrNull()
-      val request = chosen?.let { requestFor(it) }
-        ?: return Futures.immediateFailedFuture(UnsupportedOperationException("no playable request"))
+      val request = chosen?.let { requestFor(it) } ?: throw UnsupportedOperationException("no playable request")
       player?.notePlayRequestSent()
       CarBridge.sendPlay(request)
       // Keep the forwarding player's own playlist; JS will push the real queue.
-      return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0))
+      MediaSession.MediaItemsWithStartPosition(ImmutableList.of(), 0, 0)
     }
 
     // A system resume (media button, restore) asks for the last session. JS owns that
@@ -267,9 +266,9 @@ class BayaanLibraryService : MediaLibraryService() {
       browser: MediaSession.ControllerInfo,
       query: String,
       params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<Void>> {
+    ): ListenableFuture<LibraryResult<Void>> = afterFirstLoad {
       session.notifySearchResultChanged(browser, query, CarSearch.search(query).size, params)
-      return Futures.immediateFuture(LibraryResult.ofVoid())
+      LibraryResult.ofVoid()
     }
 
     override fun onGetSearchResult(
@@ -279,7 +278,7 @@ class BayaanLibraryService : MediaLibraryService() {
       page: Int,
       pageSize: Int,
       params: LibraryParams?,
-    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> {
+    ): ListenableFuture<LibraryResult<ImmutableList<MediaItem>>> = afterFirstLoad {
       val results = CarSearch.search(CarBridge.snapshot, query).map { match ->
         MediaItem.Builder().setMediaId(CarBrowseTree.playId(match.request)).setMediaMetadata(
           MediaMetadata.Builder()
@@ -290,8 +289,15 @@ class BayaanLibraryService : MediaLibraryService() {
         ).build()
       }
       val items = CarBrowseTree.slice(results, page, pageSize)
-      return Futures.immediateFuture(LibraryResult.ofItemList(ImmutableList.copyOf(items), params))
+      LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
     }
+  }
+
+  /** Answers with [build] on main when the first snapshot read is over: at once, except in a cold start. */
+  private fun <T> afterFirstLoad(build: () -> T): ListenableFuture<T> {
+    val answer = SettableFuture.create<T>()
+    CarBridge.whenFirstLoadDone { runCatching(build).fold({ answer.set(it) }, { answer.setException(it) }) }
+    return answer
   }
 
   /** The play request for a tapped item or a voice query. A blank query ("play something") resumes. */

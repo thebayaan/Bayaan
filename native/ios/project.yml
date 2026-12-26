@@ -1,0 +1,214 @@
+name: Bayaan
+options:
+  bundleIdPrefix: com.bayaan
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+  createIntermediateGroups: true
+  defaultConfig: Debug
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "4.0.0"
+    CURRENT_PROJECT_VERSION: "941"
+    DEVELOPMENT_TEAM: "S4W5Q2L53W"
+    CODE_SIGN_STYLE: Automatic
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    CLANG_CXX_LANGUAGE_STANDARD: "gnu++17"
+    BAYAAN_APP_BUNDLE_ID: com.bayaan.app
+    BAYAAN_WIDGETS_BUNDLE_ID: com.bayaan.app.widget
+    BAYAAN_SHARE_EXTENSION_BUNDLE_ID: com.bayaan.app.share-extension
+    BAYAAN_URL_SCHEME: bayaan
+    BAYAAN_APP_ENTITLEMENTS: BayaanApp/Bayaan.entitlements
+    BAYAAN_WIDGETS_ENTITLEMENTS: BayaanWidgets/BayaanWidgets.entitlements
+    BAYAAN_SHARE_EXTENSION_ENTITLEMENTS: ShareExtension/ShareExtension.entitlements
+    BAYAAN_API_URL: https://api.thebayaan.com
+    BAYAAN_API_KEY: ""
+    BAYAAN_POSTHOG_API_KEY: ""
+    BAYAAN_SENTRY_DSN: ""
+    BAYAAN_ANALYTICS_ENABLED: ""
+    BAYAAN_CATALOG_VERSION_ENDPOINT: ""
+    BAYAAN_KILLSWITCH_URL: ""
+  configs:
+    Release:
+      DEAD_CODE_STRIPPING: YES
+      DEPLOYMENT_POSTPROCESSING: YES
+      STRIP_INSTALLED_PRODUCT: YES
+      STRIP_STYLE: all
+      DEBUG_INFORMATION_FORMAT: dwarf-with-dsym
+      SWIFT_OPTIMIZATION_LEVEL: "-O"
+
+packages:
+  BayaanKit:
+    path: .
+
+targets:
+  Bayaan:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: BayaanApp
+        excludes:
+          - Resources/bayaan_data
+          - Resources/bayaan_data/**
+      - path: BayaanApp/Resources/bayaan_data
+        type: folder
+        optional: true
+        buildPhase: resources
+      - path: BayaanWidgets/_shared/AppIdentity.swift
+      - path: BayaanWidgets/_shared/ContentIntents.swift
+      - path: BayaanWidgets/_shared/PlaybackIntents.swift
+      - path: BayaanWidgets/_shared/PlaybackResume.swift
+      - path: BayaanWidgets/_shared/SurahCatalog.swift
+      - path: BayaanWidgets/_shared/SurahEntity.swift
+      - path: BayaanWidgets/_shared/SurahSynonyms.swift
+      - path: BayaanWidgets/_shared/WidgetCommandQueue.swift
+      - path: BayaanWidgets/_shared/WidgetSnapshot.swift
+      - path: BayaanWidgets/AppShortcuts/BayaanAppShortcuts.swift
+      - path: BayaanWidgets/LiveActivity/NowPlayingAttributes.swift
+      - path: BayaanWidgets/LiveActivity/NowPlayingActivityState.swift
+      - path: BayaanWidgets/LiveActivity/AdhkarSessionAttributes.swift
+      - path: BayaanWidgets/LiveActivity/AdhkarSessionActivityState.swift
+      - path: BayaanWidgets/Support/WidgetModels.swift
+      - path: BayaanWidgets/Support/ContentModels.swift
+      - path: BayaanWidgets/Support/WidgetLogic.swift
+      - path: BayaanWidgets/Support/ContentLogic.swift
+      - path: BayaanWidgets/Support/WidgetStores.swift
+      - path: BayaanWidgets/Support/ContentStores.swift
+      - path: BayaanWidgets/Support/StaticData.swift
+      - path: BayaanWidgets/Support/Entities.swift
+      - path: BayaanWidgets/Support/ContentEntities.swift
+      - path: BayaanWidgets/Support/AdhkarSessionLogic.swift
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BAYAAN_APP_BUNDLE_ID)"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: BayaanApp/Info.plist
+        CODE_SIGN_ENTITLEMENTS: "$(BAYAAN_APP_ENTITLEMENTS)"
+        SWIFT_OBJC_BRIDGING_HEADER: BayaanApp/BayaanApp-Bridging-Header.h
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # Hook for Rust staticlib packaged via scripts/build-xcframework.sh
+        FRAMEWORK_SEARCH_PATHS:
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Frameworks"
+        "LIBRARY_SEARCH_PATHS[sdk=iphoneos*]":
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Frameworks/BayaanCore.xcframework/ios-arm64"
+          - "$(PROJECT_DIR)/../target/aarch64-apple-ios/release"
+        "LIBRARY_SEARCH_PATHS[sdk=iphonesimulator*]":
+          - "$(inherited)"
+          - "$(PROJECT_DIR)/Frameworks/BayaanCore.xcframework/ios-arm64-simulator"
+          - "$(PROJECT_DIR)/../target/aarch64-apple-ios-sim/release"
+        OTHER_LDFLAGS:
+          - "$(inherited)"
+          - "-lbayaan_ffi"
+          - "-lc++"
+          - "-ObjC"
+    dependencies:
+      - framework: Frameworks/BayaanCore.xcframework
+        embed: false
+      - framework: Frameworks/onnxruntime.xcframework
+        embed: false
+      - package: BayaanKit
+        product: BayaanCoreModels
+      - package: BayaanKit
+        product: BayaanUI
+      - package: BayaanKit
+        product: BayaanRustBridge
+      - target: BayaanWidgets
+      - target: BayaanShareExtension
+      - sdk: Accelerate.framework
+      - sdk: AVFoundation.framework
+      - sdk: BackgroundTasks.framework
+      - sdk: CarPlay.framework
+      - sdk: CoreML.framework
+      - sdk: Intents.framework
+      - sdk: MediaPlayer.framework
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
+      - sdk: WidgetKit.framework
+
+  BayaanWidgets:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: BayaanWidgets
+        excludes:
+          - AppShortcuts/**
+      - path: BayaanApp/Resources/bayaan_data/fonts/DigitalKhattFont.otf
+        optional: true
+        buildPhase: resources
+      - path: BayaanApp/Resources/bayaan_data/fonts/surah_names.ttf
+        optional: true
+        buildPhase: resources
+      - path: BayaanApp/Resources/bayaan_data/fonts/ScheherazadeNew-Regular.ttf
+        optional: true
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BAYAAN_WIDGETS_BUNDLE_ID)"
+        INFOPLIST_FILE: BayaanWidgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: "$(BAYAAN_WIDGETS_ENTITLEMENTS)"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: "$accent"
+        ASSETCATALOG_COMPILER_WIDGET_BACKGROUND_COLOR_NAME: "$widgetBackground"
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
+      - sdk: AppIntents.framework
+
+  BayaanShareExtension:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: ShareExtension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: "$(BAYAAN_SHARE_EXTENSION_BUNDLE_ID)"
+        INFOPLIST_FILE: ShareExtension/Info.plist
+        CODE_SIGN_ENTITLEMENTS: "$(BAYAAN_SHARE_EXTENSION_ENTITLEMENTS)"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: UIKit.framework
+      - sdk: UniformTypeIdentifiers.framework
+
+  BayaanUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Tests/BayaanUITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.bayaan.app.uitests
+        TEST_TARGET_NAME: Bayaan
+        GENERATE_INFOPLIST_FILE: YES
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - target: Bayaan
+
+schemes:
+  Bayaan:
+    build:
+      targets:
+        Bayaan: all
+        BayaanWidgets: all
+        BayaanShareExtension: all
+        BayaanUITests: [test]
+    test:
+      config: Debug
+      targets:
+        - name: BayaanUITests
+    run:
+      config: Debug
+    archive:
+      config: Release

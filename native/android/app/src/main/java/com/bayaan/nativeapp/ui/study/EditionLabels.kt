@@ -1,0 +1,50 @@
+package com.bayaan.nativeapp.ui.study
+
+import com.bayaan.nativeapp.core.model.LanguageCode
+import com.bayaan.nativeapp.core.model.TafseerEdition
+import com.bayaan.nativeapp.i18n.BayaanStrings
+import java.text.Collator
+import java.util.Locale
+
+/** A translation's name in the app language (`utils/translationLookup.ts` `getTranslationDisplayName`). */
+internal fun translationDisplayName(strings: BayaanStrings, id: String, catalogName: String): String = when (id) {
+    "saheeh" -> strings.get("sheets:translationContent.names.saheeh", catalogName)
+    "clear-quran" -> strings.get("sheets:translationContent.names.clearQuran", catalogName)
+    else -> catalogName
+}
+
+/** A tafsir's name in the app language (`i18n/tafseer.ts` `getTafseerDisplayName`). */
+internal fun tafseerDisplayName(strings: BayaanStrings, id: String, name: String, englishName: String): String =
+    strings.get(
+        "home:tafseerNames.$id",
+        if (strings.isRtl) name.ifBlank { englishName } else englishName.ifBlank { name },
+    )
+
+/** A tafsir's language in the app language (`i18n/tafseer.ts` `getTafseerLanguageDisplayName`). */
+internal fun tafseerLanguageName(strings: BayaanStrings, editionLanguage: String): String {
+    val normalized = editionLanguage.trim().lowercase(Locale.ROOT)
+    val code = LanguageCode.entries.firstOrNull { it.englishName.lowercase(Locale.ROOT) == normalized }?.bcp47
+        ?: if (normalized == "kurdish") "ku" else normalized
+    return strings.get("home:languages.$code", editionLanguage)
+}
+
+/** Editions in the app language first, then by shown title (`i18n/tafseer.ts` `compareTafaseer`). */
+internal fun sortedTafaseer(strings: BayaanStrings, editions: List<TafseerEdition>): List<TafseerEdition> {
+    val appLanguage = setOf(strings.language.bcp47, strings.language.englishName.lowercase(Locale.ROOT))
+    val collator = Collator.getInstance(Locale.forLanguageTag(strings.language.bcp47))
+    val title = { it: TafseerEdition -> tafseerDisplayName(strings, it.identifier, it.name, it.englishName) }
+    return editions.sortedWith(
+        compareByDescending<TafseerEdition> { it.language.trim().lowercase(Locale.ROOT) in appLanguage }
+            .thenComparator { a, b -> collator.compare(title(a), title(b)) },
+    )
+}
+
+/** True when the first letter that has a direction is Arabic or Hebrew. */
+internal fun startsRightToLeft(text: String): Boolean = text
+    .map { Character.getDirectionality(it) }
+    .firstOrNull {
+        it == Character.DIRECTIONALITY_LEFT_TO_RIGHT ||
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT ||
+            it == Character.DIRECTIONALITY_RIGHT_TO_LEFT_ARABIC
+    }
+    .let { it != null && it != Character.DIRECTIONALITY_LEFT_TO_RIGHT }

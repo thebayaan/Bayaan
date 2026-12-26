@@ -1,0 +1,451 @@
+{
+ "stores": {
+  "recent-surahs-storage": {
+   "state": {
+    "recentSurahs": [
+     {
+      "id": 2,
+      "name": "S2",
+      "verses_count": 7,
+      "revelation_place": "makkah",
+      "translated_name_english": "X",
+      "revelation_order": 1
+     }
+    ]
+   },
+   "version": 0
+  },
+  "theme-storage": {
+   "state": {
+    "themeMode": "dark",
+    "primaryColor": "Green"
+   },
+   "version": 0
+  },
+  "player-favorite-reciters-storage": {
+   "state": {
+    "favoriteReciterIds": [
+     "rec-a",
+     "rec-b"
+    ],
+    "favoriteReciters": {
+     "rec-a": {
+      "id": "rec-a",
+      "name": "Reciter rec-a",
+      "date": null,
+      "image_url": null,
+      "rewayat": [
+       {
+        "id": "rec-a-hafs",
+        "reciter_id": "rec-a",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://cdn/rec-a",
+        "surah_total": 4,
+        "surah_list": [
+         1,
+         2,
+         3,
+         4
+        ],
+        "source_type": "x",
+        "created_at": "2024"
+       }
+      ],
+      "favoritedAt": 1798211890058
+     },
+     "rec-b": {
+      "id": "rec-b",
+      "name": "Reciter rec-b",
+      "date": null,
+      "image_url": null,
+      "rewayat": [
+       {
+        "id": "rec-b-hafs",
+        "reciter_id": "rec-b",
+        "name": "Hafs A'n Assem",
+        "style": "murattal",
+        "server": "https://cdn/rec-b",
+        "surah_total": 4,
+        "surah_list": [
+         1,
+         2,
+         3,
+         4
+        ],
+        "source_type": "x",
+        "created_at": "2024"
+       }
+      ],
+      "favoritedAt": 1798211890058
+     }
+    }
+   },
+   "version": 0
+  },
+  "loved-tracks-store": {
+   "state": {
+    "tracks": [
+     {
+      "reciterId": "",
+      "surahId": "1",
+      "rewayatId": "",
+      "timestamp": 1798211890078,
+      "userRecitationId": "my34xifvqbn0enw9b8"
+     },
+     {
+      "reciterId": "rec-b",
+      "surahId": "3",
+      "rewayatId": "rec-b-hafs",
+      "timestamp": 1798211890059
+     },
+     {
+      "reciterId": "rec-a",
+      "surahId": "2",
+      "rewayatId": "rec-a-hafs",
+      "timestamp": 1798211890059
+     }
+    ],
+    "lastSynced": null
+   },
+   "version": 0
+  },
+  "downloads-store": {
+   "state": {
+    "downloads": [
+     {
+      "reciterId": "rec-a",
+      "surahId": "2",
+      "rewayatId": "rec-a-hafs",
+      "filePath": "file:///data/app/Documents/rec-a_rec-a-hafs_2.mp3",
+      "fileSize": 10,
+      "downloadDate": 1700000000000,
+      "status": "completed"
+     }
+    ],
+    "playlists": []
+   },
+   "version": 0
+  },
+  "player-recently-played-storage": {
+   "state": {
+    "recentTracks": [
+     {
+      "reciter": {
+       "id": "rec-a",
+       "name": "Reciter rec-a",
+       "date": null,
+       "image_url": null,
+       "rewayat": [
+        {
+         "id": "rec-a-hafs",
+         "reciter_id": "rec-a",
+         "name": "Hafs A'n Assem",
+         "style": "murattal",
+         "server": "https://cdn/rec-a",
+         "surah_total": 4,
+         "surah_list": [
+          1,
+          2,
+          3,
+          4
+         ],
+         "source_type": "x",
+         "created_at": "2024"
+        }
+       ]
+      },
+      "surah": {
+       "id": 2,
+       "name": "S2",
+       "verses_count": 7,
+       "revelation_place": "makkah",
+       "translated_name_english": "X",
+       "revelation_order": 1
+      },
+      "rewayatId": "rec-a-hafs",
+      "progress": 0.55,
+      "duration": 7200,
+      "timestamp": 1798211890129
+     },
+     {
+      "reciter": {
+       "id": "rec-b",
+       "name": "Reciter rec-b",
+       "date": null,
+       "image_url": null,
+       "rewayat": [
+        {
+         "id": "rec-b-hafs",
+         "reciter_id": "rec-b",
+         "name": "Hafs A'n Assem",
+         "style": "murattal",
+         "server": "https://cdn/rec-b",
+         "surah_total": 4,
+         "surah_list": [
+          1,
+          2,
+          3,
+          4
+         ],
+         "source_type": "x",
+         "created_at": "2024"
+        }
+       ]
+      },
+      "surah": {
+       "id": 3,
+       "name": "S3",
+       "verses_count": 7,
+       "revelation_place": "makkah",
+       "translated_name_english": "X",
+       "revelation_order": 1
+      },
+      "rewayatId": "rec-b-hafs",
+      "progress": 0.25,
+      "duration": 1000,
+      "timestamp": 1798211890123
+     }
+    ]
+   },
+   "version": 0
+  },
+  "player-store": {
+   "state": {
+    "settings": {
+     "repeatMode": "queue",
+     "shuffle": false,
+     "sleepTimer": 0,
+     "sleepTimerEnd": null,
+     "sleepTimerInterval": null,
+     "skipSilence": false
+    }
+   },
+   "version": 0
+  },
+  "@bayaan/last_track": {
+   "id": "rec-a:2",
+   "url": "https://cdn/rec-a/2.mp3",
+   "title": "S2",
+   "artist": "Reciter rec-a",
+   "artwork": "",
+   "reciterId": "rec-a",
+   "reciterName": "Reciter rec-a",
+   "surahId": "2",
+   "rewayatId": "rec-a-hafs",
+   "duration": 100
+  },
+  "@bayaan/last_position": "42.5",
+  "mushaf-settings": {
+   "state": {
+    "showTranslation": false,
+    "showTransliteration": true,
+    "showTajweed": true,
+    "arabicFontSize": 10,
+    "translationFontSize": 7,
+    "transliterationFontSize": 8,
+    "arabicFontFamily": "Uthmani",
+    "uthmaniFont": "v2",
+    "mushafRenderer": "dk_indopak",
+    "pageLayout": "book",
+    "recentPages": [
+     {
+      "surahId": 18,
+      "page": 293,
+      "timestamp": 1798211890141
+     },
+     {
+      "surahId": 2,
+      "page": 42,
+      "timestamp": 1798211890135
+     }
+    ]
+   },
+   "version": 5
+  },
+  "reciter-storage": {
+   "state": {
+    "defaultReciter": {
+     "id": "rec-b",
+     "name": "Reciter rec-b",
+     "date": null,
+     "image_url": null,
+     "rewayat": [
+      {
+       "id": "rec-b-hafs",
+       "reciter_id": "rec-b",
+       "name": "Hafs A'n Assem",
+       "style": "murattal",
+       "server": "https://cdn/rec-b",
+       "surah_total": 4,
+       "surah_list": [
+        1,
+        2,
+        3,
+        4
+       ],
+       "source_type": "x",
+       "created_at": "2024"
+      }
+     ]
+    }
+   },
+   "version": 0
+  },
+  "ambient-store": {
+   "state": {
+    "currentSound": "rain",
+    "volume": 0.3
+   },
+   "version": 0
+  },
+  "adhkar-settings": {
+   "state": {
+    "showTranslation": true,
+    "showTransliteration": false,
+    "arabicFontSize": 9,
+    "translationFontSize": 18,
+    "transliterationFontSize": 14
+   },
+   "version": 0
+  },
+  "mushaf-player-store": {
+   "state": {
+    "rewayatId": "rec-a-hafs",
+    "reciterName": "Reciter rec-a",
+    "rate": 1.5,
+    "verseRepeatCount": 3,
+    "rangeRepeatCount": 2
+   },
+   "version": 0
+  },
+  "play-count-storage": {
+   "state": {
+    "playCounts": [
+     {
+      "surahId": 2,
+      "count": 1,
+      "lastPlayed": 1798211890146
+     }
+    ]
+   },
+   "version": 0
+  },
+  "settings-storage": {
+   "state": {
+    "askEveryTime": false,
+    "defaultReciterSelection": null,
+    "reciterPreferences": {
+     "rec-a": "rec-a-hafs"
+    },
+    "browseViewMode": "list",
+    "browseSortOption": "revelation",
+    "reciterProfileViewMode": "list",
+    "reciterProfileSortOption": "asc",
+    "recitersViewOpenCount": 0
+   },
+   "version": 0
+  },
+  "recent-reciters-storage": {
+   "state": {
+    "recentReciters": [
+     {
+      "reciter": {
+       "id": "rec-a",
+       "name": "Reciter rec-a",
+       "date": null,
+       "image_url": null,
+       "rewayat": [
+        {
+         "id": "rec-a-hafs",
+         "reciter_id": "rec-a",
+         "name": "Hafs A'n Assem",
+         "style": "murattal",
+         "server": "https://cdn/rec-a",
+         "surah_total": 4,
+         "surah_list": [
+          1,
+          2,
+          3,
+          4
+         ],
+         "source_type": "x",
+         "created_at": "2024"
+        }
+       ]
+      },
+      "surah": {
+       "id": 2,
+       "name": "S2",
+       "verses_count": 7,
+       "revelation_place": "makkah",
+       "translated_name_english": "X",
+       "revelation_order": 1
+      },
+      "progress": 0.5,
+      "duration": 7200,
+      "timestamp": 1798211890148
+     }
+    ],
+    "progressMap": {
+     "rec-a:2": 0.5
+    },
+    "durationMap": {
+     "rec-a:2": 7200
+    }
+   },
+   "version": 0
+  }
+ },
+ "mmkv": {
+  "mushaf-session": {
+   "lastReadPage": 293,
+   "lastScreenWasMushaf": true
+  }
+ },
+ "databases": {
+  "adhkar.db": [
+   "CREATE TABLE dhikr_favorites ( dhikr_id TEXT PRIMARY KEY, created_at INTEGER DEFAULT (strftime('%s', 'now')) );",
+   "INSERT INTO dhikr_favorites VALUES('211',1798211890118);",
+   "INSERT INTO dhikr_favorites VALUES('231',1798211890119);",
+   "CREATE TABLE dhikr_counts ( dhikr_id TEXT PRIMARY KEY, count INTEGER DEFAULT 0, last_updated INTEGER );",
+   "INSERT INTO dhikr_counts VALUES('211',7,1798211890122);"
+  ],
+  "playlists.db": [
+   "CREATE TABLE playlist_items ( id TEXT PRIMARY KEY, playlist_id TEXT NOT NULL, surah_id TEXT NOT NULL, reciter_id TEXT NOT NULL, rewayat_id TEXT, order_index INTEGER NOT NULL, added_at INTEGER NOT NULL, user_recitation_id TEXT, FOREIGN KEY (playlist_id) REFERENCES user_playlists(id) ON DELETE CASCADE );",
+   "INSERT INTO \"playlist_items\" VALUES('item_1798211890066','playlist_1798211890065','2','rec-a','rec-a-hafs',0,1798211890066,NULL);",
+   "INSERT INTO \"playlist_items\" VALUES('item_1798211890067','playlist_1798211890065','3','rec-b','rec-b-hafs',1,1798211890067,NULL);",
+   "CREATE TABLE user_playlists ( id TEXT PRIMARY KEY, name TEXT NOT NULL, description TEXT, color TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL );",
+   "INSERT INTO \"user_playlists\" VALUES('playlist_1798211890065','My list',NULL,'#6366F1',1798211890065,1798211890068);",
+   "INSERT INTO \"user_playlists\" VALUES('playlist_1798211890068','Empty',NULL,'#EC4899',1798211890068,1798211890068);",
+   "CREATE INDEX idx_playlist_items_playlist_id ON playlist_items(playlist_id);",
+   "CREATE INDEX idx_playlist_items_order ON playlist_items(playlist_id, order_index);"
+  ],
+  "uploads.db": [
+   "CREATE TABLE custom_reciters ( id TEXT PRIMARY KEY, name TEXT NOT NULL, image_uri TEXT, created_at INTEGER NOT NULL );",
+   "INSERT INTO \"custom_reciters\" VALUES('my34xifx5vb4fwzo7ou','My sheikh',NULL,1798211890077);",
+   "CREATE TABLE uploaded_recitations ( id TEXT PRIMARY KEY, file_path TEXT NOT NULL, original_filename TEXT NOT NULL, duration INTEGER, date_added INTEGER NOT NULL, type TEXT, surah_number INTEGER, start_verse INTEGER, end_verse INTEGER, title TEXT, category TEXT, reciter_id TEXT, custom_reciter_id TEXT, is_personal INTEGER DEFAULT 0, rewayah TEXT, style TEXT, recording_type TEXT );",
+   "INSERT INTO \"uploaded_recitations\" VALUES('my34xifvqbn0enw9b8','my34xifuzjtel7giz7.mp3','My lecture.mp3',NULL,1798211890075,'other',NULL,NULL,NULL,'A lecture','lecture',NULL,NULL,0,NULL,NULL,NULL);",
+   "INSERT INTO \"uploaded_recitations\" VALUES('my34xifwmvk5h4vjkq8','my34xifwddn9nllrxka.m4a','Baqarah.m4a',NULL,1798211890076,'surah',2,1,5,NULL,NULL,NULL,'my34xifx5vb4fwzo7ou',0,'hafs','murattal','studio');",
+   "CREATE INDEX idx_recitations_surah ON uploaded_recitations(surah_number);",
+   "CREATE INDEX idx_recitations_reciter ON uploaded_recitations(reciter_id);",
+   "CREATE INDEX idx_recitations_custom_reciter ON uploaded_recitations(custom_reciter_id);",
+   "CREATE INDEX idx_recitations_type ON uploaded_recitations(type);"
+  ],
+  "verse-annotations.db": [
+   "CREATE TABLE bookmarks ( id TEXT PRIMARY KEY, verse_key TEXT NOT NULL UNIQUE, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, created_at INTEGER NOT NULL );",
+   "INSERT INTO \"bookmarks\" VALUES('my34xig6qidla89w3zp','2:255',2,255,1798211890086);",
+   "INSERT INTO \"bookmarks\" VALUES('my34xig7ri6v22htkq','18:10',18,10,1798211890087);",
+   "CREATE TABLE highlights ( id TEXT PRIMARY KEY, verse_key TEXT NOT NULL UNIQUE, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, color TEXT NOT NULL, created_at INTEGER NOT NULL );",
+   "INSERT INTO \"highlights\" VALUES('my34xig9mdpeyabbod','1:1',1,1,'yellow',1798211890089);",
+   "INSERT INTO \"highlights\" VALUES('my34xig9qdtm012l1xh','1:2',1,2,'green',1798211890089);",
+   "CREATE TABLE \"notes\" ( id TEXT PRIMARY KEY, verse_key TEXT NOT NULL, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL , verse_keys TEXT);",
+   "INSERT INTO \"notes\" VALUES('my34xig7voykwbzc5jc','2:255',2,255,'A note',1798211890087,1798211890087,NULL);",
+   "INSERT INTO \"notes\" VALUES('my34xig8jdedqpz5ed7','2:255',2,255,'A second note',1798211890088,1798211890088,NULL);",
+   "INSERT INTO \"notes\" VALUES('my34xig87agp4eahsph','3:1',3,1,'Over verses',1798211890088,1798211890088,'3:1,3:2');",
+   "CREATE INDEX idx_bookmarks_surah ON bookmarks(surah_number);",
+   "CREATE INDEX idx_notes_surah ON notes(surah_number);",
+   "CREATE INDEX idx_highlights_surah ON highlights(surah_number);"
+  ]
+ }
+}

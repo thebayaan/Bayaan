@@ -1,0 +1,14 @@
+[bindings.kotlin]
+package_name = "com.bayaan.core.models"
+
+# Kotlin `Throwable.message` collides with `uniffi::Error` variant fields named `message`.
+[bindings.kotlin.rename]
+"BayaanError.DatabaseError.message" = "detail"
+"BayaanError.DecompressionError.message" = "detail"
+"BayaanError.SerializationError.message" = "detail"
+"BayaanError.InvalidArgument.message" = "detail"
+"BayaanError.AudioError.message" = "detail"
+"BayaanError.IoError.message" = "detail"
+
+[bindings.swift]
+module_name = "BayaanModels"

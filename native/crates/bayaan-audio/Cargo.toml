@@ -1,0 +1,19 @@
+[package]
+name = "bayaan-audio"
+description = "Deterministic multi-source audio state machine, queue arbiter, lock-screen metadata, and recitation timestamp engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bayaan-content.workspace = true
+bayaan-models.workspace = true
+bayaan-quran.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

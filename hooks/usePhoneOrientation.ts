@@ -12,6 +12,10 @@ import {useResponsive} from '@/hooks/useResponsive';
  * - `'free'` (a screen that allows landscape): unlock phones while the
  *   screen is mounted, and lock them to portrait again when it unmounts.
  */
+// Count of mounted `'free'` screens on phones so an outgoing screen does not
+// re-lock portrait while another `'free'` screen is already mounted.
+let freePhoneScreens = 0;
+
 export function usePhoneOrientation(mode: 'portrait' | 'free'): void {
   const {isTablet} = useResponsive();
   useEffect(() => {
@@ -25,11 +29,15 @@ export function usePhoneOrientation(mode: 'portrait' | 'free'): void {
       return;
     }
     if (mode === 'free') {
+      freePhoneScreens += 1;
       ScreenOrientation.unlockAsync();
       return () => {
-        ScreenOrientation.lockAsync(
-          ScreenOrientation.OrientationLock.PORTRAIT_UP,
-        );
+        freePhoneScreens = Math.max(0, freePhoneScreens - 1);
+        if (freePhoneScreens === 0) {
+          ScreenOrientation.lockAsync(
+            ScreenOrientation.OrientationLock.PORTRAIT_UP,
+          );
+        }
       };
     }
     ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);

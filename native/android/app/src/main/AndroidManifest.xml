@@ -1,0 +1,393 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Authoritative origin/develop Android permission set (strictly excludes microphone, overlay, and exact-alarm permissions). -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <category android:name="android.intent.category.BROWSABLE" />
+            <data android:scheme="https" />
+        </intent>
+    </queries>
+
+    <application
+        android:name=".core.BayaanApplication"
+        android:allowBackup="true"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/full_backup_content"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:largeHeap="true"
+        android:localeConfig="@xml/locales_config"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.Bayaan">
+
+        <!-- Android Auto media capability descriptor -->
+        <meta-data
+            android:name="com.google.android.gms.car.application"
+            android:resource="@xml/automotive_app_desc" />
+
+        <!-- Per-app locale storage on Android 7-12 (API 24-32) -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
+        <!-- WorkManager foreground service type for API 34+ offline pack/surah downloads -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
+
+        <!-- WorkManager starts with BayaanApplication's configuration, not with the default one -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
+
+        <!-- Share Card FileProvider for sharing generated PNGs safely via ACTION_SEND -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.shareprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Exported read-only Android Auto artwork ContentProvider (strict allowlist + path traversal guard) -->
+        <provider
+            android:name=".media.car.CarArtworkProvider"
+            android:authorities="${applicationId}.bayaancar.artwork"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
+        <!-- Translucent touch-through Activity granting Android 14+ foreground-service eligibility for widget playback commands -->
+        <activity
+            android:name=".widget.WidgetCommandActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
+        <!-- Permission-free local midnight refresh for date-driven widgets (Ayah of the Day, Tasbeeh) -->
+        <receiver
+            android:name=".widget.MidnightReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Permission-free situational boundary refresh (Reciter Spotlight, Adhkar, Bayaan Now) -->
+        <receiver
+            android:name=".widget.ContextClockReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- 12 Jetpack Glance Home Screen AppWidgets + 5 APPWIDGET_CONFIGURE Activities (origin/develop parity) -->
+        <!-- A placed widget is bound to its provider's class name, and Android deletes the widget when an update
+             drops that name. These 12 names shipped in earlier releases and must never change. -->
+
+        <!-- 1. Continue Listening (2x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.continuelistening.ContinueListeningReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_continue_listening_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_listening_info" />
+        </receiver>
+
+        <!-- 2. Continue Reading (2x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.continuereading.ContinueReadingReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_continue_reading_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_continue_reading_info" />
+        </receiver>
+
+        <!-- 3. Quick Surah (2x2, configurable) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.quicksurah.QuickSurahReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_quick_surah_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_quick_surah_info" />
+        </receiver>
+        <activity
+            android:name=".widget.quicksurah.QuickSurahConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 4. Pinned Reciter (2x2, configurable) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.pinnedreciter.PinnedReciterReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_pinned_reciter_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_pinned_reciter_info" />
+        </receiver>
+        <activity
+            android:name=".widget.pinnedreciter.PinnedReciterConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 5. Ayah of the Day (3x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.ayahoftheday.AyahOfTheDayReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_ayah_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_ayah_of_the_day_info" />
+        </receiver>
+
+        <!-- 6. Tasbeeh (2x2, configurable) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.tasbeeh.TasbeehReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_tasbeeh_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_tasbeeh_info" />
+        </receiver>
+        <activity
+            android:name=".widget.tasbeeh.TasbeehConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 7. Recently Played (4x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.recentlyplayed.RecentlyPlayedReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_recently_played_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_recently_played_info" />
+        </receiver>
+
+        <!-- 8. Library Shelf (4x2, configurable) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.libraryshelf.LibraryShelfReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_library_shelf_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_library_shelf_info" />
+        </receiver>
+        <activity
+            android:name=".widget.libraryshelf.LibraryShelfConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 9. Bedtime (2x2, configurable) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.bedtime.BedtimeReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_bedtime_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bedtime_info" />
+        </receiver>
+        <activity
+            android:name=".widget.bedtime.BedtimeConfigActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
+        <!-- 10. Reciter Spotlight (2x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.spotlight.ReciterSpotlightReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_spotlight_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_reciter_spotlight_info" />
+        </receiver>
+
+        <!-- 11. Morning & Evening Adhkar (2x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.adhkar.AdhkarReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_adhkar_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_adhkar_info" />
+        </receiver>
+
+        <!-- 12. Bayaan Now (4x2) -->
+        <receiver
+            android:name="expo.modules.bayaanwidgets.bayaannow.BayaanNowReceiver"
+            android:exported="true"
+            android:label="@string/bayaan_widget_now_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_bayaan_now_info" />
+        </receiver>
+
+        <!-- Single long-lived Media3 MediaLibraryService (SystemUI, Lock Screen, Bluetooth, Wear OS, Android Auto) -->
+        <service
+            android:name=".media.BayaanMediaService"
+            android:exported="true"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="androidx.media3.session.MediaLibraryService" />
+                <action android:name="androidx.media3.session.MediaSessionService" />
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.media.action.MEDIA_PLAY_FROM_SEARCH" />
+            </intent-filter>
+        </service>
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.Bayaan.Launch"
+            android:windowSoftInputMode="adjustResize">
+
+            <!-- Custom URL scheme deep links: bayaan:// (root + mushaf, quran, reciter, adhkar, adhkar-playing, collection, home, surahs, search, settings, player) -->
+            <!-- Conditional HTTPS App Links (https://${BAYAAN_ASSOCIATED_DOMAIN}/{quran,reciter,mushaf,adhkar}, autoVerify=true) are merged at build time by GenerateBayaanOverlayManifestTask when BAYAAN_ASSOCIATED_DOMAIN is configured (origin/develop parity). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="bayaan" />
+            </intent-filter>
+
+            <!-- Share-In Receivers: import shared audio files into User Uploads (develop-ref parity) -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+        </activity>
+
+        <!-- Launchers store the component behind a home screen icon and remove the icon when an update drops that
+             name. This name shipped in earlier releases, must never change, and must stay the only LAUNCHER entry. -->
+        <activity-alias
+            android:name="com.bayaan.app.MainActivity"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+    </application>
+
+</manifest>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Opt-in Android recitation builds ONLY (-PbayaanEnableAndroidRecitation=true).
+         Excluded completely from default production Release & Debug manifests. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+</manifest>

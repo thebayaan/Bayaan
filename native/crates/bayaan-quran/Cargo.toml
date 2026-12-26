@@ -1,0 +1,18 @@
+[package]
+name = "bayaan-quran"
+description = "Pure Quran domain logic: surah metadata, Arabic text normalization, verse navigation, and search query parsing"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+bayaan-models.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+unicode-normalization.workspace = true
+
+[lints]
+workspace = true

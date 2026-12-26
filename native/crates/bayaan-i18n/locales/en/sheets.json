@@ -1,0 +1,512 @@
+{
+  "followAlong": {
+    "title": "Follow Along",
+    "description": "Verse-by-verse playback is not supported by the current reciter. Try one of these reciters instead:"
+  },
+  "playbackSpeed": {
+    "title": "Playback Speed",
+    "speed": "{{speed}}x"
+  },
+  "sleepTimer": {
+    "title": "Sleep Timer",
+    "secondsRemaining_one": "{{count}} second remaining",
+    "secondsRemaining_other": "{{count}} seconds remaining",
+    "minutesRemaining_one": "{{count}} minute remaining",
+    "minutesRemaining_other": "{{count}} minutes remaining",
+    "minutesOption_one": "{{count}} min",
+    "minutesOption_other": "{{count}} min",
+    "turnOff": "Turn Off Timer"
+  },
+  "mushafLayout": {
+    "readingTheme": "Reading Theme"
+  },
+  "themeContent": {
+    "empty": "No thematic data for this verse.",
+    "passage": "Passage",
+    "verses": "Verses"
+  },
+  "note": {
+    "title": "Note for {{ref}}",
+    "editTitle": "Edit Note for {{ref}}",
+    "placeholder": "Write your note here...",
+    "save": "Save Note",
+    "update": "Update Note",
+    "delete": "Delete Note",
+    "titleWithoutRef": "Note",
+    "editTitleWithoutRef": "Edit Note"
+  },
+  "highlight": {
+    "title": "Highlight Color",
+    "chooseColor": "CHOOSE COLOR",
+    "remove": "Remove Highlight"
+  },
+  "rewayatInfo": {
+    "title": "About Rewayat",
+    "readMore": "read more",
+    "showLess": "show less",
+    "available": "Available Rewayat",
+    "explanation": "A Rewayah (رواية, plural: Rewayat رِوَايَات) is a specific method of reciting the Quran that represents a particular transmission route within a larger Qira'at (قِرَاءَة, plural: Qira'at قِرَاءَات) tradition.\n\nWhile Qira'at are the major schools of Quranic recitation attributed to famous reciters, Rewayat are the specific ways these recitations were transmitted through chains of narrators back to the Prophet Muhammad ﷺ.\n\n\"The Quran was revealed in seven ahruf (styles). So recite what is easier for you from it.\"\n- Sahih al-Bukhari 2419, Sahih Muslim 818\n\nThe most widely used Rewayah today is Hafs 'an Assem (حَفْص عَن عَاصِم), which is considered the standard version used in most printed Qurans and is instantly recognizable to most Muslims worldwide.\n\nEach Rewayah may have slight variations in pronunciation, elongation, or articulation points. These differences are purely phonetic and never alter the meaning of the Quranic text, as they all represent authentic ways of reciting the Quran that have been meticulously preserved."
+  },
+  "wordReadings": {
+    "title": "Readings",
+    "alike": "Read the same way in all 8 rewayat",
+    "alikeWithSilah": "Read the same way in all 8 rewayat; silah in {{names}}",
+    "differs": "Read differently across the rewayat",
+    "narrators": "{{narrators}} ({{reader}})",
+    "listSeparator": ", ",
+    "clusterSeparator": " · ",
+    "differsFromHafs": "Differs from Hafs",
+    "notRead": "Not read",
+    "current": "Current",
+    "readTogetherNext": "Read together with the next word",
+    "readTogetherPrevious": "Read together with the previous word",
+    "writtenJoined": "Written as one word in {{names}}",
+    "writtenApart": "Written as two words in {{names}}",
+    "verseEndHere": "Verse {{verse}} ends after this word in {{names}}",
+    "noVerseEndHere": "No verse ends after this word in {{names}}",
+    "basmalaUnnumbered": "Bismillah is not counted as a verse of al-Fatiha in {{names}}",
+    "contextNotCovered": "{{rewayah}} is not one of the 8 rewayat covered",
+    "scope": "Covers 8 rewayat from 4 of the 10 readers. Most differences in pronunciation rules, such as madd length and tashil, are not listed.",
+    "source": "Text of each rewayah from the KFGQPC riwayah editions.",
+    "loadFailed": "Couldn't load the readings.",
+    "groupA11y": "{{text}}, read by {{narrators}}",
+    "groupA11yCurrent": "{{text}}, read by {{narrators}}, including the current rewayah",
+    "notReadA11y": "Not read by {{narrators}}",
+    "notReadA11yCurrent": "Not read by {{narrators}}, including the current rewayah",
+    "memberA11y": "{{name}}: {{text}}"
+  },
+  "addToCollection": {
+    "title": "Add to Collection",
+    "uploadRecitation": "Upload Recitation",
+    "createPlaylist": "Create New Playlist",
+    "addFavoriteReciter": "Add Favorite Reciter"
+  },
+  "selectReciter": {
+    "title": "Select Reciter",
+    "useDefault": "Use Default Reciter",
+    "random": "Random Reciter",
+    "browseAll": "Browse All Reciters",
+    "askEveryTime": "Ask every time",
+    "surahUnavailable": "{{reciter}} has not recorded {{surah}}",
+    "surahUnavailableHint": "Choose another reciter for it."
+  },
+  "copy": {
+    "optionsTitle": "Copy Options",
+    "optionsSubtitle": "Select what to copy",
+    "selectContent": "SELECT CONTENT",
+    "arabic": "Arabic",
+    "transliteration": "Transliteration",
+    "verseReference": "Verse Reference",
+    "copyToClipboard": "Copy to Clipboard",
+    "quranReference": "Quran {{ref}}"
+  },
+  "createPlaylist": {
+    "title": "New Playlist",
+    "editTitle": "Edit Playlist",
+    "previewName": "Your Playlist",
+    "nameLabel": "Playlist Name",
+    "namePlaceholder": "e.g., Morning Recitations"
+  },
+  "favoriteReciters": {
+    "title": "Favorite Reciters",
+    "selected_one": "{{count}} selected",
+    "selected_other": "{{count}} selected",
+    "rewayatCount_one": "{{count}} rewayah",
+    "rewayatCount_other": "{{count}} rewayat"
+  },
+  "reciterPicker": {
+    "searchPlaceholder": "Search reciters...",
+    "empty": "No reciters found"
+  },
+  "adhkarLayout": {
+    "title": "Adhkar Layout",
+    "arabicText": "Arabic Text",
+    "fontSize": "Font Size",
+    "showTranslation": "Show Translation",
+    "showTransliteration": "Show Transliteration"
+  },
+  "share": {
+    "title": "Share Verse",
+    "showBasmallah": "Show Basmallah",
+    "showWatermark": "Show Watermark",
+    "asImage": "Share as Image",
+    "asText": "Share as Text",
+    "link": "Share Link",
+    "reference": "Quran {{ref}}",
+    "referenceWithRewayah": "Quran {{ref}} · {{rewayah}}"
+  },
+  "selectPlaylist": {
+    "errorTitle": "Error",
+    "addFailed": "Failed to add surah to playlist",
+    "createFailed": "Failed to create playlist",
+    "loved": "Loved",
+    "creating": "Creating...",
+    "yourPlaylists": "Your Playlists",
+    "empty": "No playlists yet. Create your first playlist above!"
+  },
+  "options": {
+    "playNow": "Play Now",
+    "addToQueue": "Add to Queue",
+    "addToLoved": "Add to Loved",
+    "removeFromLoved": "Remove from Loved",
+    "addToCollection": "Add to Collection",
+    "learnAboutSurah": "Learn About Surah",
+    "aboutSurah": "About {{surah}}",
+    "editDetails": "Edit Details",
+    "goToReciter": "Go to Reciter",
+    "downloading": "Downloading {{percent}}%",
+    "downloaded": "Downloaded",
+    "shareListen": "Listen to Surah {{surah}} on {{appName}}",
+    "shareListenSurah": "Listen to {{surah}} on {{appName}}",
+    "removeFromPlaylist": "Remove from Playlist",
+    "downloadFailedTitle": "Couldn't download {{surah}}",
+    "downloadFailedHint": "Check your internet connection and try again.",
+    "downloadOfflineHint": "You're offline. Connect to the internet and try again."
+  },
+  "uploads": {
+    "untagged": "Untagged",
+    "categories": {
+      "dua": "Dua",
+      "lecture": "Lecture",
+      "tafsir": "Tafsir",
+      "other": "Other"
+    },
+    "versesRange": "Verses {{from}}-{{to}}",
+    "verse": "Verse {{verse}}",
+    "salah": "Salah",
+    "studio": "Studio",
+    "deleteTitle": "Delete Recitation",
+    "deleteMessage": "Are you sure you want to delete \"{{title}}\"?",
+    "uploadedAudio": "Uploaded Audio",
+    "upload": "Upload"
+  },
+  "organize": {
+    "categoryDua": "Du'a",
+    "unknownDuration": "Unknown duration",
+    "type": "Type",
+    "surah": "Surah",
+    "searchSurahs": "Search surahs...",
+    "verseRangeOptional": "Verse range (optional)",
+    "ofVerses_one": "of {{count}} verse",
+    "ofVerses_other": "of {{count}} verses",
+    "title": "Title",
+    "titlePlaceholder": "e.g., Morning Adhkar",
+    "category": "Category",
+    "searchReciters": "Search reciters...",
+    "createReciter": "Create \"{{name}}\"",
+    "customReciter": "Custom reciter",
+    "moreOptions": "More Options",
+    "rewayah": "Rewayah",
+    "style": "Style",
+    "recording": "Recording"
+  },
+  "verseActions": {
+    "highlight": "Highlight",
+    "addNote": "Add Note",
+    "similarVerses": "Similar Verses",
+    "sharedPhrases": "Shared Phrases",
+    "translation": "Translation",
+    "tafseer": "Tafseer",
+    "contentSettings": "Translation and tafseer settings",
+    "theme": "Theme",
+    "wordByWord": "Word by Word",
+    "playSelection": "Play Selection",
+    "playFromHere": "Play from Here",
+    "repeat": "Repeat",
+    "bookmark": "Bookmark",
+    "removeBookmark": "Remove Bookmark",
+    "communityReflections": "Community Reflections",
+    "unnumbered": "Not a numbered verse in {{rewayah}}.",
+    "loadFailed": "Couldn't load the {{rewayah}} text.",
+    "loadingText": "Loading the {{rewayah}} text",
+    "irab": "I'rab",
+    "wordStudy": "Word Study",
+    "rootSearch": "Root search"
+  },
+  "mushafPlayer": {
+    "title": "Playback Settings",
+    "selectRange": "Select Range",
+    "startingVerse": "Starting Verse",
+    "endingVerse": "Ending Verse",
+    "reciter": "Reciter",
+    "play": "Play",
+    "reciterPickerSubtitle": "Reciters with verse-by-verse audio"
+  },
+  "playlistContext": {
+    "edit": "Edit Playlist",
+    "download": "Download Playlist",
+    "delete": "Delete Playlist",
+    "deleteTitle": "Delete Playlist",
+    "deleteMessage": "Are you sure you want to delete \"{{name}}\"? This action cannot be undone.",
+    "emptyTitle": "Empty Playlist",
+    "emptyMessage": "This playlist is empty.",
+    "alreadyDownloadedTitle": "Already Downloaded",
+    "alreadyDownloadedMessage": "All items in this playlist are already downloaded.",
+    "completeTitle": "Download Complete",
+    "completeMessage_one": "Successfully downloaded {{count}} item from \"{{name}}\".",
+    "completeMessage_other": "Successfully downloaded {{count}} items from \"{{name}}\".",
+    "failedTitle": "Download Failed",
+    "failedMessage": "An error occurred while downloading the playlist. Please try again.",
+    "partialTitle": "Download Incomplete",
+    "partialMessage": "Downloaded {{downloaded}} of {{total}} from \"{{name}}\". Try again to download the rest.",
+    "downloadingPlaylist": "Downloading playlist...",
+    "itemsProgress_one": "{{current}} of {{count}} item",
+    "itemsProgress_other": "{{current}} of {{count}} items"
+  },
+  "homeCardOptions": {
+    "continuePlaying": "Continue playing",
+    "addToQueue": "Add to queue",
+    "goToReciter": "Go to reciter",
+    "addReciterToFavorites": "Add reciter to favorites",
+    "removeReciterFromFavorites": "Remove reciter from favorites",
+    "addToLoved": "Add to loved",
+    "removeFromLoved": "Remove from loved",
+    "addToCollection": "Add to collection",
+    "removeFromRecents": "Remove from recents",
+    "shareRecitation": "Listen to {{reciter}} reciting {{surah}} on {{appName}}",
+    "shareReciter": "Listen to {{reciter}} on {{appName}}"
+  },
+  "downloadOptions": {
+    "removeTitle": "Remove Download",
+    "removeMessage": "Are you sure you want to remove this download?"
+  },
+  "translationContent": {
+    "notAvailable": "Translation not available",
+    "switch": "Switch",
+    "prev": "Prev",
+    "names": {
+      "saheeh": "Saheeh International",
+      "clearQuran": "The Clear Quran"
+    }
+  },
+  "repeat": {
+    "title": "Repeat Settings",
+    "verseRange": "Verse range",
+    "from": "From",
+    "to": "To",
+    "playSpeed": "Play speed",
+    "eachVerse": "Play each verse",
+    "range": "Play the range",
+    "start": "Start",
+    "loop": "Loop",
+    "times_one": "{{count}} time",
+    "times_other": "{{count}} times"
+  },
+  "percent": "{{value}}%",
+  "ambient": {
+    "title": "Ambient Sounds",
+    "none": "None",
+    "volume": "Volume",
+    "sounds": {
+      "rain": "Rain",
+      "forest": "Forest",
+      "ocean": "Ocean",
+      "stream": "Stream",
+      "thunder": "Thunder",
+      "fireplace": "Fireplace",
+      "wind": "Wind"
+    }
+  },
+  "similar": {
+    "sharedPhrases": "SHARED PHRASES",
+    "sharedPhrasesTitle": "Shared Phrases",
+    "similarWording": "SIMILAR WORDING",
+    "similarWordingTitle": "Similar Wording",
+    "foundIn_one": "Found in {{count}} verse",
+    "foundIn_other": "Found in {{count}} verses",
+    "goToVerse": "Go to verse",
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more",
+    "empty": "No similar verses found for this ayah."
+  },
+  "tafseerContent": {
+    "emptyTitle": "No Tafaseer Downloaded",
+    "emptyMessage": "Tap here to download a tafseer and view commentary.",
+    "select": "Select Tafseer",
+    "versesRange": "VERSES {{range}}",
+    "notAvailable": "Tafseer not available for this verse"
+  },
+  "communityReflections": {
+    "loadFailed": "Couldn't load reflections. Try again later.",
+    "empty": "No reflections yet",
+    "count_one": "{{count}} reflection",
+    "count_other": "{{count}} reflections",
+    "openLabel": "Open {{author}}'s reflection"
+  },
+  "selectionFailure": {
+    "unnumbered": "Not a numbered verse in {{rewayah}}",
+    "loadFailed": "Couldn't load the {{rewayah}} text",
+    "nothingDone": {
+      "copied": "Nothing was copied.",
+      "shared": "Nothing was shared.",
+      "saved": "Nothing was saved.",
+      "played": "Nothing was played."
+    },
+    "nothingDoneRetry": {
+      "copied": "Nothing was copied. Please try again.",
+      "shared": "Nothing was shared. Please try again.",
+      "saved": "Nothing was saved. Please try again.",
+      "played": "Nothing was played. Please try again."
+    },
+    "nothingToCopy": "Nothing to copy",
+    "nothingToShare": "Nothing to share",
+    "noOwnText": "In {{rewayah}}, this selection is read as part of a neighboring verse."
+  },
+  "whichAyah": {
+    "title": "Which ayah?",
+    "intro": {
+      "onDevice": "Recognition runs on your phone. Audio is never uploaded, and it works offline.",
+      "download": "Needs the microphone and a one-time {{size}} MB download.",
+      "hafs": "Recognises Hafs recitation. It names the ayah; it does not check tajweed.",
+      "start": "Allow microphone and download",
+      "notNow": "Not now"
+    },
+    "downloading": "Downloading the recognition model… {{percent}}%",
+    "loading": "Getting ready…",
+    "listening": "Listening…",
+    "listeningHint": "Recite, or hold your phone near the reciter.",
+    "paused": "Paused until the call or audio ends…",
+    "following": "Following the recitation",
+    "ayahHeading": "{{surah}} · Ayah {{ayah}}",
+    "twinsTitle": "The same words are also at",
+    "twinsMore": "+{{n}}",
+    "openMushaf": "Open in mushaf",
+    "listenAgain": "Listen again",
+    "notFound": "Couldn't place that recitation.",
+    "notFoundHint": "Try closer to the reciter, with less noise around.",
+    "openSettings": "Open Settings",
+    "errors": {
+      "permission": "Allow microphone access for Bayaan in Settings.",
+      "download": "The recognition model didn't download. Check your connection and try again.",
+      "mic": "The microphone stopped.",
+      "interrupted": "Listening stopped because another app used audio.",
+      "other": "Something went wrong while starting to listen."
+    },
+    "stopped": "Listening stopped."
+  },
+  "recitationIntro": {
+    "title": "Follow my recitation",
+    "follows": "Recite and the page follows you, ayah by ayah and word by word, turning pages as you go.",
+    "private": "Recognition runs on your phone. Your voice is never uploaded, and it works offline.",
+    "download": "Needs the microphone and a one-time {{size}} MB download.",
+    "hafs": "Follows Hafs recitation. It finds your place; it does not check tajweed.",
+    "start": "Allow microphone and download",
+    "notNow": "Not now"
+  },
+  "recitationSummary": {
+    "title": "After your recitation",
+    "rangeOneSurah": "{{surah}} · ayat {{from}}–{{to}}",
+    "rangeOneAyah": "{{surah}} · ayah {{ayah}}",
+    "rangeSurahs": "{{fromSurah}} {{from}} – {{toSurah}} {{to}}",
+    "nothing": "Nothing to check this time.",
+    "worthChecking": "Worth checking",
+    "flagRef": "{{surah}} · ayah {{ayah}}",
+    "kinds": {
+      "skippedAyah": "You may have skipped this ayah.",
+      "skippedWord": "A word here may have been skipped.",
+      "similarAyah": "This may have turned into a similar ayah.",
+      "differentWord": "A word here may have been different."
+    },
+    "addedRef": "{{surah}} · ayah {{ayah}} · before word {{word}}",
+    "wordRef": "{{surah}} · ayah {{ayah}} · word {{word}}",
+    "markKinds": {
+      "missed": "You may have missed this word.",
+      "wrong": "You may have said a different word here.",
+      "added": "An extra word may have been heard here.",
+      "corrected": "You went back and recited it correctly."
+    },
+    "show": "Show",
+    "retry": "Retry",
+    "readCorrectly": "I read it correctly",
+    "footnote": "These are possible slips the phone heard. It does not check tajweed or harakat; a teacher does."
+  },
+  "recitationMistake": {
+    "listen": "Listen to this ayah",
+    "listenNote": "Listening ends this recitation. Tap the mic to start again.",
+    "continue": "Continue"
+  },
+  "practice": {
+    "title": "Practice",
+    "reciteFromMemory": "Recite from memory",
+    "showAyah": "Show the ayah",
+    "hideAyah": "Hide the ayah",
+    "verdict": {
+      "clean": "Clean this time.",
+      "flagged": "Still worth checking:",
+      "partial": "You stopped before the end.",
+      "other": "That sounded like a different ayah.",
+      "nothing": "Bayaan didn't hear the ayah."
+    },
+    "flagLine": "{{ref}}: {{message}}"
+  },
+  "irab": {
+    "tabBooks": "I'rab books",
+    "showAll": "Whole verse",
+    "showWord": "One word",
+    "wordOf": "Word {{n}} of {{total}}",
+    "wordN": "word {{n}}",
+    "otherVerseRef": "{{word}} ({{verse}})",
+    "hafsVerse": "Hafs {{verse}}",
+    "implied": "Implied",
+    "agreed": "Confirmed by two independent analyses",
+    "loadFailed": "Couldn't load the i'rab.",
+    "sources": "Word i'rab generated from The Quranic Treebank (built on the Quranic Arabic Corpus, University of Leeds) and cross-checked word by word against MASAQ (University of Jordan). Where the two read a word differently, the other reading is shown as «وجه آخر». Morphology (root, pattern, verb form, number and gender) is from the same corpus; occurrence counts are over the whole Quran. Shown for the Hafs text.",
+    "booksNote": "Each passage is the page of the book that discusses this verse, so it can also cover the verses around it.",
+    "noBooks": "These books have no passage for this verse.",
+    "passageRef": "Vol. {{part}}, p. {{page}}",
+    "readMore": "Read more",
+    "readLess": "Show less",
+    "booksSources": "Text from Quranpedia (quranpedia.net).",
+    "morphology": "Morphology (ṣarf)"
+  },
+  "wordStudy": {
+    "gharib": {
+      "title": "Arabic meaning",
+      "sources": "Text from {{source}}."
+    },
+    "rasm": {
+      "title": "Rasm",
+      "uthmani": "Mushaf",
+      "imlaei": "Standard",
+      "kind": {
+        "hadhf": "Omitted (ḥadhf)",
+        "ziyada": "Added (ziyādah)",
+        "badal": "Substituted (badal)",
+        "hamz": "Hamza (hamz)",
+        "wasl": "Joined (waṣl)",
+        "fasl": "Separated (faṣl)"
+      },
+      "note": {
+        "hadhf": "{{letter}} is not written in the mushaf.",
+        "ziyada": "The mushaf writes an extra {{letter}}.",
+        "badal": "{{standard}} is written as {{mushaf}} in the mushaf.",
+        "hamz": "The hamza is written {{mushaf}} in the mushaf and {{standard}} in the standard spelling.",
+        "wasl": "Written as one word in the mushaf; the standard spelling separates it.",
+        "fasl": "Written apart in the mushaf; the standard spelling joins the words."
+      },
+      "sources": "Standard spelling from {{source}}. The differences come from comparing it letter by letter with the mushaf's spelling; only those that the mushaf's own signs, a known spelling rule or a review confirm are shown. Shown for the Hafs text."
+    }
+  },
+  "wordView": {
+    "tabWords": "Words",
+    "tapWord": "Tap a word to study it",
+    "previous": "Previous",
+    "next": "Next",
+    "previousWord": "Previous word",
+    "nextWord": "Next word",
+    "announce": "{{word}}, word {{n}} of {{total}}",
+    "gridLabel": "Words of {{verse}}",
+    "gridHint": "Use Previous and Next to move between words",
+    "loadFailed": "Couldn't load the words.",
+    "noWords": "Word data isn't available for this verse.",
+    "wordRef": "{{verse}} · word {{n}}",
+    "hafsNote": "Meanings, audio, i'rab, morphology and rasm are for Hafs.",
+    "hafsNoteReadings": "Meanings, audio, i'rab, morphology and rasm are for Hafs. Readings shows how {{rewayah}} reads it.",
+    "playWord": "Play the word",
+    "audioFailed": "Couldn't play",
+    "studyWord": "Study {{word}}",
+    "morphology": {
+      "searchRoot": "Search the root {{root}}"
+    }
+  }
+}

@@ -1,0 +1,39 @@
+# Rust / Cargo
+/target/
+**/*.rs.bk
+
+# Generated UniFFI bindings (re-generated from Rust core in CI / build scripts)
+/bindings/
+
+# Local symlinked read-only assets from ../Bayaan-hifz or ../Bayaan
+/assets-linked/
+
+# Android / Gradle
+android/.gradle/
+android/.kotlin/
+android/build/
+android/app/build/
+android/app/src/main/jniLibs/
+android/.idea/
+*.iml
+local.properties
+*.keystore
+*.jks
+
+# iOS / Xcode / SwiftPM
+ios/.build/
+ios/Frameworks/
+ios/DerivedData/
+ios/Bayaan.xcodeproj/
+ios/BayaanApp/Resources/bayaan_data/
+ios/*.xcodeproj/xcuserdata/
+ios/*.xcworkspace/xcuserdata/
+*.xcuserstate
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~

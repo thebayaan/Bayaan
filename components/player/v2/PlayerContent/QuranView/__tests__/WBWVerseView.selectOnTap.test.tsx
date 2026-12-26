@@ -1,7 +1,8 @@
 /**
- * WBWVerseView word selection: by default (the player) a tap is the row's
- * own tap and a long press selects a word; with `selectOnTap` (the i'rab
- * view) a single tap selects the word. Fallback layout (no font manager).
+ * WBWVerseView word selection: when `onTap` is provided (the player, or
+ * WBWContent's no-op), a tap invokes `onTap` and a long press selects a word;
+ * when `onTap` is omitted (Word Study), a single tap selects the word directly
+ * and long press is unused. Fallback layout (no font manager).
  */
 
 import React, {act} from 'react';
@@ -69,7 +70,7 @@ import {WBWVerseView} from '../WBWVerseView';
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-function render(selectOnTap: boolean) {
+function render(withOnTap: boolean) {
   const onWordPress = jest.fn();
   const onTap = jest.fn();
   let out: TestRenderer.ReactTestRenderer | null = null;
@@ -88,8 +89,7 @@ function render(selectOnTap: boolean) {
         showTajweed={false}
         indexedTajweedData={null}
         rewayah="hafs"
-        onTap={onTap}
-        selectOnTap={selectOnTap}
+        onTap={withOnTap ? onTap : undefined}
       />,
     );
   });
@@ -105,18 +105,17 @@ function render(selectOnTap: boolean) {
 }
 
 describe('WBWVerseView word selection', () => {
-  it('selectOnTap: one tap selects the word, the row tap is not called', () => {
-    const {words, onWordPress, onTap, unmount} = render(true);
+  it('without onTap (Word Study): one tap selects the word, no long press', () => {
+    const {words, onWordPress, unmount} = render(false);
     expect(words).toHaveLength(9);
     act(() => words[2].props.onPress());
     expect(onWordPress).toHaveBeenCalledWith(3);
-    expect(onTap).not.toHaveBeenCalled();
     expect(words[2].props.onLongPress).toBeUndefined();
     unmount();
   });
 
-  it('default (player): tap is the row tap, long press selects', () => {
-    const {words, onWordPress, onTap, unmount} = render(false);
+  it('with onTap (player / WBW sheet): tap calls onTap, long press selects', () => {
+    const {words, onWordPress, onTap, unmount} = render(true);
     act(() => words[4].props.onPress());
     expect(onTap).toHaveBeenCalledTimes(1);
     expect(onWordPress).not.toHaveBeenCalled();

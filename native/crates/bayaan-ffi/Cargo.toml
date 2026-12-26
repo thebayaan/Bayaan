@@ -1,0 +1,43 @@
+[package]
+name = "bayaan-ffi"
+description = "UniFFI foreign-function interface exporting Bayaan v3 Rust core to Kotlin/Android and Swift/iOS"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+crate-type = ["lib", "staticlib", "cdylib"]
+name = "bayaan_ffi"
+
+[[bin]]
+name = "uniffi-bindgen"
+path = "src/bin/uniffi_bindgen.rs"
+required-features = ["bindgen-cli"]
+
+[features]
+# Mobile release builds pass `--no-default-features --lib` to omit CLI deps.
+default = ["bindgen-cli"]
+bindgen-cli = ["uniffi/cli", "uniffi/cargo-metadata"]
+
+[dependencies]
+bayaan-audio.workspace = true
+bayaan-content.workspace = true
+bayaan-db.workspace = true
+bayaan-hifz.workspace = true
+bayaan-i18n.workspace = true
+bayaan-models.workspace = true
+bayaan-mushaf.workspace = true
+bayaan-quran.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uniffi.workspace = true
+
+[dev-dependencies]
+rusqlite.workspace = true
+
+[lints]
+workspace = true

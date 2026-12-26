@@ -1,6 +1,6 @@
 import React, {useCallback} from 'react'; // @ai
 import {View, ActivityIndicator} from 'react-native';
-import {useLocalSearchParams, useRouter} from 'expo-router';
+import {useLocalSearchParams} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
 import {useReciterStore} from '@/store/reciterStore';
 import {getReciterBySlug} from '@/services/dataService';
@@ -11,6 +11,7 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 // @ai-start
 import {getSurahDisplayName} from '@/i18n/format';
 import {useLeaveLinkRoute} from '@/hooks/useLeaveLinkRoute';
+import {openFromTabs} from '@/services/navigation/openFromTabs';
 import type {Track} from '@/types/audio';
 // @ai-end
 
@@ -76,7 +77,6 @@ export default function RecitationDeepLinkReceiver(): React.ReactElement {
     rewayah?: string;
     t?: string;
   }>();
-  const router = useRouter();
   const {theme} = useTheme();
 
   // Runs once this route has stepped off the root stack, so the tabs the
@@ -105,15 +105,17 @@ export default function RecitationDeepLinkReceiver(): React.ReactElement {
       };
       startPlayback();
 
-      // After the step back has settled, as before.
+      // After the step back has settled, leave any remaining root screen
+      // (such as the Mushaf) before opening the reciter in the tabs so it
+      // never lands in a second copy of the tabs.
       setTimeout(() => {
-        router.push({
+        openFromTabs({
           pathname: '/(tabs)/(a.home)/reciter/[id]',
           params: {id: track.reciterId},
         });
       }, 100);
     });
-  }, [slug, surah, rewayah, t, router]);
+  }, [slug, surah, rewayah, t]);
 
   useLeaveLinkRoute(openRecitation);
 

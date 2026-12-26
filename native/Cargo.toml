@@ -1,0 +1,57 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/bayaan-models",
+    "crates/bayaan-quran",
+    "crates/bayaan-i18n",
+    "crates/bayaan-db",
+    "crates/bayaan-content",
+    "crates/bayaan-mushaf",
+    "crates/bayaan-audio",
+    "crates/bayaan-hifz",
+    "crates/bayaan-ffi",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+authors = ["Bayaan Team <engineering@thebayaan.com>"]
+license = "LicenseRef-Proprietary"
+repository = "https://github.com/thebayaan/bayaan-native"
+
+[workspace.dependencies]
+# Internal workspace crates
+bayaan-models = { path = "crates/bayaan-models" }
+bayaan-quran = { path = "crates/bayaan-quran" }
+bayaan-i18n = { path = "crates/bayaan-i18n" }
+bayaan-db = { path = "crates/bayaan-db" }
+bayaan-content = { path = "crates/bayaan-content" }
+bayaan-mushaf = { path = "crates/bayaan-mushaf" }
+bayaan-audio = { path = "crates/bayaan-audio" }
+bayaan-hifz = { path = "crates/bayaan-hifz" }
+
+# Shared third-party dependencies
+crc32fast = "1.5"
+flate2 = "1.1"
+lru = "0.19"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+sha2 = "0.10"
+thiserror = "2.0"
+unicode-normalization = "0.1"
+uniffi = { version = "0.33", default-features = false, features = ["macro-scaffolding"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
+[workspace.lints.rust]
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+pedantic = { level = "allow", priority = -1 }

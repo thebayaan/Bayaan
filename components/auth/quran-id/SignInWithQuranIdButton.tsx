@@ -11,7 +11,7 @@ import {
 import {useTranslation} from 'react-i18next';
 import {useReducedMotion} from 'react-native-reanimated';
 import {useTheme} from '@/hooks/useTheme';
-import {QuranIdArt} from './QuranIdArt';
+import {QuranIdArt} from './QuranIdArtworkView';
 import type {QuranIdArtKey} from './quranIdArt';
 import {
   QURAN_ID_BUTTON_HEIGHT,

@@ -1,0 +1,15 @@
+module BayaanFFIFFI {
+    header "BayaanFFIFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}
+
+module BayaanModelsFFI {
+    header "BayaanModelsFFI.h"
+    export *
+    use "Darwin"
+    use "_Builtin_stdbool"
+    use "_Builtin_stdint"
+}

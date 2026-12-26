@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!--
+        Enable shell/Perfetto profiling strictly for the opt-in `benchmark` buildType
+        (Jetpack Macrobenchmark / Baseline Profile measurements on non-rooted Android 10-16).
+        Never merged into production `release` manifests (origin/develop parity).
+        Two walks (scripts/walk_android_server.py) answer for the app's servers on this device's
+        own address, which has no certificate, and for the usage data with one the user trusts.
+    -->
+    <application android:networkSecurityConfig="@xml/local_server">
+        <profileable
+            android:shell="true"
+            tools:targetApi="29" />
+    </application>
+
+</manifest>

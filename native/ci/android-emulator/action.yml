@@ -1,0 +1,40 @@
+# @ai-generated
+name: Android emulator
+description: Starts an emulator and waits until Android has booted. `adb` is on the PATH afterwards.
+
+inputs:
+  api:
+    description: The Android version as an API level.
+    default: '35'
+  abi:
+    description: The processor type, "x86_64" or the 32-bit "x86".
+    default: x86_64
+
+runs:
+  using: composite
+  steps:
+    - name: Start the emulator
+      shell: bash
+      working-directory: native
+      run: |
+        # What built the app would keep several GB that the emulator needs.
+        (cd android && ./gradlew --stop) || true
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+          sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+        mkdir -p "$ANDROID_AVD_HOME"
+        tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+        image='system-images;android-${{ inputs.api }};google_apis;${{ inputs.abi }}'
+        # `yes` ends with an error once nobody reads it any more, which counts here.
+        { yes || true; } | "$tools/sdkmanager" --install emulator platform-tools "$image" >/dev/null
+        echo no | "$tools/avdmanager" create avd --name smoke --package "$image" --device pixel_7
+        echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+        nohup "$ANDROID_HOME/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim \
+          -no-snapshot -gpu swiftshader_indirect -memory 4096 -partition-size 6144 \
+          > "$RUNNER_TEMP/emulator.log" 2>&1 &
+        adb="$ANDROID_HOME/platform-tools/adb"
+        timeout 600 "$adb" wait-for-device shell \
+          'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' ||
+          { tail -40 "$RUNNER_TEMP/emulator.log"; exit 1; }

@@ -432,6 +432,38 @@ const ContinuousListView = forwardRef<
     const rowVisibility = useListRowVisibility(); // @ai
     const onRowsViewable = rowVisibility.onViewableItemsChanged; // @ai
 
+    // @ai-start
+    // FlashList places `initialScrollIndex` with estimated heights for the
+    // rows above it. A row here is a verse with its translation, much taller
+    // than the estimate, so the list can open some pages away from the one
+    // asked for. Once the list has drawn its first rows, scroll to the start
+    // row once more, two frames later (as the player's QuranView does). This
+    // runs once for each mount; scrollToPage and the other jumps stay as
+    // they are.
+    const didStartScrollRef = useRef(false);
+    useEffect(() => {
+      if (!listDrawn || didStartScrollRef.current) return;
+      let inner = 0;
+      const outer = requestAnimationFrame(() => {
+        inner = requestAnimationFrame(() => {
+          didStartScrollRef.current = true;
+          try {
+            flashListRef.current?.scrollToIndex({
+              index: initialScrollIndex,
+              animated: false,
+            });
+          } catch {
+            // The initialScrollIndex position stays.
+          }
+        });
+      });
+      return () => {
+        cancelAnimationFrame(outer);
+        if (inner) cancelAnimationFrame(inner);
+      };
+    }, [listDrawn, initialScrollIndex]);
+    // @ai-end
+
     // Track viewable items for surah/page updates
     const onViewableItemsChanged = useCallback(
       ({
