@@ -85,6 +85,32 @@ fn history_ids(db: &UserDb) -> Vec<String> {
     rows.into_iter().map(|e| e.id).collect()
 }
 
+/// The clock was a month ahead and has been put right: what was heard then must not stay on top.
+#[test]
+fn entries_saved_while_the_clock_was_ahead_make_way_for_new_ones() {
+    const MONTH: i64 = 30 * 24 * 3_600_000;
+    let now = 1_766_700_000_000;
+    let db = memory();
+    play(&db, &entry("before", "a", "rw", 1, now - 5_000));
+    play(&db, &entry("ahead-1", "a", "rw", 2, now + MONTH));
+    play(&db, &entry("ahead-2", "b", "rw", 3, now + MONTH + 9_000));
+
+    db.settle_listening_history_from_the_future(now)
+        .expect("settle");
+    play(&db, &entry("new", "a", "rw", 67, now + 1));
+    assert_eq!(history_ids(&db), ["new", "ahead-2", "ahead-1", "before"]);
+    let cards = db.list_recent_listening_cards(10).expect("cards");
+    assert_eq!(
+        cards.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(),
+        ["new", "ahead-2"]
+    );
+
+    // Nothing lies ahead any more, so nothing changes.
+    db.settle_listening_history_from_the_future(now + 2)
+        .expect("settle");
+    assert_eq!(history_ids(&db), ["new", "ahead-2", "ahead-1", "before"]);
+}
+
 fn card_ids(db: &UserDb, limit: u32) -> Vec<String> {
     let rows = db.list_recent_listening_cards(limit).expect("cards");
     rows.into_iter().map(|e| e.id).collect()

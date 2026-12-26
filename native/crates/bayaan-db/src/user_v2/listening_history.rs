@@ -154,6 +154,36 @@ impl UserDb {
         tx.commit().map_err(map_sqlite_err)
     }
 
+    /// Entries saved while the phone's clock was ahead would stay the most recent ones until that
+    /// time has come. They keep their order and move to just before `now_ms`.
+    pub fn settle_listening_history_from_the_future(&self, now_ms: i64) -> BayaanResult<()> {
+        let mut conn = lock_mutex(&self.conn, "user")?;
+        let ahead: Vec<String> = {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT id FROM listening_history WHERE updated_at_ms > ?1
+                      ORDER BY updated_at_ms DESC, id",
+                )
+                .map_err(map_sqlite_err)?;
+            let rows = stmt
+                .query_map([now_ms], |row| row.get(0))
+                .map_err(map_sqlite_err)?;
+            rows.collect::<Result<_, _>>().map_err(map_sqlite_err)?
+        };
+        if ahead.is_empty() {
+            return Ok(());
+        }
+        let tx = conn.transaction().map_err(map_sqlite_err)?;
+        for (id, before_now_ms) in ahead.iter().zip(1i64..) {
+            tx.execute(
+                "UPDATE listening_history SET updated_at_ms = ?1 WHERE id = ?2",
+                (now_ms - before_now_ms, id),
+            )
+            .map_err(map_sqlite_err)?;
+        }
+        tx.commit().map_err(map_sqlite_err)
+    }
+
     /// Convenience helper updating playback position for a standard `(reciter_id, rewayat_id, surah)`.
     pub fn update_listening_position(
         &self,
