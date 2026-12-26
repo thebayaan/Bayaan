@@ -28,7 +28,12 @@ import os from 'os';
 import path from 'path';
 import Database from 'better-sqlite3';
 import record from './bundledDatabases.sha256.json';
-import {IRAB_DB_NAME} from '@/constants/bundledDatabases';
+import {
+  IRAB_DB_MD5,
+  IRAB_DB_NAME,
+  IRAB_DB_SHA256,
+  IRAB_ON_DEVICE_DB_NAME,
+} from '@/constants/bundledDatabases'; // @ai
 import {BUNDLED_WORD_STUDY} from '@/services/wordStudy/bundledWordStudy';
 import {QURAN_SEARCH_DB_NAME} from '@/utils/search/quranIndexFormat';
 import {
@@ -51,6 +56,8 @@ const RECORD = 'services/search/__tests__/bundledDatabases.sha256.json';
 
 interface Bundled {
   name: string;
+  /** On-device SQLite filename (defaults to `name`; content-addressed for i'rab). */
+  deviceName?: string; // @ai
   /** Where the name and the asset's require() are written. */
   references: readonly string[];
   /** The file that require()s the asset. */
@@ -77,9 +84,10 @@ function bundled(): Bundled[] {
     },
     {
       name: IRAB_DB_NAME,
+      deviceName: IRAB_ON_DEVICE_DB_NAME, // @ai: content-addressed via bundledDb
       references: [
-        'constants/bundledDatabases.ts (IRAB_DB_NAME)',
-        'services/irab/IrabDataService.ts (require, OLD_DB_NAMES)',
+        'constants/bundledDatabases.ts (IRAB_DB_NAME, IRAB_DB_SHA256, IRAB_DB_MD5)',
+        'services/irab/IrabDataService.ts (require)',
       ],
       requiredIn: 'services/irab/IrabDataService.ts',
       open: () =>
@@ -221,9 +229,13 @@ describe('bundled databases kept by name', () => {
         const asset = `assets/data/${name}`;
         throw new Error(
           [
-            `${asset} changed (sha256 ${expected ?? 'none'} → ${actual}) but kept its name.`,
+            `${asset} changed (sha256 ${
+              expected ?? 'none'
+            } → ${actual}) but kept its name.`,
             `A phone that has ${name} keeps its copy: expo-sqlite imports a bundled database once per name.`,
-            `Either bump the version in the file name (${nextVersion(name)}) and in every reference:`,
+            `Either bump the version in the file name (${nextVersion(
+              name,
+            )}) and in every reference:`,
             ...db.references.map(ref => `  - ${ref}`),
             `  and record the new name in ${RECORD};`,
             `or, while ${name} has never shipped in a release, update its sha256 there deliberately:`,
@@ -234,19 +246,31 @@ describe('bundled databases kept by name', () => {
         );
       }
       expect(actual).toBe(expected);
+      // @ai-start
+      if (name === IRAB_DB_NAME) {
+        expect(IRAB_DB_SHA256).toBe(actual);
+        const actualMd5 = crypto
+          .createHash('md5')
+          .update(fs.readFileSync(path.join(ASSETS, name)))
+          .digest('hex');
+        expect(IRAB_DB_MD5).toBe(actualMd5);
+        expect(IRAB_ON_DEVICE_DB_NAME).toBe(`irab.${actual.slice(0, 8)}.db`);
+      }
+      // @ai-end
     },
   );
 });
 
-describe('each service imports its database under the name of its asset', () => {
+describe('each service imports its database under the expected on-device name', () => {
   it.each(bundled().map(db => [db.name, db] as const))(
     '%s on a first launch',
     async (name, db) => {
+      const target = db.deviceName ?? name; // @ai
       // A service that opens another name than the asset it imports (a
       // rename that missed its DB_NAME) would keep a phone's old copy.
       expect(await launch(db, dir)).toEqual({
-        opened: [name],
-        imported: [`${name} ← ${assetOf(name)}`],
+        opened: [target],
+        imported: [`${target} ← ${assetOf(name)}`],
       });
     },
   );
@@ -256,8 +280,9 @@ describe('a phone keeps the copy it has', () => {
   it.each(bundled().map(db => [db.name, db] as const))(
     '%s: the service opens its own copy, not the new asset of that name',
     async (name, db) => {
+      const target = db.deviceName ?? name; // @ai
       // The copy an earlier build installed, told apart by one table.
-      const installed = path.join(dir, name);
+      const installed = path.join(dir, target);
       fs.copyFileSync(path.join(ASSETS, name), installed);
       const old = new Database(installed);
       old.exec('CREATE TABLE installed_earlier (id INTEGER)');

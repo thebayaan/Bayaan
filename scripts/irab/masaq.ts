@@ -1,7 +1,9 @@
 /**
  * Cross-check against MASAQ (Morphologically-Analyzed and Syntactically-
- * Annotated Quran, Sawalha et al., University of Jordan; CC BY 4.0;
- * https://data.mendeley.com/datasets/9yvrzxktmr/5), an i'rab annotation of
+ * Annotated Quran, Majdi Sawalha, Sane Yagi, Faisal Alshargi, Bassam Hammo,
+ * and Abdallah Alshdaifat, University of Jordan; CC BY 4.0;
+ * https://data.mendeley.com/datasets/9yvrzxktmr/5,
+ * DOI: 10.17632/9yvrzxktmr.5), an i'rab annotation of
  * the whole Quran made independently of the Quranic Treebank.
  *
  * For each word the two analyses are compared on the stem's case and its

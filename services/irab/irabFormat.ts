@@ -8,6 +8,24 @@
  * another verse. The app fills them with its own word text, so no Quran
  * spelling ever comes from the i'rab data.
  */
+import {inflateRawUtf8} from './inflateRaw'; // @ai
+
+// @ai-start
+/** `meta.passages_encoding` value written by the build for compressed rows. */
+export const IRAB_PASSAGES_ENCODING = 'deflate-raw';
+
+/**
+ * Decodes a passage row's `text` column: raw-deflated UTF-8 bytes in the
+ * bundled database, or plain text when a test/fixture passes a string.
+ */
+export function decodePassageText(
+  raw: string | Uint8Array | ArrayBuffer,
+): string {
+  if (typeof raw === 'string') return raw;
+  const bytes = raw instanceof Uint8Array ? raw : new Uint8Array(raw);
+  return inflateRawUtf8(bytes);
+}
+// @ai-end
 
 export type IrabEntryKind =
   | 'prefix'
