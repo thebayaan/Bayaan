@@ -198,8 +198,11 @@ def player_range():
         # A jump loads for a moment.
         elif places and state != 6:
             break
-    returns = sum(1 for before, after in zip(places, places[1:]) if after < before - 400)
-    print(f"        went back {returns} times, between {min(places)} and {max(places)} ms", flush=True)
+    # The place is reckoned from the last report. When the sound starts late, the next report takes back
+    # up to a second of it. Both verses are about three seconds long.
+    jumps = [(before, after) for before, after in zip(places, places[1:]) if after < before - 1500]
+    returns = len(jumps)
+    print(f"        went back {returns} times, between {min(places)} and {max(places)} ms: {jumps}", flush=True)
     save("player-range-over")
     # Verse 2 twice, verse 3 twice, and all of it again.
     expect(returns == 5, f"it went back {returns} times, not 5")
