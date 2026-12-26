@@ -31,8 +31,10 @@ appId: com.bayaan.app
 # Close the sheet by tapping the dimmed area above it.
 - tapOn:
     point: '50%,15%'
+# Not "Mushaf Settings": on older builds that is also the label of the
+# reader's settings button.
 - extendedWaitUntil:
-    notVisible: 'Mushaf Settings'
+    notVisible: 'Rewayah: Warsh.*'
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 10000

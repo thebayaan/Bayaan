@@ -24,10 +24,12 @@ appId: com.bayaan.app
     env:
       LINK: 'bayaan://mushaf-settings'
       NAME: settings-before-${SCRIPT}
-# The settings screen can come back with the script list still open.
+# The settings screen can come back with the script list still open. Matched by
+# id: iOS exposes only the row's name, not its "Subcontinent style" subtitle.
 - runFlow:
     when:
-      notVisible: '.*Subcontinent style.*'
+      notVisible:
+        id: 'mushaf-options-script-dk_indopak'
     commands:
       # The row is below the fold on a phone. The long timeouts are for the CI
       # Android emulator, where one read of the screen can take a minute.
