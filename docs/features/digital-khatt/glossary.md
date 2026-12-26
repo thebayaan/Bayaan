@@ -26,6 +26,10 @@ Short definitions used across Digital Khatt documentation and code.
 - `shapeWord`: re-shapes one word with candidate features to validate width changes.
 - `desiredWidth`: target synthetic width for one line in justification engine.
 - `fontSizeRatio`: fallback shrink ratio when line overflows target width.
+- `stock layout`: DigitalKhatt's reference layout of the New Madina typeface, used for Madani 1421 (`usesStockLayout`, see `stock-layout.md`). `older layout`: the one every other family keeps.
+- `STOCK_LINE_UNITS`: font units a full line of the stock layout holds (16,400; the older layout holds 18,000).
+- `xScale`: on a stock line only, the factor an overfull line is narrowed by sideways where it is drawn. Its letters keep their size.
+- `stock text`: a line's text as the stock layout sets it, with a space after each rub' el hizb mark (`getStockLine`).
 - `dk_layout_*`: AsyncStorage namespace for persisted justification layouts.
 
 ## Component Names

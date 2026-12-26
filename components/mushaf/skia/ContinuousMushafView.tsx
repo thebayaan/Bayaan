@@ -38,6 +38,7 @@ import {useDrawsQCF} from '../qcf/useDrawsQCF';
 import {qcfDataService} from '@/services/mushaf/QCFDataService';
 import {buildPageOffsets, pageItemLayout} from './continuousPageOffsets';
 import {buildRenderConstants} from './continuousRenderConstants';
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout';
 // @ai-end
 
 const TOTAL_PAGES = 604;
@@ -84,7 +85,28 @@ const ContinuousMushafView = forwardRef<
     const insets = useSafeAreaInsets();
     const {theme} = useTheme();
     const listRef = useRef<FlatList<number>>(null); // @ai
-    const render = useMemo(() => buildRenderConstants(metrics), [metrics]);
+    // @ai-start
+    // The font family comes first: the text geometry of the render constants
+    // depends on it (dkPageGeometry.ts).
+    const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
+    const rewayah = useMushafSettingsStore(s => s.rewayah);
+    const fontFamily =
+      getRewayahFontFamily(
+        rewayah as Parameters<typeof getRewayahFontFamily>[0],
+      ) ??
+      (mushafRenderer === 'dk_indopak'
+        ? 'DigitalKhattIndoPak'
+        : mushafRenderer === 'dk_v1'
+          ? 'DigitalKhattV1'
+          : 'DigitalKhattV2');
+    // Whether the family is set the stock way is settled when the fonts load
+    // (dkStockLayout.ts), which can be after this view mounts.
+    const stockLayout = usesStockLayout(fontFamily);
+    const render = useMemo(
+      () => buildRenderConstants(metrics, stockLayout),
+      [metrics, stockLayout],
+    );
+    // @ai-end
     const {lineWidth} = render;
 
     // Subscribe to preloaded fontMgr; no useFonts fallback that races
@@ -124,7 +146,6 @@ const ContinuousMushafView = forwardRef<
     // Settings subscriptions
     const drawsQCF = useDrawsQCF(); // @ai — Mushaf 1440's glyphs (Hafs)
     const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-    const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
     const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
     const showAllahNameHighlight = useMushafSettingsStore(
       s => s.showAllahNameHighlight,
@@ -132,7 +153,6 @@ const ContinuousMushafView = forwardRef<
     const allahNameHighlightColorSetting = useMushafSettingsStore(
       s => s.allahNameHighlightColor,
     );
-    const rewayah = useMushafSettingsStore(s => s.rewayah);
     const showRewayahDiffs = useMushafSettingsStore(s => s.showRewayahDiffs);
     const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
     // @ai-start
@@ -173,15 +193,6 @@ const ContinuousMushafView = forwardRef<
     );
     // @ai-end
 
-    const fontFamily =
-      getRewayahFontFamily(
-        rewayah as Parameters<typeof getRewayahFontFamily>[0],
-      ) ??
-      (mushafRenderer === 'dk_indopak'
-        ? 'DigitalKhattIndoPak'
-        : mushafRenderer === 'dk_v1'
-          ? 'DigitalKhattV1'
-          : 'DigitalKhattV2');
     const allahNameHighlightColor = useMemo(
       () =>
         getAllahNameHighlightColorHex(

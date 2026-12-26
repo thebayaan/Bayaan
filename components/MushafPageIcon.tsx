@@ -15,8 +15,6 @@ import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {
   quranTextService,
-  PAGE_WIDTH,
-  MARGIN,
   FONTSIZE,
   SPACEWIDTH,
   SpaceType,
@@ -38,6 +36,14 @@ import {
 import Color from 'color';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
+import {dkPageGeometry} from '@/services/mushaf/dkPageGeometry';
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout';
+import {
+  buildStockParagraph,
+  stockLayoutWidth,
+  stockLineSetting,
+  stockLineX,
+} from '@/components/mushaf/skia/stockLine';
 // @ai-end
 
 const ICON_PAGE = 604;
@@ -72,13 +78,15 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
   const contentWidth = canvasWidth - padding * 2;
   const contentHeight = canvasHeight - padding * 2;
 
-  // Scale factors from full page to icon
-  const pageScale = contentWidth / PAGE_WIDTH;
-  const margin = MARGIN * pageScale;
-  const lineWidth = contentWidth - 2 * margin;
-  const fontSize = FONTSIZE * pageScale * 0.9;
-  const fontSizeLineWidthRatio = fontSize / lineWidth;
+  // Scale factors from full page to icon: the pages' own geometry, so the
+  // layout asked for (and stored) below is the pages' own.
   const lineHeight = contentHeight / LINES_PER_PAGE;
+  const stockLayout = usesStockLayout(fontFamily);
+  const {margin, lineWidth, fontSize, fontSizeLineWidthRatio} = dkPageGeometry(
+    contentWidth,
+    stockLayout,
+    lineHeight,
+  );
 
   const pageLines = useMemo<DKLine[]>(
     () => digitalKhattDataService.getPageLines(ICON_PAGE),
@@ -250,7 +258,44 @@ const MushafPageIcon: React.FC<MushafPageIconProps> = ({
 
           const justResult = justResults[lineIndex];
           const scale = (fontSize * justResult.fontSizeRatio) / FONTSIZE;
-          const lineInfo = quranTextService.getLineInfo(ICON_PAGE, lineIndex);
+          const lineInfo = quranTextService.getLineInfo(
+            ICON_PAGE,
+            lineIndex,
+            fontFamily,
+          );
+          if (stockLayout) {
+            // A family of the stock layout: the line as the pages draw it
+            // (stockLine.ts).
+            const layoutWidth = stockLayoutWidth(contentWidth);
+            const stockParagraph = buildStockParagraph({
+              line: quranTextService.getStockLine(ICON_PAGE, lineIndex),
+              justification: justResult,
+              fontMgr,
+              fontFamily,
+              ...stockLineSetting(lineInfo.lineType, fontSize),
+              color: Skia.Color(textSkColor),
+              layoutWidth,
+            });
+            const xScale = justResult.xScale ?? 1;
+            const x = stockLineX(
+              contentWidth,
+              layoutWidth,
+              stockParagraph.getLongestLine(),
+              xScale,
+            );
+            return (
+              <Group
+                key={`l-${lineIndex}`}
+                transform={[{translateX: x}, {scaleX: xScale}]}>
+                <Paragraph
+                  paragraph={stockParagraph}
+                  x={0}
+                  y={yPos}
+                  width={layoutWidth}
+                />
+              </Group>
+            );
+          }
           const lineText = quranTextService.getLineText(ICON_PAGE, lineIndex);
           const lineTextInfo = quranTextService.analyzeText(
             ICON_PAGE,

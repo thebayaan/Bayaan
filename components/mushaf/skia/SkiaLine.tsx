@@ -43,6 +43,17 @@ import {
   lineFitKey,
   setLineFit,
 } from '@/services/mushaf/lineFitCache';
+import {usesStockLayout} from '@/services/mushaf/dkStockLayout';
+import {
+  buildStockParagraph,
+  stockFirstWordRange,
+  stockLayoutWidth,
+  stockLineSetting,
+  stockLineX,
+  stockParagraphIndex,
+  stockSourceIndex,
+  type ParagraphHitInfo,
+} from './stockLine';
 // @ai-end
 import {tajweedColors} from '@/constants/tajweedColors';
 import type {MushafArabicTextWeight} from '@/store/mushafSettingsStore';
@@ -85,6 +96,7 @@ interface SkiaLineProps {
     lineIndex: number,
     paragraph: SkParagraph,
     xPos: number,
+    hit?: ParagraphHitInfo, // @ai
   ) => void;
   onParagraphDisposed?: (lineIndex: number) => void;
   backgroundHighlights?: readonly LineHighlight[];
@@ -110,8 +122,14 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
   onParagraphDisposed,
   backgroundHighlights,
 }) => {
+  // @ai A family of the stock layout is drawn as one run (stockLine.ts).
+  const stock = usesStockLayout(fontFamily);
   const paragraphs = useMemo(() => {
-    const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
+    const lineInfo = quranTextService.getLineInfo(
+      pageNumber,
+      lineIndex,
+      fontFamily, // @ai
+    );
     const lineText = quranTextService.getLineText(pageNumber, lineIndex);
     const lineTextInfo = quranTextService.analyzeText(pageNumber, lineIndex);
 
@@ -126,6 +144,52 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     // @ai-end
 
     const color = Skia.Color(textColor);
+    // @ai-start
+    if (stock) {
+      // The stock text, at one size: no space is set at a size of its own and
+      // no fit pass follows. A line narrower than its text is narrowed where
+      // it is drawn (`xScale`); a basmala is the font's own form of it, set
+      // smaller.
+      const stockLine = quranTextService.getStockLine(pageNumber, lineIndex);
+      const setting = stockLineSetting(lineInfo.lineType, fontSize);
+      const strokeWidth = getArabicTextWeightStrokeWidth(
+        arabicTextWeight,
+        setting.fontSize,
+      );
+      const colorAt = (sourceIndex: number) => {
+        const customColor = charToColor?.get(sourceIndex);
+        if (customColor) return Skia.Color(customColor);
+        const tajweedRule = charToRule?.get(sourceIndex);
+        return tajweedRule && tajweedColors[tajweedRule]
+          ? Skia.Color(tajweedColors[tajweedRule])
+          : undefined;
+      };
+      const build = (stroke: number) =>
+        buildStockParagraph({
+          line: stockLine,
+          justification: lineJust,
+          fontMgr,
+          fontFamily,
+          ...setting,
+          color,
+          colorAt,
+          strokeWidth: stroke,
+          layoutWidth: stockLayoutWidth(pageWidth),
+        });
+      return {
+        paragraph: build(0),
+        strokeParagraph: strokeWidth > 0 ? build(strokeWidth) : null,
+        stock: {
+          line: stockLine,
+          hit: {
+            xScale: lineJust.xScale ?? 1,
+            charIndexOf: (paragraphIndex: number) =>
+              stockSourceIndex(stockLine, paragraphIndex),
+          },
+        },
+      };
+    }
+    // @ai-end
     const effectiveFontSize = lineJust.fontSizeRatio * fontSize; // @ai
 
     const textStyle: SkTextStyle = {
@@ -294,6 +358,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
       paragraph,
       strokeParagraph:
         strokeWidth > 0 ? buildParagraph(true, wordSize, spaceExtra) : null,
+      stock: null,
     };
     // @ai-end
     // textIdentity: the line text (read from quranTextService) follows the
@@ -313,10 +378,16 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     fontFamily,
     arabicTextWeight,
     textIdentity, // @ai
+    stock, // @ai
   ]);
 
   const paragraph = paragraphs?.paragraph;
   const strokeParagraph = paragraphs?.strokeParagraph;
+  // @ai-start
+  const stockLine = paragraphs?.stock?.line ?? null;
+  const hit = paragraphs?.stock?.hit;
+  const xScale = hit?.xScale ?? 1;
+  // @ai-end
 
   // SkParagraph holds native memory that JS GC does not reclaim. Dispose the
   // previous paragraphs when the memo recomputes (and on unmount). The cleanup
@@ -347,12 +418,23 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     };
   }, [paragraphs, lineIndex, onParagraphDisposed]);
 
-  const lineInfo = quranTextService.getLineInfo(pageNumber, lineIndex);
-  const maxWidth = pageWidth * 2;
+  const lineInfo = quranTextService.getLineInfo(
+    pageNumber,
+    lineIndex,
+    fontFamily, // @ai
+  );
+  // @ai A stock line is laid out in a whole width (stockLayoutWidth).
+  const maxWidth = stockLine ? stockLayoutWidth(pageWidth) : pageWidth * 2;
   const currLineWidth = paragraph?.getLongestLine() ?? 0;
 
   let xPos: number;
-  if (
+  // @ai-start
+  if (stockLine) {
+    // A stock line sits in the middle of the page, drawn narrowed by `xScale`
+    // from `xPos`.
+    xPos = stockLineX(pageWidth, maxWidth, currLineWidth, xScale);
+  } else if (
+    // @ai-end
     lineInfo.lineType === 1 ||
     (lineInfo.lineType === 2 && pageNumber !== 1 && pageNumber !== 2) ||
     isNaturalWidthLine(lineInfo) // @ai
@@ -368,15 +450,18 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
 
   useEffect(() => {
     if (paragraph && onParagraphReady) {
-      onParagraphReady(lineIndex, paragraph, xPos);
+      onParagraphReady(lineIndex, paragraph, xPos, hit); // @ai
     }
-  }, [paragraph, lineIndex, xPos, onParagraphReady]);
+  }, [paragraph, lineIndex, xPos, hit, onParagraphReady]); // @ai
 
   // Vertically center basmallah within its slot (top-aligned for all other lines)
   let adjustedYPos = yPos;
   if (
     lineHeight &&
     lineInfo.lineType === 2 &&
+    // @ai A stock line's basmala keeps the text's line box, so it stands on
+    // the baseline of a line of text in its place (stockLineSetting).
+    !stockLine &&
     pageNumber !== 1 &&
     pageNumber !== 2
   ) {
@@ -410,17 +495,34 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     // space's rect spans its larger size's ascent and descent, so every rect
     // is clamped to this band; without one, a highlight is clamped to its own
     // shortest rect (a word's, never taller than a space's).
+    // A stock line's paragraph holds its stock text after an override
+    // character, and is drawn narrowed by `xScale`: a highlight's range is
+    // taken in the paragraph's indexes, and its rects are narrowed like the
+    // drawn line (they stay relative to `xPos`).
+    const paragraphIndex = (charIndex: number) =>
+      stockLine ? stockParagraphIndex(stockLine, charIndex) : charIndex;
+    const rectsOf = (start: number, end: number) => {
+      const lineRects = paragraph.getRectsForRange(start, end);
+      return xScale === 1
+        ? lineRects
+        : lineRects.map(rect => ({
+            x: rect.x * xScale,
+            y: rect.y,
+            width: rect.width * xScale,
+            height: rect.height,
+          }));
+    };
     const firstWord = quranTextService.analyzeText(pageNumber, lineIndex)
       .wordInfos[0];
+    const firstWordRange = stockLine
+      ? stockFirstWordRange(stockLine)
+      : firstWord
+        ? ([firstWord.startIndex, firstWord.endIndex + 1] as const)
+        : null;
     let band: LineBand | null = null;
-    if (firstWord) {
+    if (firstWordRange) {
       try {
-        band = rectsBand(
-          paragraph.getRectsForRange(
-            firstWord.startIndex,
-            firstWord.endIndex + 1,
-          ),
-        );
+        band = rectsBand(rectsOf(firstWordRange[0], firstWordRange[1]));
       } catch {
         band = null;
       }
@@ -429,7 +531,12 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
 
     for (const hl of backgroundHighlights) {
       try {
-        const skRects = paragraph.getRectsForRange(hl.start, hl.end + 1);
+        // @ai-start
+        const skRects = rectsOf(
+          paragraphIndex(hl.start),
+          paragraphIndex(hl.end) + 1,
+        );
+        // @ai-end
         // @ai-start
         // Clamp each rect to the band, then merge the ones that touch so the
         // highlight draws as one band per run of words, not one rounded rect
@@ -454,7 +561,7 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
           const start = Math.max(...clamped.map(r => r.x + r.width));
           const [space] =
             hl.start > 0
-              ? paragraph.getRectsForRange(hl.start - 1, hl.start)
+              ? rectsOf(paragraphIndex(hl.start) - 1, paragraphIndex(hl.start))
               : [];
           rects.push({
             x: space
@@ -487,9 +594,24 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
     adjustedYPos,
     lineHeight,
     fontSize,
+    stockLine,
+    xScale,
   ]); // @ai
 
   if (!paragraph) return null;
+
+  // @ai-start
+  // A line narrowed sideways is drawn through a transform from `xPos`; every
+  // other line is drawn at `xPos` as it is.
+  const drawParagraph = (drawn: SkParagraph) =>
+    xScale === 1 ? (
+      <Paragraph paragraph={drawn} x={xPos} y={adjustedYPos} width={maxWidth} />
+    ) : (
+      <Group transform={[{translateX: xPos}, {scaleX: xScale}]}>
+        <Paragraph paragraph={drawn} x={0} y={adjustedYPos} width={maxWidth} />
+      </Group>
+    );
+  // @ai-end
 
   if (bgRects) {
     const dotWidth = Math.max(1.5, fontSize * 0.07);
@@ -508,20 +630,8 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
             />
           ),
         )}
-        {strokeParagraph && (
-          <Paragraph
-            paragraph={strokeParagraph}
-            x={xPos}
-            y={adjustedYPos}
-            width={maxWidth}
-          />
-        )}
-        <Paragraph
-          paragraph={paragraph}
-          x={xPos}
-          y={adjustedYPos}
-          width={maxWidth}
-        />
+        {strokeParagraph && drawParagraph(strokeParagraph) /* @ai */}
+        {drawParagraph(paragraph) /* @ai */}
         {bgRects.map((rect, i) => {
           if (rect.style === 'caret') {
             // A small caret on the bottom of the words' band, in the gap.
@@ -563,20 +673,8 @@ const SkiaLine: React.FC<SkiaLineProps> = ({
 
   return (
     <Group>
-      {strokeParagraph && (
-        <Paragraph
-          paragraph={strokeParagraph}
-          x={xPos}
-          y={adjustedYPos}
-          width={maxWidth}
-        />
-      )}
-      <Paragraph
-        paragraph={paragraph}
-        x={xPos}
-        y={adjustedYPos}
-        width={maxWidth}
-      />
+      {strokeParagraph && drawParagraph(strokeParagraph) /* @ai */}
+      {drawParagraph(paragraph) /* @ai */}
     </Group>
   );
 };
