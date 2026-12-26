@@ -11,7 +11,8 @@ import java.io.File
  * Threading model: snapshot, nowPlaying, connection, jsReady, pending, emit,
  * owner and the listener lists are read and written on the main looper only.
  * Entry points called from other threads (the Expo module on the JS thread)
- * post to main. File IO and JSON parsing happen on the caller's thread.
+ * post to main. File IO and JSON parsing happen on the caller's thread, except the first
+ * read of the persisted snapshot (init), which has its own thread.
  *
  * The emitter is owned by one module instance (owner token). A late
  * unregister from an old instance after a reload cannot clear the new
@@ -48,27 +49,41 @@ object CarBridge {
   private val pending = mutableListOf<Pair<String, Map<String, Any>>>()
   private var waitingSinceMs: Long? = null
   private val graceCheck = Runnable { checkGrace() }
+  private val firstLoad = CarFirstLoad()
 
   private fun onMain(block: () -> Unit) {
     if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
   }
 
+  /**
+   * Starts the first read of the persisted snapshot on its own thread. The library service
+   * calls this in onCreate, and Android limits the time of a service start: the read and the
+   * parse of a full reciter list take 100 ms and more on the main thread of a mid-range phone.
+   */
   @Synchronized
   fun init(context: Context) {
     if (file != null) return
     CarLog.enabled = (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
     val f = File(context.filesDir, "bayaan-car/snapshot.json")
     file = f
-    if (!f.exists()) return
-    val parsed = runCatching { CarSnapshot.parse(f.readText()) }.getOrNull() ?: return
-    onMain {
-      // A snapshot written by JS in the meantime is newer; keep it.
-      if (snapshot == null) {
-        snapshot = parsed
-        onSnapshotChanged.forEach { it() }
+    Thread({
+      val parsed = if (f.exists()) runCatching { CarSnapshot.parse(f.readText()) }.getOrNull() else null
+      main.post {
+        // A snapshot written by JS in the meantime is newer; keep it.
+        if (parsed != null && snapshot == null) {
+          snapshot = parsed
+          onSnapshotChanged.forEach { it() }
+        }
+        firstLoad.finish()
       }
-    }
+    }, "bayaan-car-snapshot").start()
   }
+
+  /**
+   * Runs [block] on main when the first read is over, with or without a snapshot. A browse
+   * request in the first moments of a cold start waits here instead of showing "open the app".
+   */
+  fun whenFirstLoadDone(block: () -> Unit) = onMain { firstLoad.whenDone(block) }
 
   /**
    * Reads and parses the persisted snapshot on the calling thread (for binder threads such
