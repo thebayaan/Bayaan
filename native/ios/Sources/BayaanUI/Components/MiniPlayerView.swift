@@ -220,9 +220,12 @@ public struct MiniPlayerView: View {
     private var tapRescue: some View {
         #if os(iOS)
         if hostedInBottomAccessory, Self.rescuesTaps {
-            MiniPlayerTapRescue { fromLeading, width in
-                Self.isOnPlayButton(fromLeading: fromLeading, width: width) ? playbackToggle() : onTapExpand
-            }
+            MiniPlayerTapRescue(
+                actionOfTap: { fromLeading, width in
+                    Self.isOnPlayButton(fromLeading: fromLeading, width: width) ? playbackToggle() : onTapExpand
+                },
+                onSwipeUp: onTapExpand
+            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
