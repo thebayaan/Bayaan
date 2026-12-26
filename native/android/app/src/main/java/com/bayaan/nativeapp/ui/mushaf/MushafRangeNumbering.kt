@@ -6,11 +6,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
+import com.bayaan.nativeapp.core.toFfi
 import kotlinx.coroutines.CancellationException
 
 /** A verse of a rewayah other than Hafs: its own number and the Hafs verses it covers. */
@@ -61,6 +63,36 @@ internal class RangeNumbering(
             hafs
         } else {
             unitsBySurah[hafs.surah]?.lastOrNull { it.hafsFirst <= hafs }?.key
+        }
+
+    /**
+     * The verses that hold the Hafs verses [hafs] of one surah. Some begin or end inside a Hafs verse, so those that
+     * begin and end where the range does come first. One Hafs verse opens on one verse: [recited] when it is among them.
+     */
+    fun rangeHolding(hafs: Pair<VerseKey, VerseKey>, recited: VerseKey? = null): Pair<VerseKey, VerseKey> {
+        val units = unitsBySurah?.get(hafs.first.surah)?.takeIf { it.isNotEmpty() } ?: return hafs
+        val holding = units.filter { it.hafsLast >= hafs.first && it.hafsFirst <= hafs.second }
+            .ifEmpty { listOf(units.firstOrNull { it.hafsLast >= hafs.first } ?: units.last()) }
+        val exact = holding.filter { it.hafsFirst == hafs.first && it.hafsLast == hafs.second }
+        val first = holding.firstOrNull { it.hafsFirst == hafs.first } ?: holding.first()
+        if (hafs.first == hafs.second) {
+            val one = exact.ifEmpty { holding }.firstOrNull { it.key == recited } ?: exact.firstOrNull() ?: first
+            return one.key to one.key
+        }
+        val last = holding.lastOrNull { it.key >= first.key && it.hafsLast == hafs.second } ?: holding.last()
+        return first.key to last.key
+    }
+
+    /** [verse] of [rewayah] as the player takes it; null while the pickers count Hafs verses. */
+    fun audioUnit(rewayah: RewayahId, verse: VerseKey): FfiAudioUnitTarget? =
+        unitsBySurah?.get(verse.surah)?.firstOrNull { it.key == verse }?.let {
+            FfiAudioUnitTarget(
+                rewayah = rewayah.toFfi(),
+                surah = verse.surah.toUShort(),
+                ayah = verse.ayah.toUShort(),
+                hafsFirstAyah = it.hafsFirst.ayah.toUShort(),
+                hafsLastAyah = it.hafsLast.ayah.toUShort(),
+            )
         }
 
     /** The Hafs verses that [start]..[end] cover, or null when either is not a verse here. */

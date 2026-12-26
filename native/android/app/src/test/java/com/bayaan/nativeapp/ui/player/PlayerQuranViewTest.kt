@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -37,11 +39,19 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import com.bayaan.core.ffi.FfiAudioChannel
+import com.bayaan.core.ffi.FfiAudioEffect
 import com.bayaan.core.ffi.FfiMappedAyahTiming
 import com.bayaan.core.ffi.FfiMushafPlaybackSnapshot
+import com.bayaan.core.ffi.FfiRawAyahTiming
+import com.bayaan.core.ffi.FfiRepeatStudioRequest
 import com.bayaan.core.ffi.FfiTimingNumberingMode
+import com.bayaan.core.ffi.FfiUnifiedAudioEffect
+import com.bayaan.core.ffi.FfiVerseUnit
+import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.PlayerActions
 import com.bayaan.nativeapp.core.PlayerUiState
+import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.StagedRustSession
 import com.bayaan.nativeapp.core.StagedRustTestHarness
@@ -61,6 +71,9 @@ import com.bayaan.nativeapp.ui.components.LocalBayaanRepository
 import com.bayaan.nativeapp.ui.mushaf.EngineUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.MushafUnitMarksSource
 import com.bayaan.nativeapp.ui.mushaf.QuranInk
+import com.bayaan.nativeapp.ui.mushaf.RepeatedUnits
+import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
+import com.bayaan.nativeapp.ui.player.sheets.RepeatStudioSheet
 import com.bayaan.nativeapp.ui.theme.BayaanTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -365,6 +378,182 @@ class PlayerQuranViewTest {
         composeRule.onNodeWithText(note).assertDoesNotExist()
         composeRule.runOnIdle { actions[1].action() }
         composeRule.onNodeWithText(note).assertExists()
+    }
+    // @ai-end
+
+    // @ai-start
+    private fun openRepeat(
+        session: StagedRustSession,
+        rewayah: RewayahId,
+        currentAyah: Int = 1,
+        recited: VerseKey? = null,
+        seed: RepeatSeed? = null,
+        running: RepeatStudioUiState = RepeatStudioUiState(),
+        repository: BayaanRepository = session.repository,
+    ): () -> FfiRepeatStudioRequest {
+        var request: FfiRepeatStudioRequest? = null
+        composeRule.setContent {
+            Shell(session) {
+                CompositionLocalProvider(LocalBayaanRepository provides repository) {
+                    RepeatStudioSheet(
+                        surahId = 2,
+                        currentAyah = currentAyah,
+                        currentRate = 1f,
+                        repeatStudio = running,
+                        activeSource = AudioSourceKind.MAIN,
+                        rewayatId = "recording",
+                        mushafRewayah = RewayahId.HAFS,
+                        onStart = { it, _ -> request = it },
+                        onStop = {},
+                        onDismiss = {},
+                        seed = seed,
+                        rewayah = rewayah,
+                        recitedVerse = recited,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        return {
+            composeRule.onNodeWithText("Start").performClick()
+            composeRule.waitForIdle()
+            requireNotNull(request)
+        }
+    }
+
+    private fun step(name: String, row: Int) {
+        composeRule.onAllNodesWithContentDescription(name)[row].performClick()
+        composeRule.waitForIdle()
+    }
+
+    private fun FfiRepeatStudioRequest.ends() = listOf(
+        fromAyah.toInt(), toAyah.toInt(), rangeStartUnit?.ayah?.toInt(), rangeEndUnit?.ayah?.toInt(),
+    )
+
+    @Test
+    fun repeatNamesTheVersesOfWarshAsTheTextDoes() = withSession { session ->
+        // Warsh 2:1 is Hafs 1 and 2, so its second verse is Hafs 3.
+        val start = openRepeat(session, RewayahId.WARSH, seed = RepeatSeed(3, 3, VerseKey(2, 2)))
+        composeRule.onNodeWithText("Al-Baqarah 2:2").assertExists()
+        step("Previous", row = 0)
+        composeRule.onNodeWithText("Al-Baqarah 2:1-2").assertExists()
+        val request = start()
+        assertEquals(listOf(1, 3, 1, 2), request.ends())
+        assertEquals(FfiRewayahId.WARSH, request.rangeStartUnit?.rewayah)
+    }
+
+    @Test
+    fun repeatInWarshEndsAtItsLastVerse() = withSession { session ->
+        openRepeat(session, RewayahId.WARSH, currentAyah = 285)
+        composeRule.onNodeWithText("Al-Baqarah 2:284").assertExists()
+        step("Next", row = 1)
+        composeRule.onNodeWithText("Al-Baqarah 2:284-285").assertExists()
+        composeRule.onAllNodesWithContentDescription("Next")[1].assertIsNotEnabled()
+    }
+
+    @Test
+    fun aRepeatInWarshStartsAtTheVerseNamedAndReopensOnIt() = withSession { session ->
+        // Warsh 253 and 254 are the two parts of Hafs 255.
+        val request = openRepeat(session, RewayahId.WARSH, currentAyah = 255, recited = VerseKey(2, 254))()
+        assertEquals(listOf(255, 255, 254, 254), request.ends())
+        assertEquals(
+            "a running repeat is remembered as it was chosen",
+            RewayahId.WARSH to ("2:254" to "2:254"),
+            RepeatedUnits.of(session.repository, VerseKey(2, 255), VerseKey(2, 255)),
+        )
+
+        // The recording's verses follow each other every second, so 254 begins after 253 of them.
+        val timings = (1..285).map {
+            FfiRawAyahTiming(2u, it.toUShort(), ((it - 1) * 1_000L).toULong(), (it * 1_000L).toULong(), 1_000uL)
+        }
+        val seeks = runBlocking {
+            session.repository.audioRepeatStudioStart(
+                request.copy(rawTimings = timings, reciterRewayahName = "Warsh A'n Nafi'"),
+            ).effects
+        }.filterIsInstance<FfiUnifiedAudioEffect.Coordinator>().map { it.effect }.filterIsInstance<FfiAudioEffect.SeekToMs>()
+        assertEquals(listOf(253_000uL), seeks.map { it.positionMs })
+    }
+
+    @Test
+    fun aRunningRepeatInWarshReopensOnTheVersesItWasStartedWith() = withSession { session ->
+        val hafs = VerseKey(2, 255) to VerseKey(2, 256)
+        RepeatedUnits.keep(session.repository, RepeatedUnits(RewayahId.WARSH, "2:254" to "2:255", hafs.first, hafs.second))
+        openRepeat(
+            session,
+            RewayahId.WARSH,
+            currentAyah = 256,
+            running = RepeatStudioUiState(isActive = true, surah = 2, fromAyah = 255, toAyah = 256),
+        )
+        composeRule.onNodeWithText("Al-Baqarah 2:254-255").assertExists()
+    }
+
+    /** A Mushaf session of Warsh in al-Baqarah at its own verse 254, which is in Hafs 255. */
+    private fun openPlayerRepeat(session: StagedRustSession, playing: FfiMushafPlaybackSnapshot) {
+        val recording = runBlocking { session.repository.getReciters() }
+            .firstNotNullOf { reciter -> reciter.rewayat.firstOrNull { it.rewayahId == RewayahId.WARSH }?.let { reciter.id to it.id } }
+        val track = AudioTrack(
+            id = "warsh:2", source = AudioSourceKind.MUSHAF, title = "Al-Baqarah", subtitle = "", artist = "Reciter",
+            url = "https://example.com/2.mp3", durationMs = 600_000L, surah = 2, reciterId = recording.first, rewayahId = recording.second,
+        )
+        composeRule.setContent {
+            Shell(session) {
+                FullPlayerSheet(
+                    state = PlayerUiState(
+                        activeSource = AudioSourceKind.MUSHAF,
+                        activeChannel = FfiAudioChannel.MUSHAF,
+                        currentTrack = track,
+                        queue = listOf(track),
+                        queueIndex = 0,
+                        activeVerseKey = VerseKey(2, 255),
+                        timingNumberingMode = FfiTimingNumberingMode.RIWAYAH,
+                        isFollowAlongAvailable = true,
+                        mushafState = playing,
+                    ),
+                    actions = PlayerActions(),
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Repeat").performTouchInput { longClick() }
+        composeRule.waitForIdle()
+    }
+
+    private val atWarsh254 = mushafAt(ayah = 254, hafsKeys = listOf("2:255")).copy(currentSurah = 2u)
+
+    @Test
+    fun theFullPlayerOpensRepeatOnTheWarshVerseRecited() = withSession { session ->
+        openPlayerRepeat(session, atWarsh254)
+        composeRule.onNodeWithText("Al-Baqarah 2:254").assertExists()
+    }
+
+    @Test
+    fun aMushafRangeFromTheSurahBeforeShowsItsPartInThisSurah() = withSession { session ->
+        openPlayerRepeat(
+            session,
+            atWarsh254.copy(rangeStartSurah = 1u, rangeStartAyah = 5u, rangeEndSurah = 2u, rangeEndAyah = 256u),
+        )
+        // Hafs 256 is Warsh 255.
+        composeRule.onNodeWithText("Al-Baqarah 2:1-255").assertExists()
+    }
+
+    @Test
+    fun repeatInHafsKeepsItsNumbers() = withSession { session ->
+        val start = openRepeat(session, RewayahId.HAFS, currentAyah = 285)
+        step("Next", row = 1)
+        composeRule.onNodeWithText("Al-Baqarah 2:285-286").assertExists()
+        composeRule.onAllNodesWithContentDescription("Next")[1].assertIsNotEnabled()
+        assertEquals(listOf(285, 286, null, null), start().ends())
+    }
+
+    @Test
+    fun repeatSaysThatItCountsInHafsWhenTheVersesCannotBeRead() = withSession { session ->
+        val unreadable = object : BayaanRepository by session.repository {
+            override suspend fun rewayahVerseUnitsForSurah(rewayah: RewayahId, surah: Int): List<FfiVerseUnit> = error("unreadable")
+        }
+        val start = openRepeat(session, RewayahId.WARSH, seed = RepeatSeed(3, 3, VerseKey(2, 2)), repository = unreadable)
+        composeRule.onNodeWithText("Al-Baqarah 2:3 (Hafs)").assertExists()
+        assertEquals(listOf(3, 3, null, null), start().ends())
     }
     // @ai-end
 

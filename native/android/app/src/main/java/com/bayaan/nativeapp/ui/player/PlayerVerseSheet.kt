@@ -6,7 +6,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.PlayerActions
@@ -16,6 +15,7 @@ import com.bayaan.nativeapp.core.model.UserPreferences
 import com.bayaan.nativeapp.core.model.VerseHighlight
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.ui.mushaf.MushafSearchFlash
+import com.bayaan.nativeapp.ui.mushaf.unitVerseKeyOrNull
 import com.bayaan.nativeapp.ui.player.sheets.RepeatSeed
 import com.bayaan.nativeapp.ui.study.VerseSheetScreen
 import com.bayaan.nativeapp.ui.verse.VerseActionsSheet
@@ -55,9 +55,6 @@ internal fun PlayerVerseSheet(
                 repository.getPageForVerse(sheetVerse, prefs.mushafScript)
             }.getOrDefault(surahMeta?.startPage ?: 1)
         }
-        val selectedUnit by produceState<FfiAudioUnitTarget?>(null, selected, sheetRewayah, repository) {
-            value = repository.audioUnitOf(sheetRewayah, selected.unitKeys.singleOrNull())
-        }
         VerseActionsSheet(
             verseKey = sheetVerse,
             pageNumber = pageNumber,
@@ -90,7 +87,9 @@ internal fun PlayerVerseSheet(
                 verseSelection = null
                 if (isOfPlayingSurah(selected)) {
                     val verses = selected.hafsKeys.takeIf { repeatKey in it } ?: listOf(repeatKey)
-                    onRepeat(RepeatSeed(verses.first().ayah, verses.last().ayah, selectedUnit))
+                    onRepeat(
+                        RepeatSeed(verses.first().ayah, verses.last().ayah, unitVerseKeyOrNull(selected.unitKeys.singleOrNull().orEmpty())),
+                    )
                 }
             },
             onOpenContentSettings = shell.openContentSettings?.let { open ->
