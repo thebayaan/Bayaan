@@ -51,6 +51,7 @@ import {
 import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 // @ai-end
+import {confirmDestructive} from '@/utils/confirmDestructive';
 
 const CUSTOM_RECITER_FIELDS = [
   {get: (reciter: {name: string}) => reciter.name, weight: 1},
@@ -347,12 +348,24 @@ export const OrganizeRecitationSheet = (
     recordingType,
   ]);
 
-  const handleDelete = useCallback(async () => {
+  const handleDelete = useCallback(() => {
     if (!recitation) return;
     Keyboard.dismiss();
-    await deleteRecitation(recitation.id);
-    await hideSheet('organize-recitation');
-  }, [recitation, deleteRecitation]);
+    // Deleting removes the audio file for good, so ask first.
+    confirmDestructive({
+      title: t('uploads.deleteTitle'),
+      // Named as the sheet's own header names it.
+      message: t('uploads.deleteMessage', {
+        title: recitation.originalFilename,
+      }),
+      confirmText: t('common:actions.delete'),
+      cancelText: t('common:actions.cancel'),
+      onConfirm: async () => {
+        await deleteRecitation(recitation.id);
+        await hideSheet('organize-recitation');
+      },
+    });
+  }, [recitation, deleteRecitation, t]);
 
   const handleClose = useCallback(() => {
     Keyboard.dismiss();
