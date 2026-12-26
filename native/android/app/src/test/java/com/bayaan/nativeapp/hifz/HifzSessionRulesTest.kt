@@ -374,7 +374,7 @@ class HifzSessionRulesTest {
     fun aFailedDownloadIsReported() = sessionTest {
         val controller = controller(
             paths = { null },
-            modelDownload = { flowOf(RecitationDownloadState.Failed) },
+            modelDownload = { flowOf(RecitationDownloadState.Failed()) }, // @ai
         )
         controller.startRecitation(allowDownload = true)
         runCurrent()

@@ -66,7 +66,7 @@ internal fun rememberRustSleepTimerPresets(): Pair<List<Int>, Boolean> {
  * - Anchored directly to the Speed button trigger (`PopupProperties(clippingEnabled = false)` so
  *   edge-to-edge bottom popups never clip).
  * - Populates speed options from Rust `audioPlaybackSpeedPresets()`.
- * - Displays trailing `'✓'` checkmark on the active choice in default Blue (`#2196F3`) accent.
+ * - Displays trailing `'✓'` checkmark on the active choice, in the text colour as RN's native menu does.
  */
 @Composable
 fun PlaybackSpeedMenu(
@@ -79,7 +79,6 @@ fun PlaybackSpeedMenu(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val speeds = rememberRustSpeedPresets()
     var expanded by remember { mutableStateOf(false) }
 
@@ -104,7 +103,7 @@ fun PlaybackSpeedMenu(
                         Text(
                             text = label,
                             style = type.style(14f, if (isSelected) FontWeight.Bold else FontWeight.Medium),
-                            color = if (isSelected) activeAccent else colors.text,
+                            color = colors.text, // @ai
                         )
                     },
                     trailingIcon = if (isSelected) {
@@ -112,7 +111,7 @@ fun PlaybackSpeedMenu(
                             Text(
                                 text = "\u2713",
                                 style = type.style(15f, FontWeight.Bold),
-                                color = activeAccent,
+                                color = colors.text, // @ai
                             )
                         }
                     } else {
@@ -150,7 +149,6 @@ fun SleepTimerMenu(
     val colors = Bayaan.colors
     val type = Bayaan.type
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val (presetMinutes, _) = rememberRustSleepTimerPresets()
     var expanded by remember { mutableStateOf(false) }
 
@@ -204,7 +202,7 @@ fun SleepTimerMenu(
                         Text(
                             text = statusLabel,
                             style = type.style(12.5f, FontWeight.SemiBold),
-                            color = activeAccent,
+                            color = colors.textSecondary, // @ai
                         )
                     },
                     enabled = false,
@@ -226,7 +224,7 @@ fun SleepTimerMenu(
                         Text(
                             text = label,
                             style = type.style(14f, if (isSelected) FontWeight.Bold else FontWeight.Medium),
-                            color = if (isSelected) activeAccent else colors.text,
+                            color = colors.text, // @ai
                         )
                     },
                     trailingIcon = if (isSelected) {
@@ -234,7 +232,7 @@ fun SleepTimerMenu(
                             Text(
                                 text = "\u2713",
                                 style = type.style(15f, FontWeight.Bold),
-                                color = activeAccent,
+                                color = colors.text, // @ai
                             )
                         }
                     } else {

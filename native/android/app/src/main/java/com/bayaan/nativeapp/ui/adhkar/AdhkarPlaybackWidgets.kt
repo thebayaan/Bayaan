@@ -54,6 +54,7 @@ import com.bayaan.nativeapp.ui.components.PlayingBars
 import com.bayaan.nativeapp.ui.components.icons.BayaanIcon
 import com.bayaan.nativeapp.ui.components.icons.BayaanIconImage
 import com.bayaan.nativeapp.ui.theme.Bayaan
+import com.bayaan.nativeapp.ui.theme.BayaanDimens // @ai
 import java.io.File
 
 // ── 3. Active Adhkar Session Player Pill (`AdhkarSessionPlayer.tsx`) ──────────
@@ -107,10 +108,10 @@ fun AdhkarSessionPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .shadow(elevation = 6.dp, shape = RoundedCornerShape(100.dp), clip = false)
+            .shadow(elevation = BayaanDimens.PillElevation, shape = RoundedCornerShape(100.dp), clip = false) // @ai
             .testTag("adhkar_session_player"),
         shape = RoundedCornerShape(100.dp),
-        color = colors.pillSurface,
+        color = colors.card, // @ai
         border = BorderStroke(1.dp, colors.text(0.10f)),
     ) {
         Row(
