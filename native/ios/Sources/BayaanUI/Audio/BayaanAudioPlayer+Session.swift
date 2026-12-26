@@ -110,9 +110,7 @@ extension BayaanAudioPlayer {
     /// Main saves no snapshot while another source plays or nothing does, and the next launch must not
     /// bring back a speed or repeat mode that was changed meanwhile.
     private func updatePersistedSession(rate: Float? = nil, repeatMode: RepeatMode? = nil) {
-        guard let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey),
-              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
-        else { return }
+        guard let session = savedMainSession() else { return }
         savePersistedSession(PersistedMainPlayerSession(
             tracks: session.tracks,
             currentIndex: session.currentIndex,
@@ -228,8 +226,11 @@ extension BayaanAudioPlayer {
         // Ensure all previously queued async history/session writes finish before clearing keys.
         historyPersistQueue.sync {}
 
-        sessionPersistenceDefaults.removeObject(forKey: sessionPersistenceKey)
-        _ = try? engine.deletePreference(key: sessionPersistenceKey)
+        lastFullSession = nil
+        for key in [sessionPersistenceKey, placePersistenceKey] {
+            sessionPersistenceDefaults.removeObject(forKey: key)
+            _ = try? engine.deletePreference(key: key)
+        }
         // Otherwise the next launch would restore the queue and repeat mode of the RN app.
         _ = try? engine.deletePreference(key: "player-store")
 
@@ -370,7 +371,7 @@ extension BayaanAudioPlayer {
         if let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey)
             ?? savedPreference.map({ Data($0.utf8) })
         {
-            savedSession = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)
+            savedSession = (try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data)).map(atSavedPlace)
         } else {
             savedSession = sessionFromRNPlayer()
         }
@@ -624,7 +625,7 @@ extension BayaanAudioPlayer {
             repeatModeRaw: currentRepeatMode.rawValue,
             updatedAtMs: Int64(Date().timeIntervalSince1970 * 1000)
         )
-        savePersistedSession(session)
+        if !savePlaceOnly(of: session) { savePersistedSession(session) }
     }
 
     /// The queue is saved on every change, whichever audio is playing (`playerStore.ts` `partialize`).
@@ -639,8 +640,7 @@ extension BayaanAudioPlayer {
               queue.tracks.indices.contains(Int(queue.currentIndex))
         else { return }
         let current = queue.tracks[Int(queue.currentIndex)]
-        let saved = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey)
-            .flatMap { try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: $0) }
+        let saved = savedMainSession()
         let savedCurrent = saved.flatMap { session in
             session.tracks.indices.contains(Int(session.currentIndex)) ? session.tracks[Int(session.currentIndex)] : nil
         }
@@ -656,25 +656,87 @@ extension BayaanAudioPlayer {
         ))
     }
 
+    private var placePersistenceKey: String { sessionPersistenceKey + ".place" }
+
+    /// The whole queue. A place saved for an earlier write no longer fits it, even if the app ends before the
+    /// place is removed.
     private func savePersistedSession(_ session: PersistedMainPlayerSession) {
+        var session = session
+        let writeId = UUID().uuidString
+        session.writeId = writeId
         guard let data = try? JSONEncoder().encode(session) else { return }
-        sessionPersistenceDefaults.set(data, forKey: sessionPersistenceKey)
-        if sessionPersistenceDefaults === UserDefaults.standard,
-           let jsonString = String(data: data, encoding: .utf8)
-        {
-            let engineRef = engine
-            let key = sessionPersistenceKey
-            let nowMs = session.updatedAtMs
-            historyPersistQueue.async {
-                try? engineRef.setPreference(key: key, value: jsonString, updatedAtMs: nowMs)
-            }
+        store(data, forKey: sessionPersistenceKey, updatedAtMs: session.updatedAtMs)
+        sessionPersistenceDefaults.removeObject(forKey: placePersistenceKey)
+        lastFullSession = (writeId, session.tracks, session.playbackRate, session.repeatModeRaw)
+    }
+
+    /// Saves only the place while the queue, speed and repeat mode are those of the last full write.
+    private func savePlaceOnly(of session: PersistedMainPlayerSession) -> Bool {
+        let index = Int(session.currentIndex)
+        guard let last = lastFullSession,
+              last.playbackRate == session.playbackRate,
+              last.repeatModeRaw == session.repeatModeRaw,
+              last.tracks == session.tracks,
+              session.tracks.indices.contains(index),
+              // Clear Cache removes the session without asking the player.
+              sessionPersistenceDefaults.object(forKey: sessionPersistenceKey) != nil,
+              let data = try? JSONEncoder().encode(PersistedMainPlace(
+                  writeId: last.writeId,
+                  trackId: session.tracks[index].id,
+                  currentIndex: session.currentIndex,
+                  positionMs: session.positionMs,
+                  durationMs: session.durationMs,
+                  updatedAtMs: session.updatedAtMs
+              ))
+        else { return false }
+        store(data, forKey: placePersistenceKey, updatedAtMs: session.updatedAtMs)
+        return true
+    }
+
+    private func store(_ data: Data, forKey key: String, updatedAtMs: Int64) {
+        sessionPersistenceDefaults.set(data, forKey: key)
+        guard sessionPersistenceDefaults === UserDefaults.standard,
+              let jsonString = String(data: data, encoding: .utf8)
+        else { return }
+        let engineRef = engine
+        historyPersistQueue.async {
+            try? engineRef.setPreference(key: key, value: jsonString, updatedAtMs: updatedAtMs)
         }
+    }
+
+    private func savedMainSession() -> PersistedMainPlayerSession? {
+        sessionPersistenceDefaults.data(forKey: sessionPersistenceKey)
+            .flatMap { try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: $0) }
+            .map(atSavedPlace)
+    }
+
+    /// `session` at the place saved after it, if that place was saved for this very write.
+    private func atSavedPlace(_ session: PersistedMainPlayerSession) -> PersistedMainPlayerSession {
+        let data = sessionPersistenceDefaults.data(forKey: placePersistenceKey)
+            ?? (sessionPersistenceDefaults === UserDefaults.standard
+                ? ((try? engine.getPreference(key: placePersistenceKey)) ?? nil).map { Data($0.utf8) }
+                : nil)
+        guard let data,
+              let place = try? JSONDecoder().decode(PersistedMainPlace.self, from: data),
+              place.writeId == session.writeId,
+              session.tracks.indices.contains(Int(place.currentIndex)),
+              session.tracks[Int(place.currentIndex)].id == place.trackId
+        else { return session }
+        return PersistedMainPlayerSession(
+            tracks: session.tracks,
+            currentIndex: place.currentIndex,
+            positionMs: place.positionMs,
+            durationMs: place.durationMs,
+            playbackRate: session.playbackRate,
+            repeatModeRaw: session.repeatModeRaw,
+            updatedAtMs: place.updatedAtMs,
+            writeId: session.writeId
+        )
     }
 
     func removeFromPersistedSession(where isRemoved: (AudioTrack) -> Bool) {
         guard !isReadOnlyPreview,
-              let data = sessionPersistenceDefaults.data(forKey: sessionPersistenceKey),
-              let session = try? JSONDecoder().decode(PersistedMainPlayerSession.self, from: data),
+              let session = savedMainSession(),
               session.tracks.contains(where: isRemoved)
         else { return }
         let kept = session.tracks.filter { !isRemoved($0) }
@@ -698,7 +760,9 @@ extension BayaanAudioPlayer {
 
     func clearPersistedMainSession() {
         guard !isReadOnlyPreview else { return }
+        lastFullSession = nil
         sessionPersistenceDefaults.removeObject(forKey: sessionPersistenceKey)
+        sessionPersistenceDefaults.removeObject(forKey: placePersistenceKey)
         if sessionPersistenceDefaults === UserDefaults.standard {
             let engineRef = engine
             let key = sessionPersistenceKey

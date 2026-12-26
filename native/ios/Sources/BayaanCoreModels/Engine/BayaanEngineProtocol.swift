@@ -249,6 +249,8 @@ public protocol BayaanEngineProtocol:
     func setAllahNameHighlightEnabled(_ enabled: Bool) throws -> AppSettingsSnapshotModel
     @discardableResult
     func updateAppSettings(_ patch: AppSettingsPatchModel) throws -> AppSettingsSnapshotModel
+    /// Saves only this choice, which `getAppSettings` reads; the other settings stay unsaved.
+    func analyticsSetConsent(_ enabled: Bool) throws
     func defaultReadingAidsForLanguage(_ language: LanguageCode) -> ReadingAidsSettingsModel
     func getReadingAidsForLanguage(_ language: LanguageCode) throws -> ReadingAidsSettingsModel
     @discardableResult
