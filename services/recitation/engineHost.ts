@@ -229,12 +229,14 @@ async function loadV1Engine(
   const {createTilawaV1Engine} =
     require('./v1/engine') as typeof import('./v1/engine');
 
+  // Which release this load is of: an update may switch it meanwhile.
+  const {modelPath} = assets;
   let created: RecitationEngine;
   try {
     // An update that replaces a working verifier has to load the new one too.
     const requireVerifier =
       typeof pendingV1ReleaseReplacesVerifier === 'function' &&
-      (await pendingV1ReleaseReplacesVerifier());
+      (await pendingV1ReleaseReplacesVerifier(modelPath));
     // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
     created = await createTilawaV1Engine(
       requireVerifier ? {...assets, requireVerifier} : assets,
@@ -249,7 +251,7 @@ async function loadV1Engine(
         '[recitation] pending OTA model failed to load; rolling back',
         error,
       );
-      const fallback = await rollbackPendingV1Release();
+      const fallback = await rollbackPendingV1Release(modelPath);
       if (fallback) {
         onRollback?.(error);
         try {
@@ -266,7 +268,7 @@ async function loadV1Engine(
   }
   if (typeof commitPendingV1Release === 'function') {
     // A model that loaded is not undone because noting it down failed.
-    await commitPendingV1Release().catch(error =>
+    await commitPendingV1Release(modelPath).catch(error =>
       console.warn('[recitation] could not commit the model release', error),
     );
   }
@@ -380,10 +382,10 @@ export async function updateRecitationModel(
     loadingKind = null;
   });
   await loading;
+  scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
   if (rollback.cause !== undefined) {
     throw new EngineAcquireError('model_load', rollback.cause);
   }
-  scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
   return {rolledBack: false};
 }
 

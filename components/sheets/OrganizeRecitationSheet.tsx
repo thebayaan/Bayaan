@@ -360,6 +360,7 @@ export const OrganizeRecitationSheet = (
       }),
       confirmText: t('common:actions.delete'),
       cancelText: t('common:actions.cancel'),
+      overModal: true,
       onConfirm: async () => {
         await deleteRecitation(recitation.id);
         await hideSheet('organize-recitation');

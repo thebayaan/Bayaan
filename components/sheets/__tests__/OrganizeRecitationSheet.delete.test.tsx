@@ -106,7 +106,9 @@ it('asks before deleting and only deletes once confirmed', async () => {
   expect(mockDelete).not.toHaveBeenCalled();
   expect(mockHide).not.toHaveBeenCalled();
   expect(mockConfirm).toHaveBeenCalledTimes(1);
-  const {message, onConfirm} = mockConfirm.mock.calls[0][0];
+  const {message, onConfirm, overModal} = mockConfirm.mock.calls[0][0];
+  // The sheet is a modal on iPad, where the root dialog can't show over it.
+  expect(overModal).toBe(true);
   expect(message).toContain('recording.mp3');
 
   await act(async () => {

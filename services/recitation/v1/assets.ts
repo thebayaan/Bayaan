@@ -693,14 +693,29 @@ export async function installOrUpdateV1Assets(
   }
 }
 
+// The `modelPath` the three functions below take is the acoustic file the
+// caller loads. An update can switch the pointer while a take is loading the
+// previous release, and that load says nothing about the new one.
+function isAnotherRelease(
+  pointer: ActiveModelPointer,
+  modelPath: string | undefined,
+): boolean {
+  return (
+    modelPath !== undefined && pointer.active?.acoustic.file.path !== modelPath
+  );
+}
+
 /**
  * Whether a release waiting to load for the first time would replace a working
  * word verifier: its verifier then has to load too.
  */
-export async function pendingV1ReleaseReplacesVerifier(): Promise<boolean> {
+export async function pendingV1ReleaseReplacesVerifier(
+  modelPath?: string,
+): Promise<boolean> {
   const pointer = await readRawPointer();
+  if (!pointer || isAnotherRelease(pointer, modelPath)) return false;
   return Boolean(
-    pointer?.pendingVerification &&
+    pointer.pendingVerification &&
     pointer.active?.verifier &&
     pointer.previous?.verifier &&
     (await isReleaseIntact(pointer.previous)),
@@ -711,9 +726,12 @@ export async function pendingV1ReleaseReplacesVerifier(): Promise<boolean> {
  * Confirms the newly activated release loaded cleanly in ONNX Runtime, clearing
  * `pendingVerification` and reclaiming disk space from the previous release.
  */
-export async function commitPendingV1Release(): Promise<void> {
+export async function commitPendingV1Release(
+  modelPath?: string,
+): Promise<void> {
   const pointer = await readRawPointer();
   if (!pointer || !pointer.pendingVerification) return;
+  if (isAnotherRelease(pointer, modelPath)) return;
   const previous = pointer.previous;
   const loadFailures = {...pointer.loadFailures};
   if (pointer.active) {
@@ -767,9 +785,12 @@ function suspectVersions(
  * go back to and only bundled files, the verified download is kept to try
  * again.
  */
-export async function rollbackPendingV1Release(): Promise<V1AssetPaths | null> {
+export async function rollbackPendingV1Release(
+  modelPath?: string,
+): Promise<V1AssetPaths | null> {
   const pointer = await readRawPointer();
   if (!pointer || !pointer.pendingVerification || !pointer.active) return null;
+  if (isAnotherRelease(pointer, modelPath)) return null;
 
   const failed = pointer.active;
   const restored = (await isReleaseIntact(pointer.previous))

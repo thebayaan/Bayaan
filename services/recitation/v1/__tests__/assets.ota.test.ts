@@ -335,6 +335,23 @@ describe('Cloud OTA asset lifecycle', () => {
     expect(await rollbackPendingV1Release()).toEqual(initial);
   });
 
+  it('ignores a load of the previous release once a new one is in place', async () => {
+    const initial = await installOrUpdateV1Assets(
+      planOf(BUNDLED_RECITATION_MANIFEST),
+    );
+    await commitPendingV1Release();
+    const updated = await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+
+    // A take that read the old paths finishes loading, or fails to.
+    await commitPendingV1Release(initial.modelPath);
+    expect(await rollbackPendingV1Release(initial.modelPath)).toBeNull();
+    expect(await hasPendingV1Release()).toBe(true);
+    expect(vfs.has(initial.modelPath)).toBe(true);
+
+    await commitPendingV1Release(updated.modelPath);
+    expect(await hasPendingV1Release()).toBe(false);
+  });
+
   it('recovers the pointer a kill left between the delete and the move', async () => {
     const paths = await installOrUpdateV1Assets(planOf(makeV51Manifest()));
     await commitPendingV1Release();

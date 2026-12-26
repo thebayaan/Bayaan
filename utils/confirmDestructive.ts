@@ -8,6 +8,11 @@ export interface ConfirmDestructiveOptions {
   confirmText: string;
   cancelText: string;
   onConfirm: () => void | Promise<void>;
+  /**
+   * Asked from inside a sheet that is a React Native modal on iPad: the
+   * dialog mounted at the root can't present over it, so an alert asks.
+   */
+  overModal?: boolean;
 }
 
 export interface PendingConfirmation extends ConfirmDestructiveOptions {
@@ -51,12 +56,14 @@ export function runConfirmed({title, onConfirm}: ConfirmDestructiveOptions) {
  * Elsewhere an alert.
  */
 export function confirmDestructive(options: ConfirmDestructiveOptions): void {
-  const {title, message, confirmText, cancelText} = options;
-  if (Platform.OS === 'ios' && Platform.isPad && listener) {
+  const {title, message, confirmText, cancelText, overModal} = options;
+  const onPad = Platform.OS === 'ios' && Platform.isPad;
+  if (onPad && listener && !overModal) {
     listener({...options, anchor: getRecentTouch()});
     return;
   }
-  if (Platform.OS === 'ios') {
+  // An action sheet on iPad needs an anchor, which over a modal it has none.
+  if (Platform.OS === 'ios' && !(onPad && overModal)) {
     ActionSheetIOS.showActionSheetWithOptions(
       {
         title,
