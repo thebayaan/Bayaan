@@ -82,9 +82,6 @@ class MushafViewModel(
     internal var savedPlaybackRate: Float = initialPlayback.rate
     internal var playbackStartJob: Job? = null
 
-    /** The recording was changed while paused: the next Play starts the new one instead of resuming. */
-    internal var restartOnResume = false
-
     /** The first and last verse of the running range in the numbering of the rewayah it was chosen in. */
     internal val repeatedUnitKeys: Pair<RewayahId, Pair<String, String>>?
         get() = RepeatedUnits.of(playerBridge, _uiState.value.repeatRangeStart, _uiState.value.repeatRangeEnd)

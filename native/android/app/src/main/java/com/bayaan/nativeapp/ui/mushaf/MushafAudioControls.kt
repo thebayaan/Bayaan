@@ -65,7 +65,6 @@ private fun MushafViewModel.startMushafPlayback(
     startUnitKey: String? = null,
     rangeUnitKeys: Pair<String, String>? = null,
 ) {
-    restartOnResume = false
     val rewayah = _uiState.value.rewayah
     RepeatedUnits.keep(playerBridge, rangeUnitKeys?.let { RepeatedUnits(rewayah, it, rangeStart, rangeEnd) })
     playbackStartJob?.cancel()
@@ -167,9 +166,15 @@ fun MushafViewModel.togglePlayPause() {
         state.isAudioLoading -> Unit
         state.isAudioPlaying -> playerBridge.dispatch(AudioCommand.MushafPause)
         // Paused before its timings arrived: the player holds no audio of this session to resume.
-        restartOnResume || !state.hasVerseTimings -> restartFromPlayingVerse()
+        holdsAnotherRecording() || !state.hasVerseTimings -> restartFromPlayingVerse()
         else -> playerBridge.dispatch(AudioCommand.MushafResume)
     }
+}
+
+/** Whether another recording was chosen while the audio was paused, here or in a reader closed since. */
+private fun MushafViewModel.holdsAnotherRecording(): Boolean {
+    val chosen = _uiState.value.mushafRewayatId ?: return false
+    return playerBridge.uiState.value.mushafState?.let { it.rewayatId != chosen } == true
 }
 
 /** The options sheet opened: it answers a refusal, and lists reciters added meanwhile. */
@@ -182,7 +187,6 @@ fun MushafViewModel.onAudioOptionsOpened() {
 
 fun MushafViewModel.stopPlayback() {
     _uiState.update { it.copy(playbackError = null) }
-    restartOnResume = false
     playbackStartJob?.cancel()
     playerBridge.dispatch(AudioCommand.MushafStop)
 }
@@ -226,11 +230,8 @@ fun MushafViewModel.selectReciter(rewayatId: String) {
             ?.name
         saveMushafChoice { it.copy(rewayatId = rewayatId, reciterName = reciterName) }
         val state = _uiState.value
-        when {
-            !state.isAudioActive -> Unit
-            state.isAudioPlaying || state.isAudioLoading -> restartFromPlayingVerse()
-            else -> restartOnResume = true
-        }
+        // Paused audio stays silent: the next Play starts the new recording.
+        if (state.isAudioActive && (state.isAudioPlaying || state.isAudioLoading)) restartFromPlayingVerse()
     }
 }
 
