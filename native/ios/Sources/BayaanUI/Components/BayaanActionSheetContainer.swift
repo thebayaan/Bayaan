@@ -183,16 +183,13 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             Group {
                 if isPad {
                     baseContent
-                        .presentationBackground(backgroundColor)
-                        .presentationCornerRadius(20)
+                        .modifier(BayaanSheetPlatterModifier(background: backgroundColor, cornerRadius: 20))
                         .modifier(BayaanFittedSheetSizingModifier())
                 } else {
                     baseContent
-                        .presentationBackground(backgroundColor)
-                        .presentationCornerRadius(topRadius)
+                        .modifier(BayaanSheetPlatterModifier(background: backgroundColor, cornerRadius: topRadius))
                 }
             }
-            .presentationDragIndicator(.hidden)
             .background {
                 BayaanNativeSheetDetentHost(
                     isPad: isPad,
@@ -618,5 +615,24 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     }
                 }
             }
+    }
+}
+
+/// The system sheet's own look, under the card. Not on iOS 17: there, a sheet that has these and opens another
+/// sheet never finishes its first layout, and the app hangs. The card draws its own background, and
+/// `BayaanNativeSheetDetentHost` rounds the corners and hides the grabber.
+private struct BayaanSheetPlatterModifier: ViewModifier {
+    let background: Color
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .presentationBackground(background)
+                .presentationCornerRadius(cornerRadius)
+                .presentationDragIndicator(.hidden)
+        } else {
+            content
+        }
     }
 }
