@@ -16,7 +16,7 @@ import UIKit
 public struct BayaanActionSheetContainer<Content: View>: View {
     private static var inlineOverlayCoordinateSpace: String { "bayaan_inline_sheet_overlay" }
 
-    @State private var viewActions = BayaanViewActions()
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -141,25 +141,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         }
     }
 
-    private func dismiss() {
-        viewActions.dismiss()
-    }
-
     public var body: some View {
-        let _ = { if #available(iOS 17.1, *) { Self._logChanges() } }()
-        Group {
-            if BayaanExperiment.has("plain") {
-                VStack(spacing: 0) { content() }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                    .background(backgroundColor.ignoresSafeArea())
-            } else {
-                viewBody
-            }
-        }
-        .readsViewActions(into: viewActions)
-    }
-
-    @ViewBuilder private var viewBody: some View {
         let baseContent = Group {
             if isPad {
                 tabletBody
@@ -201,20 +183,14 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             Group {
                 if isPad {
                     baseContent
-                        .presentationBackground(backgroundColor)
-                        .presentationCornerRadius(20)
+                        .modifier(BayaanSheetPlatterModifier(background: backgroundColor, cornerRadius: 20))
                         .modifier(BayaanFittedSheetSizingModifier())
                 } else {
                     baseContent
-                        .unlessExperiment("presentation") {
-                            $0.presentationBackground(backgroundColor)
-                                .presentationCornerRadius(topRadius)
-                        }
+                        .modifier(BayaanSheetPlatterModifier(background: backgroundColor, cornerRadius: topRadius))
                 }
             }
-            .unlessExperiment("presentation") { $0.presentationDragIndicator(.hidden) }
             .background {
-                if !BayaanExperiment.has("host") {
                 BayaanNativeSheetDetentHost(
                     isPad: isPad,
                     desiredHeight: desiredSheetHeight,
@@ -230,9 +206,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     }
                 )
                 .frame(width: 0, height: 0)
-                }
             }
-            .onAppear { if BayaanExperiment.has("host") { isInsideSystemSheet = true } }
         }
         #else
         baseContent
@@ -272,7 +246,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .top)
 
         return Group {
-            if targetContentHeight != nil || BayaanExperiment.has("measured") {
+            if targetContentHeight != nil {
                 cardBody
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {
@@ -641,5 +615,24 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     }
                 }
             }
+    }
+}
+
+/// The system sheet's own look, under the card. Not on iOS 17: there, a sheet that has these and opens another
+/// sheet never finishes its first layout, and the app hangs. The card draws its own background, and
+/// `BayaanNativeSheetDetentHost` rounds the corners and hides the grabber.
+private struct BayaanSheetPlatterModifier: ViewModifier {
+    let background: Color
+    let cornerRadius: CGFloat
+
+    func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content
+                .presentationBackground(background)
+                .presentationCornerRadius(cornerRadius)
+                .presentationDragIndicator(.hidden)
+        } else {
+            content
+        }
     }
 }

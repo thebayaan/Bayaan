@@ -10,7 +10,7 @@ import UIKit
 public struct SelectPlaylistSheetView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
-    @State private var viewActions = BayaanViewActions()
+    @Environment(\.dismiss) private var dismiss
 
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
@@ -198,15 +198,7 @@ public struct SelectPlaylistSheetView: View {
         }
     }
 
-    private func dismiss() {
-        viewActions.dismiss()
-    }
-
     public var body: some View {
-        viewBody.readsViewActions(into: viewActions)
-    }
-
-    @ViewBuilder private var viewBody: some View {
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,
@@ -356,9 +348,7 @@ public struct SelectPlaylistSheetView: View {
                 .scrollDisabled(measuredScrollHeight > 0 && measuredScrollHeight <= 480)
             }
         }
-        .unlessExperiment("nested") { view in
-        if BayaanExperiment.has("leaf") {
-        view.bayaanNestedSheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
+        .sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
             CreatePlaylistSheetView(
                 engine: engine,
                 isEditMode: false,
@@ -373,25 +363,6 @@ public struct SelectPlaylistSheetView: View {
             Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
         } message: {
             Text(saveErrorMessage)
-        }
-        } else {
-        view.sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
-            CreatePlaylistSheetView(
-                engine: engine,
-                isEditMode: false,
-                initialColorHex: collectionStore.nextPlaylistColorHex()
-            ) { name, colorHex in
-                createOutcome = createPlaylistWithTrack(name: name, colorHex: colorHex) ? .saved : .failed
-            }
-            .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
-            .environment(\.bayaanLanguage, language)
-        }
-        .alert(saveErrorTitle, isPresented: isShowingSaveError) {
-            Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
-        } message: {
-            Text(saveErrorMessage)
-        }
-        }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("select_playlist_sheet")

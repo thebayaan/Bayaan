@@ -30,7 +30,7 @@ public struct VerseActionsSheetView: View {
     @Environment(\.bayaanPalette) private var palette
     @Environment(\.bayaanLanguage) private var envLanguage
     @Environment(\.bayaanCatalogRevision) private var catalogRevision
-    @State var viewActions = BayaanViewActions()
+    @Environment(\.dismiss) var dismiss
 
     public let verseKey: VerseKey
     public let tappedWordPosition: UInt16?
@@ -235,27 +235,10 @@ public struct VerseActionsSheetView: View {
             && !store.wbwWords.isEmpty
     }
 
-    func dismiss() {
-        viewActions.dismiss()
-    }
-
     public var body: some View {
-        let _ = { if #available(iOS 17.1, *) { Self._logChanges() } }()
-        viewBody.readsViewActions(into: viewActions)
-    }
-
-    @ViewBuilder private var viewBody: some View {
         sheetContent
-            .unlessExperiment("nested") { view in
-                if BayaanExperiment.has("leaf") {
-                    view.bayaanNestedSheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
-                        contentSettingsPage
-                    }
-                } else {
-                    view.sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
-                        contentSettingsPage
-                    }
-                }
+            .sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
+                contentSettingsPage
             }
     }
 

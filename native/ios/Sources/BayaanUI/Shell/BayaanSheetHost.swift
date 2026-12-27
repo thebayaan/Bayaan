@@ -549,13 +549,11 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                 }
             ) { presented in
                 sheetContent(for: presented.request)
-                    .unlessExperiment("bare") {
-                        $0.overlay(alignment: .top) {
-                            if let networkMonitor {
-                                NetworkStatusToastOverlayView(monitor: networkMonitor, language: language)
-                                    .padding(.top, 8)
-                                    .padding(.horizontal, 16)
-                            }
+                    .overlay(alignment: .top) {
+                        if let networkMonitor {
+                            NetworkStatusToastOverlayView(monitor: networkMonitor, language: language)
+                                .padding(.top, 8)
+                                .padding(.horizontal, 16)
                         }
                     }
                     .environment(\.bayaanTheme, theme)
@@ -564,10 +562,8 @@ public struct BayaanRootSheetHostModifier: ViewModifier {
                     .environment(\.bayaanLanguage, language)
                     .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
                     .environment(\.bayaanSheetCoordinator, coordinator)
-                    .unlessExperiment("bare") {
-                        $0.preferredColorScheme(theme.isDarkMode ? .dark : .light)
-                            .tint(theme.readableAccent())
-                    }
+                    .preferredColorScheme(theme.isDarkMode ? .dark : .light)
+                    .tint(theme.readableAccent())
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("bayaan_sheet_\(presented.sheetId.rawValue)")
             }

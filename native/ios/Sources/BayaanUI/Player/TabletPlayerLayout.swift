@@ -18,7 +18,7 @@ import UIKit
 public struct TabletPlayerLayout: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
-    @State private var viewActions = BayaanViewActions()
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.playerUploads) private var uploadStore
 
     public let player: BayaanAudioPlayer
@@ -157,15 +157,7 @@ public struct TabletPlayerLayout: View {
         min(max(300, windowSize.width - 2 * pageMargin), TabletPlayerMetrics.readingColumnMax)
     }
 
-    private func dismiss() {
-        viewActions.dismiss()
-    }
-
     public var body: some View {
-        viewBody.readsViewActions(into: viewActions)
-    }
-
-    @ViewBuilder private var viewBody: some View {
         ZStack(alignment: .bottom) {
             theme.readingSurface.background
                 .ignoresSafeArea()

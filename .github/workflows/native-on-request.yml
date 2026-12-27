@@ -990,37 +990,41 @@ jobs:
           simctl = lambda *a: subprocess.check_output(["xcrun", "simctl", *a], text=True)
           types = {t["name"]: t["identifier"] for t in json.loads(simctl("list", "devicetypes", "-j"))["devicetypes"]}
           runtime = next(r["identifier"] for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"] if r["version"].startswith("17"))
-          print(simctl("create", "iPhone 15", types["iPhone 15"], runtime).strip())
+          for name in ("iPhone 15", "iPad Air (5th generation)"):
+              print(simctl("create", name, types[name], runtime).strip())
           PY
 
-      - name: Try each switch on iOS 17
-        timeout-minutes: 120
+      - name: Walk on iOS 17
+        id: first
+        timeout-minutes: 45
         env:
           IOS_VERSION: '17'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/iphone" 'iPhone 15' AppWalkUITests
+
+      - name: Walk on iOS 17 on an iPad
+        if: always() && (steps.first.outcome == 'success' || steps.first.outcome == 'failure')
+        timeout-minutes: 45
+        env:
+          IOS_VERSION: '17'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/ipad" 'iPad Air' AppWalkPadUITests
+
+      - name: Add the dismiss change and build again
+        if: always() && steps.first.outcome == 'failure'
         run: |
-          udid=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          for runtime, devices in json.load(sys.stdin)["devices"].items():
-              if "iOS-17" in runtime:
-                  print(next(d["udid"] for d in devices if d["name"] == "iPhone 15"))
-          ')
-          for v in leaf presentation; do
-            out="$RUNNER_TEMP/screens/$v"
-            mkdir -p "$out"
-            xcrun simctl boot "$udid" 2>/dev/null || true
-            xcrun simctl bootstatus "$udid" -b >/dev/null
-            xcrun simctl spawn "$udid" log stream --level debug \
-              --predicate 'subsystem == "com.apple.SwiftUI" AND category == "Changed Body Properties"' 2>/dev/null |
-              head -n 4000 > "$out/changes.log" &
-            TEST_RUNNER_BAYAAN_EXP="$v" ./scripts/walk-ios.sh ios "$out" 'iPhone 15' AppWalkUITests/testB_Bookmark > "$out/walk.txt" 2>&1 || true
-            pkill -f 'log stream' || true
-            echo "== $v: $(grep -h -E '^(passed|failed) +testB' "$out/walk.txt" | head -1)"
-            if grep -q -E '^passed +testB' "$out/walk.txt"; then
-              TEST_RUNNER_BAYAAN_EXP="$v" ./scripts/walk-ios.sh ios "$out/more" 'iPhone 15' \
-                AppWalkUITests/testF_PlaylistPlay,AppWalkUITests/testG_RangeAndRewayah > "$out/more.txt" 2>&1 || true
-              grep -h -E '^(passed|failed) +test' "$out/more.txt" | sed "s/^/== $v: /" || true
-            fi
-          done
+          git apply ios17-dismiss.patch
+          cd ios
+          xcodegen generate
+          xcodebuild -project Bayaan.xcodeproj -scheme Bayaan -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build-for-testing 2>&1 | tee build2.log | grep -E '(error:|BUILD)' || true
+          grep -qE 'BUILD SUCCEEDED' build2.log
+
+      - name: Walk on iOS 17 with the dismiss change
+        if: always() && steps.first.outcome == 'failure'
+        timeout-minutes: 45
+        env:
+          IOS_VERSION: '17'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/again" 'iPhone 15' AppWalkUITests
 
       - name: Upload screenshots
         if: always()

@@ -23,7 +23,7 @@ private struct PlaybackOptionsScrollHeightKey: PreferenceKey {
 }
 
 public struct MushafAudioOptionsSheetView: View {
-    @State private var viewActions = BayaanViewActions()
+    @Environment(\.dismiss) private var dismiss
     @Environment(\.bayaanLanguage) private var envLanguage
     @Bindable public var store: MushafReaderStore
 
@@ -194,15 +194,7 @@ public struct MushafAudioOptionsSheetView: View {
         #endif
     }
 
-    private func dismiss() {
-        viewActions.dismiss()
-    }
-
     public var body: some View {
-        viewBody.readsViewActions(into: viewActions)
-    }
-
-    @ViewBuilder private var viewBody: some View {
         let theme = store.themeSpec.chrome
         let rowBg = theme.text.opacity(0.06)
         let activeChipBg = theme.text.opacity(0.15)
@@ -503,16 +495,8 @@ public struct MushafAudioOptionsSheetView: View {
             seedInitialRange()
         }
         // A local sheet: the sheet coordinator shows one sheet at a time and would queue the picker behind this one.
-        .unlessExperiment("nested") { view in
-            if BayaanExperiment.has("leaf") {
-                view.bayaanNestedSheet(isPresented: $showsReciterPicker) {
-                    reciterPicker
-                }
-            } else {
-                view.sheet(isPresented: $showsReciterPicker) {
-                    reciterPicker
-                }
-            }
+        .sheet(isPresented: $showsReciterPicker) {
+            reciterPicker
         }
     }
 
