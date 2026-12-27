@@ -961,13 +961,17 @@ jobs:
           retention-days: 3
 
   ios17-walk:
-    name: Walk on iOS 17
+    name: Walk on iOS 17 (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26]
     needs: asked
     if: contains(needs.asked.outputs.checks, '[ios17-walk]')
     concurrency:
-      group: native-ios17-walk-${{ github.ref }}
+      group: native-ios17-walk-${{ matrix.os }}-${{ github.ref }}
       cancel-in-progress: true
-    runs-on: macos-15
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
@@ -1030,7 +1034,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ios17-walk
+          name: ios17-walk-${{ matrix.os }}
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
