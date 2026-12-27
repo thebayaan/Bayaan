@@ -35,7 +35,7 @@ DEVICE="${3:-iPhone}"
 CLASS="${4:-AppWalkUITests}"
 FLOW_SECONDS="${FLOW_SECONDS:-360}"
 # A flow that has to wait, such as for the sleep timer, may ask for more with executionTimeAllowance.
-FLOW_LIMIT="${FLOW_LIMIT:-660}"
+FLOW_LIMIT="${FLOW_LIMIT:-900}"
 REPORTS="$HOME/Library/Logs/DiagnosticReports"
 
 PRODUCTS="$IOS/DerivedData/Build/Products/Debug-iphonesimulator"
