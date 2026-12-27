@@ -101,6 +101,12 @@ final class AppWalkBrowseUITests: AppWalkCase {
         let first = handles.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let second = handles.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         first.press(forDuration: 0.8, thenDragTo: second)
+        // A loaded simulator can miss a drag, as it misses a tap.
+        let hasMoved = { self.anything(containing: surahs[1]).frame.minY < self.anything(containing: surahs[2]).frame.minY }
+        if !waitUntil(6, hasMoved) {
+            print("DRAG LOST: the playlist's first row")
+            first.press(forDuration: 1.2, thenDragTo: second)
+        }
         tap(edit, "Done of the playlist")
         requireOrder([surahs[1], surahs[2], surahs[0]], "after moving the first")
         shot("moved")
