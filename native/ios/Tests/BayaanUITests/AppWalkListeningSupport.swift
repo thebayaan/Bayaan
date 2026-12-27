@@ -59,6 +59,18 @@ extension AppWalkCase {
         tap(menuOption(option), "\(option) in the menu of surah \(number)")
     }
 
+    /// Waits until the menu of a surah's row says that it is downloaded.
+    func waitForDownload(ofSurah number: Int) {
+        var isDownloaded = false
+        for _ in 0..<12 where !isDownloaded {
+            element("reciter_surah_row_options_\(number)").tap()
+            isDownloaded = menuOption("Downloaded").waitForExistence(timeout: 4)
+            closeMenu()
+            if !isDownloaded { waitUntil(5) { false } }
+        }
+        require(isDownloaded, "surah \(number) to be downloaded")
+    }
+
     /// A row of an open menu or options sheet. The reciter's page has buttons of the same names.
     func menuOption(_ label: String) -> XCUIElement {
         app.buttons.matching(
