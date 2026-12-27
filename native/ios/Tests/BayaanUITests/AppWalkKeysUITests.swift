@@ -76,7 +76,8 @@ final class AppWalkKeysUITests: AppWalkCase {
             require(waitUntil(10) { (favorite.value as? String ?? "") != before }, "\(link) to become a favourite")
             surah = addToPlaylist(playlist, surah: 1)
             choose("Download", forSurah: 1)
-            waitForStillScreen()
+            // The next start ends a download that is still running, here as in the React Native app.
+            waitForDownload(ofSurah: 1)
         }
         // The one that goes away is in the player.
         surahRow(2).tap()
