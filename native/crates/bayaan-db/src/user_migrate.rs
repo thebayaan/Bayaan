@@ -178,8 +178,8 @@ pub const BUNDLED_READONLY_SQLITE_EXACT: [&str; 8] = [
 pub const RETIRED_LEGACY_SQLITE_EXACT: [&str; 3] =
     ["irab-v1.db", "timestamps_v3.db", "timestamps_v4.db"];
 
-/// All 17 authoritative persisted Zustand store keys in `origin/develop`.
-pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 17] = [
+/// All 18 authoritative persisted Zustand store keys of the React Native app.
+pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 18] = [
     "settings-storage",
     "downloads-store",
     "player-favorite-reciters-storage",
@@ -197,6 +197,7 @@ pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 17] = [
     "tafseer-store",
     "theme-storage",
     "follow-along-store",
+    "reminders-store",
 ];
 
 /// All 14 raw / legacy AsyncStorage keys in `origin/develop`.

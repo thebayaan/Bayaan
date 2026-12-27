@@ -5,6 +5,18 @@ import Foundation
 
 public enum BayaanPlaybackConstants {
     public static let playbackSpeeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
+    /// What verse playback offers (`MushafPlayerOptionsSheet.tsx`, `MushafRepeatOptionsSheet.tsx`): the
+    /// speeds above and a quarter speed before them.
+    public static let versePlaybackSpeeds: [Float] = [slowestRate] + playbackSpeeds
+    /// The rates the players take (`store/mushafPlayerStore.ts`, `ExpoAudioService.ts`).
+    public static let slowestRate: Float = 0.25
+    public static let fastestRate: Float = 2.0
+
+    /// `rate` within what the players take.
+    public static func clampedRate(_ rate: Float) -> Float {
+        min(fastestRate, max(slowestRate, rate))
+    }
+
     public static let carPlayCycleSpeeds: [Float] = [0.75, 1.0, 1.25, 1.5]
     public static let sleepTimerOptionsMinutes: [Int] = [5, 15, 30, 45, 60]
     /// Full-player UI ±15s transport button skip interval.
@@ -87,7 +99,7 @@ public struct VerseRepeatStudioConfig: Hashable, Codable, Sendable {
         self.toAyah = clampedTo
         self.verseRepeatCount = max(0, verseRepeatCount)
         self.rangeRepeatCount = max(0, rangeRepeatCount)
-        self.rate = min(2.0, max(0.5, rate))
+        self.rate = BayaanPlaybackConstants.clampedRate(rate)
         self.isActive = isActive
         self.startUnit = startUnit
         self.endUnit = endUnit

@@ -462,8 +462,8 @@ All domain logic, parsing, Tajweed/HarfBuzz shaping, search, catalog filtering, 
 | `data/surahInfo.json` | `950,035` B | Extended surah historical/editorial info |
 | `data/quran.json` | `1,883,986` B | Plain Arabic text for Verse-by-Verse (`QuranView`) & fallback |
 | `data/transliteration.json` | `1,187,986` B | Verse-level Latin transliteration |
-| `data/SaheehInternational.translation-with-footnote-tags.json` | `1,248,313` B | Bundled default English translation (`saheeh`) with footnote tags |
-| `data/clear-quran-translation.json` | `1,247,345` B | Bundled second English translation (`clear-quran`) |
+| `data/SaheehInternational.translation-with-footnote-tags.json` | `1,248,313` B | Bundled English translation (`saheeh`) with footnote tags |
+| `data/clear-quran-translation.json` | `1,247,345` B | Bundled English translation (`clear-quran`), the one a new install reads |
 | `data/ibn-kathir-tafseer-compact.json` | `11,134,698` B | Bundled English Tafseer (`169`, 1,895 compact group records) |
 | `data/QPC Hafs Tajweed 2.json` | `8,736,702` B | Per-word/character Tajweed rule markup for Hafs |
 | `data/quran-themes.json` + `quran-themes.ar.json` | `325,950` B + `112,481` B | Bilingual thematic passage titles & descriptions |

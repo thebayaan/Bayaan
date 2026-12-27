@@ -171,6 +171,7 @@ fun MushafScreen(
             initialRewayah = initialRewayah.takeUnless { isLinkRewayahLeft },
             initialSurah = initialSurah.takeUnless { isResumed },
             analytics = { (application as? BayaanApplication)?.analyticsCoordinator?.events },
+            onPageRead = { (application as? BayaanApplication)?.reminders?.recordActivity() },
             lastReadSurah = { page ->
                 (application as? BayaanApplication)?.nativeEngine?.engine?.let { lastReadSurahStartingOn(it, page) }
             },

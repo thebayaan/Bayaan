@@ -7,7 +7,8 @@ from constants import (
     APP_LOCALES_SERVICE, BAYAAN_APPLICATION, BAYAAN_MEDIA_SERVICE, CAR_ARTWORK_PROVIDER,
     EXPECTED_APPLICATION_ID, EXPECTED_MIN_SDK, EXPECTED_TARGET_SDK, FILE_PROVIDER,
     FORBIDDEN_MANIFEST_COMPONENT_RE, FORBIDDEN_PERMISSION_RECITATION_OFF, FORBIDDEN_PERMISSIONS_ALWAYS,
-    MAIN_ACTIVITY, MIN_VERSION_CODE, REQUIRED_GLANCE_WIDGET_RECEIVERS, REQUIRED_PERMISSIONS,
+    MAIN_ACTIVITY, MIN_VERSION_CODE, REMINDER_RECEIVER, REMINDER_RECEIVER_ACTIONS,
+    REQUIRED_GLANCE_WIDGET_RECEIVERS, REQUIRED_PERMISSIONS,
     REQUIRED_WIDGET_CONFIG_ACTIVITIES, REQUIRED_WIDGET_INFRA_RECEIVERS, WIDGET_COMMAND_ACTIVITY,
     WORK_FGS_SERVICE,
 )
@@ -105,7 +106,7 @@ def verify_manifest_info(
         f"{c.kind}:{c.name}" for c in info.components if FORBIDDEN_MANIFEST_COMPONENT_RE.search(c.name)
     ]
     if not bad_components:
-        rec.pass_(f"{label}: ZERO forbidden manifest components (RN/Expo/ProcessPhoenix/Khatmah/Reminders/legacy widgets)")
+        rec.pass_(f"{label}: ZERO forbidden manifest components (RN/Expo/ProcessPhoenix/Khatmah/legacy reminders and widgets)")
     else:
         rec.fail(f"{label}: forbidden manifest component(s) declared", bad_components)
 
@@ -155,6 +156,17 @@ def verify_manifest_info(
         rec.pass_(f"{label}: WidgetCommandActivity, MidnightReceiver, and ContextClockReceiver registered")
     else:
         rec.fail(f"{label}: missing widget infrastructure component(s)", missing_infra)
+
+    reminder = by_name.get(REMINDER_RECEIVER)
+    if (
+        reminder is not None
+        and reminder.kind == "receiver"
+        and reminder.exported is not True
+        and all(action in reminder.actions for action in REMINDER_RECEIVER_ACTIONS)
+    ):
+        rec.pass_(f"{label}: ReminderReceiver registered (not exported; boot, update, clock and time zone)")
+    else:
+        rec.fail(f"{label}: ReminderReceiver missing or misconfigured (got {reminder!r})")
 
     car_prov = by_name.get(CAR_ARTWORK_PROVIDER)
     valid_car_auths = (

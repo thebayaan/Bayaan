@@ -39,13 +39,13 @@ fn recommended_content_covers_all_20_languages_and_arabic_needs_no_translation()
     installed.insert("saheeh".to_owned());
     assert!(default_active_translations(LanguageCode::Ar, &installed).is_empty());
 
-    // English: bundled "saheeh" + "169", zero pending downloads
+    // English: bundled "clear-quran" + "169", zero pending downloads
     let en_pending =
         pending_recommended_downloads(LanguageCode::En, &HashSet::new(), &HashSet::new());
     assert!(!en_pending.has_pending_downloads);
     assert_eq!(
         default_active_translations(LanguageCode::En, &HashSet::new()),
-        vec!["saheeh"]
+        vec!["clear-quran"]
     );
 
     // Urdu: recommends downloadable ur.jalandhry + tafseer 160

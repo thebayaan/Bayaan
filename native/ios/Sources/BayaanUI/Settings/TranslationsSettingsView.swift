@@ -18,7 +18,7 @@ public struct TranslationsSettingsView: View {
         public var id: String { rawValue }
     }
 
-    @Environment(\.bayaanTheme) private var theme
+    @Environment(\.bayaanTheme) var theme
     @Environment(\.bayaanCatalogRevision) private var catalogRevision
 
     @Bindable public var settingsStore: AppSettingsStore
@@ -26,11 +26,13 @@ public struct TranslationsSettingsView: View {
     public let hideBackButtonInSplit: Bool
     public let onClose: (() -> Void)?
 
-    @State private var activeTab: ActiveTab
+    @State var activeTab: ActiveTab
+    /// The search box of the Translations tab.
+    @State var translationQuery = ""
     @State private var isOnScreen = false
 
     /// Catalogues and per-tab downloads (`TranslationsContent.tsx:252-267`); outlives this view.
-    private let downloads: EditionDownloadStore
+    let downloads: EditionDownloadStore
 
     // Alert state
     @State private var alertTitle: String = ""
@@ -189,180 +191,6 @@ public struct TranslationsSettingsView: View {
             preferredWidth: BayaanScale.ms(220),
             preferredHeight: BayaanScale.ms(40)
         )
-    }
-
-    // MARK: - Translations Tab List
-
-    private var translationsListBody: some View {
-        let translationCatalog = downloads.translationCatalog
-        let activeId = settingsStore.activeTranslationId
-        let activeEntry = translationCatalog.first { $0.identifier == activeId }
-        let availableDownloaded = translationCatalog
-            .filter { ($0.installState == .bundled || $0.installState == .installed) && $0.identifier != activeId }
-            .sorted { $0.englishName.localizedCaseInsensitiveCompare($1.englishName) == .orderedAscending }
-        let browseRemote = translationCatalog.filter { $0.installState == .available }
-        let groupedByLang = Dictionary(grouping: browseRemote, by: \.language)
-        let sortedLangCodes = settingsStore.engine
-            .translationLanguageCodesForPicker(
-                codes: Array(groupedByLang.keys),
-                language: settingsStore.language
-            )
-            .filter { groupedByLang[$0] != nil }
-
-        return ScrollView(.vertical, showsIndicators: false) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                // Active Translation Header + Card
-                if downloads.hasLoadedCatalogs {
-                    metaHeaderView(
-                        settingsStore.translateLocalized(
-                            "home:translations.activeTranslation",
-                            fallback: settingsStore.language == .ar ? "الترجمة الحالية" : "ACTIVE TRANSLATION"
-                        )
-                    )
-                    activeCardView(
-                        name: translationDisplayName(for: activeId, englishName: activeEntry?.englishName),
-                        language: languageDisplayName(forCode: activeEntry?.language ?? "en")
-                    )
-                }
-
-                // Available (downloaded / bundled other than active)
-                if !availableDownloaded.isEmpty {
-                    metaHeaderView(
-                        settingsStore.translateLocalized(
-                            "home:translations.available",
-                            fallback: settingsStore.language == .ar ? "المتاحة" : "AVAILABLE"
-                        )
-                    )
-                    groupedRowsCard(items: availableDownloaded) { entry in
-                        translationRow(entry, isActive: entry.identifier == activeId)
-                    }
-                }
-
-                // Remote Catalog Grouped by 48 Languages (`en` pinned first)
-                ForEach(sortedLangCodes, id: \.self) { langCode in
-                    if let entries = groupedByLang[langCode]?.sorted(by: {
-                        $0.englishName.localizedCaseInsensitiveCompare($1.englishName) == .orderedAscending
-                    }) {
-                        langHeaderView(title: languageDisplayName(forCode: langCode), count: entries.count)
-                        groupedRowsCard(items: entries) { entry in
-                            translationRow(entry, isActive: entry.identifier == activeId)
-                        }
-                    }
-                }
-
-                if downloads.hasLoadedCatalogs, translationCatalog.isEmpty {
-                    Text(settingsStore.translateLocalized(
-                        "home:translations.noTranslations",
-                        fallback: settingsStore.language == .ar ? "لم يتم العثور على ترجمات" : "No translations found"
-                    ))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(13), weight: .regular, language: settingsStore.language))
-                        .foregroundStyle(theme.textTertiary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, BayaanScale.ms(20))
-                }
-            }
-            .padding(.bottom, BayaanScale.ms(120))
-        }
-    }
-
-    private func translationRow(_ entry: TranslationCatalogEntryModel, isActive: Bool) -> some View {
-        let isDownloading = downloads.downloadingTranslationId == entry.identifier
-        let isReady = entry.installState == .bundled || entry.installState == .installed
-        let isDeletable = entry.installState == .installed && settingsStore.engine.isTranslationDeletable(editionId: entry.identifier)
-        let displayTitle = translationDisplayName(for: entry.identifier, englishName: entry.englishName)
-        let secondarySubtitle: String? = entry.name != entry.englishName && !entry.name.isEmpty ? entry.name : nil
-
-        return HStack(spacing: BayaanScale.ms(10)) {
-            VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {
-                Text(displayTitle)
-                    .font(BayaanFont.ui(
-                        size: BayaanScale.ms(13.5),
-                        weight: isActive ? .semibold : .medium,
-                        language: settingsStore.language
-                    ))
-                    .foregroundStyle(isActive ? theme.text : theme.text.opacity(0.85))
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                if let subtitle = secondarySubtitle {
-                    Text(subtitle)
-                        .font(BayaanFont.ui(
-                            size: BayaanScale.ms(11.5),
-                            weight: .regular,
-                            language: entry.direction == .rtl ? .ar : settingsStore.language
-                        ))
-                        .foregroundStyle(theme.textTertiary)
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-            }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-
-            if isDownloading {
-                HStack(spacing: BayaanScale.ms(6)) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .tint(theme.text)
-                    Text(formattedPercent(downloads.translationProgress))
-                        .font(BayaanFont.ui(size: BayaanScale.ms(11), weight: .medium, language: settingsStore.language))
-                        .foregroundStyle(theme.textTertiary)
-                }
-                .allowsHitTesting(false)
-            } else if isReady {
-                HStack(spacing: BayaanScale.ms(4)) {
-                    if isActive {
-                        Circle()
-                            .fill(theme.text)
-                            .frame(width: BayaanScale.ms(8), height: BayaanScale.ms(8))
-                            .allowsHitTesting(false)
-                    }
-                    if isDeletable {
-                        EditionDeleteButton(
-                            settingsStore: settingsStore,
-                            title: settingsStore.translateLocalized(
-                                "home:translations.deleteTranslationTitle",
-                                fallback: settingsStore.language == .ar ? "حذف الترجمة" : "Delete Translation"
-                            ),
-                            editionName: displayTitle,
-                            onConfirm: { performDeleteTranslation(entry) }
-                        )
-                        .accessibilityIdentifier("translation_delete_\(entry.identifier)")
-                    }
-                }
-            } else {
-                Button {
-                    startTranslationDownload(entry)
-                } label: {
-                    SettingsVectorIconView(
-                        .featherArrowDown,
-                        size: BayaanScale.ms(16),
-                        color: theme.text.opacity(0.35)
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(settingsStore.translateLocalized(
-                    "common:actions.download",
-                    fallback: settingsStore.language == .ar ? "تنزيل" : "Download"
-                ))
-                .accessibilityIdentifier("translation_download_\(entry.identifier)")
-            }
-        }
-        .padding(.vertical, BayaanScale.ms(12))
-        .padding(.horizontal, BayaanScale.ms(14))
-        .background(
-            rowTapTarget(title: displayTitle, subtitle: secondarySubtitle) {
-                if isReady {
-                    SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
-                    settingsStore.setActiveTranslation(id: entry.identifier)
-                } else if !isDownloading {
-                    startTranslationDownload(entry)
-                }
-            }
-        )
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("translation_row_\(entry.identifier)")
     }
 
     // MARK: - Tafaseer Tab List
@@ -570,7 +398,7 @@ public struct TranslationsSettingsView: View {
 
     /// The whole row, padding included, is one button (`styles.row` is the `Pressable`). It sits behind
     /// the row's content so the delete and download buttons keep their own taps.
-    private func rowTapTarget(title: String, subtitle: String?, action: @escaping () -> Void) -> some View {
+    func rowTapTarget(title: String, subtitle: String?, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Color.clear.contentShape(Rectangle())
         }
@@ -580,7 +408,7 @@ public struct TranslationsSettingsView: View {
 
     // MARK: - Shared Card & Section Components (`TranslationsContent.tsx:1059-1164`)
 
-    private func metaHeaderView(_ title: String) -> some View {
+    func metaHeaderView(_ title: String) -> some View {
         Text(settingsStore.language.isRTL ? title : title.uppercased())
             .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: settingsStore.language))
             .tracking(settingsStore.latinTracking(1.2))
@@ -592,7 +420,7 @@ public struct TranslationsSettingsView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func langHeaderView(title: String, count: Int) -> some View {
+    func langHeaderView(title: String, count: Int) -> some View {
         HStack(spacing: BayaanScale.ms(6)) {
             Text(settingsStore.language.isRTL ? title : title.uppercased())
                 .font(BayaanFont.ui(size: BayaanScale.ms(10.5), weight: .semibold, language: settingsStore.language))
@@ -610,7 +438,7 @@ public struct TranslationsSettingsView: View {
         .accessibilityAddTraits(.isHeader)
     }
 
-    private func activeCardView(name: String, language: String) -> some View {
+    func activeCardView(name: String, language: String) -> some View {
         let shape = RoundedRectangle(cornerRadius: BayaanScale.ms(14), style: .continuous)
         let activeBadgeLabel = settingsStore.translateLocalized(
             "home:translations.active",
@@ -650,7 +478,7 @@ public struct TranslationsSettingsView: View {
         .accessibilityIdentifier("translations_active_card")
     }
 
-    private func groupedRowsCard<Item: Identifiable, RowView: View>(
+    func groupedRowsCard<Item: Identifiable, RowView: View>(
         items: [Item],
         @ViewBuilder row: @escaping (Item) -> RowView
     ) -> some View {
@@ -675,7 +503,7 @@ public struct TranslationsSettingsView: View {
 
     // MARK: - Downloads & Deletes
 
-    private func startTranslationDownload(_ entry: TranslationCatalogEntryModel) {
+    func startTranslationDownload(_ entry: TranslationCatalogEntryModel) {
         SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
         if downloads.startTranslationDownload(id: entry.identifier, settingsStore: settingsStore) == nil {
             presentDownloadInProgress()
@@ -689,7 +517,7 @@ public struct TranslationsSettingsView: View {
         }
     }
 
-    private func performDeleteTranslation(_ entry: TranslationCatalogEntryModel) {
+    func performDeleteTranslation(_ entry: TranslationCatalogEntryModel) {
         Task { await downloads.deleteTranslation(id: entry.identifier, settingsStore: settingsStore) }
     }
 
@@ -779,7 +607,7 @@ public struct TranslationsSettingsView: View {
 
     // MARK: - Localized Display Helpers
 
-    private func languageDisplayName(forCode code: String) -> String {
+    func languageDisplayName(forCode code: String) -> String {
         settingsStore.engine.translationLanguageDisplayName(
             code: code,
             language: settingsStore.language
@@ -793,7 +621,7 @@ public struct TranslationsSettingsView: View {
         return name
     }
 
-    private func translationDisplayName(for id: String, englishName: String?) -> String {
+    func translationDisplayName(for id: String, englishName: String?) -> String {
         switch id {
         case "saheeh":
             return settingsStore.translateLocalized(
@@ -817,7 +645,7 @@ public struct TranslationsSettingsView: View {
         }
     }
 
-    private func formattedPercent(_ fraction: Double) -> String {
+    func formattedPercent(_ fraction: Double) -> String {
         let pct = Int((fraction * 100).rounded())
         return settingsStore.translateWithLocalized(
             "sheets:percent",
@@ -838,7 +666,7 @@ public struct TranslationsSettingsView: View {
 
 /// The minus button of a downloaded edition. It owns its confirmation so that the iPad popover points
 /// at the tapped row.
-private struct EditionDeleteButton: View {
+struct EditionDeleteButton: View {
     @Environment(\.bayaanTheme) private var theme
 
     let settingsStore: AppSettingsStore
@@ -847,6 +675,14 @@ private struct EditionDeleteButton: View {
     let onConfirm: () -> Void
 
     @State private var isConfirming = false
+
+    /// Written out: with private properties the generated one is not seen from the Translations tab's file.
+    init(settingsStore: AppSettingsStore, title: String, editionName: String, onConfirm: @escaping () -> Void) {
+        self.settingsStore = settingsStore
+        self.title = title
+        self.editionName = editionName
+        self.onConfirm = onConfirm
+    }
 
     private var deleteLabel: String {
         settingsStore.translateLocalized(

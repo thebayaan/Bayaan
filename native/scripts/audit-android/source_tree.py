@@ -300,7 +300,7 @@ def audit_repo_source_tree(
             if req not in pg_text
         ]
         pg_stale = [
-            s for s in ("ReminderReceiver", "KhatmahContinueReadingWidgetProvider", "WidgetUpdateReceiver") if s in pg_text
+            s for s in ("KhatmahContinueReadingWidgetProvider", "WidgetUpdateReceiver") if s in pg_text
         ]
         if not pg_missing and not pg_stale:
             rec.pass_("android/app/proguard-rules.pro keeps JNA/UniFFI/Media3/AppLocales/FileProvider/Widgets with zero stale rules")
@@ -404,7 +404,7 @@ def audit_repo_source_tree(
         rec.fail("ai.onnxruntime import leaked into default sourceSet", ort_leak_hits)
 
     if not runtime_hits and not khatmah_hits:
-        rec.pass_("Zero forbidden legacy/bleed runtime identifiers (PreviewBayaanRepository, QuranCatalog, BayaanAudioArbiter, ReminderReceiver, Khatmah UI, EXPO_PUBLIC_*, ProcessPhoenix, deleted stores)")
+        rec.pass_("Zero forbidden legacy/bleed runtime identifiers (PreviewBayaanRepository, QuranCatalog, BayaanAudioArbiter, legacy reminder classes, Khatmah UI, EXPO_PUBLIC_*, ProcessPhoenix, deleted stores)")
     else:
         rec.fail("Forbidden legacy/bleed runtime identifier(s) found in Kotlin/Java sources", runtime_hits + khatmah_hits)
 

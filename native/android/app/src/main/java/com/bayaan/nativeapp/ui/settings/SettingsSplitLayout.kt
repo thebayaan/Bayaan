@@ -56,6 +56,7 @@ object SettingsRoutes {
     const val MUSHAF_SETTINGS = "mushaf-settings"
     const val READING_THEME = "reading-theme"
     const val TRANSLATIONS = "translations"
+    const val REMINDERS = "reminders"
     const val DEFAULT_RECITER = "default-reciter"
     const val RECITER_CHOICE = "reciter-choice"
     const val LANGUAGE = "language"
@@ -280,6 +281,16 @@ internal fun TabletSettingsListColumn(
                 isSplitMode = isSplitMode,
                 onClick = { onSelectRoute(SettingsRoutes.TRANSLATIONS) },
                 testTag = "${rowTagPrefix}${SettingsRoutes.TRANSLATIONS}",
+            )
+            TabletCardDivider()
+            TabletSettingsCardRow(
+                title = strings.get("settings:index.items.reminders.title"),
+                description = strings.get("settings:index.items.reminders.description"),
+                iconSpec = SettingsHubIcons.specForItem(SettingsRoutes.REMINDERS),
+                selected = isSplitMode && selectedRoute == SettingsRoutes.REMINDERS,
+                isSplitMode = isSplitMode,
+                onClick = { onSelectRoute(SettingsRoutes.REMINDERS) },
+                testTag = "${rowTagPrefix}${SettingsRoutes.REMINDERS}",
             )
         }
 

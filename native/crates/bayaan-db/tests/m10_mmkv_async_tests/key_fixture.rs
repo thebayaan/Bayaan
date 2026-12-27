@@ -3,9 +3,9 @@
 
 use super::*;
 
-// ── Full 31-Key Contract Parity Across iOS & Android ─────────────────────────
+// ── Full 32-Key Contract Parity Across iOS & Android ─────────────────────────
 
-pub(super) fn build_full_31_key_fixture() -> BTreeMap<String, String> {
+pub(super) fn build_full_32_key_fixture() -> BTreeMap<String, String> {
     let mut kv = BTreeMap::new();
 
     // 1. settings-storage
@@ -290,6 +290,14 @@ pub(super) fn build_full_31_key_fixture() -> BTreeMap<String, String> {
         json!({"state": {"followAlongEnabled": false}, "version": 0}).to_string(),
     );
 
+    // 18. reminders-store
+    kv.insert(
+        KEY_REMINDERS_STORE.to_owned(),
+        json!({"state": {"dailyEnabled": true, "dailyMinutes": 390,
+                         "kahfEnabled": false, "kahfMinutes": 600}, "version": 1})
+        .to_string(),
+    );
+
     // ── All 14 Raw / Legacy AsyncStorage Keys ──
     kv.insert(
         KEY_MUSHAF_SEARCH_HISTORY.to_owned(),
@@ -353,8 +361,8 @@ pub(super) fn build_full_31_key_fixture() -> BTreeMap<String, String> {
         json!({"version": "4", "data": {}}).to_string(),
     );
 
-    assert_eq!(ALL_PERSISTED_ZUSTAND_KEYS.len(), 17);
+    assert_eq!(ALL_PERSISTED_ZUSTAND_KEYS.len(), 18);
     assert_eq!(ALL_RAW_ASYNC_STORAGE_KEYS.len(), 14);
-    assert_eq!(kv.len(), 31);
+    assert_eq!(kv.len(), 32);
     kv
 }

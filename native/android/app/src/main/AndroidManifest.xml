@@ -119,6 +119,19 @@
             </intent-filter>
         </receiver>
 
+        <!-- Reading reminders: posts each one when its alarm goes off, and sets the alarms again after a restart, an
+             app update or a change of clock or time zone. -->
+        <receiver
+            android:name=".reminders.ReminderReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- 12 Jetpack Glance Home Screen AppWidgets + 5 APPWIDGET_CONFIGURE Activities (origin/develop parity) -->
         <!-- A placed widget is bound to its provider's class name, and Android deletes the widget when an update
              drops that name. These 12 names shipped in earlier releases and must never change. -->

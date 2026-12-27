@@ -808,7 +808,7 @@ class InMemoryPlayerBridge(
             val prevIdx = (state.queueIndex - 1).takeIf { it >= 0 } ?: return state
             state.selectTrackAt(prevIdx)
         }
-        is AudioCommand.SetRate -> state.copy(playbackRate = command.rate.coerceIn(0.5f, 2.0f))
+        is AudioCommand.SetRate -> state.copy(playbackRate = PlaybackRates.clamp(command.rate))
         is AudioCommand.SetRepeatMode -> state.copy(repeatMode = command.mode)
         AudioCommand.CycleRepeatMode -> {
             val next = when (state.repeatMode) {
@@ -973,7 +973,7 @@ class InMemoryPlayerBridge(
         )
         is AudioCommand.StartRepeatStudio -> state.copy(
             repeatMode = RepeatMode.AYAH_RANGE,
-            playbackRate = command.rate?.coerceIn(0.5f, 2.0f) ?: state.playbackRate,
+            playbackRate = command.rate?.let(PlaybackRates::clamp) ?: state.playbackRate,
             repeatStudio = RepeatStudioUiState(
                 isActive = true,
                 source = command.request.source.toAppModel(),

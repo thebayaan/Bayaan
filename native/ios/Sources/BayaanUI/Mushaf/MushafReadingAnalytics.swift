@@ -79,6 +79,8 @@ final class MushafReadingSession {
             try? await Task.sleep(for: .milliseconds(MushafReadingAnalytics.readAfterMs))
             guard !Task.isCancelled, let self, let event = self.reading?.pageRead(nowMs: Self.nowMs()) else { return }
             BayaanAnalytics.track(event)
+            // Read today, whether or not analytics may be sent.
+            BayaanReminders.current?.noteActivity()
         }
     }
 

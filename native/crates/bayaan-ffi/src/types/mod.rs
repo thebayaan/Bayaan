@@ -15,6 +15,7 @@ mod mushaf_text;
 mod pages;
 mod recent_reads;
 mod reciters;
+mod reminders;
 mod search;
 mod settings;
 mod settings_pages;
@@ -41,6 +42,7 @@ pub(crate) use mushaf_text::{canonical_tajweed_rule_definitions, convert_tajweed
 pub use pages::*;
 pub use recent_reads::*;
 pub use reciters::*;
+pub use reminders::*;
 pub use search::*;
 pub use settings::*;
 pub use settings_pages::*;

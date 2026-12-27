@@ -217,6 +217,8 @@ class AndroidUpgradeMigrator(
     private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val drainLiveWidgetQueues: Boolean = true,
     private val localeApplier: (AndroidMigrationLocaleSync) -> Unit = ::applyAppCompatLocalesSafely,
+    /** `false` while no activity is there through which AppCompat can store the applied language. */
+    private val canPersistLocale: () -> Boolean = { true },
     private val onLocaleSynced: (AndroidMigrationLocaleSync) -> Unit = {},
     private val onMigrationCompleted: suspend (AndroidUpgradeOutcome) -> Unit = {},
     private val onWidgetsRefreshRequested: () -> Unit = {},
@@ -701,7 +703,10 @@ class AndroidUpgradeMigrator(
                 .isSuccess
             if (applied) {
                 val syncChoice = sync.choice
+                // Below Android 13 AppCompat answers with a language that it could not store yet. A
+                // new process would read an empty list and take that for a reset to System.
                 appCompatSynced = syncChoice != AppLanguageChoice.SYSTEM &&
+                    canPersistLocale() &&
                     BayaanLocalizationController.readAppCompatLanguageChoice() == syncChoice
             }
         }
@@ -1058,6 +1063,7 @@ class AndroidUpgradeMigrator(
             engineEvents: Flow<FfiEngineEvent>? = null,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+            canPersistLocale: () -> Boolean = { true },
             onLocaleSynced: (AndroidMigrationLocaleSync) -> Unit = {},
             onMigrationCompleted: suspend (AndroidUpgradeOutcome) -> Unit = {},
             onWidgetsRefreshRequested: () -> Unit = {},
@@ -1069,6 +1075,7 @@ class AndroidUpgradeMigrator(
             engineEvents = engineEvents,
             ioDispatcher = ioDispatcher,
             mainDispatcher = mainDispatcher,
+            canPersistLocale = canPersistLocale,
             onLocaleSynced = onLocaleSynced,
             onMigrationCompleted = onMigrationCompleted,
             onWidgetsRefreshRequested = onWidgetsRefreshRequested,

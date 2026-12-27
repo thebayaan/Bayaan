@@ -368,6 +368,8 @@ class PlayerQuranViewTest {
     // @ai-start
     @Test
     fun talkBackOpensTheFootnoteOfATranslation() = withSession { session ->
+        // The Clear Quran, which a new install reads, has no footnotes to open.
+        runBlocking { session.repository.updateAppSettings(appSettingsPatch(activeTranslationIds = listOf("saheeh"))) }
         composeRule.setContent { Shell(session) { Player(session.repository) } }
         composeRule.waitForIdle()
         val note = runBlocking { session.repository.getVerseTranslation(VerseKey(1, 1), "saheeh") }.footnotes.getValue("226403")
@@ -592,7 +594,9 @@ class PlayerQuranViewTest {
 
     @Test
     fun translationsAndTransliterationFollowTheReadingAids() = withSession { session ->
-        val translation = "Guide us to the straight path -"
+        // A new install reads The Clear Quran.
+        val translation = runBlocking { session.repository.getVerseTranslation(VerseKey(1, 6), "clear-quran") }.text
+        assertTrue(translation.isNotBlank())
         val transliteration = runBlocking { session.repository.getVerseTransliteration(VerseKey(1, 6)) }
         assertTrue(transliteration.isNotBlank())
         var aids by mutableStateOf(english)

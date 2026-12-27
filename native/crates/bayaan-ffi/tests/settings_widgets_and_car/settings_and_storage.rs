@@ -227,7 +227,7 @@ fn m8_i18n_catalogs_themes_credits_changelog_whats_new_and_settings() -> TestRes
             "en.pickthall".to_owned(),
             "en.pickthall".to_owned()
         ),
-        "saheeh"
+        "clear-quran"
     );
     let picker_langs = engine.translation_language_codes_for_picker(None);
     assert_eq!(picker_langs.len(), 48);

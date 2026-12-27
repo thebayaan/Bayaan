@@ -367,7 +367,6 @@ fun PlayerQuranView(
                     repository = repository,
                     verseKeys = row.translationKeys,
                     editionIds = activeEditionIds,
-                    fallbackEditionId = prefs.translationEditionId,
                     enabled = aids.showTranslation,
                 )
                 // It spells the Hafs reading, so it is never shown under another rewayah's text.

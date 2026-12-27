@@ -5,7 +5,7 @@ extension BayaanAudioPlayer {
     // MARK: - Speed, Repeat, Seek ±15s (`PENDING_SEEK_MS`), Persisted Love (`UserDb`)
 
     public func setPlaybackRate(_ rate: Float) {
-        let clamped = min(2.0, max(0.5, rate))
+        let clamped = BayaanPlaybackConstants.clampedRate(rate)
         // The reader and the main player each have their own speed.
         if readerOwnsPlayback {
             _ = try? mushafSetRate(clamped)

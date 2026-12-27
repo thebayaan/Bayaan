@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.ui.study
 
 import androidx.compose.runtime.Immutable
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.GharibEntry
 import com.bayaan.nativeapp.core.model.RasmNote
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -101,7 +102,7 @@ data class VerseStudyUiState(
     /** The other translations on the device, shown below the selected ones. */
     val otherTranslations: List<RichVerseTranslation> = emptyList(),
     val availableTranslations: List<TranslationEdition> = emptyList(),
-    val selectedTranslationIds: List<String> = listOf("saheeh"),
+    val selectedTranslationIds: List<String> = listOf(DEFAULT_TRANSLATION_ID),
     val translationsLoaded: Boolean = false,
     val isLoadingTranslations: Boolean = false,
     // 2. Tafseer

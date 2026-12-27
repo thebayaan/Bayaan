@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bayaan_audio::MIN_PLAYBACK_SPEED;
 use bayaan_content::native_translation_id;
 use bayaan_db::UserDb;
 use bayaan_i18n::{LanguagePreference, resolve_language_preference, supported_languages};
@@ -525,7 +526,7 @@ pub(crate) fn hydrate_canonical_settings_from_migrated_prefs(
                 .and_then(Value::as_f64)
                 .filter(|r| r.is_finite() && *r > 0.0)
             {
-                settings.playback_speed = (rate as f32).clamp(0.5, 2.5);
+                settings.playback_speed = (rate as f32).clamp(MIN_PLAYBACK_SPEED, 2.5);
                 any_migrated = true;
             }
         }

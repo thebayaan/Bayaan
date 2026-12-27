@@ -15,6 +15,7 @@
 //!   compact Ibn Kathir & Quran.com v4 grouped chapter ingestors, and safe HTML/section sanitizer.
 //! - [`recommended`]: PR #589 20-language smart content defaults (`ar` -> no translation needed)
 //!   and pending download planner.
+//! - [`reminders`]: the daily reading and Friday Al-Kahf reminder planner.
 //! - [`catalog_data::SYSTEM_PLAYLISTS`]: All 12 curated Bayaan system playlists.
 
 #![deny(clippy::unwrap_used)]
@@ -26,6 +27,7 @@ pub mod downloads;
 pub mod qcf_fonts;
 pub mod reciters;
 pub mod recommended;
+pub mod reminders;
 pub mod settings_metadata;
 pub mod tafseer;
 pub mod translations;
@@ -156,6 +158,12 @@ pub use recommended::{
     pick_random_recitations, recommended_content_for_language, resolve_home_card_options,
     seeded_shuffle, situational_adhkar_order_for_time, situational_system_playlist_order,
     static_hero_theme, surah_of_the_day_for_time,
+};
+pub use reminders::{
+    PlannedReminder, REMINDER_ACTIVE_DAYS_PREF_KEY, REMINDER_DAILY_DAYS_AHEAD,
+    REMINDER_FRIDAYS_AHEAD, REMINDER_ID_PREFIX, REMINDER_PREFERENCES_PREF_KEY, ReminderKind,
+    ReminderNotification, ReminderPreferences, ReminderSync, ScheduledReminder, is_minute_of_day,
+    plan_reminders, read_or_listened_on, reminder_link, sync_reminders, with_active_day,
 };
 pub use settings_metadata::{
     ABOUT_COMING_SOON_KEYS, ABOUT_FEATURE_KEYS, ANALYTICS_CONSENT_STORAGE_KEY,

@@ -99,7 +99,7 @@ final class AppWalkProcessorUITests: AppWalkReadingCase {
         // The closed player stays in the window with its queue open.
         tap(element("player_close_button"), "the button that closes the player")
         // The small player on its glass can say that it cannot be tapped where a finger would reach it.
-        require(waitUntil(20) { !playPause.isHittable }, "the full player to close")
+        require(waitUntil(20) { !isFullPlayerOnShow }, "the full player to close")
         openWhileRunning("bayaan://settings")
         see(element("settings_root_view"), "Settings", timeout: 30)
         measure("Settings after the player", limit: 40)

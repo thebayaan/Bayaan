@@ -25,8 +25,9 @@ public struct MushafSettingsSheetView: View {
     public let showDragIndicator: Bool
     private let externalAppearanceMode: Binding<BayaanAppearanceSegment>?
 
-    private static let defaultSaheehBasmalaRaw =
-        "In the name of Allāh,<sup foot_note=\"195932\">1</sup> the Entirely Merciful, the Especially Merciful.<sup foot_note=\"195933\">2</sup>"
+    /// The Clear Quran's 1:1, until the engine can be read.
+    private static let defaultBasmalaTranslation =
+        "In the Name of Allah\u{2014}the Most Compassionate, Most Merciful."
 
     @State private var showReadingTheme: Bool = false
     @State private var rewayahAccordionExpanded: Bool = false
@@ -154,11 +155,11 @@ public struct MushafSettingsSheetView: View {
         if !chosen.allSatisfy({ bundled.contains($0) }) {
             catalog = (try? store.engine.listTranslationCatalog(language: activeLanguage)) ?? []
         }
-        // An edition that is not on the device has no text: the verses then show Saheeh International.
+        // An edition that is not on the device has no text: the verses then show The Clear Quran.
         let activeId = chosen.first { id in
             bundled.contains(id) || catalog.isEmpty
                 || catalog.contains { $0.id == id && $0.installState != .available }
-        } ?? "saheeh"
+        } ?? BayaanTranslationDefaults.editionId
         let name: String
         switch activeId {
         case "saheeh":
@@ -185,7 +186,8 @@ public struct MushafSettingsSheetView: View {
     }
 
     private var translationPreviewRawText: String {
-        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? "saheeh"
+        let bundled = BayaanTranslationDefaults.editionId
+        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? bundled
         if let entry = (try? store.engine.fetchVerseTranslations(
             surah: 1,
             ayah: 1,
@@ -198,17 +200,17 @@ public struct MushafSettingsSheetView: View {
                 return entry.text
             }
         }
-        if activeId != "saheeh",
-           let saheeh = (try? store.engine.fetchVerseTranslations(
+        if activeId != bundled,
+           let fallback = (try? store.engine.fetchVerseTranslations(
                surah: 1,
                ayah: 1,
-               editionIds: ["saheeh"]
+               editionIds: [bundled]
            ))?.first
         {
-            if !saheeh.rawText.isEmpty { return saheeh.rawText }
-            if !saheeh.text.isEmpty { return saheeh.text }
+            if !fallback.rawText.isEmpty { return fallback.rawText }
+            if !fallback.text.isEmpty { return fallback.text }
         }
-        return Self.defaultSaheehBasmalaRaw
+        return Self.defaultBasmalaTranslation
     }
 
     /// Parses `<sup foot_note="...">N</sup>` (and `<sup>N</sup>`) matching
