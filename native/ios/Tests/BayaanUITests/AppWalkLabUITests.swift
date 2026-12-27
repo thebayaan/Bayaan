@@ -32,8 +32,12 @@ final class AppWalkLabUITests: AppWalkCase {
         point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
         waitUntil(2) { false }
         shot("app-switcher")
-        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
-        require(waitUntil(15) { app.state == .notRunning }, "the app to end after the swipe")
+        // A loaded simulator can miss the swipe, as it misses a tap: the card then stays in the switcher.
+        for _ in 0..<3 where app.state != .notRunning {
+            point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
+            waitUntil(10) { app.state == .notRunning }
+        }
+        require(app.state == .notRunning, "the app to end after the swipe")
 
         let last = nowPlaying()
         note(last?["isPlaying"] as? Bool == false, "the widgets still show a surah that plays: \(String(describing: last))")
