@@ -69,7 +69,7 @@ public struct FullPlayerView: View {
     @Environment(\.bayaanTheme) var theme
     @Environment(\.bayaanLanguage) var language
     @Environment(\.bayaanSheetCoordinator) var sheetCoordinator
-    @Environment(\.dismiss) var dismiss
+    @State var viewActions = BayaanViewActions()
     @Environment(\.bayaanPlayerIsParked) var isParked
     @Environment(\.playerUploads) var uploadStore
 
@@ -262,7 +262,15 @@ public struct FullPlayerView: View {
         self._cachedResolvedRewayah = State(initialValue: nil)
     }
 
+    func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         playerSurface
             .environment(\.playerStudyService, studyService)
             .environment(\.playerStudiedWord, studiedWord)

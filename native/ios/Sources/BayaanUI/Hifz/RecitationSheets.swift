@@ -118,7 +118,7 @@ private func recitationHafsWordText(
 /// Sheet 1 of 5 (`recitation-intro`): explains Follow my recitation, 100% on-device privacy,
 /// one-time offline Tilawa download, and Hafs scope before starting download/microphone.
 public struct RecitationIntroSheetView: View {
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
@@ -203,7 +203,15 @@ public struct RecitationIntroSheetView: View {
         ]
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let modelState = controller.modelManager.state
         let isReady = modelState.isV1BundleReady
@@ -736,7 +744,7 @@ public struct RecitationMistakeSheetView: View {
 /// with Show / Retry / "I read it correctly" (`RecitationSummarySheet.tsx`).
 /// Supports opening in `.history` mode when launched directly from Settings / History.
 public struct RecitationSummarySheetView: View {
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
 
@@ -832,7 +840,15 @@ public struct RecitationSummarySheetView: View {
         }
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         let palette = HifzStudioPalette.studio(isDark: theme.isDarkMode)
         let eng = resolvedEngine
 

@@ -23,7 +23,7 @@ private struct PlaybackOptionsScrollHeightKey: PreferenceKey {
 }
 
 public struct MushafAudioOptionsSheetView: View {
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.bayaanLanguage) private var envLanguage
     @Bindable public var store: MushafReaderStore
 
@@ -194,7 +194,15 @@ public struct MushafAudioOptionsSheetView: View {
         #endif
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         let theme = store.themeSpec.chrome
         let rowBg = theme.text.opacity(0.06)
         let activeChipBg = theme.text.opacity(0.15)

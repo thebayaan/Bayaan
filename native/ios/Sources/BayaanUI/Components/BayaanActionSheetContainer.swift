@@ -16,7 +16,7 @@ import UIKit
 public struct BayaanActionSheetContainer<Content: View>: View {
     private static var inlineOverlayCoordinateSpace: String { "bayaan_inline_sheet_overlay" }
 
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.bayaanLanguage) private var language
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -141,7 +141,15 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         }
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         let baseContent = Group {
             if isPad {
                 tabletBody
