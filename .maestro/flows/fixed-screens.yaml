@@ -106,8 +106,9 @@ appId: com.bayaan.app
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: listen-sheet
+# iOS labels the preset "<icon>, Juz".
 - tapOn:
-    text: 'Juz'
+    text: '(.*, )?Juz'
     optional: true
 - waitForAnimationToEnd:
     timeout: 8000

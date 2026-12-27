@@ -10,8 +10,15 @@ appId: com.bayaan.app
     visible: 'Skip'
     timeout: 60000
     optional: true
-- tapOn:
-    text: 'Skip'
-    optional: true
-- waitForAnimationToEnd:
-    timeout: 5000
+# On a very slow simulator a tap can be lost, which leaves the welcome screens
+# over the app for the rest of the flow.
+- repeat:
+    while:
+      visible: 'Skip'
+    times: 3
+    commands:
+      - tapOn:
+          text: 'Skip'
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 5000
