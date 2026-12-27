@@ -503,8 +503,10 @@ public struct MushafAudioOptionsSheetView: View {
             seedInitialRange()
         }
         // A local sheet: the sheet coordinator shows one sheet at a time and would queue the picker behind this one.
-        .sheet(isPresented: $showsReciterPicker) {
-            reciterPicker
+        .unlessExperiment("nested") {
+            $0.sheet(isPresented: $showsReciterPicker) {
+                reciterPicker
+            }
         }
     }
 

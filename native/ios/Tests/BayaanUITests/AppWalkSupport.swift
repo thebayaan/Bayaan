@@ -45,6 +45,9 @@ class AppWalkCase: XCTestCase {
         app?.terminate()
         let application = XCUIApplication()
         application.launchArguments = arguments
+        if let experiment = ProcessInfo.processInfo.environment["BAYAAN_EXP"] {
+            application.launchArguments += ["-BayaanExp", experiment]
+        }
         application.launchEnvironment = environment
         app = application
         launchedAt = Date()

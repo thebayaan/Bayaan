@@ -993,36 +993,34 @@ jobs:
           print(simctl("create", "iPhone 15", types["iPhone 15"], runtime).strip())
           PY
 
-      - name: Walk on iOS 17 with the first fix
-        id: first
-        timeout-minutes: 45
+      - name: Try each switch on iOS 17
+        timeout-minutes: 120
         env:
           IOS_VERSION: '17'
-        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/first" 'iPhone 15' AppWalkUITests
-
-      - name: Add the second fix and build again
-        if: failure() && steps.first.outcome == 'failure'
         run: |
-          python3 - <<'PY'
-          path = "ios/Sources/BayaanUI/Components/BayaanNativeSheetDetentHost.swift"
-          text = open(path).read()
-          old = "            let cornerRadius = BayaanScale.ms(20)\n"
-          assert text.count(old) == 1
-          text = text.replace(old, "            guard #available(iOS 18.0, *) else { return }\n" + old)
-          open(path, "w").write(text)
-          PY
-          cd ios
-          xcodebuild -project Bayaan.xcodeproj -scheme Bayaan -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' -derivedDataPath DerivedData ARCHS=arm64 ONLY_ACTIVE_ARCH=YES \
-            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO build-for-testing 2>&1 | tee build2.log | grep -E '(error:|BUILD)' || true
-          grep -qE 'BUILD SUCCEEDED' build2.log
-
-      - name: Walk on iOS 17 with both fixes
-        if: failure() && steps.first.outcome == 'failure'
-        timeout-minutes: 45
-        env:
-          IOS_VERSION: '17'
-        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/second" 'iPhone 15' AppWalkUITests
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              if "iOS-17" in runtime:
+                  print(next(d["udid"] for d in devices if d["name"] == "iPhone 15"))
+          ')
+          for v in none nested measured host bare plain measured+nested; do
+            out="$RUNNER_TEMP/screens/$v"
+            mkdir -p "$out"
+            xcrun simctl boot "$udid" 2>/dev/null || true
+            xcrun simctl bootstatus "$udid" -b >/dev/null
+            xcrun simctl spawn "$udid" log stream --level debug \
+              --predicate 'subsystem == "com.apple.SwiftUI" AND category == "Changed Body Properties"' 2>/dev/null |
+              head -n 4000 > "$out/changes.log" &
+            TEST_RUNNER_BAYAAN_EXP="$v" ./scripts/walk-ios.sh ios "$out" 'iPhone 15' AppWalkUITests/testB_Bookmark > "$out/walk.txt" 2>&1 || true
+            pkill -f 'log stream' || true
+            echo "== $v: $(grep -h -E '^(passed|failed) +testB' "$out/walk.txt" | head -1)"
+            if grep -q -E '^passed +testB' "$out/walk.txt"; then
+              TEST_RUNNER_BAYAAN_EXP="$v" ./scripts/walk-ios.sh ios "$out/more" 'iPhone 15' \
+                AppWalkUITests/testF_PlaylistPlay,AppWalkUITests/testG_RangeAndRewayah > "$out/more.txt" 2>&1 || true
+              grep -h -E '^(passed|failed) +test' "$out/more.txt" | sed "s/^/== $v: /" || true
+            fi
+          done
 
       - name: Upload screenshots
         if: always()

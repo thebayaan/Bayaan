@@ -240,13 +240,16 @@ public struct VerseActionsSheetView: View {
     }
 
     public var body: some View {
+        let _ = Self._logChanges()
         viewBody.readsViewActions(into: viewActions)
     }
 
     @ViewBuilder private var viewBody: some View {
         sheetContent
-            .sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
-                contentSettingsPage
+            .unlessExperiment("nested") {
+                $0.sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
+                    contentSettingsPage
+                }
             }
     }
 
