@@ -16,7 +16,7 @@ public struct SettingsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.displayScale) private var displayScale
-    @Environment(\.openURL) private var openURL
+    @State private var viewActions = BayaanViewActions()
 
     public let engine: any BayaanEngineProtocol
     @Binding public var themeMode: BayaanThemeMode
@@ -90,7 +90,13 @@ public struct SettingsView: View {
         return !BayaanTabletSidebarMetrics.isTabletShell(windowSize: windowSize)
     }
 
+    private var openURL: OpenURLAction { viewActions.openURL }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         GeometryReader { proxy in
             let windowSize = resolvedWindowSize(paneSize: proxy.size)
             let windowWidth = windowSize.width

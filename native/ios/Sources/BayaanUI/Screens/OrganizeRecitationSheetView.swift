@@ -11,7 +11,7 @@ import UIKit
 public struct OrganizeRecitationSheetView: View {
     @Environment(\.bayaanTheme) var theme
     @Environment(\.bayaanLanguage) var language
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
 
     public let engine: any BayaanEngineProtocol
     @Bindable public var collectionStore: UserCollectionStore
@@ -122,7 +122,15 @@ public struct OrganizeRecitationSheetView: View {
         return nil
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         BayaanActionSheetContainer(
             backgroundColor: theme.background,
             textColor: theme.text,

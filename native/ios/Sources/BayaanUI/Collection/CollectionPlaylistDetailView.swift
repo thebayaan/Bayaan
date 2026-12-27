@@ -10,7 +10,7 @@ import UIKit
 public struct CollectionPlaylistDetailView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanLanguage) private var language
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
     @Environment(\.collectionListBottomPadding) private var listBottomPadding
 
@@ -53,7 +53,15 @@ public struct CollectionPlaylistDetailView: View {
         collectionStore.playlists.first(where: { $0.id == playlistId }) ?? leavingPlaylist
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         Group {
             if let playlist = shownPlaylist {
                 playlistContent(playlist)

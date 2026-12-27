@@ -13,7 +13,7 @@ private let settingsSampleVerse = "بِسْمِ ٱللَّهِ ٱلرَّحْم�
 ///   `DIVINE NAMES` + `Thematic Highlighting`, `RECITATION` (Check my recitation, Recognition model, Recitation history),
 ///   `FONT` (Tajweed + 4 canonical 604p formats), `REWAYAH` (8+12 taxonomy).
 public struct MushafSettingsSheetView: View {
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
     @Environment(\.displayScale) private var displayScale
     @Bindable public var store: MushafReaderStore
     public let hifzController: IosRecitationController?
@@ -505,7 +505,15 @@ public struct MushafSettingsSheetView: View {
         )
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         // Use canonical app chrome (`#f4f3ec` light / `#050b10` dark) so selecting Parchment,
         // Sage, Sepia, or OLED never washes Mushaf Settings in the reading-paper tint (`M8-02`).
         let theme = store.themeSpec.chrome

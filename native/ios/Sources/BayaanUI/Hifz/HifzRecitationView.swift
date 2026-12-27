@@ -10,7 +10,7 @@ import SwiftUI
 public struct HifzRecitationView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.bayaanLanguage) private var language
-    @Environment(\.dismiss) private var dismiss
+    @State private var viewActions = BayaanViewActions()
 
     @Bindable public var controller: IosRecitationController
     public var engine: (any BayaanEngineProtocol)?
@@ -34,7 +34,15 @@ public struct HifzRecitationView: View {
         self.onMistakeWordTap = onMistakeWordTap
     }
 
+    private func dismiss() {
+        viewActions.dismiss()
+    }
+
     public var body: some View {
+        viewBody.readsViewActions(into: viewActions)
+    }
+
+    @ViewBuilder private var viewBody: some View {
         let palette = HifzStudioPalette.studio(isDark: colorScheme == .dark)
         let ui = controller.uiState
         let modelState = controller.modelManager.state
