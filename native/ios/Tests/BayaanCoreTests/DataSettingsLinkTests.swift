@@ -124,7 +124,7 @@ final class DataSettingsLinkTests: XCTestCase {
         XCTAssertTrue(engine.isTranslationDeletable(editionId: "en.pickthall"))
         XCTAssertEqual(
             engine.resolveTranslationFallbackAfterDelete(activeId: "en.pickthall", deletedId: "en.pickthall"),
-            "saheeh"
+            "clear-quran"
         )
 
         let tafaseer = try engine.listTafseerCatalog(language: .en)

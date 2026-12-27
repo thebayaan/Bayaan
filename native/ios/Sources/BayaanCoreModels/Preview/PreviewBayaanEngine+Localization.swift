@@ -56,7 +56,7 @@ extension PreviewBayaanEngine {
                 allowsLetterSpacing: !code.isRTL,
                 scriptNameIsArabic: code == .ar,
                 understandsArabic: code == .ar,
-                recommendedTranslationId: code == .ar ? nil : "saheeh",
+                recommendedTranslationId: code == .ar ? nil : BayaanTranslationDefaults.editionId,
                 recommendedTafseerId: code == .ar ? "16" : "169"
             )
         }
@@ -65,10 +65,10 @@ extension PreviewBayaanEngine {
     public func recommendedContent(for language: LanguageCode) throws -> RecommendedContentModel {
         RecommendedContentModel(
             language: language,
-            translationId: language == .ar ? nil : "saheeh",
+            translationId: language == .ar ? nil : BayaanTranslationDefaults.editionId,
             tafseerId: language == .ar ? "16" : "169",
             needsTranslation: language != .ar,
-            defaultActiveTranslations: language == .ar ? [] : ["saheeh"],
+            defaultActiveTranslations: language == .ar ? [] : [BayaanTranslationDefaults.editionId],
             defaultActiveTafseer: language == .ar ? "16" : "169"
         )
     }

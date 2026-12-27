@@ -84,7 +84,7 @@ public struct TabletPlayerLayout: View {
         onDismiss: (() -> Void)? = nil,
         onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
         onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
-        activeTranslationIds: [String] = ["saheeh"],
+        activeTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = false
     ) {
         self.player = player

@@ -86,13 +86,13 @@ def verses(rewayah, surah):
     return found
 
 
-def saheeh(verse):
-    # The React Native app no longer carries this file, so the native copy stands in (vendor-data/).
-    name = "SaheehInternational.translation-with-footnote-tags.json"
-    path = DATA / name if (DATA / name).exists() else HERE.parent / "vendor-data" / "data" / name
-    entry = json.loads(path.read_text("utf-8"))[verse]
-    text = entry["t"] if isinstance(entry, dict) else entry
-    return re.sub(r"<sup.*?</sup>|<[^>]*>", "", text)
+def clear_quran(verse):
+    """The bundled translation a new install reads; its file lists the verses of the whole Quran in order."""
+    surah, ayah = (int(part) for part in verse.split(":"))
+    surahs = json.loads((DATA / "surahData.json").read_text("utf-8"))
+    index = sum(entry["verses_count"] for entry in surahs[: surah - 1]) + ayah - 1
+    bundled = json.loads((DATA / "clear-quran-translation.json").read_text("utf-8"))
+    return re.sub(r"<sup.*?</sup>|<[^>]*>", "", bundled["translations"][index]["text"])
 
 
 def plain(text):
@@ -344,7 +344,7 @@ def rewayah_sheet():
     expect(f"Quran 2:{own} · Warsh" in copied, f"the copy ends with '{copied[-40:]}'")
     back()
     tap("Translation")
-    expect_text("spend from that which We have provided for you")
+    expect_text(clear_quran("2:254"))
     save("warsh-translation")
     back()
     tap("Bookmark")
@@ -581,15 +581,15 @@ def translations():
 
     hafs_sheet(112, 1)
     tap("Translation")
-    expect_text(saheeh("112:1"))
+    expect_text(clear_quran("112:1"))
     tap(re.compile(r"^Switch \("))
     tap_at(scroll_to(re.compile("(?i)pickthall")))
     save("two-editions")
     ups = [e for e in elements() if e.says("Move up")]
     expect(len(ups) == 2, f"{len(ups)} editions can be moved")
     tap_at(ups[1])
-    names = order(("Pickthall", "Saheeh"))
-    expect(names == ["Pickthall", "Saheeh"], f"the order is {names}")
+    names = order(("Pickthall", "Clear Quran"))
+    expect(names == ["Pickthall", "Clear Quran"], f"the order is {names}")
     tap("Done")
     expect_text("Say: He is Allah, the One!")
     save("pickthall-first")
@@ -597,8 +597,8 @@ def translations():
     hafs_sheet(112, 1)
     tap("Translation")
     expect_text("Say: He is Allah, the One!")
-    names = order(("PICKTHALL", "SAHEEH"))
-    expect(names == ["PICKTHALL", "SAHEEH"], f"after the restart the order is {names}")
+    names = order(("PICKTHALL", "CLEAR QURAN"))
+    expect(names == ["PICKTHALL", "CLEAR QURAN"], f"after the restart the order is {names}")
     open_link("bayaan://settings")
     tap_at(scroll_to(re.compile("^Translations")))
     row = scroll_to(re.compile("(?i)pickthall"))
@@ -607,7 +607,7 @@ def translations():
     time.sleep(2)
     hafs_sheet(112, 1)
     tap("Translation")
-    expect_text(saheeh("112:1"))
+    expect_text(clear_quran("112:1"))
     expect(not shows(re.compile("(?i)pickthall")), "the deleted edition is still shown")
 
 
@@ -724,7 +724,7 @@ def copy_and_paste():
         copied = pasted()
         save(f"copied-{surah}-{ayah}")
         expect(letters(copied) == verses("hafs", surah)[ayah], f"copied: {copied[:80]}")
-        expect(plain(saheeh(f"{surah}:{ayah}"))[:80] in plain(copied), f"the translation is not in '{copied[-200:]}'")
+        expect(plain(clear_quran(f"{surah}:{ayah}"))[:80] in plain(copied), f"the translation is not in '{copied[-200:]}'")
         expect(copied.endswith(f"Quran {surah}:{ayah}"), f"the copy ends with '{copied[-30:]}'")
         back()
         back()

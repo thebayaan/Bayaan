@@ -290,7 +290,9 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         restart()
         note(waitUntil(20) { screen().contains { QuranFiles.latin($0.label).count > 60 } }, "the texts are gone after a restart")
 
-        // The first translation of the Quran has two notes in Saheeh International.
+        // The first translation of the Quran has two notes in Saheeh International; The Clear Quran, which a new
+        // install reads, has none to open.
+        chooseInSettings(translation: "saheeh")
         start(page: 1)
         note(shows(latin: try QuranFiles.transliteration(of: "1:1")), "1:1 does not have its transliteration")
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH[c] %@ AND label CONTAINS %@", "In the name of All", "[1]")).firstMatch
@@ -313,7 +315,15 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
         set("settings_show_transliteration_toggle", on: false)
         choose("settings_view_classic")
         closeSettings()
+        chooseInSettings(translation: "clear-quran")
         report()
+    }
+
+    /// Takes an edition on the Translations page as the only one the verses show.
+    private func chooseInSettings(translation edition: String) {
+        openSettingsTab()
+        openSettingsPage("translations")
+        tap(element("translation_row_\(edition)"), "\(edition) on the Translations page")
     }
 
     // MARK: - j) Recitation, as far as it goes without a microphone
@@ -370,17 +380,17 @@ final class AppWalkReadingMoreUITests: AppWalkReadingCase {
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
         }
         tap(start("Edit ("), "Edit above the translations")
-        let row = start("The Clear Quran")
-        see(row, "The Clear Quran among the editions")
+        let row = start("Saheeh International")
+        see(row, "Saheeh International among the editions")
         shot("editions")
         let gap = row.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.5))
         gap.tap()
         tap(start("Done"), "Done above the translations")
-        note(start("Edit (2)").waitForExistence(timeout: 5), "a tap beside the words of The Clear Quran does not choose it")
+        note(start("Edit (2)").waitForExistence(timeout: 5), "a tap beside the words of Saheeh International does not choose it")
         if start("Edit (2)").exists {
             tap(start("Edit (2)"), "Edit again")
             // The second active edition pushed the row down.
-            scrollTo(row, "The Clear Quran again", bottomMargin: 180, from: 0.75, to: 0.6)
+            scrollTo(row, "Saheeh International again", bottomMargin: 180, from: 0.75, to: 0.6)
             gap.tap()
             tap(start("Done"), "Done again")
         }

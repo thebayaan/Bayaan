@@ -364,8 +364,32 @@ final class AppWalkBrowseUITests: AppWalkCase {
         require(anything(containing: "Hussary").exists, "Al-Hussary to be kept")
         shot("reciter-kept")
 
+        turnDailyReminderOnAndOff()
+
         openSettingsTab()
         tap(element("settings_theme_picker_system"), "Auto in Settings")
+    }
+
+    /// The first reminder turned on asks for the notification permission.
+    private func turnDailyReminderOnAndOff() {
+        openSettingsTab()
+        openSettingsPage("reminders")
+        let daily = element("reminders_daily_switch")
+        see(daily, "the switch of the daily reminder")
+        if daily.value as? String == "1" {
+            turnSwitch(daily, at: 0.5, "the daily reminder of an earlier run to turn off")
+        }
+
+        turnSwitch(daily, at: 0.5, "the daily reminder to turn on")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.alerts.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        see(element("reminders_daily_time"), "the time of the daily reminder")
+        gone(element("reminders_permission"), "no notice once notifications are allowed")
+        shot("reminder-on")
+
+        turnSwitch(daily, at: 0.5, "the daily reminder to turn off")
+        gone(element("reminders_daily_time"), "the time to go with the reminder")
     }
 
     // MARK: - Links

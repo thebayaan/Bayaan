@@ -26,6 +26,7 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.SystemTextShareCardPresenter
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.AudioSourceKind
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.SurahMeta
@@ -424,7 +425,7 @@ internal fun DeepLinkWordStudyOverlay(
     ) {
         appSettings.activeTranslationIds.takeIf { it.isNotEmpty() }
             ?: prefs.activeTranslationIds.takeIf { it.isNotEmpty() }
-            ?: listOf(prefs.translationEditionId.ifBlank { "saheeh" })
+            ?: listOf(prefs.translationEditionId.ifBlank { DEFAULT_TRANSLATION_ID })
     }
     val tajweedEnabled = appSettings.tajweedEnabled && activeRewayah == RewayahId.HAFS
     val shareCardPresenter = remember(context, scope.actions) {

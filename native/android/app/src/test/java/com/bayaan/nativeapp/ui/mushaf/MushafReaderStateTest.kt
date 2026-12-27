@@ -950,7 +950,7 @@ class MushafReaderStateTest {
     }
 
     @Test
-    fun aVerseWhoseChosenTranslationIsNotOnThePhoneShowsSaheeh() = withReader("no_edition") { reader ->
+    fun aVerseWhoseChosenTranslationIsNotOnThePhoneShowsTheClearQuran() = withReader("no_edition") { reader ->
         StagedRustTestHarness.ensureSampleTranslationsAndTafseerImported(reader.session.nativeEngine.engine)
         reader.session.repository.updateAppSettings(appSettingsPatch(activeTranslationIds = listOf("en.arberry")))
         val viewModel = reader.open()
@@ -960,7 +960,7 @@ class MushafReaderStateTest {
         val first = viewModel.uiState.value.verseByVerseEntries
             .filterIsInstance<VerseByVerseDisplayEntry.VerseRow>().first()
 
-        assertEquals(listOf("saheeh"), first.translations.map { it.editionId })
+        assertEquals(listOf("clear-quran"), first.translations.map { it.editionId })
     }
 
     @Test

@@ -256,7 +256,7 @@ public struct PlaybackSpeedPresetsModel: Hashable, Codable, Sendable {
     public static let canonical = PlaybackSpeedPresetsModel(
         options: [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0],
         carplayCycleRates: [0.75, 1.0, 1.25, 1.5],
-        minRate: 0.5,
+        minRate: 0.25,
         maxRate: 2.0,
         defaultRate: 1.0
     )

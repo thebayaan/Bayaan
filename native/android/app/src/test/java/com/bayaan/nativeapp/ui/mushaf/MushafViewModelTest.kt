@@ -256,8 +256,9 @@ class MushafViewModelTest : MushafViewModelTestBase() { // @ai
                 assertEquals(1, verseRows.first().translations.size)
                 assertTrue(verseRows.first().wbwWords.isEmpty())
 
-                // Toggle second translation edition ("clear-quran") + inline WBW
-                viewModel.toggleTranslationEdition("clear-quran")
+                // A new install reads The Clear Quran; add Saheeh International as a second edition + inline WBW
+                assertEquals(listOf("clear-quran"), verseRows.first().translations.map { it.editionId })
+                viewModel.toggleTranslationEdition("saheeh")
                 viewModel.setWbwInlineEnabled(true)
                 advanceUntilIdle()
 

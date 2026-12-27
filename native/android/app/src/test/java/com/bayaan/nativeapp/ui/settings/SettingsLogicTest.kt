@@ -10,6 +10,7 @@ import com.bayaan.core.ffi.FfiTafseerCatalogEntry
 import com.bayaan.core.models.LanguageCode as FfiLanguageCode
 import com.bayaan.core.models.TextDirection
 import com.bayaan.nativeapp.core.BUILT_IN_DEFAULT_RECITER_ID
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RecitationStyle
@@ -117,7 +118,7 @@ class SettingsLogicTest {
         assertTrue(isEditionDownloading("ar-tafsir-ibn-kathir", isTafseer = true, activeTaskIds = activeTasks))
         assertFalse(isEditionDownloading("ar-tafsir-ibn-kathir", isTafseer = false, activeTaskIds = activeTasks))
         assertFalse(isEditionDownloading("saheeh", isTafseer = false, activeTaskIds = activeTasks))
-        assertEquals("saheeh", DEFAULT_TRANSLATION_ID)
+        assertEquals("clear-quran", DEFAULT_TRANSLATION_ID)
     }
 
     @Test fun detectsAllMigratableAndroidRnV2StoresViaCanonicalDiscovery() {

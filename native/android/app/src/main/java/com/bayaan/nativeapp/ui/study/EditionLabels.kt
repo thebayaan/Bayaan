@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.study
 
 import com.bayaan.core.ffi.BayaanEngine
 import com.bayaan.core.ffi.FfiEditionInstallState
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.TafseerEdition
 import com.bayaan.nativeapp.core.model.TranslationEdition
@@ -24,11 +25,11 @@ internal fun BayaanEngine?.installedTranslationIds(): Set<String> = runCatching 
 }.getOrDefault(emptySet<String>())
 
 /**
- * The edition whose text the verses show: the first chosen one that is on the phone, else Saheeh International, as
+ * The edition whose text the verses show: the first chosen one that is on the phone, else The Clear Quran, as
  * the verse views fall back. [onDevice] is empty until it is known, and the choice then stands.
  */
 internal fun shownTranslationId(chosen: List<String>, onDevice: Set<String>): String =
-    chosen.firstOrNull { onDevice.isEmpty() || it in onDevice } ?: "saheeh"
+    chosen.firstOrNull { onDevice.isEmpty() || it in onDevice } ?: DEFAULT_TRANSLATION_ID
 
 /**
  * The line under the translation switch: whose text the verses show (`mushafSettings.translationSource` with the

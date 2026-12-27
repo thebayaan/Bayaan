@@ -155,7 +155,7 @@ impl MushafPlaybackController {
         self.current_ayah
     }
 
-    /// Returns the active playback speed multiplier (`0.5..=2.0`).
+    /// Returns the active playback speed multiplier (`0.25..=2.0`).
     pub const fn rate(&self) -> f32 {
         self.rate
     }

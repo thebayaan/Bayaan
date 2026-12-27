@@ -667,7 +667,7 @@ fn bundled_en_ar_core_locales_have_complete_parity_and_replace_swift_localizatio
     assert_eq!(language_config(LanguageCode::Ar).digits_code(), "arab");
     assert_eq!(
         language_config(LanguageCode::En).recommended_content(),
-        (Some("saheeh"), Some(169))
+        (Some("clear-quran"), Some(169))
     );
     assert_eq!(
         language_config(LanguageCode::Ar).recommended_content(),

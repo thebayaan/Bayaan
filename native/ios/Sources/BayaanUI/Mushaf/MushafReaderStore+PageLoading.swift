@@ -527,7 +527,7 @@ extension MushafReaderStore {
             isDark: self.themeSpec.isDark,
             tajweedEnabled: self.effectiveTajweedEnabled,
             showThemes: needThemeZebra,
-            translationIds: selectedTranslationIds.isEmpty ? ["saheeh"] : selectedTranslationIds,
+            translationIds: selectedTranslationIds.isEmpty ? [BayaanTranslationDefaults.editionId] : selectedTranslationIds,
             language: language,
             showTransliteration: currentRewayah == .hafs && (wbwShowTransliteration || showTransliterationInVerseMode),
             showInlineWords: self.wbwInlineEnabled
@@ -558,7 +558,7 @@ extension MushafReaderStore {
 
     /// Translations chosen on a page that has saved them itself.
     public func applySavedTranslationIds(_ ids: [String]) {
-        selectedTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+        selectedTranslationIds = ids.isEmpty ? [BayaanTranslationDefaults.editionId] : ids
         if readingMode == .verseByVerse {
             refreshVerseByVerseItems(for: currentPage)
         }

@@ -321,7 +321,7 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertTrue(spans(Self.key(rewayah: .warsh, isDark: true, tajweedEnabled: true)).isEmpty)
     }
 
-    func testMissingTranslationFallsBackToSaheeh() {
+    func testMissingTranslationFallsBackToTheClearQuran() {
         func editions(chosen: [String], onDevice: Set<String>) -> [String] {
             ReadingListRowBuilder.translations(
                 of: [VerseKey(surah: 1, ayah: 1)],
@@ -334,9 +334,11 @@ final class VerseListRegressionTests: XCTestCase {
                 }
             }.map(\.editionId)
         }
-        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["saheeh"]), ["saheeh"])
-        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["saheeh", "en.arberry"]), ["en.arberry"])
-        XCTAssertEqual(editions(chosen: ["en.arberry", "x"], onDevice: ["saheeh", "x"]), ["x"])
+        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["clear-quran"]), ["clear-quran"])
+        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["clear-quran", "en.arberry"]), ["en.arberry"])
+        XCTAssertEqual(editions(chosen: ["en.arberry", "x"], onDevice: ["clear-quran", "x"]), ["x"])
+        // Saheeh International, chosen before the default changed, stays.
+        XCTAssertEqual(editions(chosen: ["saheeh"], onDevice: ["clear-quran", "saheeh"]), ["saheeh"])
         XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: []), [])
     }
 

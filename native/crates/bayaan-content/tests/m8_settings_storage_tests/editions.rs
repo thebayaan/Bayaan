@@ -14,6 +14,7 @@ fn translations_117_remote_2_bundled_and_20_tafaseer_match_m8_contract() {
     assert!(!is_translation_deletable("saheeh"));
     assert!(!is_translation_deletable("clear-quran"));
     assert!(is_translation_deletable("en.asad"));
+    assert_eq!(DELETE_ACTIVE_TRANSLATION_FALLBACK_ID, "clear-quran");
     assert_eq!(
         resolve_translation_fallback_after_delete("en.asad", "en.asad"),
         DELETE_ACTIVE_TRANSLATION_FALLBACK_ID

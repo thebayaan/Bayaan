@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.study
 
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.share.HafsVersePart
@@ -37,7 +38,13 @@ internal suspend fun VerseStudyStateController.ensureTranslationsLoaded(force: B
         }
         if (handle.isCancelled) return
         staleEditionLists -= SLOT_TRANSLATION
-        val (selected, others) = loaded.partition { it.editionId in editionIds }
+        var (selected, others) = loaded.partition { it.editionId in editionIds }
+        // None of the chosen editions is on the phone: the default one stands in (`getEffectiveTranslationId`).
+        if (selected.none { it.text.isNotBlank() }) {
+            val (standIn, rest) = others.partition { it.editionId == DEFAULT_TRANSLATION_ID }
+            selected = standIn
+            others = rest
+        }
         _state.update { current ->
             current.copy(
                 availableTranslations = catalog,

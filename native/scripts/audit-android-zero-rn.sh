@@ -13,11 +13,11 @@
 #   3. Source `AndroidManifest.xml` (main + debug): permissions, `supportsRtl`, `localeConfig`,
 #      zero `SYSTEM_ALERT_WINDOW`/exact-alarms/`RECORD_AUDIO` (default Release), all 12 Glance
 #      widget receivers, 5 `APPWIDGET_CONFIGURE` activities, `WidgetCommandActivity`,
-#      `MidnightReceiver`, `ContextClockReceiver`, `CarArtworkProvider`, `BayaanMediaService`,
+#      `MidnightReceiver`, `ContextClockReceiver`, `ReminderReceiver`, `CarArtworkProvider`, `BayaanMediaService`,
 #      `FileProvider`, WorkManager `dataSync`, `AppLocalesMetadataHolderService`, `bayaan://`,
 #      and `ACTION_SEND`/`ACTION_SEND_MULTIPLE` (`audio/*`) Share-In.
 #   4. Source Kotlin/Java imports & runtime identifiers (zero RN/Expo/Hermes/JSI/FBJNI/Skia/
-#      Reanimated/Worklets/ProcessPhoenix/Khatmah/ReminderReceiver/PreviewBayaanRepository/
+#      Reanimated/Worklets/ProcessPhoenix/Khatmah/ReminderBootReceiver/PreviewBayaanRepository/
 #      QuranCatalog/BayaanAudioArbiter/deleted stores/legacy SharedPreferences/ONNX-when-off).
 #   5. Compiled Release APK(s) (`--apk <path>`):
 #      - `zipalign -c -P 16 4` + pure-Python 16 KB uncompressed `.so` ZIP payload offset check

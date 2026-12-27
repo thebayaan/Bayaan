@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.ui.mushaf
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.viewModelScope
 import com.bayaan.core.ffi.FfiReadingEntry
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TOTAL_MUSHAF_PAGES
@@ -13,9 +14,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-/** The translation that ships with the app. */
-internal const val FALLBACK_TRANSLATION_ID = "saheeh"
 
 /**
  * Loads the rows of [centerPage] and its neighbours, so the next page is there while it slides in.
@@ -147,9 +145,9 @@ private suspend fun MushafViewModel.verseEntries(
                         readingVerse = verse,
                         verseKey = verseKey,
                         translations = parts.filter { it.showsTranslation }.flatMap { part ->
-                            // None of the chosen editions is on the phone: Saheeh, which always is.
+                            // None of the chosen editions is on the phone: The Clear Quran, which always is.
                             editionIds.mapNotNull { translationOf(part.hafsKey, it) }
-                                .ifEmpty { listOfNotNull(translationOf(part.hafsKey, FALLBACK_TRANSLATION_ID)) }
+                                .ifEmpty { listOfNotNull(translationOf(part.hafsKey, DEFAULT_TRANSLATION_ID)) }
                         },
                         wbwWords = if (state.wbwInlineEnabled && isHafs) {
                             orNull { repository.getWbwWords(verseKey, state.language) }.orEmpty()

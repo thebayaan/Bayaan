@@ -254,9 +254,9 @@ public struct FullPlayerView: View {
         self._translationFontSize = State(initialValue: initialDisplay.translationFontSize)
 
         let initialScript = mushafScript ?? cached?.mushafScript ?? .madani1405
-        let initialTranslations = cached?.activeTranslationIds ?? ["saheeh"]
+        let initialTranslations = cached?.activeTranslationIds ?? [BayaanTranslationDefaults.editionId]
         self._cachedMushafScript = State(initialValue: initialScript)
-        self._cachedActiveTranslationIds = State(initialValue: initialTranslations.isEmpty ? ["saheeh"] : initialTranslations)
+        self._cachedActiveTranslationIds = State(initialValue: initialTranslations.isEmpty ? [BayaanTranslationDefaults.editionId] : initialTranslations)
         self._cachedTajweedEnabled = State(initialValue: cached?.tajweedEnabled ?? false)
         self._cachedSurahMeta = State(initialValue: nil)
         self._cachedResolvedRewayah = State(initialValue: nil)

@@ -57,6 +57,7 @@ import com.bayaan.core.ffi.FfiReadingThemePreviewContent
 import com.bayaan.core.ffi.FfiRewayahTaxonomyEntry
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toFfi
@@ -118,7 +119,7 @@ internal fun rememberMushafSettingsData(
             fromEngine.copy(
                 sampleTransliteration = repository.getVerseTransliteration(sampleVerse),
                 // The edition the line above the sample names, whichever one is read.
-                sampleTranslation = repository.getVerseTranslation(sampleVerse, FALLBACK_TRANSLATION_ID).text
+                sampleTranslation = repository.getVerseTranslation(sampleVerse, DEFAULT_TRANSLATION_ID).text
                     .replace(FOOTNOTE_MARK, "")
                     .replace(HTML_TAG, "")
                     .ifBlank { null },

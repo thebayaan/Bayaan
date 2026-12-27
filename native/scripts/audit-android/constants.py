@@ -113,6 +113,16 @@ REQUIRED_WIDGET_INFRA_RECEIVERS: tuple[str, ...] = (
     "com.bayaan.nativeapp.widget.ContextClockReceiver",
 )
 
+# The reading reminders: posts each one, and sets the alarms again after these broadcasts.
+REMINDER_RECEIVER = "com.bayaan.nativeapp.reminders.ReminderReceiver"
+
+REMINDER_RECEIVER_ACTIONS: tuple[str, ...] = (
+    "android.intent.action.BOOT_COMPLETED",
+    "android.intent.action.MY_PACKAGE_REPLACED",
+    "android.intent.action.TIME_SET",
+    "android.intent.action.TIMEZONE_CHANGED",
+)
+
 REQUIRED_GLANCE_ACTION_CALLBACKS: tuple[str, ...] = (
     "com.bayaan.nativeapp.widget.tasbeeh.IncrementTasbeehAction",
     "com.bayaan.nativeapp.widget.tasbeeh.ResetTasbeehAction",
@@ -145,6 +155,7 @@ REQUIRED_PERMISSIONS: tuple[str, ...] = (
     "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
     "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
     "android.permission.RECEIVE_BOOT_COMPLETED",
+    "android.permission.POST_NOTIFICATIONS",
 )
 
 FORBIDDEN_PERMISSIONS_ALWAYS: tuple[str, ...] = (
@@ -236,8 +247,6 @@ DELETED_NON_PARITY_FILENAMES = frozenset(
         "WidgetUpdateReceiver.kt",
         "WidgetUpdateScheduler.kt",
         "KhatmahContinueReadingWidgetProvider.kt",
-        "RemindersPage.kt",
-        "ReminderReceiver.kt",
         "AppSettingsStore.kt",
         "LanguageMetadata.kt",
         "BayaanDownloadManager.kt",
@@ -296,7 +305,7 @@ FORBIDDEN_SOURCE_RUNTIME_RE = re.compile(
     r"PreviewBayaanRepository|"
     r"QuranCatalog|"
     r"BayaanAudioArbiter|"
-    r"ReminderReceiver|ReminderBootReceiver|BayaanReminderScheduler|RemindersPage|"
+    r"ReminderBootReceiver|BayaanReminderScheduler|"
     r"KhatmahContinueReadingWidgetProvider|"
     r"FallbackHifzEngine|HifzRecitationScreen|TilawaModelManager|"
     r"OnboardingScreen|OnboardingDefaults|"
@@ -356,7 +365,7 @@ FORBIDDEN_MANIFEST_COMPONENT_RE = re.compile(
     r"(?:com\.facebook\.react|"
     + FORBIDDEN_EXPO_MODULES
     + r"|host\.exp|processphoenix|"
-    r"Khatmah|ReminderReceiver|ReminderBootReceiver|"
+    r"Khatmah|ReminderBootReceiver|"
     r"DailyVerseWidgetProvider|QuickAdhkarWidgetProvider|WidgetUpdateReceiver|"
     r"BayaanWidgetProvider|PreviewBayaanRepository|QuranCatalog|BayaanAudioArbiter)",
     re.IGNORECASE,
@@ -391,7 +400,7 @@ def build_forbidden_dex_regex(allow_recitation: bool) -> re.Pattern[str]:
         r"Lcom/shopify/reactnative/skia/",
         r"Lcom/bayaan/nativeapp/.*Khatmah",
         r"KhatmahContinueReadingWidgetProvider",
-        r"ReminderReceiver|ReminderBootReceiver|BayaanReminderScheduler|RemindersPage",
+        r"ReminderBootReceiver|BayaanReminderScheduler",
         r"PreviewBayaanRepository",
         r"QuranCatalog",
         r"BayaanAudioArbiter",
@@ -451,7 +460,7 @@ def build_forbidden_mapping_regex(allow_recitation: bool) -> re.Pattern[str]:
         r"^com\.shopify\.reactnative\.skia\.",
         r"^com\.bayaan\.nativeapp\..*Khatmah",
         r"KhatmahContinueReadingWidgetProvider",
-        r"ReminderReceiver|ReminderBootReceiver|BayaanReminderScheduler|RemindersPage",
+        r"ReminderBootReceiver|BayaanReminderScheduler",
         r"PreviewBayaanRepository",
         r"QuranCatalog",
         r"BayaanAudioArbiter",

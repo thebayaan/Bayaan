@@ -28,12 +28,17 @@ final class PlayerListeningAnalytics {
         case .idle, .error: .failed
         }
         let track = state.currentTrack.map { listenTrack($0, player: player) }
-        BayaanAnalytics.track(tracker.update(
+        let events = tracker.update(
             track: track,
             phase: phase,
             positionMs: positionMs(of: player),
             nowMs: nowMs
-        ))
+        )
+        BayaanAnalytics.track(events)
+        // Listened today, whether or not analytics may be sent.
+        if events.contains(where: { $0.name == "meaningful_listen" }) {
+            BayaanReminders.current?.noteActivity()
+        }
     }
 
     /// The loaded track played to its end. Call before the engine moves the queue.
@@ -49,7 +54,7 @@ final class PlayerListeningAnalytics {
         case let .setRate(rate):
             // The reader has its own speed, and neither a restore nor a re-applied speed is a change.
             guard !player.readerOwnsPlayback, !player.suppressLockScreenForSilentRestore else { return }
-            let newRate = min(2.0, max(0.5, rate))
+            let newRate = BayaanPlaybackConstants.clampedRate(rate)
             // Not the saved preference: `setPlaybackRate` writes it before the command.
             let oldRate = player.currentPlaybackRate
             if abs(newRate - oldRate) > 0.001 {

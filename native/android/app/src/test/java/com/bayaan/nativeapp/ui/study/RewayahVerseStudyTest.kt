@@ -405,10 +405,11 @@ class RewayahVerseStudyTest {
     fun theSourceLineNamesTheEditionWhoseTextShows() {
         val onDevice = setOf("saheeh", "clear-quran", "19")
         assertEquals("19", shownTranslationId(listOf("19"), onDevice))
-        // Chosen in the RN app and not on the phone: the verses show Saheeh, or the next chosen edition.
-        assertEquals("saheeh", shownTranslationId(listOf("ur.jalandhry"), onDevice))
+        // Chosen in the RN app and not on the phone: the verses show The Clear Quran, or the next chosen edition.
+        assertEquals("clear-quran", shownTranslationId(listOf("ur.jalandhry"), onDevice))
         assertEquals("clear-quran", shownTranslationId(listOf("ur.jalandhry", "clear-quran"), onDevice))
-        assertEquals("saheeh", shownTranslationId(emptyList(), onDevice))
+        assertEquals("clear-quran", shownTranslationId(emptyList(), onDevice))
+        assertEquals("saheeh", shownTranslationId(listOf("saheeh"), onDevice))
         // Until the phone's editions are known the choice stands.
         assertEquals("ur.jalandhry", shownTranslationId(listOf("ur.jalandhry"), emptySet()))
     }

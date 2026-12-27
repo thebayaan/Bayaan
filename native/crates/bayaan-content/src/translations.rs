@@ -55,8 +55,8 @@ pub const STATIC_REMOTE_TRANSLATIONS_COUNT: usize = 117;
 pub const STATIC_REMOTE_TRANSLATION_LANGUAGES_COUNT: usize = 48;
 
 /// Fallback translation identifier selected if the user deletes the currently active translation
-/// (`components/screens/TranslationsContent.tsx:334-336`).
-pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = "saheeh";
+/// (`components/screens/translations/TranslationsTab.tsx`, `DEFAULT_TRANSLATION_ID`).
+pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = CLEAR_QURAN_ID;
 
 const SAHEEH_ID: &str = "saheeh";
 const CLEAR_QURAN_ID: &str = "clear-quran";

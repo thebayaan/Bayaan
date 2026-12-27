@@ -69,10 +69,10 @@ struct QuranFiles {
         return String(kept)
     }
 
-    /// Both bundled translations of a Hafs verse, as plain words.
+    /// Both bundled translations of a Hafs verse, as plain words: first The Clear Quran, which a new install reads.
     static func translations(of key: String) throws -> [String] {
         let saheeh = try json("SaheehInternational.translation-with-footnote-tags.json") as? [String: [String: Any]]
-        return [saheeh?[key]?["t"] as? String, try clearQuran(of: key)].compactMap { $0 }.map(plain)
+        return [try clearQuran(of: key), saheeh?[key]?["t"] as? String].compactMap { $0 }.map(plain)
     }
 
     /// The bundled Clear Quran lists the verses of the whole Quran in order.
