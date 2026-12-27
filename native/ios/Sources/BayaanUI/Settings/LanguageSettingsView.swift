@@ -10,7 +10,7 @@ import SwiftUI
 /// - Accessibility: radio selection traits, Dynamic Type, VoiceOver labels, Reduce Motion respected.
 public struct LanguageSettingsView: View {
     @Environment(\.bayaanTheme) private var theme
-    @Environment(\.openURL) private var openURL
+    @State private var link = BayaanLinkAction()
 
     @Bindable public var settingsStore: AppSettingsStore
     @Binding public var language: LanguageCode
@@ -84,7 +84,13 @@ public struct LanguageSettingsView: View {
         return list
     }
 
+    private var openURL: OpenURLAction { link.openURL }
+
     public var body: some View {
+        page.readsOpenURL(into: link)
+    }
+
+    @ViewBuilder private var page: some View {
         let isArabic = settingsStore.language == .ar
         let title = settingsStore.translateLocalized(
             "common:language.title",
