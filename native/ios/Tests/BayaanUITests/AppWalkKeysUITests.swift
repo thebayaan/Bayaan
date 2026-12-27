@@ -172,6 +172,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     func testC_ConsentDecides() {
         flow = "consent"
+        // Its five starts alone can take most of the usual six minutes on a loaded runner.
+        executionTimeAllowance = 660
         setSharing(true)
         forget()
         openMishary()
