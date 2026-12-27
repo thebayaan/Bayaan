@@ -56,8 +56,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     func testB_CatalogueChanges() {
         flow = "catalogue"
-        // Some twenty starts of the app.
-        executionTimeAllowance = 660
+        // Some twenty starts of the app, and two downloads.
+        executionTimeAllowance = 900
         let reciters = control([:])["reciters"] as? [String: [String: String]] ?? [:]
         func name(_ which: String) -> String { reciters[which]?["name"] ?? "?" }
         let oldName = reciters["renamed"]?["before"] ?? "?"
