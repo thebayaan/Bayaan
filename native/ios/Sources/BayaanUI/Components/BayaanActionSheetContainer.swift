@@ -146,7 +146,17 @@ public struct BayaanActionSheetContainer<Content: View>: View {
     }
 
     public var body: some View {
-        viewBody.readsViewActions(into: viewActions)
+        let _ = Self._logChanges()
+        Group {
+            if BayaanExperiment.has("plain") {
+                VStack(spacing: 0) { content() }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    .background(backgroundColor.ignoresSafeArea())
+            } else {
+                viewBody
+            }
+        }
+        .readsViewActions(into: viewActions)
     }
 
     @ViewBuilder private var viewBody: some View {
@@ -202,6 +212,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             }
             .presentationDragIndicator(.hidden)
             .background {
+                if !BayaanExperiment.has("host") {
                 BayaanNativeSheetDetentHost(
                     isPad: isPad,
                     desiredHeight: desiredSheetHeight,
@@ -217,7 +228,9 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     }
                 )
                 .frame(width: 0, height: 0)
+                }
             }
+            .onAppear { if BayaanExperiment.has("host") { isInsideSystemSheet = true } }
         }
         #else
         baseContent
@@ -257,7 +270,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         .frame(maxWidth: .infinity, alignment: .top)
 
         return Group {
-            if targetContentHeight != nil {
+            if targetContentHeight != nil || BayaanExperiment.has("measured") {
                 cardBody
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             } else {

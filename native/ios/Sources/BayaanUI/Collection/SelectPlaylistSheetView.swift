@@ -356,7 +356,8 @@ public struct SelectPlaylistSheetView: View {
                 .scrollDisabled(measuredScrollHeight > 0 && measuredScrollHeight <= 480)
             }
         }
-        .sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
+        .unlessExperiment("nested") {
+        $0.sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
             CreatePlaylistSheetView(
                 engine: engine,
                 isEditMode: false,
@@ -371,6 +372,7 @@ public struct SelectPlaylistSheetView: View {
             Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
         } message: {
             Text(saveErrorMessage)
+        }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("select_playlist_sheet")
