@@ -740,6 +740,17 @@ final class StudyStoreRegressionTests: XCTestCase {
         store.openScreen(.translation)
         XCTAssertEqual(store.shownTranslations.map(\.editionId), ["clear-quran"])
         XCTAssertFalse(store.shownOtherTranslations.map(\.editionId).contains("clear-quran"))
+        let others = TranslationStudyView.otherEditions(
+            of: store.availableTranslations,
+            selected: store.selectedTranslationIds,
+            shown: store.shownTranslations
+        )
+        XCTAssertFalse(others.map(\.identifier).contains("clear-quran"))
+
+        // Copy sends what is shown.
+        let shown = VerseClipboardFormatter.plainTranslation(try XCTUnwrap(store.translations.first).text)
+        XCTAssertFalse(shown.isEmpty)
+        XCTAssertTrue(store.formatForClipboard(preset: .bothWithCitation, language: .en).contains(shown))
     }
 
     @MainActor

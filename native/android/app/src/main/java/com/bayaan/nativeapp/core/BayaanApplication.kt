@@ -292,7 +292,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
             onWidgetsRefreshRequested = {
                 startPhase2BootstrapIfNeeded()
                 // The imported reminder choices can be scheduled now.
-                reminders.requestSync()
+                reminders.noteImportEnded()
                 runCatching { BayaanWidgetSyncManager.syncAsync(this) }
             },
         )

@@ -179,6 +179,48 @@ class RemindersRobolectricTest {
     }
 
     @Test
+    fun aLateAlarmOfTodayStaysUntilItGoesOff() = runBlocking {
+        // Friday 13 March 2026, before the 10:00 reminder.
+        now = LocalDateTime.of(2026, 3, 13, 9, 0)
+        val reminders = newReminders()
+        reminders.setEnabled(FfiReminderKind.KAHF, true)
+        val friday = "bayaan-reminder:kahf:2026-03-13"
+
+        // The alarm has not gone off yet when the day's first listen plans again.
+        now = LocalDateTime.of(2026, 3, 13, 10, 5)
+        reminders.recordActivity().join()
+        assertTrue(friday in identifiers())
+
+        reminders.setEnabled(FfiReminderKind.KAHF, false)
+        assertTrue(alarms().isEmpty())
+    }
+
+    @Test
+    fun aLateAlarmIsDroppedTheNextDay() = runBlocking {
+        now = LocalDateTime.of(2026, 3, 13, 9, 0)
+        val reminders = newReminders()
+        reminders.setEnabled(FfiReminderKind.KAHF, true)
+
+        now = LocalDateTime.of(2026, 3, 14, 10, 5)
+        reminders.sync()
+
+        assertFalse("bayaan-reminder:kahf:2026-03-13" in identifiers())
+    }
+
+    @Test
+    fun choicesTheOldAppHadOnMeanThePermissionWasAsked() = runBlocking {
+        shadowOf(app).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val reminders = newReminders()
+        assertEquals(ReminderPermission.UNDETERMINED, reminders.permission())
+
+        // As the import leaves it.
+        engine.setReminderEnabled(FfiReminderKind.DAILY, true)
+        reminders.noteImportEnded().join()
+
+        assertEquals(ReminderPermission.BLOCKED, reminders.permission())
+    }
+
+    @Test
     fun withoutThePermissionNothingStands() = runBlocking {
         val reminders = newReminders()
         reminders.setEnabled(FfiReminderKind.DAILY, true)

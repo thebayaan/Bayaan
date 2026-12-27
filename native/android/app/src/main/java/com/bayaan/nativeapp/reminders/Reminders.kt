@@ -74,6 +74,17 @@ class Reminders(
     fun requestSync(): Job = scope.launch { sync() }
 
     /**
+     * The React Native app's choices have arrived. It asked for the permission when a reminder was turned on,
+     * so with one on, the person has been asked: after a final refusal only the phone's Settings can help.
+     */
+    fun noteImportEnded(): Job = scope.launch {
+        runCatching { preferences().let { it.dailyEnabled || it.kahfEnabled } }
+            .onSuccess { hadOne -> if (hadOne) ReminderPermissions.noteAsked(appContext) }
+            .onFailure { err -> Log.w(TAG, "Could not read the imported reminder choices", err) }
+        sync()
+    }
+
+    /**
      * For a process that the system started to set the alarms, such as right after the update from the React
      * Native app: waits for the running import, as long as a broadcast may, and then syncs.
      */
@@ -144,10 +155,11 @@ class Reminders(
     private fun syncOnce() {
         val core = engine()
         val zone = zone()
+        val isAllowed = permission() == ReminderPermission.GRANTED
         val plan = core.reminderSyncPlan(
             now = localTime(zone),
             timeZoneId = zone.id,
-            notificationsAllowed = permission() == ReminderPermission.GRANTED,
+            notificationsAllowed = isAllowed,
             // Without its fingerprint an alarm is cancelled and, if still wanted, set again.
             scheduled = alarms.pending().map {
                 FfiScheduledReminder(it.identifier, it.fingerprint.takeIf { hasSetAlarms })
@@ -156,8 +168,28 @@ class Reminders(
         if (plan.schedule.isNotEmpty()) ReminderNotifications.ensureChannel(appContext, channelName())
         // On the night the clocks go back an hour comes twice: a time that passed in the first is not set again.
         val instant = nowMs()
-        alarms.replace(plan.cancel, plan.schedule.map { it.pendingIn(zone) }.filter { it.atMs > instant })
+        val late = if (isAllowed) lateButWanted(core, zone, instant) else emptySet()
+        alarms.replace(plan.cancel - late, plan.schedule.map { it.pendingIn(zone) }.filter { it.atMs > instant })
         hasSetAlarms = true
+    }
+
+    /**
+     * An inexact alarm can be late, and the plan no longer has a time that passed. Today's that has not gone
+     * off stays while its reminder is on and, for the daily one, the day's reading is not done.
+     */
+    private fun lateButWanted(core: BayaanEngine, zone: ZoneId, instant: Long): Set<String> {
+        fun dayOf(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val late = alarms.pending().filter { it.atMs <= instant && dayOf(it.atMs) == dayOf(instant) }
+        if (late.isEmpty()) return emptySet()
+        val choices = core.reminderPreferences()
+        val hasRead = core.hasReadToday(localTime(zone))
+        return late.map { it.identifier }.filter { identifier ->
+            when (core.reminderKindOf(identifier)) {
+                FfiReminderKind.KAHF -> choices.kahfEnabled
+                FfiReminderKind.DAILY -> choices.dailyEnabled && !hasRead
+                null -> false
+            }
+        }.toSet()
     }
 
     private fun channelName(): String = engine().translate(CHANNEL_NAME_KEY)
