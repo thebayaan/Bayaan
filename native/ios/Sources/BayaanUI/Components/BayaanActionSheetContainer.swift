@@ -206,11 +206,13 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                         .modifier(BayaanFittedSheetSizingModifier())
                 } else {
                     baseContent
-                        .presentationBackground(backgroundColor)
-                        .presentationCornerRadius(topRadius)
+                        .unlessExperiment("presentation") {
+                            $0.presentationBackground(backgroundColor)
+                                .presentationCornerRadius(topRadius)
+                        }
                 }
             }
-            .presentationDragIndicator(.hidden)
+            .unlessExperiment("presentation") { $0.presentationDragIndicator(.hidden) }
             .background {
                 if !BayaanExperiment.has("host") {
                 BayaanNativeSheetDetentHost(

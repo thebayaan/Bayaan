@@ -18,3 +18,15 @@ extension View {
         }
     }
 }
+
+extension View {
+    func bayaanNestedSheet<SheetContent: View>(
+        isPresented: Binding<Bool>,
+        onDismiss: (() -> Void)? = nil,
+        @ViewBuilder content: @escaping () -> SheetContent
+    ) -> some View {
+        background {
+            Color.clear.sheet(isPresented: isPresented, onDismiss: onDismiss, content: content)
+        }
+    }
+}
