@@ -240,7 +240,7 @@ public struct VerseActionsSheetView: View {
     }
 
     public var body: some View {
-        let _ = Self._logChanges()
+        let _ = { if #available(iOS 17.1, *) { Self._logChanges() } }()
         viewBody.readsViewActions(into: viewActions)
     }
 

@@ -146,7 +146,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
     }
 
     public var body: some View {
-        let _ = Self._logChanges()
+        let _ = { if #available(iOS 17.1, *) { Self._logChanges() } }()
         Group {
             if BayaanExperiment.has("plain") {
                 VStack(spacing: 0) { content() }
