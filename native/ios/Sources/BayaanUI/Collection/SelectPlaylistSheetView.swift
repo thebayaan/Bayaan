@@ -356,8 +356,9 @@ public struct SelectPlaylistSheetView: View {
                 .scrollDisabled(measuredScrollHeight > 0 && measuredScrollHeight <= 480)
             }
         }
-        .unlessExperiment("nested") {
-        $0.sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
+        .unlessExperiment("nested") { view in
+        if BayaanExperiment.has("leaf") {
+        view.bayaanNestedSheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
             CreatePlaylistSheetView(
                 engine: engine,
                 isEditMode: false,
@@ -372,6 +373,24 @@ public struct SelectPlaylistSheetView: View {
             Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
         } message: {
             Text(saveErrorMessage)
+        }
+        } else {
+        view.sheet(isPresented: $showCreatePlaylist, onDismiss: { finishCreate() }) {
+            CreatePlaylistSheetView(
+                engine: engine,
+                isEditMode: false,
+                initialColorHex: collectionStore.nextPlaylistColorHex()
+            ) { name, colorHex in
+                createOutcome = createPlaylistWithTrack(name: name, colorHex: colorHex) ? .saved : .failed
+            }
+            .bayaanTheme(readingTheme: theme.readingThemeID, accent: theme.primaryAccent, language: language)
+            .environment(\.bayaanLanguage, language)
+        }
+        .alert(saveErrorTitle, isPresented: isShowingSaveError) {
+            Button(CollectionCategoryKind.t(engine, "common:actions.ok", fallback: "OK", language: language), role: .cancel) {}
+        } message: {
+            Text(saveErrorMessage)
+        }
         }
         }
         .accessibilityElement(children: .contain)

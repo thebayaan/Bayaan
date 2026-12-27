@@ -246,9 +246,15 @@ public struct VerseActionsSheetView: View {
 
     @ViewBuilder private var viewBody: some View {
         sheetContent
-            .unlessExperiment("nested") {
-                $0.sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
-                    contentSettingsPage
+            .unlessExperiment("nested") { view in
+                if BayaanExperiment.has("leaf") {
+                    view.bayaanNestedSheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
+                        contentSettingsPage
+                    }
+                } else {
+                    view.sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
+                        contentSettingsPage
+                    }
                 }
             }
     }

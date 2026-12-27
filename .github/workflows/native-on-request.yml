@@ -1004,7 +1004,7 @@ jobs:
               if "iOS-17" in runtime:
                   print(next(d["udid"] for d in devices if d["name"] == "iPhone 15"))
           ')
-          for v in none nested measured host bare plain measured+nested; do
+          for v in leaf presentation; do
             out="$RUNNER_TEMP/screens/$v"
             mkdir -p "$out"
             xcrun simctl boot "$udid" 2>/dev/null || true
