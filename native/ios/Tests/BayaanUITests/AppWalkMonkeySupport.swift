@@ -107,7 +107,10 @@ class AppWalkMonkeyCase: AppWalkCase {
         case 76..<82: point().press(forDuration: 0.9)
         case 82..<90: point(0.0...0.005, 0.14...0.9).press(forDuration: 0.02, thenDragTo: point(0.5...0.9))
         case 90..<93: point().doubleTap()
-        case 93..<95: XCUIDevice.shared.press(.home)
+        case 93..<95:
+            XCUIDevice.shared.press(.home)
+            // Its state follows late, and a tap meant for the app would land on the phone's Home screen.
+            _ = waitUntil(10) { app.state != .runningForeground }
         case 95..<97: XCUIDevice.shared.appearance = Bool.random(using: &random) ? .dark : .light
         default:
             guard turning else { return point().tap() }

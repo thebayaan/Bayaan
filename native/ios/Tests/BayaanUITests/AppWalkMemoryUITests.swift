@@ -36,15 +36,15 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         start(page: 3)
         openSettings()
         choose("settings_view_list")
+        // Sideways, as a new install has it, a swipe up stays on its page.
+        choose("settings_scroll_vertical")
         closeSettings()
         repeatAndMeasure("list", warmUp: 20, each: 20) { _ in app.swipeUp(velocity: .fast) }
         // Scrolling hides the header and the toolbar.
         if !button("Mushaf settings").exists { app.windows.firstMatch.tap() }
         let page = pageOnShow
         note(page > 10, "list: still on page \(page)")
-        openSettings()
-        choose("settings_view_classic")
-        closeSettings()
+        resetReader()
         report()
     }
 
