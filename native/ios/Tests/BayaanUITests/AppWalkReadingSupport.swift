@@ -96,7 +96,8 @@ class AppWalkReadingCase: AppWalkCase {
     func openSettings() {
         // A swipe that turns the page puts the toolbar away, and a tap on the page brings it back.
         if !button("Mushaf settings").waitForExistence(timeout: 5) {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            // Beside the middle: the gap between two facing pages takes no tap, as in the React Native app.
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
         }
         tap(button("Mushaf settings"), "the Mushaf settings button", timeout: 30)
         see(element("settings_view_classic"), "the Mushaf settings")

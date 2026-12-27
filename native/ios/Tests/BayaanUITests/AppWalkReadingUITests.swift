@@ -325,8 +325,15 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         ).firstMatch
         bring(size, "Arabic Font Size")
         let old = Int(size.value as? String ?? "") ?? 0
-        for _ in 0..<2 { size.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap() }
-        note(waitUntil(5) { Int(size.value as? String ?? "") == min(old + 2, 10) }, "the size went from \(old) to \(size.value ?? "nothing")")
+        func level() -> Int { Int(size.value as? String ?? "") ?? 0 }
+        // One step at a time, and once more where a busy simulator misses the tap, as it misses one on a switch.
+        for target in [min(old + 1, 10), min(old + 2, 10)] {
+            for _ in 0..<2 where level() != target {
+                size.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+                _ = waitUntil(5) { level() == target }
+            }
+        }
+        note(level() == min(old + 2, 10), "the size went from \(old) to \(size.value ?? "nothing")")
         shot("size-setting")
         closeSettings()
         waitForStillScreen()
