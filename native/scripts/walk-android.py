@@ -414,7 +414,12 @@ def small_tablet():
         watch("tablet sideways, Home", start, (["wide"], ["high", "wide"], ["wide", "high", "wide"]))
         find("Home", 40)
         save("small-tablet-home")
-        sidebar = [e for e in elements() if e.says("Settings") and e.box[2] < 600]
+        # A look can come back empty (Android 9), so this asks again, as find() does.
+        end = time.monotonic() + 30
+        sidebar = []
+        while not sidebar and time.monotonic() < end:
+            sidebar = [e for e in elements() if e.says("Settings") and e.box[2] < 600]
+            time.sleep(1)
         expect(sidebar or wrong, "sideways it has no sidebar")
         link = f"am start -a android.intent.action.VIEW -d 'bayaan://settings' {PACKAGE}"
         watch("tablet sideways, Settings", link, (["wide"],))
