@@ -635,9 +635,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         choice.tap()
         let ask = app.switches["reciter_choice_ask_every_time_toggle"].firstMatch
         see(ask, "Ask Every Time")
-        // A loaded simulator can miss a tap on a switch.
         for offset in [0.5, 0.85, 0.5] where ask.value as? String == "1" {
-            ask.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+            ask.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).pressSwitch()
             _ = waitUntil(4) { ask.value as? String != "1" }
         }
         tap(element("reciter_choice_option_useDefault"), "Use Default Reciter")

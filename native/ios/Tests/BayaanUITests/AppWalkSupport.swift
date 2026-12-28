@@ -523,3 +523,12 @@ extension AppWalkCase {
         tap(element("collection_category_\(section)"), "the \(section) row of Collection", timeout: 30)
     }
 }
+
+extension XCUICoordinate {
+    /// Holds a switch as long as a finger does. UIKit's switch on iOS 26 takes no notice of a touch whose start
+    /// and end reach the app close together, which `tap()` can do on a busy Mac: the walk then saw a switch that
+    /// did not turn.
+    func pressSwitch() {
+        press(forDuration: 0.15)
+    }
+}
