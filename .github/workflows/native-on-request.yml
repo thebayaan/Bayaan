@@ -960,6 +960,83 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
+  verify-swipe:
+    name: Swipes in sheets on iOS 17 and 18
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[verify-swipe]')
+    runs-on: macos-15
+    timeout-minutes: 200
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        id: build
+        uses: ./native/ci/ios-app
+
+      - name: Swipe in a sheet, time 1, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe1" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Swipe in a sheet, time 2, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe2" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Swipe in a sheet, time 3, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe3" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Other swipes and touches, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/other" 'iPhone 16' AppWalkBrowseUITests/testT_SwipesInTheReciterSheet,AppWalkBrowseUITests/testP_BarsKeepTheirTouches
+
+      - name: Get iOS 17
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        run: |
+          xcodebuild -downloadPlatform iOS -buildVersion 17.5 | tail -3
+          python3 - <<'PY'
+          import json, subprocess
+          simctl = lambda *a: subprocess.check_output(["xcrun", "simctl", *a], text=True)
+          types = json.loads(simctl("list", "devicetypes", "-j"))["devicetypes"]
+          runtime = next(r for r in json.loads(simctl("list", "runtimes", "-j"))["runtimes"] if r["version"].startswith("17"))
+          supported = {d["identifier"] for d in runtime["supportedDeviceTypes"]}
+          kind = [t for t in types if t["name"].startswith("iPhone 15") and t["identifier"] in supported][-1]
+          print(kind["name"], simctl("create", "iPhone on 17", kind["identifier"], runtime["identifier"]).strip())
+          PY
+
+      - name: Swipes in sheets, on iOS 17
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 30
+        env:
+          IOS_VERSION: '17'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/ios17" 'iPhone on 17' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing,AppWalkBrowseUITests/testT_SwipesInTheReciterSheet
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-swipe
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
   # The same on the simulators, with AppWalk<Part>PadUITests on an iPad where that class exists.
   ios-walks:
     name: iOS walks (${{ matrix.part }})
