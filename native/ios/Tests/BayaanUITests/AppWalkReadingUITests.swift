@@ -417,7 +417,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
     /// Long presses a verse and drags to a later one; returns the range that the sheet names.
     @discardableResult
     private func selectRange() -> String {
-        see(element("mushaf_toolbar_play"), "the reader's toolbar", timeout: 30)
+        showReaderBars()
         let window = app.windows.firstMatch
         let row = element("verse_action_play")
         for _ in 0..<2 where !row.exists {
