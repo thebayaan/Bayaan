@@ -405,12 +405,22 @@ extension AppWalkCase {
         require(shows, "the mini player to show \(surah); it shows '\(miniPlayer.exists ? miniPlayer.label : "nothing")'", file: file, line: line)
     }
 
+    /// Waits for the reader's bars, and taps once if they are hidden. A busy Mac can hand a long press to the
+    /// app as a tap, which hides them.
+    func showReaderBars() {
+        let play = element("mushaf_toolbar_play")
+        if !play.waitForExistence(timeout: 10) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        see(play, "the reader's toolbar", timeout: 30)
+    }
+
     /// Long presses a verse of the page on show and returns its number, such as "2:9".
     ///
     /// The page is drawn without elements of its own, so the press goes to a point of the screen.
     @discardableResult
     func longPressVerse(atHeight height: CGFloat) -> String {
-        see(element("mushaf_toolbar_play"), "the reader's toolbar", timeout: 30)
+        showReaderBars()
         let row = element("verse_action_bookmark")
         // Twice at the point asked for, which gives the same verse each time, then beside it.
         for offset: CGFloat in [0, 0, 0.06, -0.06] {
