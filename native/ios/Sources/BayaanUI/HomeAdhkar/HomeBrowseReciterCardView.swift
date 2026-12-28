@@ -157,16 +157,13 @@ public struct HomeBrowseReciterCardView: View {
             guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
-                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
-                #if os(iOS)
-                BayaanHaptics.impact(.light)
-                #endif
-                onLongPress?()
-            },
-            including: onLongPress == nil ? .subviews : .all
-        )
+        .bayaanLongPress(minimumDuration: 0.42, isEnabled: onLongPress != nil) {
+            lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+            #if os(iOS)
+            BayaanHaptics.impact(.light)
+            #endif
+            onLongPress?()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityValue(Text(verbatim: spokenDetails))
@@ -287,16 +284,13 @@ public struct HomeCircularReciterCardView: View {
             guard now &- lastLongPressUptimeNs >= 350_000_000 else { return }
             onPress()
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.42).onEnded { _ in
-                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
-                #if os(iOS)
-                BayaanHaptics.impact(.light)
-                #endif
-                onLongPress?()
-            },
-            including: onLongPress == nil ? .subviews : .all
-        )
+        .bayaanLongPress(minimumDuration: 0.42, isEnabled: onLongPress != nil) {
+            lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+            #if os(iOS)
+            BayaanHaptics.impact(.light)
+            #endif
+            onLongPress?()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(displayName)
         .accessibilityValue(Text(verbatim: spokenDetail))

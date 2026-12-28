@@ -18,6 +18,7 @@ public struct BayaanPressScaleStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? scaleTo : 1.0)
             .opacity(configuration.isPressed ? 0.88 : 1.0)
             .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+            .bayaanRunsHeldPresses(whilePressed: configuration.isPressed)
     }
 }
 

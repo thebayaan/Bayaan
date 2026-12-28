@@ -1,4 +1,5 @@
 import BayaanCoreModels
+import OSLog
 import SwiftUI
 
 /// Exact 1:1 SwiftUI port of `origin/develop/components/screens/TranslationsContent.tsx`:
@@ -504,6 +505,7 @@ public struct TranslationsSettingsView: View {
     // MARK: - Downloads & Deletes
 
     func startTranslationDownload(_ entry: TranslationCatalogEntryModel) {
+        downloadTapDiagnostic.notice("TEMP download tap \(entry.identifier, privacy: .public)")
         SettingsHaptics.light(enabled: settingsStore.hapticsEnabled)
         if downloads.startTranslationDownload(id: entry.identifier, settingsStore: settingsStore) == nil {
             presentDownloadInProgress()

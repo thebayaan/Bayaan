@@ -32,17 +32,13 @@ struct SurahCardButton<Label: View>: View {
 
         if let onLongPress {
             button
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.5)
-                        .onChanged { _ in didLongPress = false }
-                        .onEnded { _ in
-                            didLongPress = true
-                            #if os(iOS)
-                            BayaanHaptics.impact(.medium)
-                            #endif
-                            onLongPress()
-                        }
-                )
+                .bayaanButtonLongPress(minimumDuration: 0.5, onBegan: { didLongPress = false }) {
+                    didLongPress = true
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onLongPress()
+                }
                 .accessibilityAction(named: Text(verbatim: longPressActionName)) { onLongPress() }
         } else {
             button
