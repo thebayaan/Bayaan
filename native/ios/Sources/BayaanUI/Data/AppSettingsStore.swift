@@ -384,6 +384,9 @@ public final class AppSettingsStore: Identifiable {
 
     public var analyticsConsent: Bool {
         didSet {
+            #if os(iOS)
+            TempTapWatch.note("consent is now \(analyticsConsent), hydrating=\(isHydrating)")
+            #endif
             guard !isHydrating else { return }
             persist(AppSettingsPatchModel(analyticsConsent: analyticsConsent))
         }

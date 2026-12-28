@@ -106,3 +106,27 @@ extension AppWalkCase {
         return buttons.min { abs($0.frame.midY - middle) < abs($1.frame.midY - middle) } ?? button("More options")
     }
 }
+
+// TEMPORARY: many taps on one switch, three ways. Do not commit.
+extension AppWalkBrowseUITests {
+    func testZ_SwitchTaps() {
+        flow = "switchtaps"
+        for round in 1 ... 3 {
+            openSettingsTab()
+            let toggle = element("settings_analytics_toggle")
+            scrollTo(toggle, "the switch for usage data")
+            for number in 1 ... 12 {
+                let before = toggle.value as? String ?? ""
+                let spot = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
+                let way = ["a press of 0.15 s", "a tap at a spot", "a tap on the element"][number % 3]
+                switch number % 3 {
+                case 1: spot.tap()
+                case 2: toggle.tap()
+                default: spot.press(forDuration: 0.15)
+                }
+                let turned = waitUntil(5) { (toggle.value as? String ?? "") != before }
+                print("by hand: round \(round) tap \(number), \(way): \(turned ? "turned" : "NOT TURNED")")
+            }
+        }
+    }
+}
