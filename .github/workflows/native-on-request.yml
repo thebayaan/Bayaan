@@ -920,6 +920,61 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
+  verify-18:
+    name: Swipes and lists on iOS 18
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[verify-18]')
+    runs-on: macos-15
+    timeout-minutes: 220
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        id: build
+        uses: ./native/ci/ios-app
+
+      - name: Swipe in a sheet, time 1, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 20
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe1" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Swipe in a sheet, time 2, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 20
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe2" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Swipe in a sheet, time 3, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 20
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/swipe3" 'iPhone 16' AppWalkBrowseUITests/testS_SwipesInASheetChooseNothing
+
+      - name: Every list scrolls, on iOS 18
+        if: always() && steps.build.outcome == 'success'
+        timeout-minutes: 120
+        env:
+          IOS_VERSION: '18'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/scroll" 'iPhone 16' AppWalkScrollUITests
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-18
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
   # The same on the simulators, with AppWalk<Part>PadUITests on an iPad where that class exists.
   ios-walks:
     name: iOS walks (${{ matrix.part }})
