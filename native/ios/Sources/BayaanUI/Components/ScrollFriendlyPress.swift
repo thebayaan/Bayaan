@@ -6,7 +6,8 @@ import UIKit.UIGestureRecognizerSubclass
 
 // Below iOS 18 a SwiftUI long-press gesture on what a scroll view holds can keep the finger from the scroll
 // view. `onLongPressGesture` after a tap gesture, and a press timed by a button's own style, leave the drag
-// to it. From iOS 18 the gestures stay as they were.
+// to it. From iOS 18 the long presses are gestures, but none has `onChanged`: with one on a button, iOS 26 keeps
+// a drag that starts there from the scroll view.
 
 extension View {
     /// A long press on a view that already takes taps with `onTapGesture`. `isHighPriority` ranks it above
@@ -60,8 +61,8 @@ extension View {
         }
     }
 
-    /// A long press on a button. Below iOS 18 the button's style times it, so the button needs a style that
-    /// calls `bayaanRunsHeldPresses`.
+    /// A long press on a button. The button needs a style that calls `bayaanRunsHeldPresses`: below iOS 18 the
+    /// style times the press, and on every iOS it is the style that calls `onBegan`.
     @ViewBuilder
     func bayaanButtonLongPress(
         minimumDuration: Double,
@@ -70,13 +71,13 @@ extension View {
         perform action: @escaping () -> Void
     ) -> some View {
         if #available(iOS 18.0, *) {
-            let press = LongPressGesture(minimumDuration: minimumDuration)
-            let mask: GestureMask = isEnabled ? .all : .subviews
-            if let onBegan {
-                simultaneousGesture(press.onChanged { _ in onBegan() }.onEnded { _ in action() }, including: mask)
-            } else {
-                simultaneousGesture(press.onEnded { _ in action() }, including: mask)
-            }
+            let press = LongPressGesture(minimumDuration: minimumDuration).onEnded { _ in action() }
+            simultaneousGesture(press, including: isEnabled ? .all : .subviews)
+                .modifier(BayaanHeldPressAdder(
+                    press: isEnabled
+                        ? onBegan.map { BayaanHeldPress(minimumDuration: minimumDuration, began: $0, perform: {}) }
+                        : nil
+                ))
         } else {
             modifier(BayaanHeldPressAdder(
                 press: isEnabled
@@ -86,19 +87,15 @@ extension View {
         }
     }
 
-    /// For a button style: runs the button's long presses while a finger rests on it.
+    /// For a button style: tells the button's long presses that a finger came down, and below iOS 18 runs them
+    /// while it rests there.
     func bayaanRunsHeldPresses(whilePressed isPressed: Bool) -> some View {
         modifier(BayaanHeldPressRunner(isPressed: isPressed))
     }
 
-    /// `.plain`, which below iOS 18 also has to run the button's long presses.
-    @ViewBuilder
+    /// The look of `.plain`, from a style that can also tell the button's long presses of a press.
     func bayaanPlainPressButtonStyle() -> some View {
-        if #available(iOS 18.0, *) {
-            buttonStyle(.plain)
-        } else {
-            buttonStyle(BayaanPlainPressButtonStyle())
-        }
+        buttonStyle(BayaanPlainPressButtonStyle())
     }
 }
 
@@ -149,7 +146,10 @@ private struct BayaanHeldPressRunner: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(iOS 18.0, *) {
-            content
+            // The long press is a gesture here, which only the button can say has begun.
+            content.onChange(of: isPressed) { _, isDown in
+                if isDown { presses.forEach { $0.began?() } }
+            }
         } else {
             // A scroll view takes the press away from the button, which ends the wait.
             let isHeld = isPressed && !isSwiping

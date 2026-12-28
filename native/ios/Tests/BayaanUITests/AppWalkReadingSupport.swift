@@ -118,6 +118,9 @@ class AppWalkReadingCase: AppWalkCase {
         gone(list, "the Mushaf settings to close")
     }
 
+    /// Where across the settings, from 0 to 1, the finger that scrolls them goes.
+    var settingsDragAcross: CGFloat { 0.5 }
+
     /// Scrolls the Mushaf settings, a sheet or a popover, until the element can be pressed.
     func bring(_ element: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let scroll = app.scrollViews["mushaf_settings_scroll"]
@@ -128,8 +131,8 @@ class AppWalkReadingCase: AppWalkCase {
             let middle = element.frame.midY
             if middle > shown.minY + 30, middle < shown.maxY - 60 { return }
             let down = middle >= shown.maxY - 60
-            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.75 : 0.3))
-            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.3 : 0.75))
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: settingsDragAcross, dy: down ? 0.75 : 0.3))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: settingsDragAcross, dy: down ? 0.3 : 0.75))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.15)
         }
         require(false, "\(what) on the screen after scrolling", file: file, line: line)
