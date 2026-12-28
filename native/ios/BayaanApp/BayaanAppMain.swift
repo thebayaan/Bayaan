@@ -900,7 +900,6 @@ enum BayaanAppEntry {
     static func main() {
         #if os(iOS)
         LegacyReactNativeSceneMigration.purgeStalePhoneSceneSessionsIfNeeded()
-        TempTapWatch.start()
         #endif
         BayaanApp.main()
     }
