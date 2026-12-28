@@ -94,6 +94,9 @@ impl<'a> MushafShaperSession<'a> {
                 if after_fatha {
                     placed.y_offset += model.lift_over_fatha;
                 }
+                if let Some(y) = model.fixed_y {
+                    placed.y_offset = y;
+                }
             } else if info.cluster == cluster + 1 && Some(info.glyph_id) == model.madda_glyph {
                 placed.x_offset += model.madda_shift.0;
                 placed.y_offset += model.madda_shift.1;

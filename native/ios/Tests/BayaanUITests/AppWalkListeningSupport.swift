@@ -62,10 +62,18 @@ extension AppWalkCase {
     /// Waits until the menu of a surah's row says that it is downloaded.
     func waitForDownload(ofSurah number: Int) {
         var isDownloaded = false
-        for _ in 0..<12 where !isDownloaded {
+        var askedAgain = 0
+        for _ in 0..<16 where !isDownloaded {
             element("reciter_surah_row_options_\(number)").tap()
             isDownloaded = menuOption("Downloaded").waitForExistence(timeout: 4)
-            closeMenu()
+            // A runner can lose its network: the app says that the download failed, and the menu offers it again.
+            if !isDownloaded, askedAgain < 2, menuOption("Download").exists {
+                askedAgain += 1
+                print("DOWNLOAD FAILED: surah \(number), asking again")
+                menuOption("Download").tap()
+            } else {
+                closeMenu()
+            }
             if !isDownloaded { waitUntil(5) { false } }
         }
         require(isDownloaded, "surah \(number) to be downloaded")

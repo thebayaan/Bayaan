@@ -133,7 +133,7 @@ same scripts run on your own machine; each explains its options and prerequisite
 | `walk-android-<part>.py`, `AppWalk<Part>UITests` | Longer walks through one part of the app each: browsing, listening, reading, adhkar and widgets, hard conditions such as a full disk. |
 | `walk-android-monkey.py` | Random taps, swipes and keys that look for crashes. |
 | `walk-android-memory.py` | The same action many times over, such as 120 page turns, to see whether memory, threads or open files keep growing. |
-| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
+| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. Fails when one is lost or changed. |
 
 The longer ones are in `.github/workflows/native-on-request.yml` and do not run after every push. A push
 starts them when its message asks for them. Once the file is on `main`, GitHub's Actions page starts them
