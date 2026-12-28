@@ -120,7 +120,7 @@ final class AppWalkProcessorUITests: AppWalkReadingCase {
         let start = elapsedSeconds() ?? 0
         let left = Date()
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
+        require(waitUntil(60) { app.state != .runningForeground }, "the app to leave the screen")
         measure("Home screen of the phone", seconds: 30, limit: 15)
         pressLockButton()
         measure("Locked", seconds: 30, limit: 15)

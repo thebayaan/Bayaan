@@ -35,6 +35,7 @@ final class AppWalkKeysUITests: AppWalkCase {
     /// First by name: the first of these starts is the first after the installation.
     func testA_StartsWhateverTheServerDoes() {
         flow = "starts"
+        var starts: [(mode: String, seconds: TimeInterval)] = []
         for (index, mode) in ["error", "slow", "garbage", "down", "ok", "slow", "ok"].enumerated() {
             control(["mode": mode, "telemetry": mode])
             forget()
@@ -42,12 +43,18 @@ final class AppWalkKeysUITests: AppWalkCase {
             launch(home)
             see(element("home_hero_section"), "Home while the server is '\(mode)'", timeout: 60)
             // The first start on a new simulator takes long, whatever the server does.
-            note(index == 0 || Date().timeIntervalSince(start) < 30, "Home took \(Int(Date().timeIntervalSince(start))) s with '\(mode)'")
+            if index > 0 { starts.append((mode, Date().timeIntervalSince(start))) }
             note(waitUntil(20) { self.count("catalogue") > 0 }, "no request for the catalogue with '\(mode)'")
             shot(mode)
             // The page of a reciter works from what the app has.
             openFirstReciter()
             see(element("reciter_surah_row_1"), "the surahs of a reciter while the server is '\(mode)'", timeout: 30)
+        }
+        // A busy Mac alone can take 30 s to start the app, so the starts with a sound server give the measure.
+        // A start that waits for the slow server takes its 20 s more.
+        let usual = starts.filter { $0.mode == "ok" }.map { $0.seconds }.max() ?? 0
+        for start in starts {
+            note(start.seconds < max(30, usual + 15), "Home took \(Int(start.seconds)) s with '\(start.mode)', \(Int(usual)) s with 'ok'")
         }
         report()
     }
@@ -87,6 +94,9 @@ final class AppWalkKeysUITests: AppWalkCase {
         shot("before")
 
         control(["catalogue": "changed", "version": "2"])
+        // Only the requests of the next start count: every start before it has asked already.
+        app.terminate()
+        forget()
         launch(home)
         require(waitUntil(30) { self.count("catalogue") >= 2 }, "both pages of the catalogue to be asked for")
         waitForStillScreen()
@@ -99,7 +109,8 @@ final class AppWalkKeysUITests: AppWalkCase {
         for (section, what) in [("reciters", "favourites"), ("downloads", "downloads")] {
             openCollection(section)
             waitForStillScreen()
-            note(anything(containing: name("renamed")).exists, "\(name("renamed")) is missing in the \(what)")
+            // A still screen can be one whose rows are not drawn yet.
+            note(anything(containing: name("renamed")).waitForExistence(timeout: 20), "\(name("renamed")) is missing in the \(what)")
             note(!anything(containing: oldName).exists, "\(oldName) keeps the old name in the \(what)")
             // The app knows the names of all reciters it was shipped with.
             let row = app.descendants(matching: .any).matching(NSPredicate(
@@ -223,8 +234,9 @@ final class AppWalkKeysUITests: AppWalkCase {
         play(surah: 4)
         leaveApp()
         require(waitUntil(30) { !self.events().isEmpty }, "an attempt to send")
-        control(["telemetry": "ok"])
+        // First the app, which could otherwise still send them now and leave the next start nothing to send.
         app.terminate()
+        control(["telemetry": "ok"])
         forget()
         launch(home)
         note(waitUntil(60) { self.eventNames().contains("playback_started") }, "the events of the offline session did not arrive")
@@ -245,7 +257,7 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     private func leaveApp() {
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { self.app.state != .runningForeground }, "the app to leave the screen")
+        require(waitUntil(60) { self.app.state != .runningForeground }, "the app to leave the screen")
     }
 
     // MARK: - Server

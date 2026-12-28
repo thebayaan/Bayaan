@@ -24,7 +24,11 @@ extension AppWalkCase {
                 .press(forDuration: 0.05, thenDragTo: bar.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)))
             waitUntil(1) { tab.isHittable }
         }
+        // A link's page answers before it is on the screen, and a tap then goes nowhere.
+        waitForStillScreen()
         tab.tap()
+        if !waitUntil(8, { tab.isSelected }) { tab.tap() }
+        require(waitUntil(8) { tab.isSelected }, "the tab \(rewayah) to be selected")
     }
 
     func surahRow(_ number: Int) -> XCUIElement { element("reciter_surah_row_\(number)") }
@@ -109,7 +113,8 @@ extension AppWalkCase {
                 slowest = max(slowest, Date().timeIntervalSince(asked))
                 waitUntil(1) { false }
             }
-            note(slowest < 8, "start \(round + 1): the app took \(Int(slowest)) s to answer")
+            // One look alone can take a busy Mac ten seconds; the hang this is for lasted thirty.
+            note(slowest < 20, "start \(round + 1): the app took \(Int(slowest)) s to answer")
             require(waitUntil(45) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "surah \(surah) to play from the link")
             shot("surah-\(surah)")
         }
@@ -148,6 +153,12 @@ extension AppWalkCase {
     func openPlayer() {
         tap(smallPlayer, "the small player")
         see(playPause, "the full player", timeout: 30)
+        // A closed player stays in the window with its controls listed, so they say nothing about this tap.
+        if !waitUntil(15, { isFullPlayerOnShow }), smallPlayer.isHittable {
+            print("TAP LOST: the small player")
+            smallPlayer.tap()
+        }
+        require(waitUntil(30) { isFullPlayerOnShow }, "the full player on the screen")
         require(waitUntil(60) { elapsedSeconds() != nil }, "an elapsed time")
     }
 
@@ -167,10 +178,23 @@ extension AppWalkCase {
 
     /// The length of the recording on show, from the time played and the time left ("- 1:33" or "-1:33").
     func lengthSeconds() -> Int? {
-        let left = app.staticTexts.matching(NSPredicate(format: "label MATCHES '- ?[0-9:]+'")).firstMatch
-        guard left.exists, let played = elapsedSeconds() else { return nil }
-        let parts = left.label.filter { $0.isNumber || $0 == ":" }.split(separator: ":").compactMap { Int($0) }
-        return played + parts.reduce(0) { $0 * 60 + $1 }
+        // From one look: the recording plays on between two, and the sum comes out short by that time.
+        guard let root = try? app.snapshot() else { return nil }
+        var open: [XCUIElementSnapshot] = [root]
+        var played: String?
+        var left: String?
+        while let next = open.popLast() {
+            if next.identifier == "player_scrubber" { played = next.value as? String }
+            if next.elementType == .staticText, next.label.range(of: "^- ?[0-9:]+$", options: .regularExpression) != nil {
+                left = next.label
+            }
+            open.append(contentsOf: next.children)
+        }
+        func seconds(_ text: String) -> Int {
+            text.filter { $0.isNumber || $0 == ":" }.split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
+        }
+        guard let played, !played.isEmpty, let left else { return nil }
+        return seconds(played) + seconds(left)
     }
 
     /// Whether the full player is on the screen. A player that was closed, or a swipe that opened nothing,

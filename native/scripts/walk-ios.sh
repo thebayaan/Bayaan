@@ -129,7 +129,7 @@ if [[ -n "$files" ]]; then
   python3 -I - "$work" <<'PY'
 import math, struct, sys, wave
 
-for name, seconds, tone in (("walk-short", 20, 330), ("walk-long", 45, 440)):
+for name, seconds, tone in (("walk-short", 180, 330), ("walk-long", 240, 440)):
     with wave.open(f"{sys.argv[1]}/{name}.wav", "wb") as file:
         file.setparams((1, 2, 22050, 0, "NONE", ""))
         file.writeframes(b"".join(

@@ -6,6 +6,12 @@ import XCTest
 /// bundled files. One test is one flow.
 @MainActor
 final class AppWalkStudyUITests: AppWalkReadingCase {
+    /// Several flows open the settings or download often enough to pass the usual six minutes on a busy Mac.
+    override func setUp() async throws {
+        try await super.setUp()
+        executionTimeAllowance = 600
+    }
+
     // MARK: - What the screen says
 
     /// Compares every numbered verse of the list on the screen; returns how many there were.
@@ -102,6 +108,8 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         note(!element("verse_action_bookmark").label.contains("Remove"), "all of Hafs 2:255 has the bookmark of Warsh 2:\(own.number)")
         note(!element("verse_action_highlight").label.contains("Remove"), "all of Hafs 2:255 has the highlight of Warsh 2:\(own.number)")
         tap(element("verse_action_note"), "Add Note")
+        // Without the note page no saved note could be found either.
+        see(app.textViews["verse_note_draft_editor"], "the note page")
         note(!savedNote(token).waitForExistence(timeout: 5), "all of Hafs 2:255 has the note of Warsh 2:\(own.number)")
         shot("seen-in-hafs")
 
@@ -279,10 +287,12 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         note(card.label.contains("2:255"), "the card is '\(card.label)'")
         waitForStillScreen()
         shot("card")
-        let before = card.screenshot().pngRepresentation
         let mark = element("share_toggle_watermark")
         scrollTo(mark, "the watermark's switch", bottomMargin: 40, from: 0.7, to: 0.4)
-        mark.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        // Taken after the scrolling, which by itself changes what a picture of the card shows.
+        waitForStillScreen()
+        let before = card.screenshot().pngRepresentation
+        turnSwitch(mark, at: 0.7, "the watermark's switch to turn")
         note(waitUntil(15) { card.exists && card.screenshot().pngRepresentation != before }, "the watermark's switch does not change the card")
         waitForStillScreen()
         shot("card-other-watermark")
@@ -381,7 +391,9 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             tap(root, "the root")
             see(element("root_search_screen"), "the verses with that root", timeout: 30)
             note(hasText("(?i).*[0-9]+ .*ayahs.*"), "the root search has no count")
-            note(waitUntil(20) { screen().contains { $0.label.contains("1:4") } }, "1:4 is not among the verses with its root")
+            // The sheet's header says 1:4 as well, so only a card of the results, which names the surah, counts.
+            let hit = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Al-Fatihah 1:4")).firstMatch
+            note(hit.waitForExistence(timeout: 20), "1:4 is not among the verses with its root")
             shot("root")
             element("verse_actions_back").tap()
             see(element("word_study_root_chip"), "Word Study again")
@@ -423,11 +435,17 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
             let play = element("word_study_play_word")
             for word in 1...3 {
                 scrollTo(play, "Play the word", bottomMargin: 120)
-                play.tap()
                 var states: Set<String> = []
-                _ = waitUntil(15) {
-                    states.insert(play.value as? String ?? "")
-                    return states.contains("Pause") || states.contains("Couldn't play")
+                // A clip lasts about a second, which can pass between two looks of a busy Mac: three goes.
+                for _ in 0..<3 where !states.contains("Pause") && !states.contains("Couldn't play") {
+                    // A tap on a running clip stops it.
+                    _ = waitUntil(15) { play.value as? String == "Play" }
+                    play.tap()
+                    _ = waitUntil(8) {
+                        let now = play.value as? String ?? ""
+                        states.insert(now)
+                        return states.contains("Pause") || now == "Couldn't play" || (now == "Play" && states.contains("Loading…"))
+                    }
                 }
                 note(states.contains("Pause"), "word \(word) does not sound: \(states.sorted())")
                 note(waitUntil(15) { play.value as? String == "Play" }, "word \(word) does not end")
@@ -487,9 +505,16 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         let row = element("reciter_surah_row_67")
         scrollTo(row, "Al-Mulk", from: 0.8, to: 0.2, swipes: 40)
         row.tap()
+        // The list swallows a tap that comes while it still moves.
+        if !waitUntil(30, { miniPlayer.exists && miniPlayer.label.hasPrefix("Al-Mulk") }), row.exists, row.isHittable { row.tap() }
         seeMiniPlayer("Al-Mulk")
         tap(miniPlayer, "the mini player")
         see(element("player_play_pause_button"), "the full player", timeout: 30)
+        // The text follows the recitation, which a slow runner finds far on: paused, and back at the start.
+        _ = waitUntil(30) { playPause.label == "Pause" }
+        if playPause.label == "Pause" { playPause.tap() }
+        require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
+        scrub(to: 0.01)
         let verse = element("player_verse_row_67_3")
         for _ in 0..<8 where !(verse.exists && verse.isHittable) { element("player_quran_scroll").swipeUp(velocity: .slow) }
         see(verse, "67:3 in the player's text")
@@ -529,12 +554,18 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         waitForStillScreen()
         note(pixels(near: 0xC05669) < 40, "the names keep their colour after it was turned off")
 
-        let plain = XCUIScreen.main.screenshot().pngRepresentation
+        // The middle of the screen only: the clock of the status bar goes on by itself.
+        func middle() -> Data? {
+            guard let image = XCUIScreen.main.screenshot().image.cgImage else { return nil }
+            let part = CGRect(x: 0, y: image.height / 5, width: image.width, height: image.height * 3 / 5)
+            return image.cropping(to: part).flatMap { UIImage(cgImage: $0).pngData() }
+        }
+        let plain = middle()
         openSettings()
         set("settings_show_themes_toggle", on: true)
         closeSettings()
         pageShot("thematic")
-        note(XCUIScreen.main.screenshot().pngRepresentation != plain, "thematic highlighting changes nothing")
+        note(waitUntil(15) { middle() != plain }, "thematic highlighting changes nothing")
         openSettings()
         set("settings_show_themes_toggle", on: false)
         for theme in ["parchment", "oled", "default"] {
@@ -611,7 +642,14 @@ final class AppWalkStudyUITests: AppWalkReadingCase {
         see(start, "the introduction to reciting")
         shot("intro")
         start.tap()
-        let ready = waitUntil(200) { element("recitation_model_delete_button").exists || element("mushaf_toolbar_recite_stop").exists || app.alerts.firstMatch.exists }
+        // The download's end starts the follow-along, and iOS then asks for the microphone: a question of
+        // SpringBoard, which the app's alerts do not list.
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons
+            .matching(NSPredicate(format: "label IN %@", ["Allow", "OK"])).firstMatch
+        let ready = waitUntil(200) {
+            if allow.exists { allow.tap() }
+            return element("recitation_model_delete_button").exists || element("mushaf_toolbar_recite_stop").exists || app.alerts.firstMatch.exists
+        }
         note(ready, "the download of the model neither ends nor fails")
         shot("after-download")
         let failure = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "didn't download")).firstMatch
