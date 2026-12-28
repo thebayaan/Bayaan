@@ -275,10 +275,14 @@ final class AppWalkKeysUITests: AppWalkCase {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpMethod = method
         request.httpBody = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
-        let answer = Answer()
-        URLSession.shared.dataTask(with: request) { data, _, _ in answer.data = data ?? Data() }.resume()
-        waitUntil(12) { answer.data != nil }
-        let object = answer.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        var object: [String: Any]?
+        // A loaded runner can take longer than this to answer even itself, and asking again changes nothing.
+        for _ in 0..<3 where object == nil {
+            let answer = Answer()
+            URLSession.shared.dataTask(with: request) { data, _, _ in answer.data = data ?? Data() }.resume()
+            waitUntil(12) { answer.data != nil }
+            object = answer.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        }
         require(object != nil, "the server of the walk to answer \(method) \(path)")
         return object ?? [:]
     }
