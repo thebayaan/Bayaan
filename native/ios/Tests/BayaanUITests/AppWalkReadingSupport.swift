@@ -159,7 +159,7 @@ class AppWalkReadingCase: AppWalkCase {
         bring(control, identifier, file: file, line: line)
         func isOn() -> Bool { ["1", "ON"].contains(control.value as? String ?? "") }
         for offset in [0.5, 0.85] where isOn() != on {
-            control.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+            control.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).pressSwitch()
             _ = waitUntil(4) { isOn() == on }
         }
         require(isOn() == on, "\(identifier) to be \(on ? "on" : "off")", file: file, line: line)

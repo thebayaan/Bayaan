@@ -64,6 +64,11 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
         var missing: [String] = []
         for (entry, screen) in entries {
             tap(element(entry), "\(entry) in the sidebar")
+            // One tap in many has done nothing on a loaded simulator. A person taps again, and the run page says so.
+            if !waitUntil(8, { element(entry).isSelected }) {
+                print("TAP LOST: \(entry) in the sidebar")
+                element(entry).tap()
+            }
             // Settings shows a list alone when the window is narrow.
             let shows = waitUntil(15) {
                 element(screen).exists || (entry == "bayaan_tab_settings" && element("settings_root_view").exists)

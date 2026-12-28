@@ -237,7 +237,7 @@ final class AppWalkKeysUITests: AppWalkCase {
         let toggle = element("settings_analytics_toggle")
         scrollTo(toggle, "Share anonymous usage data")
         func value() -> Bool { ["1", "ON"].contains(toggle.value as? String ?? "") }
-        if value() != isOn { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+        if value() != isOn { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).pressSwitch() }
         require(waitUntil(10) { value() == isOn }, "Share anonymous usage data to be \(isOn ? "on" : "off")")
         shot(isOn ? "sharing" : "not-sharing")
         waitUntil(2) { false }
