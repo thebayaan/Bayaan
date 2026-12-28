@@ -1,5 +1,4 @@
 import BayaanCoreModels
-import OSLog
 import SwiftUI
 
 /// The Translations tab (`components/screens/translations/TranslationsTab.tsx`): the active edition, the search
@@ -95,10 +94,6 @@ extension TranslationsSettingsView {
         let isDeletable = entry.installState == .installed && settingsStore.engine.isTranslationDeletable(editionId: entry.identifier)
         let displayTitle = translationDisplayName(for: entry.identifier, englishName: entry.englishName)
         let secondarySubtitle: String? = entry.name != entry.englishName && !entry.name.isEmpty ? entry.name : nil
-        // TEMPORARY: says whether the row is drawn again once its download has started.
-        if isDownloading {
-            downloadTapDiagnostic.notice("TEMP download row shows progress \(entry.identifier, privacy: .public)")
-        }
 
         return HStack(spacing: BayaanScale.ms(10)) {
             VStack(alignment: .leading, spacing: BayaanScale.ms(1)) {

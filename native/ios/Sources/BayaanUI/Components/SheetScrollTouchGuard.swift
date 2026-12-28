@@ -1,6 +1,5 @@
 import SwiftUI
 #if os(iOS)
-import OSLog
 import UIKit
 
 /// A scroll in a system sheet that starts on a button can also press the button: every time below iOS 26, and on
@@ -55,8 +54,6 @@ private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRec
         guard hypot(travel.width, travel.height) >= 10,
               !(ReciterTabs.isSideways(travel) && movesOnlyUpAndDown(pan))
         else { return }
-        let cancelled = Self.describeSwiftUI(held)
-        downloadTapDiagnostic.notice("TEMP scroll cancels \(cancelled, privacy: .public)")
         for recognizer in held where recognizer.isEnabled && Self.isSwiftUI(recognizer) {
             // UIKit's way to cancel a recognizer in the middle of a touch.
             recognizer.isEnabled = false
@@ -79,29 +76,13 @@ private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRec
         NSStringFromClass(type(of: recognizer)).contains("SwiftUI")
     }
 
-    /// TEMPORARY, for the log: SwiftUI's recognizers with their state (0 is ready) and whether they are on.
-    private static func describeSwiftUI(_ recognizers: [UIGestureRecognizer]) -> String {
-        recognizers.filter { isSwiftUI($0) }
-            .map { "\(type(of: $0)):\($0.state.rawValue):\($0.isEnabled)" }
-            .joined(separator: " ")
-    }
-
     // MARK: - UIGestureRecognizerDelegate
 
     /// Asked about every new touch before any recognizer gets it. The answer is no: this one only listens
     /// to the others.
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
         held = []
-        guard let view = received.view else { return false }
-        let controller = sheet(around: view)
-        // TEMPORARY: where each touch lands, and how SwiftUI's recognizers stand as it begins.
-        let place = "\(type(of: view)) \(NSCoder.string(for: received.location(in: self.view)))"
-        let states = Self.describeSwiftUI(
-            sequence(first: view, next: \.superview).flatMap { $0.gestureRecognizers ?? [] }
-        )
-        let inSheet = controller != nil
-        downloadTapDiagnostic.notice("TEMP touch \(place, privacy: .public) sheet \(inSheet) \(states, privacy: .public)")
-        guard let controller else { return false }
+        guard let view = received.view, let controller = sheet(around: view) else { return false }
         held = Array(sequence(first: view, next: \.superview))
             .filter { !($0 is UIWindow) }
             .flatMap { $0.gestureRecognizers ?? [] }

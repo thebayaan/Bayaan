@@ -1,11 +1,6 @@
 import BayaanCoreModels
 import Foundation
 import Observation
-import OSLog
-
-/// TEMPORARY: on iOS 17 a tap on a translation's download changed nothing on screen; these lines say why.
-/// The category is one that `walk-ios.sh` already keeps (`mini-player.log`).
-let downloadTapDiagnostic = Logger(subsystem: "com.bayaan.app", category: "DisplayLinks")
 
 /// Edition catalogues and the two download jobs behind `TranslationsSettingsView`
 /// (`store/translationStore.ts` + `store/tafseerStore.ts`). It outlives the screen, so a running
@@ -133,22 +128,18 @@ public final class EditionDownloadStore {
         guard downloadingTranslationId == nil else { return nil }
         downloadingTranslationId = id
         translationProgress = 0.05
-        downloadTapDiagnostic.notice("TEMP download started \(id, privacy: .public)")
         return Task {
             var failed = false
             do {
                 try await installTranslation(id: id)
             } catch {
                 failed = true
-                let reason = String(describing: error)
-                downloadTapDiagnostic.notice("TEMP download failed: \(reason, privacy: .public)")
             }
             let catalogs = await readCatalogs(language: settingsStore.language)
             downloadingTranslationId = nil
             translationProgress = 0
             apply(catalogs)
             if failed { unseenFailure = .translation }
-            downloadTapDiagnostic.notice("TEMP download finished \(id, privacy: .public)")
         }
     }
 
@@ -183,7 +174,6 @@ public final class EditionDownloadStore {
         guard let spec = plan.specs.first else { throw URLError(.badURL) }
         translationProgress = 0.25
         let data = try await fetch(spec.url)
-        downloadTapDiagnostic.notice("TEMP download fetched \(data.count) bytes")
         translationProgress = 0.75
         try await Task.detached(priority: .utility) {
             _ = try engine.importTranslationJson(editionId: id, json: String(decoding: data, as: UTF8.self))
