@@ -25,11 +25,14 @@ final class SheetScrollTouchGuardView: UIView {
         super.didMoveToWindow()
         guard let window else { return }
         SheetScrollTouchCanceller.install(on: window)
+        // Below iOS 18 a button's long press runs on a timer, which has to know how far the finger went.
+        if #unavailable(iOS 18.0) { BayaanPressTravel.install(on: window) }
     }
 }
 
-private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
-    private weak var touched: UIView?
+private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    /// The recognizers of the touched view and of all around it, as they were when the finger came down.
+    private var held: [UIGestureRecognizer] = []
     /// All that the touched sheet shows. The sheet's own recognizers lie above it.
     private weak var content: UIView?
     private var start = CGPoint.zero
@@ -37,31 +40,26 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
     static func install(on window: UIWindow) {
         guard !(window.gestureRecognizers ?? []).contains(where: { $0 is SheetScrollTouchCanceller }) else { return }
         let canceller = SheetScrollTouchCanceller(target: nil, action: nil)
-        canceller.addTarget(canceller, action: #selector(moved))
-        canceller.cancelsTouchesInView = false
-        canceller.delaysTouchesEnded = false
         canceller.delegate = canceller
         window.addGestureRecognizer(canceller)
     }
 
-    @objc private func moved() {
-        guard state == .began || state == .changed, let touched else { return }
-        let recognizers = Array(sequence(first: touched, next: \.superview))
-            .filter { !($0 is UIWindow) }
-            .flatMap { $0.gestureRecognizers ?? [] }
-        let point = location(in: view)
-        let isSideways = ReciterTabs.isSideways(CGSize(width: point.x - start.x, height: point.y - start.y))
-        let isScrolling = recognizers.contains {
-            $0 is UIPanGestureRecognizer && !Self.isSwiftUI($0) && ($0.state == .began || $0.state == .changed)
-                && !(isSideways && movesOnlyUpAndDown($0))
-        }
-        guard isScrolling else { return }
-        self.touched = nil
-        for recognizer in recognizers where recognizer.isEnabled && Self.isSwiftUI(recognizer) {
+    /// Called at each step of a UIKit pan itself. While a pan of our own watched beside them instead, a swipe over
+    /// a row still chose it now and then on iOS 18.
+    @objc private func panned(_ pan: UIPanGestureRecognizer) {
+        guard pan.state == .began || pan.state == .changed, !held.isEmpty else { return }
+        let point = pan.location(in: nil)
+        let travel = CGSize(width: point.x - start.x, height: point.y - start.y)
+        // A finger that stops a moving list begins its pan at once, before it has gone any way or direction.
+        guard hypot(travel.width, travel.height) >= 10,
+              !(ReciterTabs.isSideways(travel) && movesOnlyUpAndDown(pan))
+        else { return }
+        for recognizer in held where recognizer.isEnabled && Self.isSwiftUI(recognizer) {
             // UIKit's way to cancel a recognizer in the middle of a touch.
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
+        held = []
     }
 
     /// The page's scrolling and the pull on the sheet. A sideways finger moves these a little as well, and still
@@ -80,20 +78,21 @@ private final class SheetScrollTouchCanceller: UIPanGestureRecognizer, UIGesture
 
     // MARK: - UIGestureRecognizerDelegate
 
+    /// Asked about every new touch before any recognizer gets it. The answer is no: this one only listens
+    /// to the others.
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
-        touched = nil
+        held = []
         guard let view = received.view, let controller = sheet(around: view) else { return false }
-        touched = view
+        held = Array(sequence(first: view, next: \.superview))
+            .filter { !($0 is UIWindow) }
+            .flatMap { $0.gestureRecognizers ?? [] }
         content = controller.view
-        start = received.location(in: self.view)
-        return true
-    }
-
-    func gestureRecognizer(
-        _: UIGestureRecognizer,
-        shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer
-    ) -> Bool {
-        true
+        start = received.location(in: nil)
+        for case let pan as UIPanGestureRecognizer in held where !Self.isSwiftUI(pan) {
+            pan.removeTarget(self, action: #selector(panned))
+            pan.addTarget(self, action: #selector(panned))
+        }
+        return false
     }
 
     private func sheet(around view: UIView) -> UIViewController? {

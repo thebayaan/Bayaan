@@ -20,6 +20,7 @@ struct CollectionLongPressButtonStyle: ButtonStyle {
                 }
                 Task { @MainActor in didLongPress = false }
             }
+            .bayaanRunsHeldPresses(whilePressed: configuration.isPressed)
     }
 }
 
@@ -122,10 +123,7 @@ public struct CollectionTrackRow: View {
                 playButton
             }
             // A button still fires when a long press ends; a native context menu cancels it by itself.
-            .simultaneousGesture(
-                LongPressGesture(minimumDuration: 0.40).onEnded { _ in didLongPress = true },
-                including: usesNativeMenu ? .subviews : .all
-            )
+            .bayaanButtonLongPress(minimumDuration: 0.40, isEnabled: !usesNativeMenu, perform: { didLongPress = true })
         } else {
             playButton
         }

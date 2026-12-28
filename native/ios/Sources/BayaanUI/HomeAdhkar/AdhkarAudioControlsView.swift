@@ -344,7 +344,9 @@ private struct AdhkarScrubberView: View {
                         let target = ratio * effectiveDuration
                         clockPositionSec = target
                         coordinator.seek(toSeconds: target, engine: engine, player: player)
-                    }
+                    },
+                // With nothing to scrub, a swipe that starts here has to reach the page and the pager.
+                including: canScrub ? .all : .subviews
             )
         }
         .environment(\.layoutDirection, .leftToRight)
