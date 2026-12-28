@@ -324,6 +324,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         choose("Download", forSurah: 1)
         waitForStillScreen()
         shot("download-started")
+        // The next launch ends the app, and with it a download that has not finished.
+        waitForDownload(ofSurah: 1)
     }
 
     // MARK: - Settings

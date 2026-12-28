@@ -419,6 +419,8 @@ extension AppWalkBrowseUITests {
         }
         // A tap still chooses.
         let other = fonts.element(boundBy: fonts.element(boundBy: 0).identifier == before ? 1 : 0)
+        // The swipes need not end where they began, and a tap aimed below the screen closes the sheet.
+        scrollTo(other, "another font", bottomMargin: 60)
         tap(other, "another font")
         require(waitUntil(10) { chosen() != before }, "the tapped font to be chosen")
         shot("tapped")
