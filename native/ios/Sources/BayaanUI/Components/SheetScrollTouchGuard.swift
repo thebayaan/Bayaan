@@ -31,11 +31,13 @@ final class SheetScrollTouchGuardView: UIView {
 }
 
 private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    /// The recognizers of the touched view and of all around it, as they were when the finger came down.
-    private var held: [UIGestureRecognizer] = []
+    /// A finger on a sheet. From iOS 18 SwiftUI's recognizers are on no view, so only the finger can name them.
+    private weak var finger: UITouch?
     /// All that the touched sheet shows. The sheet's own recognizers lie above it.
     private weak var content: UIView?
     private var start = CGPoint.zero
+    /// The way the finger set out, judged once: a thumb's sideways swipe often bends part way.
+    private var setOutSideways: Bool?
 
     static func install(on window: UIWindow) {
         guard !(window.gestureRecognizers ?? []).contains(where: { $0 is SheetScrollTouchCanceller }) else { return }
@@ -47,19 +49,23 @@ private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRec
     /// Called at each step of a UIKit pan itself. While a pan of our own watched beside them instead, a swipe over
     /// a row still chose it now and then on iOS 18.
     @objc private func panned(_ pan: UIPanGestureRecognizer) {
-        guard pan.state == .began || pan.state == .changed, !held.isEmpty else { return }
+        guard pan.state == .began || pan.state == .changed, let finger else { return }
         let point = pan.location(in: nil)
         let travel = CGSize(width: point.x - start.x, height: point.y - start.y)
         // A finger that stops a moving list begins its pan at once, before it has gone any way or direction.
-        guard hypot(travel.width, travel.height) >= 10,
-              !(ReciterTabs.isSideways(travel) && movesOnlyUpAndDown(pan))
-        else { return }
-        for recognizer in held where recognizer.isEnabled && Self.isSwiftUI(recognizer) {
-            // UIKit's way to cancel a recognizer in the middle of a touch.
+        guard hypot(travel.width, travel.height) >= 10 else { return }
+        let sideways = setOutSideways ?? ReciterTabs.isSideways(travel)
+        setOutSideways = sideways
+        // A finger that set out sideways is a scroll only once it has clearly turned up or down.
+        let turned = abs(travel.height) > max(abs(travel.width), ReciterTabs.minimumDrag)
+        guard !(sideways && !turned && movesOnlyUpAndDown(pan)) else { return }
+        // SwiftUI presses through recognizers, which `cancelsTouchesInView` does not reach. Turning one off and
+        // on again is UIKit's way to cancel it in the middle of a touch.
+        for recognizer in finger.gestureRecognizers ?? [] where recognizer.isEnabled && Self.isSwiftUI(recognizer) {
             recognizer.isEnabled = false
             recognizer.isEnabled = true
         }
-        held = []
+        self.finger = nil
     }
 
     /// The page's scrolling and the pull on the sheet. A sideways finger moves these a little as well, and still
@@ -71,9 +77,12 @@ private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRec
         return scrollView.contentSize.width <= scrollView.bounds.width
     }
 
-    /// Buttons and SwiftUI's own gestures, not the scroll views it makes.
+    private static let uiKit = Bundle(for: UIGestureRecognizer.self)
+
+    /// Buttons and SwiftUI's own gestures, not the scroll views it makes: all that is not UIKit's, whatever its
+    /// class is called. Those on the window are the app's own watchers.
     private static func isSwiftUI(_ recognizer: UIGestureRecognizer) -> Bool {
-        NSStringFromClass(type(of: recognizer)).contains("SwiftUI")
+        Bundle(for: type(of: recognizer)) != uiKit && !(recognizer.view is UIWindow)
     }
 
     // MARK: - UIGestureRecognizerDelegate
@@ -81,14 +90,16 @@ private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRec
     /// Asked about every new touch before any recognizer gets it. The answer is no: this one only listens
     /// to the others.
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
-        held = []
+        finger = nil
+        setOutSideways = nil
         guard let view = received.view, let controller = sheet(around: view) else { return false }
-        held = Array(sequence(first: view, next: \.superview))
-            .filter { !($0 is UIWindow) }
-            .flatMap { $0.gestureRecognizers ?? [] }
+        finger = received
         content = controller.view
         start = received.location(in: nil)
-        for case let pan as UIPanGestureRecognizer in held where !Self.isSwiftUI(pan) {
+        let around = sequence(first: view, next: \.superview)
+            .filter { !($0 is UIWindow) }
+            .flatMap { $0.gestureRecognizers ?? [] }
+        for case let pan as UIPanGestureRecognizer in around where !Self.isSwiftUI(pan) {
             pan.removeTarget(self, action: #selector(panned))
             pan.addTarget(self, action: #selector(panned))
         }
