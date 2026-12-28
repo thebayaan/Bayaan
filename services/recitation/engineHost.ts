@@ -25,7 +25,7 @@ import {
   getV1Assets,
   hasPendingV1Release,
   installOrUpdateV1Assets,
-  pendingV1ReleaseReplacesVerifier,
+  pendingV1ReleaseReplacesVerifier, // @ai
   rollbackPendingV1Release,
   type V1AssetPaths,
 } from './v1/assets';
@@ -198,6 +198,7 @@ function watchMemory(): void {
   });
 }
 
+// @ai-start
 function adoptV1(created: RecitationEngine): RecitationEngine {
   engine = created;
   engineKind = 'v1';
@@ -209,6 +210,7 @@ function adoptV1(created: RecitationEngine): RecitationEngine {
 async function loadV1Engine(
   onRollback?: (cause: unknown) => void,
 ): Promise<RecitationEngine> {
+  // @ai-end
   let assets: V1AssetPaths | null;
   try {
     assets = await getV1Assets();
@@ -229,18 +231,24 @@ async function loadV1Engine(
   const {createTilawaV1Engine} =
     require('./v1/engine') as typeof import('./v1/engine');
 
+  // @ai-start
   // Which release this load is of: an update may switch it meanwhile.
   const {modelPath} = assets;
+  // @ai-end
   let created: RecitationEngine;
   try {
+    // @ai-start
     // An update that replaces a working verifier has to load the new one too.
     const requireVerifier =
       typeof pendingV1ReleaseReplacesVerifier === 'function' &&
       (await pendingV1ReleaseReplacesVerifier(modelPath));
+    // @ai-end
     // Loaded only when chosen: the 0.4 follower never pulls in the 1.0 SDK.
+    // @ai-start
     created = await createTilawaV1Engine(
       requireVerifier ? {...assets, requireVerifier} : assets,
       msg => listener?.(msg),
+      // @ai-end
     );
   } catch (error) {
     const isPending =
@@ -251,14 +259,16 @@ async function loadV1Engine(
         '[recitation] pending OTA model failed to load; rolling back',
         error,
       );
-      const fallback = await rollbackPendingV1Release(modelPath);
+      const fallback = await rollbackPendingV1Release(modelPath); // @ai
       if (fallback) {
-        onRollback?.(error);
+        onRollback?.(error); // @ai
         try {
+          // @ai-start
           created = await createTilawaV1Engine(fallback, msg =>
             listener?.(msg),
           );
           return adoptV1(created);
+          // @ai-end
         } catch (rollbackError) {
           throw new EngineAcquireError('model_load', rollbackError);
         }
@@ -266,6 +276,7 @@ async function loadV1Engine(
     }
     throw new EngineAcquireError('model_load', error);
   }
+  // @ai-start
   if (typeof commitPendingV1Release === 'function') {
     // A model that loaded is not undone because noting it down failed.
     await commitPendingV1Release(modelPath).catch(error =>
@@ -273,6 +284,7 @@ async function loadV1Engine(
     );
   }
   return adoptV1(created);
+  // @ai-end
 }
 
 async function loadEngine(kind: EngineChoice): Promise<RecitationEngine> {
@@ -346,10 +358,12 @@ export async function acquireEngine(
 const POST_UPDATE_IDLE_UNLOAD_MS = 60 * 1000;
 
 /**
+ // @ai-start
  * Downloads, verifies and atomically swaps in an updated Tilawa v5+ model plan,
  * then smoke-loads it. If the new release fails ONNX load, it is rolled back to
  * the previous model and this throws. If a take started during the download,
  * the take keeps its model and the new one is checked at the next load.
+ // @ai-end
  */
 export async function updateRecitationModel(
   plan: DeviceModelPlan,
@@ -360,17 +374,23 @@ export async function updateRecitationModel(
   }
   await unloadRecitationModel();
 
+  // @ai-start
   await installOrUpdateV1Assets(plan, {
+    // @ai-end
+    // @ai
     onDownload: callbacks.onDownload,
     onVerify: callbacks.onVerify,
   });
 
-  if (busy || loading) return {rolledBack: false};
+  if (busy || loading) return {rolledBack: false}; // @ai
   callbacks.onApply?.();
+  // @ai-start
   // A take that started and ended during the download left its model loaded.
   await unloadRecitationModel();
   if (busy || loading) return {rolledBack: false};
+  // @ai-end
 
+  // @ai-start
   // Through the shared load, so a take starting now waits for this model
   // instead of loading a second one.
   const rollback: {cause?: unknown} = {};
@@ -385,8 +405,9 @@ export async function updateRecitationModel(
   scheduleUnload(POST_UPDATE_IDLE_UNLOAD_MS);
   if (rollback.cause !== undefined) {
     throw new EngineAcquireError('model_load', rollback.cause);
+    // @ai-end
   }
-  return {rolledBack: false};
+  return {rolledBack: false}; // @ai
 }
 
 export function cancelUnload(): void {

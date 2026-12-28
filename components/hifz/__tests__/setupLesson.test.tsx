@@ -1,3 +1,4 @@
+// @ai-generated
 import React from 'react';
 import {Alert, Text, type AlertButton} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';

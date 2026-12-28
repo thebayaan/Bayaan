@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Without native menus (Android) the ••• on a reciter's downloads did
  * nothing: the header left the press to a menu that draws nothing there.

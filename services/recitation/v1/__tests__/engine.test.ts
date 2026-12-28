@@ -4,12 +4,15 @@ jest.mock('onnxruntime-react-native', () => ({
 }));
 jest.mock('expo-file-system/legacy', () => ({readAsStringAsync: jest.fn()}));
 
+// @ai-start
 import {
   loadReferenceIndex,
   type EngineEvent,
   type SessionPolicy,
 } from '@tilawa/core-v1';
+// @ai-end
 import type {EngineMessage} from '../../recitationEngine';
+// @ai-start
 import {
   createTilawaV1Engine,
   resumedAfter,
@@ -17,6 +20,7 @@ import {
   type RefAyah,
   type V1Sdk,
 } from '../engine';
+// @ai-end
 
 type Listener = (e: EngineEvent) => void;
 
@@ -52,9 +56,11 @@ class FakeSession {
 
 const reference = {
   ayahs: [
+    // @ai-start
     {s: 1, a: 1, w: ['a', 'b', 'c', 'd'], p: 'aa|b|cc|d'},
     {s: 1, a: 2, w: ['e', 'f', 'g', 'h'], p: 'ee|f|g|hhh'},
     {s: 1, a: 3, w: ['i', 'j', 'k', 'l', 'm', 'n'], p: 'i|j|k|l|m|n'},
+    // @ai-end
   ],
 };
 
@@ -264,11 +270,13 @@ describe('createTilawaV1Engine', () => {
         {surah: 1, ayah: 3, word: 4},
         't1',
       ),
+      // @ai-start
       madd: {
         held: 1,
         expected: {min: 4, max: 5},
         direction: 'short',
         rule: 'muttasil',
+        // @ai-end
       },
     } as unknown as EngineEvent);
     session().emit(
@@ -308,11 +316,13 @@ describe('createTilawaV1Engine', () => {
         state: 'confirmed',
         errorClass: 'madd_natural',
         word: 3,
+        // @ai-start
         madd: {
           held: 1,
           expected: {min: 4, max: 5},
           direction: 'short',
           rule: 'muttasil',
+          // @ai-end
         },
       }),
     ]);
@@ -404,6 +414,7 @@ describe('createTilawaV1Engine', () => {
   });
 });
 
+// @ai-start
 describe('a skipped passage', () => {
   it('reaches the app with the word the reader went on at', async () => {
     const messages: EngineMessage[] = [];
@@ -464,5 +475,6 @@ describe('a skipped passage', () => {
     expect(
       resumedAfter(asset.ayahs, {surah: 2, ayah: 3, word: 1}, part),
     ).toEqual({surah: 2, ayah: 3, word: 4});
+    // @ai-end
   });
 });

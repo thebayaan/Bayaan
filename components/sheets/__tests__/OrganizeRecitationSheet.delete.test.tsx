@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Delete in an upload's Edit details sheet removes the audio file for good,
  * so it asks first. It used to delete on the first tap.

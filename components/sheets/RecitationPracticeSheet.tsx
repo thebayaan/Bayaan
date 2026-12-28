@@ -80,16 +80,18 @@ export const RecitationPracticeSheet = (
   const error = usePracticeStore(s => s.error);
   const [peeking, setPeeking] = useState(false);
 
+  // @ai-start
   const begin = useCallback(async () => {
     if (!target) return;
     // The download was turned down: there is nothing to show.
     if ((await startPractice(target)) === false) {
       void hideSheet('recitation-practice');
+      // @ai-end
     }
   }, [target]);
 
   useEffect(() => {
-    void begin();
+    void begin(); // @ai
     return () => {
       void stopPractice();
     };

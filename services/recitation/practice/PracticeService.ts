@@ -1,8 +1,10 @@
+// @ai-start
 import {Alert} from 'react-native';
 import {RECITATION_DOWNLOAD_MB} from '@/constants/recitation';
 import i18n from '@/i18n';
 import {formatNumber} from '@/i18n/format';
 import {recitationModelNeedsDownload} from '../engineHost';
+// @ai-end
 import type {EngineMessage} from '../recitationEngine';
 import {
   PRACTICE_IDLE,
@@ -33,10 +35,12 @@ import type {PracticeTarget} from './types';
 export const PRACTICE_TIMEOUT_MS = 25_000;
 /** No practice take runs longer than this. */
 export const PRACTICE_MAX_MS = 3 * 60 * 1000;
+// @ai-start
 /** After the last expected word is reached, let it be said out. */
 export const COMPLETE_GRACE_MS = 3_000;
 /** Once placed, this long with no newly followed word ends the take. */
 export const SILENCE_MS = 10_000;
+// @ai-end
 
 const START_ERRORS: Record<SessionErrorStage, PracticeErrorCode> = {
   permission: 'permission',
@@ -51,10 +55,12 @@ interface PracticeRun {
   builder: TakeBuilder | null;
   dismissed: ReadonlySet<string>;
   placed: boolean;
+  // @ai-start
   /** The last word followed, and whether an interruption holds the take. */
   word: string | null;
   paused: boolean;
   /** Waits for something to be placed, then for the next word. */
+  // @ai-end
   timeout: ReturnType<typeof setTimeout> | null;
   cap: ReturnType<typeof setTimeout> | null;
   grace: ReturnType<typeof setTimeout> | null;
@@ -90,11 +96,13 @@ function armTimeout(run: PracticeRun): void {
   );
 }
 
+// @ai-start
 function armSilence(run: PracticeRun): void {
   if (run.timeout) clearTimeout(run.timeout);
   run.timeout = null;
   if (run.paused) return;
   run.timeout = setTimeout(() => stopIfOurs(run, 'completed'), SILENCE_MS);
+  // @ai-end
 }
 
 /** The ayah that ends the target: the passage's last, or any accepted one. */
@@ -132,14 +140,16 @@ function handlersFor(run: PracticeRun): SessionHandlers {
         );
         break;
       case 'paused':
-        run.paused = true;
+        run.paused = true; // @ai
         if (run.timeout) clearTimeout(run.timeout);
         run.timeout = null;
         break;
       case 'resumed':
+        // @ai-start
         run.paused = false;
         if (run.placed) armSilence(run);
         else armTimeout(run);
+        // @ai-end
         break;
       case 'off':
         clearTimers(run);
@@ -177,6 +187,7 @@ function handlersFor(run: PracticeRun): SessionHandlers {
 
   function onEvent(msg: EngineMessage): void {
     if (run.builder) run.builder = takeEvent(run.builder, msg, Date.now());
+    // @ai-start
     if (msg.type !== 'word_progress' && msg.type !== 'verse_match') return;
     const first = !run.placed;
     run.placed = true;
@@ -203,8 +214,9 @@ function handlersFor(run: PracticeRun): SessionHandlers {
       }
     } else if (first) {
       armSilence(run);
+      // @ai-end
     }
-    if (owns()) setState({current: {surah: msg.surah, ayah: msg.ayah}});
+    if (owns()) setState({current: {surah: msg.surah, ayah: msg.ayah}}); // @ai
   }
 
   function onFinish({messages, reason, listened}: SessionFinish): void {
@@ -222,9 +234,11 @@ function handlersFor(run: PracticeRun): SessionHandlers {
     if (!owns()) return;
     setState({
       status: 'done',
+      // @ai-start
       verdict: {
         ...judgePractice(run.target, record, run.dismissed),
         stopReason: reason,
+        // @ai-end
       },
     });
   }
@@ -232,6 +246,7 @@ function handlersFor(run: PracticeRun): SessionHandlers {
   return {onUpdate, onEvent, onFinish};
 }
 
+// @ai-start
 /**
  * Practice checks a passage, which only the v0 follower can (Tilawa v5 has no
  * correction mode), so a reader without that model is asked before it downloads.
@@ -264,13 +279,16 @@ function confirmDownload(): Promise<boolean> {
  * Resolves false when the reader turned the download down.
  */
 export async function startPractice(target: PracticeTarget): Promise<boolean> {
+  // @ai-end
   const run: PracticeRun = {
     target,
     builder: null,
     dismissed: new Set(),
     placed: false,
+    // @ai-start
     word: null,
     paused: false,
+    // @ai-end
     timeout: null,
     cap: null,
     grace: null,
@@ -285,6 +303,7 @@ export async function startPractice(target: PracticeTarget): Promise<boolean> {
     .catch(error => {
       console.warn('[recitation] could not read dismissed flags', error);
     });
+  // @ai-start
   // A check that fails goes on: starting the session reports what is wrong.
   const needsDownload = await recitationModelNeedsDownload('v0').catch(
     () => false,
@@ -297,6 +316,7 @@ export async function startPractice(target: PracticeTarget): Promise<boolean> {
       current = null;
       setState({...PRACTICE_IDLE, target});
       return false;
+      // @ai-end
     }
   }
   const correction = target.mode === 'correction';
@@ -312,6 +332,7 @@ export async function startPractice(target: PracticeTarget): Promise<boolean> {
     },
     handlersFor(run),
   );
+  // @ai-start
   return true;
 }
 
@@ -319,6 +340,7 @@ export async function startPractice(target: PracticeTarget): Promise<boolean> {
 export async function finishPractice(): Promise<void> {
   if (activeSessionPurpose() !== 'practice') return stopPractice();
   await stopSession('user');
+  // @ai-end
 }
 
 /** Stops listening and clears the result. Safe to call when idle. */

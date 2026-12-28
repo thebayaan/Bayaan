@@ -588,7 +588,7 @@ const createStyles = (theme: Theme) =>
       height: 2.5,
     },
     fill: {flex: 1},
-    shrink: {flexShrink: 1},
+    shrink: {flexShrink: 1}, // @ai
     scrollView: {flexGrow: 0},
     scrollViewFill: {flexGrow: 1, flexShrink: 1},
     container: {},

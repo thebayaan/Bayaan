@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Without native menus (Android) the Collection screens had no view or sort
  * menu at all, so Playlists was stuck as a grid. The same entries now open

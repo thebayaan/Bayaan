@@ -1,3 +1,4 @@
+// @ai-generated
 import {endMemoryVisit, openPageFromMemory} from '../openPage';
 import {useHifzStore} from '@/store/hifzStore';
 

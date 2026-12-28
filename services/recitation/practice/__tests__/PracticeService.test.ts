@@ -1,4 +1,4 @@
-import {Alert, type AlertButton} from 'react-native';
+import {Alert, type AlertButton} from 'react-native'; // @ai
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
@@ -105,7 +105,10 @@ describe('PracticeService', () => {
     expect(mockEngine.setStructural).toHaveBeenLastCalledWith(true);
   });
 
+  // @ai-start
   it('reaching the last word of the passage ends the take and judges it', async () => {
+    // @ai-end
+    // @ai
     jest.useFakeTimers();
     mockEngine.stop.mockResolvedValueOnce([
       finalSequence([{surah: 18, ayah: 5, confidence: 0.9}]),
@@ -113,16 +116,19 @@ describe('PracticeService', () => {
     await service.startPractice(AYAH_18_5);
     engineControl.sendEvent?.(wordProgress(18, 5, 0, 9));
     engineControl.sendEvent?.(verseMatch(18, 5));
+    // @ai-start
     engineControl.sendEvent?.(wordProgress(18, 5, 8, 9));
     await listenFor(service.COMPLETE_GRACE_MS + 500);
+    // @ai-end
     await flush();
     expect(state()).toMatchObject({
       status: 'done',
-      verdict: {outcome: 'clean', stopReason: 'completed'},
+      verdict: {outcome: 'clean', stopReason: 'completed'}, // @ai
     });
     expect(runner.activeSessionPurpose()).toBeNull();
   });
 
+  // @ai-start
   it('an ayah matched at half its words is heard to the end', async () => {
     jest.useFakeTimers();
     await service.startPractice(AYAH_18_5);
@@ -187,6 +193,7 @@ describe('PracticeService', () => {
     ).not.toHaveBeenCalled();
     expect(state()).toMatchObject({status: 'idle', target: AYAH_18_5});
     alert.mockRestore();
+    // @ai-end
   });
 
   it('a practice take ends after 25 s with nothing', async () => {

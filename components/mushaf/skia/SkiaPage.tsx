@@ -772,6 +772,7 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
           marginLeft: contentMarginLeft ?? PAGE_PADDING_HORIZONTAL,
         }}>
         {/* @ai The lines' own coordinates start below that room. */}
+        {/* @ai-start */}
         <Group transform={[{translateY: overflowTop}]}>
           {pageLines.map((line, lineIndex) => {
             if (line.line_type === 'surah_name') {
@@ -804,20 +805,26 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
             const lineInfo = quranTextService.getLineInfo(
               pageNumber,
               lineIndex,
+              // @ai-end
               fontFamily, // @ai
             );
+            // @ai-start
             let lineMargin = margin;
             if (lineInfo.lineWidthRatio !== 1) {
               const newLineWidth = lineWidth * lineInfo.lineWidthRatio;
               lineMargin += (lineWidth - newLineWidth) / 2;
+              // @ai-end
             }
 
             return (
+              // @ai-start
               <SkiaLine
                 key={`${pageNumber}-${lineIndex}`}
                 pageNumber={pageNumber}
                 lineIndex={lineIndex}
+                // @ai-end
                 fontMgr={fontMgr}
+                // @ai-start
                 justResult={justResults[lineIndex]}
                 pageWidth={CONTENT_WIDTH}
                 fontSize={fontSize}
@@ -828,10 +835,13 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
                 charToColor={lineCharColors?.[lineIndex] ?? undefined}
                 fontFamily={fontFamily}
                 arabicTextWeight={arabicTextWeight}
+                // @ai-end
                 textIdentity={textIdentity} // @ai
+                // @ai-start
                 onParagraphReady={handleParagraphReady}
                 onParagraphDisposed={handleParagraphDisposed}
                 backgroundHighlights={lineHighlights.get(lineIndex)}
+                // @ai-end
                 lineHeight={
                   lineIndex < lineYPositions.length - 1
                     ? lineYPositions[lineIndex + 1] - lineYPositions[lineIndex]

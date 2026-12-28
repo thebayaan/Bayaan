@@ -76,11 +76,13 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
       id: 'm3',
       errorClass: 'madd_natural',
       word: 2,
+      // @ai-start
       madd: {
         held: 1,
         expected: {min: 4, max: 5},
         direction: 'short',
         rule: 'muttasil',
+        // @ai-end
       },
     });
     expect(shownV1(book, counts).marks).toEqual([
@@ -100,11 +102,13 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
         word: 2,
         kind: 'tajweed',
         errorClass: 'madd_natural',
+        // @ai-start
         madd: {
           held: 1,
           expected: {min: 4, max: 5},
           direction: 'short',
           rule: 'muttasil',
+          // @ai-end
         },
       }),
     ]);
@@ -146,20 +150,24 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
     const corrected = noteV1Mark(shown, mark({state: 'resolved'})).book;
     expect(shownV1(corrected, counts).marks[0].status).toBe('corrected');
 
+    // @ai-start
     const suspected = noteV1Mark(
       emptyV1Book(),
       mark({state: 'suspected'}),
     ).book;
+    // @ai-end
     const dropped = noteV1Mark(suspected, mark({state: 'resolved'})).book;
     expect(dropped.get('m1')?.status).toBe('dropped');
     expect(shownV1(dropped, counts).marks).toEqual([]);
   });
 
   it('an uncertain suspected mark is dropped', () => {
+    // @ai-start
     const suspected = noteV1Mark(
       emptyV1Book(),
       mark({state: 'suspected'}),
     ).book;
+    // @ai-end
     const book = noteV1Mark(suspected, mark({state: 'uncertain'})).book;
     expect(book.get('m1')?.status).toBe('dropped');
   });
@@ -173,10 +181,12 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
 
   describe('the restart rule', () => {
     it('corrects wrong, tashkeel, and tajweed marks once the reader goes back before them and reads past them', () => {
+      // @ai-start
       let book = confirm(emptyV1Book(), {
         id: 'm1',
         errorClass: 'wrong_word',
         word: 2,
+        // @ai-end
       });
       book = confirm(book, {id: 'm2', errorClass: 'short_vowel', word: 1});
       book = confirm(book, {id: 'm3', errorClass: 'ghunna', word: 1});
@@ -207,6 +217,7 @@ describe('v1 marks (Tilawa v5 direct confirmation)', () => {
   });
 });
 
+// @ai-start
 describe('a skipped passage', () => {
   const skipped = (resumedAt: {surah: number; ayah: number; word: number}) =>
     shownV1(
@@ -244,5 +255,6 @@ describe('a skipped passage', () => {
     const shown = skipped({surah: 2, ayah: 4, word: 2});
     expect(shown.skippedAyat).toEqual(['2:3']);
     expect(shown.marks.map(m => `${m.ayah}:${m.word}`)).toEqual(['4:0', '4:1']);
+    // @ai-end
   });
 });

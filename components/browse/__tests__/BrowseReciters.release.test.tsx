@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * All reciters, three release bugs: the grid was sized from the window and
  * clipped beside the iPad sidebar; the "Ruwais and Rawh" card, which has no

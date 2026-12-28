@@ -29,13 +29,15 @@ jest.mock('@/services/recitation/RecitationLogDatabase', () => ({
   recitationLogDatabase: {dismiss: (flag: unknown) => mockLog.dismiss(flag)},
 }));
 const mockNavigate = jest.fn();
+// @ai-start
 const mockReader = {open: true};
 const mockPush = jest.fn();
 jest.mock('expo-router', () => ({
   router: {push: (to: unknown) => mockPush(to)},
+  // @ai-end
 }));
 jest.mock('@/store/mushafNavigationStore', () => ({
-  isReaderOpen: () => mockReader.open,
+  isReaderOpen: () => mockReader.open, // @ai
   useMushafNavigationStore: {
     getState: () => ({navigateTo: mockNavigate}),
   },
@@ -134,9 +136,11 @@ function inSheetFooter(node: TestRenderer.ReactTestInstance): boolean {
   return false;
 }
 
+// @ai-start
 beforeEach(() => {
   jest.clearAllMocks();
   mockReader.open = true;
+  // @ai-end
 });
 
 describe('RecitationSummarySheet', () => {
@@ -174,6 +178,7 @@ describe('RecitationSummarySheet', () => {
     expect(mockNavigate).toHaveBeenCalledWith({page: 293, verseKey: '18:6'});
   });
 
+  // @ai-start
   it('Show opens the mushaf when no reader is open', async () => {
     mockReader.open = false;
     const r = await render(SUMMARY);
@@ -199,6 +204,7 @@ describe('RecitationSummarySheet', () => {
     });
     expect(buttons(r, 'Show')).toHaveLength(3);
     expect(buttons(r, 'Retry')).toHaveLength(0);
+    // @ai-end
   });
 
   it('Retry opens a practice take on that ayah', async () => {
@@ -307,8 +313,10 @@ describe('RecitationSummarySheet', () => {
     });
     const shown = texts(r);
     expect(shown).toContain('Shadda · Beta');
+    // @ai-start
     expect(shown).toContain(
       'A doubled letter (shadda) sounded shortened here.',
+      // @ai-end
     );
     expect(shown).toContain('Ghunna · Alpha');
     expect(shown).toContain(

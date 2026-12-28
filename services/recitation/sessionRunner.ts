@@ -504,10 +504,12 @@ export async function startSession(
       if (!current()) return abandon();
     }
     stage = 'mic';
+    // @ai-start
     if (
       'setPronunciation' in engine &&
       typeof engine.setPronunciation === 'function'
     ) {
+      // @ai-end
       engine.setPronunciation(options.pronunciation ?? false);
     }
     engine.reset();

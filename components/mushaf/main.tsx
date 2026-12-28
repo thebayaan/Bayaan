@@ -92,7 +92,7 @@ import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
-import {endMemoryVisit} from '@/services/hifz/openPage';
+import {endMemoryVisit} from '@/services/hifz/openPage'; // @ai
 import {RecitationModelUpdateBanner} from './RecitationModelUpdateBanner';
 import SkiaPage from './skia/SkiaPage';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
@@ -1245,8 +1245,10 @@ export default function MushafViewer({
     : {};
 
   useRecitationFollowAlong(currentPage);
+  // @ai-start
   // "Recite from memory" changed the settings for this visit only.
   useEffect(() => () => endMemoryVisit(), []);
+  // @ai-end
 
   // @ai-start
   // The asked surah in the edition shown; turning the page makes the
@@ -1589,10 +1591,12 @@ export default function MushafViewer({
                   fontFamily: 'Manrope-Regular',
                   color: theme.colors.textSecondary,
                 }}
+                // @ai-start
                 // Shrinks before it cuts: the box is narrow on a phone, and a
                 // three-digit page pushed the rewayah off the end.
                 adjustsFontSizeToFit
                 minimumFontScale={0.75}
+                // @ai-end
                 numberOfLines={1}>
                 {t('mushaf.headerMeta', {
                   page: currentPage,

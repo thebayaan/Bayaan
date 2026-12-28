@@ -2,18 +2,18 @@
 // and Tajweed (Alpha) marks reach the page directly (matching tilawa.dev), and
 // a stop lets Tilawa settle open decisions first.
 
-import {AppState} from 'react-native';
+import {AppState} from 'react-native'; // @ai
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
   digitalKhattModule,
-  flush,
+  flush, // @ai
   micControl,
   resetRecitationControls,
   wordProgress,
 } from '@/test-utils/recitationMocks';
 import type {EngineMessage} from '../recitationEngine';
-import {BACKGROUND_IDLE_MS} from '../sessionRunner';
+import {BACKGROUND_IDLE_MS} from '../sessionRunner'; // @ai
 import {TAJWEED_CLASSES, TASHKEEL_CLASSES} from '../v1/pronunciation';
 import type {V1MarkMessage} from '../v1/types';
 
@@ -61,7 +61,7 @@ const mockSettings = {
   recitationCheckTajweed: false,
   recitationCancelMayCancel: null,
   recitationEngine: 'v1',
-  viewMode: 'mushaf',
+  viewMode: 'mushaf', // @ai
 };
 jest.mock('@/store/mushafSettingsStore', () => ({
   useMushafSettingsStore: {getState: () => mockSettings},
@@ -173,8 +173,10 @@ beforeEach(() => {
   mockSettings.recitationCheckMistakes = true;
   mockSettings.recitationCheckTashkeel = false;
   mockSettings.recitationCheckTajweed = false;
+  // @ai-start
   mockSettings.recitationHideText = false;
   mockSettings.viewMode = 'mushaf';
+  // @ai-end
   mockV1.atSettle = [];
   mockV1.settled = 0;
   digitalKhattModule.digitalKhattDataService.getPageForVerse.mockImplementation(
@@ -235,11 +237,13 @@ describe('follow-along with Tilawa v5', () => {
         id: 'j1',
         word: 3,
         errorClass: 'madd_natural',
+        // @ai-start
         madd: {
           held: 1,
           expected: {min: 4, max: 5},
           direction: 'short',
           rule: 'muttasil',
+          // @ai-end
         },
       }),
     );
@@ -260,11 +264,13 @@ describe('follow-along with Tilawa v5', () => {
         word: 3,
         kind: 'tajweed',
         errorClass: 'madd_natural',
+        // @ai-start
         madd: {
           held: 1,
           expected: {min: 4, max: 5},
           direction: 'short',
           rule: 'muttasil',
+          // @ai-end
         },
       }),
     ]);
@@ -321,6 +327,7 @@ describe('follow-along with Tilawa v5', () => {
     ]);
   });
 
+  // @ai-start
   it('flags a skipped ayah, and saves it with the take', async () => {
     await service.startRecitationTracking(null);
     mockV1.send?.(wordProgress(2, 1, 0, 4));
@@ -397,6 +404,7 @@ describe('follow-along with Tilawa v5', () => {
     } finally {
       app.currentState = before;
       jest.useRealTimers();
+      // @ai-end
     }
   });
 

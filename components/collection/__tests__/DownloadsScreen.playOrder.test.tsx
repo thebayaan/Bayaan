@@ -1,3 +1,4 @@
+// @ai-generated
 /**
  * Collection → Downloads: "Play all" queued in the store's order (oldest
  * first) while the list showed newest first. It now queues what is on

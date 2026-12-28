@@ -212,6 +212,7 @@ describe('choosing the follower', () => {
   });
 });
 
+// @ai-start
 describe('updating the Tilawa v5 model', () => {
   const PATHS = {
     modelPath: 'file:///v1/model.onnx',
@@ -283,5 +284,6 @@ describe('updating the Tilawa v5 model', () => {
     await expect(host.updateRecitationModel(PLAN)).rejects.toThrow('bad model');
     expect(assets.rollbackPendingV1Release).toHaveBeenCalled();
     expect(assets.commitPendingV1Release).not.toHaveBeenCalled();
+    // @ai-end
   });
 });

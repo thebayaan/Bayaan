@@ -908,7 +908,7 @@ describe('sessionRunner with the phone locked', () => {
     await listenFor(2000);
     await flush();
     expect(h.onFinish).toHaveBeenCalledWith(
-      expect.objectContaining({reason: 'idle', listened: true}),
+      expect.objectContaining({reason: 'idle', listened: true}), // @ai
     );
   });
 
