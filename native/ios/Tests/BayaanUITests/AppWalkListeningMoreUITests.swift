@@ -47,14 +47,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
             // Downloaded by an earlier flow.
             closeMenu()
         }
-        for _ in 0..<8 {
-            element("reciter_surah_row_options_\(number)").tap()
-            let isDownloaded = menuOption("Downloaded").waitForExistence(timeout: 4)
-            closeMenu()
-            if isDownloaded { return }
-            waitUntil(5) { false }
-        }
-        require(false, "surah \(number) to be downloaded")
+        // It asks again while the menu still offers Download, as after a menu that came too late above.
+        waitForDownload(ofSurah: number)
     }
 
     private func buttons(containing text: String) -> XCUIElementQuery {
@@ -67,6 +61,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
     /// the Mac without its network, the other flows are done.
     func testZ_TwoRewayatOffline() throws {
         flow = "ma"
+        // Two downloads and three starts take most of the usual six minutes on a busy Mac.
+        executionTimeAllowance = 600
         openMishary(rewayah: Self.kisai)
         scrollTo(surahRow(97), "surah 97 in al-Kisa'i")
         let name = surahName(ofRow: surahRow(97).label)
@@ -85,7 +81,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
             openPlayer()
             require(surahOnShow == name, "\(name) offline, not \(surahOnShow)")
             requirePlaying("offline in \(tab)")
-            lengths.append(lengthSeconds() ?? 0)
+            lengths.append(try XCTUnwrap(lengthSeconds(), "the length of the recording in \(tab)"))
             shot("offline-\(tab)")
             closePlayer()
         }
@@ -107,7 +103,19 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         openMishary(rewayah: Self.kisai)
         let all = element("reciter_download_all_button")
         tap(all, "Download of the whole rewayah")
-        let isDone = waitUntil(200) { all.label.contains("Downloaded") || (all.value as? String ?? "").contains("Downloaded") }
+        var askedAgain = false
+        let isDone = waitUntil(200) {
+            if all.label.contains("Downloaded") || (all.value as? String ?? "").contains("Downloaded") { return true }
+            // A runner can lose its network: the app says that surahs failed, and is asked once more for them.
+            let finished = app.alerts["Download Finished"]
+            if !askedAgain, finished.exists {
+                askedAgain = true
+                print("DOWNLOAD FAILED: the whole rewayah, asking again")
+                finished.buttons.firstMatch.tap()
+                all.tap()
+            }
+            return false
+        }
         shot("after-download-all")
         require(isDone, "all six surahs to be downloaded; the button says '\(all.label)' '\(all.value ?? "")'")
 
@@ -133,10 +141,16 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let clear = element("storage_clear_cache_button")
         scrollTo(clear, "Clear cache")
         clear.tap()
-        tap(menuOption("Clear"), "Clear in the question")
-        waitForStillScreen()
+        // Clear of the question, not the one of the card behind it.
+        tap(app.alerts.buttons["Clear"].firstMatch, "Clear in the question")
+        // The cache is cleared in the background, and the next start would cut that off. The question is an
+        // alert as well, so the message is looked for by its title.
+        see(app.alerts["Success"], "the message that the cache was cleared", timeout: 60)
         shot("cleared")
 
+        // Without the servers only the file can play: a download that is gone would be streamed again.
+        isOffline = true
+        if !askScript("network-off") { print("by hand: the servers of the recitations could not be blocked") }
         openDownloads()
         let row = buttons(containing: name).firstMatch
         scrollTo(row, "\(name), still downloaded")
@@ -220,7 +234,11 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         flow = "me"
         openPlaybackSettings()
         tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
-        let first = seeRecited("the first verse to be recited")
+        _ = seeRecited("the first verse to be recited")
+        // Paused, or a verse that ends by itself between two taps puts the count out.
+        tap(recitedButton, "Pause of the recitation")
+        require(waitUntil(15) { recitedButton.label == "Play" && recited() != nil }, "the recitation to be paused")
+        let first = recited() ?? 0
         tap(element("mushaf_toolbar_next"), "Next ayah")
         require(waitUntil(15) { recited() == first + 1 }, "2:\(first + 1) after Next ayah, not 2:\(recited() ?? 0)")
         tap(element("mushaf_toolbar_next"), "Next ayah")
@@ -258,9 +276,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
         let verse = longPressVerse(atHeight: 0.6)
         tap(element("verse_action_play"), "Play in the verse sheet")
-        if element("mushaf_audio_options_play_page").waitForExistence(timeout: 5) {
-            tap(element("mushaf_audio_options_play_page"), "Play of the Playback Settings")
-        }
+        // The sheet comes only without a reciter. Waiting out its absence would let a short verse end unread.
+        let playPage = element("mushaf_audio_options_play_page")
+        _ = waitUntil(8) { playPage.exists || recitedButton.exists }
+        if playPage.exists { tap(playPage, "Play of the Playback Settings") }
         let fromVerse = seeRecited("the verse to be recited")
         require("2:\(fromVerse)" == verse, "\(verse) to be recited, not 2:\(fromVerse)")
         shot("from-the-verse")
@@ -274,11 +293,19 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
 
     func testF_RepeatCounts() {
         flow = "mf"
+        // The repeat itself takes a minute and a half.
+        executionTimeAllowance = 600
         openMishary()
-        showShortSurahs()
-        play(surah: 112)
+        // Long verses: a verse of Al-Ikhlas can be shorter than one look of a busy Mac, and the whole surah
+        // shorter than the way to the Repeat Settings.
+        play(surah: 2)
         openPlayer()
         requirePlaying("before the repeat")
+        // Paused at the start, so that Start jumps forward to the range and that jump is not counted.
+        tap(playPause, "Pause")
+        require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
+        scrub(to: 0)
+        _ = waitUntil(10) { (elapsedSeconds() ?? 99) < 3 }
         element("player_repeat_button").press(forDuration: 1.2)
         see(element("repeat_studio_start_button"), "the Repeat Settings after a long press")
         func step(_ identifier: String, until done: () -> Bool) {
@@ -288,9 +315,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         let title = { (text: String) in self.app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch.exists }
         step("repeat_from_minus") { false }
         step("repeat_to_minus") { false }
-        step("repeat_to_plus") { title("112:1–3") }
-        step("repeat_from_plus") { title("112:2–3") }
-        require(title("112:2–3"), "the range 112:2–3 in the title")
+        step("repeat_to_plus") { title("2:1–3") }
+        step("repeat_from_plus") { title("2:2–3") }
+        require(title("2:2–3"), "the range 2:2–3 in the title")
         for identifier in ["repeat_verse_2", "repeat_range_2"] {
             let chip = element(identifier)
             scrollTo(chip, identifier, bottomMargin: 110, from: 0.7, to: 0.5)
@@ -301,7 +328,7 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         element("repeat_studio_start_button").tap()
         // 2 2 3 3 2 2 3 3: four verses said again and one return to the start of the range.
         var jumps = 0
-        while jumps < 7, jumpsBack(within: 22) { jumps += 1 }
+        while jumps < 7, jumpsBack(within: 60) { jumps += 1 }
         note(jumps == 5, "the time jumped back \(jumps) times, not 5")
         shot("after-the-repeat")
         report()
@@ -330,8 +357,10 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         require(app.wait(for: .runningForeground, timeout: 30), "the app after the lock screen")
         let current = element("queue_now_playing_row")
         see(current, "the row that plays now")
-        require(!current.label.contains(first), "another surah than \(first) after 75 s behind the lock screen")
-        require(names.prefix(3).contains { current.label.contains($0) }, "one of \(names.prefix(3)) in turn, not \(current.label)")
+        // As a whole word, because An-Nasr is not An-Nas. These surahs are short and a busy Mac spends minutes
+        // around the lock, so any of those that were up next will do.
+        require(current.label.range(of: "\(first)\\b", options: .regularExpression) == nil, "another surah than \(first) after 75 s behind the lock screen")
+        require(names.contains { current.label.contains($0) }, "one of \(names) in turn, not \(current.label)")
         requirePlaying("after the lock screen")
         shot("went-on")
         report()
@@ -385,6 +414,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         requirePlaying("before the buttons")
         tap(playPause, "Pause")
         require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
+        // An-Nas is under a minute and a busy Mac pauses it late: back to its start, so that 15 s more is in it.
+        scrub(to: 0.02)
+        _ = waitUntil(10) { (elapsedSeconds() ?? 99) < 5 }
         let start = elapsedSeconds() ?? 0
         tap(element("player_seek_forward_15"), "Forward 15 seconds")
         require(waitUntil(10) { abs((elapsedSeconds() ?? 0) - start - 15) <= 1 }, "\(start + 15) s, not \(elapsedSeconds() ?? -1) s")
@@ -398,6 +430,9 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         if playPause.label == "Play" { playPause.tap() }
         requirePlaying("after Next")
         require(waitUntil(20) { (elapsedSeconds() ?? 0) >= 5 }, "5 s of \(second)")
+        // Paused, or a busy Mac finds the restarted surah past 4 s again before its first look.
+        tap(playPause, "Pause")
+        require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
         tap(element("player_prev_button"), "Previous")
         require(waitUntil(10) { (elapsedSeconds() ?? 99) < 4 && surahOnShow == second }, "\(second) from its start after Previous")
         // After 3 s it would start the same surah again, and a busy Mac takes longer between two taps.
@@ -651,6 +686,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
         flow = "mn"
         openMishary(rewayah: Self.kisai)
         let name = play(surah: 87)
+        // Away from the reciter's page, so that only Go to Reciter can bring it back.
+        openTab("Settings")
         openPlayer()
         requirePlaying("before the options")
         let length = lengthSeconds() ?? 0
@@ -678,6 +715,8 @@ final class AppWalkListeningMoreUITests: AppWalkCase {
     func testO_TextOfWarsh() {
         flow = "mo"
         func lineOfTheKing() -> String {
+            // Paused, or a busy Mac finds Al-Fatihah over and the next surah's text on show.
+            if playPause.label == "Pause" { tap(playPause, "Pause") }
             // By its letters, because the rewayat write different marks.
             let line = app.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "م.*ل.*ك.* ي.*و.*م.* .*ل.*د.*ي.*ن.*")).firstMatch
             return line.waitForExistence(timeout: 30) ? line.label : ""

@@ -18,10 +18,15 @@ extension AppWalkListeningMoreUITests {
         openMishary(rewayah: "Kisa")
         let name = play(surah: 99)
         openPlayer()
+        // Paused meanwhile, or a busy Mac finds the short surah over before the queue is cleared.
+        tap(playPause, "Pause")
+        require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
         // The other surahs of the page come next, as in RN.
         tap(element("player_queue_button"), "Queue in the player")
         tap(element("queue_clear_up_next"), "Clear Up Next")
         see(element("queue_nothing_next"), "an empty Up Next")
+        tap(playPause, "Play")
+        require(waitUntil(30) { playPause.label == "Pause" }, "\(name) to go on")
         for _ in 0..<3 {
             scrub(to: 0.95)
             if waitUntil(25, { playPause.label == "Play" }) { break }

@@ -11,7 +11,8 @@ final class AppWalkTapUITests: AppWalkCase {
     /// Every touch from every place, `times` times.
     private func touchAfterStarts(times: Int = 2, touches: [Touch] = Touch.allCases) {
         flow = "tap"
-        executionTimeAllowance = 660
+        // Eighteen starts of the app: the most that walk-ios.sh gives.
+        executionTimeAllowance = 900
         openMishary()
         play(surah: 2)
         var tried: [Touch: Int] = [:], worked: [Touch: Int] = [:]

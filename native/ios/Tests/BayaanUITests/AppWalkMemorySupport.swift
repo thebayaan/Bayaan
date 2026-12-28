@@ -23,7 +23,8 @@ class AppWalkMemoryCase: AppWalkReadingCase {
     func repeatAndMeasure(
         _ name: String, warmUp: Int, each: Int, rounds: Int = 4, limit: Int = 60, _ action: (Int) -> Void
     ) {
-        executionTimeAllowance = 660
+        // The most that walk-ios.sh gives: the start of the flow counts too, and a busy Mac measures slowly.
+        executionTimeAllowance = 900
         let start = Date()
         var done = 0
         func act(_ times: Int) {

@@ -11,6 +11,7 @@ final class AppWalkLabUITests: AppWalkCase {
     /// The file that the widgets read, after the app was swiped away in the app switcher while it played.
     func testS_WidgetsAfterSwipingTheAppAway() throws {
         flow = "ms"
+        executionTimeAllowance = 600
         func nowPlaying() -> [String: Any]? {
             let text = scriptAnswer("widget-snapshot") ?? ""
             let root = try? JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any]
@@ -29,13 +30,21 @@ final class AppWalkLabUITests: AppWalkCase {
         func point(_ height: CGFloat) -> XCUICoordinate {
             springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height))
         }
-        point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
-        waitUntil(2) { false }
-        shot("app-switcher")
-        // A loaded simulator can miss the swipe, as it misses a tap: the card then stays in the switcher.
-        for _ in 0..<3 where app.state != .notRunning {
+        // A loaded simulator can miss a swipe, as it misses a tap: the switcher does not open, or the card stays
+        // in it. Either way the next round starts from the app again.
+        for round in 0..<3 where app.state != .notRunning {
+            if round > 0 {
+                app.activate()
+                _ = app.wait(for: .runningForeground, timeout: 30)
+                waitUntil(2) { false }
+            }
+            point(0.999).press(forDuration: 0.05, thenDragTo: point(0.6), withVelocity: .slow, thenHoldForDuration: 1.5)
+            waitUntil(2) { false }
+            shot("app-switcher")
             point(0.5).press(forDuration: 0.05, thenDragTo: point(0.02), withVelocity: .fast, thenHoldForDuration: 0)
-            waitUntil(10) { app.state == .notRunning }
+            // A busy Mac says late that the app has ended, and the next round would start it again, and with it
+            // a new file for the widgets.
+            waitUntil(30) { app.state == .notRunning }
         }
         require(app.state == .notRunning, "the app to end after the swipe")
 
@@ -105,8 +114,15 @@ final class AppWalkLabUITests: AppWalkCase {
         func ask() -> XCUIElement? {
             [system, files].map { $0.buttons.matching(NSPredicate(format: "label == 'Open'")).firstMatch }.first { $0.exists }
         }
-        waitUntil(15) { ask() != nil || app.state == .runningForeground }
-        ask()?.tap()
+        // The question can come late, after the extension has copied the files.
+        var isAnswered = false
+        waitUntil(60) {
+            if !isAnswered, let question = ask() {
+                question.tap()
+                isAnswered = true
+            }
+            return app.state == .runningForeground
+        }
 
         require(app.wait(for: .runningForeground, timeout: 30), "Bayaan to open after the share")
         let first = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'walk-short'")).firstMatch

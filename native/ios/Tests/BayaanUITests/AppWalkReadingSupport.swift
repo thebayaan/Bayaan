@@ -42,6 +42,8 @@ class AppWalkReadingCase: AppWalkCase {
 
     /// A picture of a drawn page, with a check that it has text and that no line runs off the screen.
     func pageShot(_ name: String) {
+        // A page of the printed mushaf downloads its font first, and a spinner turns meanwhile.
+        _ = waitUntil(60) { pageInk().share > 0.01 }
         waitForStillScreen()
         shot(name)
         let ink = pageInk()
@@ -194,7 +196,12 @@ class AppWalkReadingCase: AppWalkCase {
         let first = element("reading_list_badge_3:1")
         let height = app.windows.firstMatch.frame.height
         guard first.waitForExistence(timeout: 10) else { return note(false, "\(when) 3:1 is not in the list") }
-        let top = first.frame.minY
+        // The list puts the row in its place after it has made it, which takes a busy Mac a while.
+        var top: CGFloat = 0
+        _ = waitUntil(20) {
+            top = (try? first.snapshot())?.frame.minY ?? -1
+            return top > 0 && top < height * 0.45
+        }
         note(top > 0 && top < height * 0.45, "\(when) 3:1 lies at \(Int(top)) of \(Int(height)), not at the top")
     }
 
@@ -252,7 +259,8 @@ class AppWalkReadingCase: AppWalkCase {
     /// The verse being recited, which the Pause button tells VoiceOver.
     func recitedVerse() -> String {
         let pause = element("mushaf_toolbar_play_pause")
-        guard pause.exists, let value = pause.value as? String,
+        // One look: the button can go away between two questions.
+        guard pause.exists, let value = (try? pause.snapshot())?.value as? String,
               let verse = value.range(of: "[0-9]+:[0-9]+", options: .regularExpression)
         else { return "" }
         return String(value[verse])
