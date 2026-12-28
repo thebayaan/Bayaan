@@ -12,14 +12,34 @@ import XCTest
 final class AppWalkScrollUITests: AppWalkReadingCase {
     private let upward = CGVector(dx: 0, dy: -150)
     private let downward = CGVector(dx: 0, dy: 150)
+    /// For the sheets and rows that pass a phone's edges only with large text. Outside the reader a phone is not
+    /// turned, so it cannot be made too low for them.
+    private var largeText = false
 
     private var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
+
+    /// In the margin: a swipe from a row of the Mushaf settings is another walk's check, and here a row that such
+    /// a swipe chose would stop the flow before its list.
+    override var settingsDragAcross: CGFloat { 0.02 }
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        // A busy runner takes twice the usual time over a flow that makes many rows.
+        executionTimeAllowance = 660
+    }
+
+    override func launch(_ arguments: [String]) {
+        let size = UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
+        super.launch(largeText ? arguments + ["-UIPreferredContentSizeCategoryName", size] : arguments)
+    }
 
     override func endFlow() {
         super.endFlow()
         XCUIDevice.shared.orientation = .portrait
         // Here and not at a flow's end, so that a flow that a missing control stopped still names what stayed.
         if !findings.isEmpty {
+            // A failure that stops a flow hangs it here, in the tear-down, until its time is up.
+            continueAfterFailure = true
             XCTFail("Found: \(findings.joined(separator: "; "))")
         }
     }
@@ -83,15 +103,6 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         let number = longPressVerse(atHeight: 0.5)
         let sheet: ClosedRange<CGFloat> = 0.25...0.9
         let menu = app.scrollViews["verse_actions_hub"].firstMatch
-        if menu.waitForExistence(timeout: 3) {
-            // The verse's number stays put while the menu scrolls, and moves when the sheet does.
-            noteDrag(
-                "Verse menu", part(within: sheet) { $0.identifier.hasPrefix("verse_action_") }, by: upward,
-                within: sheet, still: app.staticTexts[number].firstMatch
-            )
-        } else {
-            print("by hand: Verse menu: all of it fits, nothing to scroll")
-        }
         let entry = element("verse_action_wbw")
         see(entry, "Word by Word in the verse menu")
         for _ in 0..<4 where !entry.isHittable && menu.exists { menu.swipeUp() }
@@ -103,13 +114,27 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
             part(within: sheet, byLabel: true) { $0.elementType == .button && isArabic($0.label) },
             by: upward, within: sheet, still: back
         )
+
+        // The menu fits a phone with text of the usual size.
+        largeText = true
+        start(page: 48)
+        let verse = longPressVerse(atHeight: 0.5)
+        if app.scrollViews["verse_actions_hub"].firstMatch.waitForExistence(timeout: 5) {
+            // The verse's number stays put while the menu scrolls, and moves when the sheet does.
+            noteDrag(
+                "Verse menu", part(within: sheet) { $0.identifier.hasPrefix("verse_action_") }, by: upward,
+                within: sheet, still: app.staticTexts[verse].firstMatch
+            )
+        } else {
+            note(false, "Verse menu: all of it fits even with large text")
+        }
     }
 
     // MARK: - Player
 
     func testD_PlayerTextAndQueue() {
         flow = "sd"
-        playFromLink(surah: 2)
+        playOnwards(from: 2)
         let band = playerBand
         noteDrag("Player, from a verse", part(within: band) { $0.identifier.hasPrefix("player_verse_row_") }, by: upward, within: band)
         closeVerseSheetLeftOpen()
@@ -145,15 +170,19 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         // A reciter can be on two shelves, so a card is looked for on one. Not on the one for newcomers, which is
         // gone after a few launches of the same install.
         let shelf = "home_shelf_featured"
-        func card() -> XCUIElement? { part(in: shelf) { $0.identifier.hasPrefix("home_reciter_card_") } }
+        func card(of shelf: String) -> XCUIElement? {
+            part(in: shelf) { $0.identifier.hasPrefix("home_reciter_card_") }
+        }
         bringUpCards(of: shelf)
-        if noteDrag("Home, up from a reciter's card", card(), by: upward) {
-            noteDrag("Home, down from a reciter's card", card(), by: downward)
+        if noteDrag("Home, up from a reciter's card", card(of: shelf), by: upward) {
+            // The list can run on past that shelf, so the way back starts on a card of the shelf that is in view.
+            noteDrag("Home, down from a reciter's card", card(of: shelfInView() ?? shelf), by: downward)
         } else {
             print("by hand: Home, down from a card: not tried, nothing was scrolled up")
-            openHome()
-            bringUpCards(of: shelf)
         }
+        // Home anew, as that shelf has more cards than the screen shows, which the one in view may not.
+        openHome()
+        bringUpCards(of: shelf)
         let middle = app.windows.firstMatch.frame.width * 0.4
         noteDrag(
             "Home, a shelf sideways from a card",
@@ -165,6 +194,25 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
     private func openHome() {
         launch(["-BayaanStartTab", "home", "-BayaanHomeSeed", "1"] + english)
         see(element("home_hero_section"), "the Home feed", timeout: 60)
+    }
+
+    /// The shelf of Home with a reciter's card nearest to the middle of the free part of the screen.
+    private func shelfInView() -> String? {
+        guard let root = try? app.snapshot() else { return nil }
+        let free = freeArea(nil)
+        var nearest: (shelf: String, off: CGFloat)?
+        var open: [(part: XCUIElementSnapshot, shelf: String?)] = [(root, nil)]
+        while let next = open.popLast() {
+            let shelf = next.part.identifier.hasPrefix("home_shelf_") ? next.part.identifier : next.shelf
+            if let shelf, next.part.identifier.hasPrefix("home_reciter_card_"),
+               let point = touchPoint(on: next.part.frame, in: free),
+               abs(point.y - free.midY) < nearest?.off ?? .infinity
+            {
+                nearest = (shelf, abs(point.y - free.midY))
+            }
+            open.append(contentsOf: next.part.children.map { ($0, shelf) })
+        }
+        return nearest?.shelf
     }
 
     /// Scrolls Home until a reciter's card of `shelf` is in the free part, below which it can start. The finger
@@ -186,7 +234,10 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         let toggle = element("surahs_view_mode_toggle")
         // The tab keeps the view of an earlier run.
         if element(identifierStartsWith: "surah_row_").waitForExistence(timeout: 3) { tap(toggle, "the grid of the Surahs tab") }
-        noteDrag("Surahs tab, from the surah to go on with", element("surahs_continue_reading_hero"), by: upward)
+        // A drag that is taken for a tap opens the reader, which would hide the grid as well.
+        if !noteDrag("Surahs tab, from the surah to go on with", element("surahs_continue_reading_hero"), by: upward) {
+            openSurahs()
+        }
         noteDrag("Surahs grid, from a card", part { isNumbered($0, "surah_card_") }, by: upward)
 
         openSurahs()
@@ -223,16 +274,17 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         tap(toggle, "the list of the reciter's page")
     }
 
-    /// The options of a surah's card, on a phone held sideways, which is too low for all of them.
+    /// The options of a surah's card, with text so large that the phone does not show all of them.
     private func noteOptionsMenu() {
-        openMishary()
-        guard let more = part(where: { isNumbered($0, "surah_card_options_") }) else {
-            return note(false, "Options menu: no card with options on the reciter's page")
-        }
+        largeText = true
+        // Not `openMishary`, whose tabs and sorting such text moves off the screen. The page keeps the grid.
+        launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi"] + english)
+        see(element("reciter_detail_screen"), "the page of Mishary Alafasi", timeout: 45)
+        let more = element(identifierStartsWith: "surah_card_options_")
+        scrollTo(more, "the options of a surah's card")
         more.tap()
         let sheet = element("bayaan_sheet_surah-options")
         see(sheet, "the options of a surah")
-        turn(.landscapeLeft)
         if sheet.scrollViews.firstMatch.waitForExistence(timeout: 5) {
             let band: ClosedRange<CGFloat> = 0.2...0.85
             noteDrag(
@@ -240,9 +292,9 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
                 by: CGVector(dx: 0, dy: -100), within: band, still: sheet.staticTexts.firstMatch
             )
         } else {
-            print("by hand: Options menu: all of it fits, nothing to scroll")
+            note(false, "Options menu: all of it fits even with large text")
         }
-        turn(.portrait)
+        largeText = false
     }
 
     func testI_RecitersList() {
@@ -255,7 +307,8 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
     func testJ_SearchResults() {
         flow = "sj"
         openSearch()
-        enter("Al", into: searchField, "the search field")
+        // Surahs rank first for this, reciters follow, and together they pass the screen.
+        enter("An", into: searchField, "the search field")
         noteDrag(
             "Search results, from a surah",
             part { isNumbered($0, "search_surah_row_") || isNumbered($0, "tablet_search_surah_") },
@@ -293,7 +346,7 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
 
     func testM_Loved() {
         flow = "sm"
-        playFromLink(surah: 2)
+        playOnwards(from: 2)
         for index in 0..<rowsPastTheScreen {
             if index > 0 { nextSurah() }
             loveSurahInPlayer()
@@ -308,7 +361,7 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         let name = unique("Scroll")
         createPlaylist(name)
         // Surahs that the flow of the Loved page leaves alone: a heart that goes off tells that the next one is on.
-        playFromLink(surah: 20)
+        playOnwards(from: 20)
         for index in 0..<rowsPastTheScreen {
             if index > 0 { nextSurah() }
             loveSurahInPlayer()
@@ -322,10 +375,11 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         turnIPad()
         noteDrag("Playlist, from a row", part { isRow($0, "playlist_track_row_") }, by: upward)
 
-        // While it is edited the rows can be dragged into another order. These are low, so that only a phone
-        // held sideways has more of them than it shows.
+        // While it is edited the rows can be dragged into another order. These are low, so that a phone shows all
+        // of them unless its text is large.
         guard !isPad else { return print("by hand: Playlist while edited: all of it fits an iPad") }
-        turn(.landscapeLeft)
+        largeText = true
+        openPlaylist(name)
         tap(element("playlist_reorder_toggle"), "Edit of the playlist")
         let band: ClosedRange<CGFloat> = 0.2...0.7
         let row = part(within: band, byLabel: true) {
@@ -358,7 +412,8 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         } else {
             tap(button(containing: "Add Reciters"), "Add Reciters")
         }
-        let sheet = element("favorite_reciters_picker_sheet")
+        // The sheet's identifier takes the place of the picker's own.
+        let sheet = element("bayaan_sheet_favorite-reciters")
         see(sheet, "the reciters to choose from")
         waitForStillScreen()
         // A reciter's row reads "name, rewayah".
@@ -547,12 +602,28 @@ final class AppWalkScrollUITests: AppWalkReadingCase {
         closeSettings()
     }
 
+    /// Plays a surah of Mishary Alafasi from its row on his page, so that the surahs after it are queued, and
+    /// opens the full player on it, paused.
+    private func playOnwards(from surah: Int) {
+        openMishary()
+        if element(identifierStartsWith: "surah_card_").exists {
+            tap(element("reciter_view_mode_toggle"), "the list of the reciter's page")
+        }
+        play(surah: surah)
+        openPlayerPaused()
+    }
+
     /// Opens the full player on a surah of Mishary Alafasi and pauses it, so that its text stands still. A link
-    /// plays the surah without its row on the reciter's page, which would have to be scrolled to.
+    /// plays the surah without its row on the reciter's page, which would have to be scrolled to, and queues
+    /// nothing after it.
     private func playFromLink(surah: Int) {
         launch(["-BayaanOpenURL", "bayaan://reciter/mishary-alafasi/\(surah)"] + english)
         see(element("reciter_detail_screen"), "the reciter's page after the link", timeout: 60)
         require(waitUntil(60) { smallPlayerButton.exists && smallPlayerButton.label == "Pause" }, "surah \(surah) to play")
+        openPlayerPaused()
+    }
+
+    private func openPlayerPaused() {
         waitForStillScreen()
         // A first tap soon after a link has been lost before.
         for _ in 0..<2 where !isFullPlayerOnShow {

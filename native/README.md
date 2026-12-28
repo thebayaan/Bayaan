@@ -142,7 +142,7 @@ too; write the names there without brackets.
 | In the message | What starts |
 | --- | --- |
 | `[android-walks]`, `[ios-walks]` | All longer walks; `[android-walks-browse]` or `[ios-walks-browse]` starts only that part. |
-| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, 13, 14 and 16, and on iOS 17 and 18. iOS 18 also gets touches beside the floating bars and a swipe through a sheet, where it behaves unlike iOS 26. |
+| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, 13, 14 and 16, and on iOS 18, the oldest iOS the app runs on. iOS 18 also gets touches beside the floating bars and a swipe through a sheet, where it behaves unlike iOS 26. |
 | `[android-store]` | The bundle for Google Play: built, audited, and run with its code for 64-bit and for 32-bit phones. |
 | `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. For iOS this only builds both apps. |
 | `[compare-android]`, `[compare-ios]` | Pictures of the same screens in both apps, to look at side by side. |

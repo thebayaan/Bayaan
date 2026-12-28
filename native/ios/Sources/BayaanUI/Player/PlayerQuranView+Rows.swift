@@ -216,13 +216,15 @@ extension PlayerQuranView {
         }
         .contentShape(Rectangle())
         .onTapGesture { tapRow() }
-        .bayaanLongPress(minimumDuration: 0.40) {
-            // A long press on a word is the word's, and opens Word Study alone.
-            guard DispatchTime.now().uptimeNanoseconds &- lastWordLongPressUptimeNs >= 350_000_000 else { return }
-            lastVerseLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
-            triggerMediumHaptic()
-            onOpenVerseStudy?(PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah))
-        }
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                // A long press on a word is the word's, and opens Word Study alone.
+                guard DispatchTime.now().uptimeNanoseconds &- lastWordLongPressUptimeNs >= 350_000_000 else { return }
+                lastVerseLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                triggerMediumHaptic()
+                onOpenVerseStudy?(PlayerVerseRows.studyPayload(for: verse, rewayah: displayedRewayah))
+            }
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("player_verse_row_\(surahNumber)_\(displayAyahNum)")
     }

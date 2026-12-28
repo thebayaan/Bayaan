@@ -393,11 +393,12 @@ extension ReadingListSurfaceView {
             ReadingListRowRule(color: theme.edgeBorderColor)
         }
         .contentShape(Rectangle())
-        .bayaanTapAndLongPress(
-            minimumDuration: 0.40,
-            onTap: { store.toggleImmersive() },
-            onLongPress: { longPressVerse(row) }
-        )
+        .onLongPressGesture(minimumDuration: 0.40) {
+            longPressVerse(row)
+        }
+        .onTapGesture {
+            store.toggleImmersive()
+        }
     }
 
     var moreOptionsLabel: String {

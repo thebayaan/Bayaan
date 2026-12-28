@@ -81,8 +81,6 @@ struct ReciterTabSwipeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.layoutDirection, layoutDirection)
-            // A slow swipe over a card must not also count as a long press on it.
-            .environment(\.bayaanFingerIsSwiping, isSwiping)
             .contentShape(Rectangle())
             .simultaneousGesture(swipe)
             // Gesture x must grow to the right in Arabic too; the content keeps the app's direction.

@@ -174,7 +174,6 @@ private struct DownloadsGroupOpenButtonStyle: ButtonStyle {
                 }
                 Task { @MainActor in didLongPress = false }
             }
-            .bayaanRunsHeldPresses(whilePressed: configuration.isPressed)
     }
 }
 

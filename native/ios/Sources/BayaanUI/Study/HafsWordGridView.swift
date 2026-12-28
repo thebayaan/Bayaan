@@ -175,12 +175,14 @@ public struct HafsWordGridView: View {
                 .onTapGesture {
                     onTapBackground?()
                 }
-                .bayaanLongPress(minimumDuration: 0.40, isHighPriority: true) {
-                    #if os(iOS)
-                    BayaanHaptics.impact(.medium)
-                    #endif
-                    onWordPress(word)
-                }
+                .highPriorityGesture(
+                    LongPressGesture(minimumDuration: 0.40).onEnded { _ in
+                        #if os(iOS)
+                        BayaanHaptics.impact(.medium)
+                        #endif
+                        onWordPress(word)
+                    }
+                )
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }

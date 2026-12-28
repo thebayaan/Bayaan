@@ -353,14 +353,12 @@ struct HomeCardLongPressModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if let action {
-            content
-                .bayaanTapBeforeLongPress()
-                .onLongPressGesture(minimumDuration: 0.42) {
-                    #if os(iOS)
-                    BayaanHaptics.impact(.light)
-                    #endif
-                    action()
-                }
+            content.onLongPressGesture(minimumDuration: 0.42) {
+                #if os(iOS)
+                BayaanHaptics.impact(.light)
+                #endif
+                action()
+            }
         } else {
             content
         }

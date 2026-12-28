@@ -456,8 +456,6 @@ public struct ReadingSettingsPopover<TriggerLabel: View>: View {
             .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
             .frame(width: Self.popoverWidth, height: Self.resolvedPopoverHeight())
             .presentationCompactAdaptation(.popover)
-            // Colours the arrow as well, which the card does not; on iOS 17 the card sets no colour for it.
-            .presentationBackground(store.themeSpec.chrome.background)
         }
     }
 }
