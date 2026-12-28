@@ -995,6 +995,10 @@ jobs:
       - name: Many taps on the switch for usage data
         run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/switch" iPhone AppWalkBrowseUITests/testZ_SwitchTaps
 
+      - name: Many taps on the sidebar of an iPad
+        if: always() && steps.build.outcome == 'success'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/sidebar" 'iPad Pro 13,iPad' AppWalkBrowsePadUITests/testZ_SidebarTaps
+
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
