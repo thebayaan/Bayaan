@@ -239,11 +239,9 @@ class AppWalkReadingCase: AppWalkCase {
     /// Closes the verse sheet from its menu.
     func dismissVerseSheet() {
         let row = element("verse_action_bookmark")
-        // Below the status bar, whose taps may not reach what lies behind the sheet. On an iPad with iOS 17
-        // the sheet reaches that high, and only the sides are behind it.
-        let outside = [(0.5, 0.08), (0.5, 0.1), (0.5, 0.13), (0.05, 0.5)]
-        for (across, down) in outside where row.exists {
-            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: across, dy: down)).tap()
+        // Below the status bar, whose taps may not reach what lies behind the sheet.
+        for height in [0.08, 0.1, 0.13] where row.exists {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: height)).tap()
             _ = waitUntil(5) { !row.exists }
         }
         gone(row, "the verse sheet to close")

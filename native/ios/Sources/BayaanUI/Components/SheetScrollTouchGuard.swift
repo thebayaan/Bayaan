@@ -25,13 +25,11 @@ final class SheetScrollTouchGuardView: UIView {
         super.didMoveToWindow()
         guard let window else { return }
         SheetScrollTouchCanceller.install(on: window)
-        // Below iOS 18 a button's long press runs on a timer, which has to know how far the finger went.
-        if #unavailable(iOS 18.0) { BayaanPressTravel.install(on: window) }
     }
 }
 
 private final class SheetScrollTouchCanceller: UIGestureRecognizer, UIGestureRecognizerDelegate {
-    /// A finger on a sheet. From iOS 18 SwiftUI's recognizers are on no view, so only the finger can name them.
+    /// A finger on a sheet. SwiftUI's recognizers are on no view, so only the finger can name them.
     private weak var finger: UITouch?
     /// All that the touched sheet shows. The sheet's own recognizers lie above it.
     private weak var content: UIView?

@@ -356,11 +356,6 @@ extension AppWalkCase {
                 button("Cancel").tap()
             } else if let other = foldedTabButton() {
                 other.tap()
-            } else if #unavailable(iOS 18.0), tab.exists {
-                // On iOS 17 XCUITest takes the put-away player, which lets every touch through, for something on
-                // top of the bar. A touch at the tab itself shows whether the bar works.
-                tab.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-                return
             } else {
                 drag(fromHeight: 0.4, toHeight: 0.75)
             }

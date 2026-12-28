@@ -202,13 +202,6 @@ struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
                 if sheet.preferredCornerRadius != 20 {
                     sheet.preferredCornerRadius = 20
                 }
-                // iOS 18 sizes the sheet with `presentationSizing(.fitted)`.
-                if #unavailable(iOS 18.0), desiredHeight > 0 {
-                    let size = CGSize(width: bayaanTabletSheetWidth, height: desiredHeight.rounded(.up))
-                    if sheet.presentedViewController.preferredContentSize != size {
-                        sheet.presentedViewController.preferredContentSize = size
-                    }
-                }
                 configuredHost = host
                 configuredIsPad = true
                 return
@@ -271,17 +264,3 @@ struct BayaanNativeSheetDetentHost: UIViewControllerRepresentable {
 
 /// Card width of `AdaptiveActionSheet.tsx` `TabletSheet`.
 let bayaanTabletSheetWidth: CGFloat = 560
-
-#if os(iOS)
-/// Makes an iPad form sheet as tall as its card instead of the system's default height.
-/// `BayaanNativeSheetDetentHost` does the same on iOS 17.
-struct BayaanFittedSheetSizingModifier: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 18.0, *) {
-            content.presentationSizing(.fitted)
-        } else {
-            content
-        }
-    }
-}
-#endif

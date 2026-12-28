@@ -596,7 +596,6 @@ public struct TabletPlayerLayout: View {
             }
             // Pulled down from its top, the column closes the player instead of bouncing.
             .scrollDisabled(dismissDragPhase == .following)
-            .environment(\.bayaanFingerIsSwiping, dismissDragPhase == .following)
             .simultaneousGesture(dismissDrag(canStart: isColumnAtTop))
         }
     }

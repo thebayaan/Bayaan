@@ -261,7 +261,7 @@ private struct BayaanUIKitGlassBackdrop: UIViewRepresentable {
 #endif
 
 /// Official iOS 26 Liquid Glass surface modifier (`UIGlassEffect` matching `expo-glass-effect`)
-/// with clean frosted fallback on iOS 17–18 and macOS.
+/// with clean frosted fallback on iOS 18 and macOS.
 public struct BayaanGlassSurfaceModifier<S: Shape>: ViewModifier {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanPageIsUnseen) private var isUnseen

@@ -428,13 +428,13 @@ private struct ReadingListRowProbe: UIViewRepresentable {
 }
 #endif
 
-/// Tells when the reader takes hold of the list, also while the pinned row is not drawn. Before iOS 18
-/// only a drag is told (`ReadingListTouchProbe`); the pin is short there.
+/// Tells when the reader takes hold of the list, also while the pinned row is not drawn. macOS 14 cannot
+/// say so; the pin is short there.
 private struct ReaderScrollObserver: ViewModifier {
     let onTouch: () -> Void
 
     static var pinDuration: TimeInterval {
-        if #available(iOS 18.0, macOS 15.0, *) { 5 } else { 1.5 }
+        if #available(macOS 15.0, *) { 5 } else { 1.5 }
     }
 
     init(_ onTouch: @escaping () -> Void) {
@@ -442,7 +442,7 @@ private struct ReaderScrollObserver: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if #available(macOS 15.0, *) {
             content.onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { onTouch() }
             }

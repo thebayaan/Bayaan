@@ -34,14 +34,12 @@ struct BayaanWidgetsBundle: WidgetBundle {
     #if !BAYAAN_NO_WIDGET_LIVE_ACTIVITY
     LiveActivities().body
     #endif
-    if #available(iOS 18.0, *) {
-      #if !BAYAAN_NO_WIDGET_PLAYBACK_CONTROL
-      PlaybackControl()
-      #endif
-      #if !BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL
-      PlaySurahControl()
-      #endif
-    }
+    #if !BAYAAN_NO_WIDGET_PLAYBACK_CONTROL
+    PlaybackControl()
+    #endif
+    #if !BAYAAN_NO_WIDGET_PLAY_SURAH_CONTROL
+    PlaySurahControl()
+    #endif
     ContentWidgets().body
   }
 }

@@ -510,13 +510,15 @@ private struct SurahItemOptionalLongPressModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if let onLongPress {
-            content.bayaanLongPress(minimumDuration: 0.45) {
-                lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
-                #if os(iOS)
-                BayaanHaptics.impact(.medium)
-                #endif
-                onLongPress()
-            }
+            content.simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    lastLongPressUptimeNs = DispatchTime.now().uptimeNanoseconds
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onLongPress()
+                }
+            )
         } else {
             content
         }
