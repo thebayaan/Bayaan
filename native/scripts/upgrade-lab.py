@@ -13,6 +13,9 @@ Usage:
 With the rn.tar of an earlier run the old app is not used again, and only the cases with a full disk run.
 
 Output: screenshots, element trees, logs, and the data directories before and after the update.
+
+The exit status is 1 when something that the old app saved is lost or changed after the update. A step
+that could not use an app only warns.
 """
 
 import contextlib
@@ -42,6 +45,15 @@ NASSER = "bcaade68-f0c8-4d6b-b3b6-725515bbd952"
 TABS = {"Home": 150, "Surahs": 345, "Search": 540, "Collection": 735, "Settings": 930}
 
 results = []
+# The lines of the comparisons that make the run fail.
+failures = []
+
+
+def exit_status():
+    """1 if a comparison found something lost or changed. Those lines are said again, at the end."""
+    for line in failures:
+        print(f"::error::{line}", flush=True)
+    return 1 if failures else 0
 
 
 def step(name, action):
@@ -559,27 +571,29 @@ def old_files(root):
 
 def compare(old, new, ignored=()):
     updated, original = unpack(new), unpack(old)
-    now = old_files(updated)
-    changed = [name for name, content in old_files(original).items() if now.get(name) != content]
+    kept, now = old_files(original), old_files(updated)
+    changed = [name for name, content in kept.items() if now.get(name) != content]
     results.append((f"{new}: files of the old app", "unchanged" if not changed else f"CHANGED {changed}"))
+    files = [f"{'CHANGED' if name in now else 'LOST'} the file {name}" for name in changed]
+    lines = [] if kept else ["LOST the copy of the old app's data: it holds none of its files"]
     try:
         before, after = old_facts(original), new_facts(updated)
+        for name, wanted in before.items():
+            # What the old app never saved cannot be lost: a step that did not get there leaves nothing.
+            nothing = wanted in (None, []) or (name.startswith(("queue", "position")) and not before["queue length"])
+            same = wanted == after[name] or name in ignored
+            mark = "ok  " if same else "--  " if nothing else "LOST"
+            lines.append(f"{mark} {name}: {wanted}" + ("" if same else f"  ->  {after[name]}"))
+        lines += [f"LOST the file {path}" for path in files_are_there(updated)]
     except sqlite3.Error as problem:
-        results.append((f"{old} -> {new}", f"LOST: the database cannot be read ({problem})"))
-        print(f"LOST {new}: {problem}", flush=True)
-        return
-    lines, lost = [f"== {old} -> {new}"], 0
-    for name, wanted in before.items():
-        same = wanted == after[name] or name in ignored
-        lost += not same
-        lines.append(f"{'ok  ' if same else 'LOST'} {name}: {wanted}" + ("" if same else f"  ->  {after[name]}"))
-    missing = files_are_there(updated)
-    lost += len(missing)
-    lines += [f"LOST the file {path}" for path in missing]
+        lines.append(f"LOST the database cannot be read ({problem})")
+    lost = [line for line in lines if line.startswith("LOST")]
+    results.append((f"{old} -> {new}", "ok" if not lost else f"{len(lost)} LOST"))
+    failures.extend(f"{old} -> {new}: {line}" for line in files + lost)
+    lines = [f"== {old} -> {new}", *files, *lines]
     with open(walk.out / "comparison.txt", "a", encoding="utf-8") as report:
         report.write("\n".join(lines) + "\n")
     print("\n".join(line[:300] for line in lines), flush=True)
-    results.append((f"{old} -> {new}", "ok" if not lost else f"{lost} LOST"))
 
 
 # ── The update ───────────────────────────────────────────────────────────────────────────────────
@@ -673,6 +687,11 @@ def look_around():
 
 def case(name, old, native, rn, start=start_new):
     """The update once more, from a copy of the old app's data."""
+    if not (walk.out / f"{old}.tar").exists():
+        # The step in the old app that makes this copy failed.
+        results.append((name, f"SKIPPED: there is no copy '{old}'"))
+        print(f"::warning::{name} skipped: there is no copy '{old}' of the old app's data", flush=True)
+        return
     adb("uninstall", PACKAGE)
     install(rn, "-r", "-g")
     restore_data(old)
@@ -830,7 +849,7 @@ def main():
         (walk.out / "logcat.txt").write_text(adb("logcat", "-d", timeout=120), encoding="utf-8")
         shutil.rmtree(walk.out / "files", ignore_errors=True)
         (walk.out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in results) + "\n", encoding="utf-8")
-    return 0
+    return exit_status()
 
 
 def run(rn, native):
