@@ -199,3 +199,23 @@ final class AppWalkBrowsePadUITests: AppWalkCase {
         note(shows, "no sheet of playlists after the menu of \(place)")
     }
 }
+
+// TEMPORARY: many taps on the sidebar of an iPad. Do not commit.
+extension AppWalkBrowsePadUITests {
+    func testZ_SidebarTaps() throws {
+        try begin("pad-sidebartaps")
+        start("home")
+        if !element("bayaan_sidebar_section_loved").exists { tap(element("bayaan_sidebar_toggle"), "the wide sidebar") }
+        let entries = [
+            "bayaan_sidebar_section_loved", "bayaan_sidebar_section_downloads", "bayaan_sidebar_section_bookmarks",
+            "bayaan_sidebar_section_notes", "bayaan_sidebar_section_playlists", "bayaan_sidebar_section_uploads",
+        ]
+        for round in 1 ... 6 {
+            for entry in entries {
+                element(entry).tap()
+                let marked = waitUntil(8) { element(entry).isSelected }
+                print("by hand: round \(round) \(entry): \(marked ? "opened" : "NOT OPENED")")
+            }
+        }
+    }
+}
