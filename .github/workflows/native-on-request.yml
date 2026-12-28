@@ -960,6 +960,42 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
+  monkey-c:
+    name: Random presses on the player again
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[monkey-c]')
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        uses: ./native/ci/ios-app
+
+      - name: The same presses, first time
+        id: first
+        env:
+          WALK_SEED: '302'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/first" iPhone AppWalkMonkeyUITests/testC_Player
+
+      - name: The same presses, second time
+        if: always() && steps.first.outcome != 'skipped'
+        env:
+          WALK_SEED: '302'
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/second" iPhone AppWalkMonkeyUITests/testC_Player
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monkey-c
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
   # The same on the simulators, with AppWalk<Part>PadUITests on an iPad where that class exists.
   ios-walks:
     name: iOS walks (${{ matrix.part }})
