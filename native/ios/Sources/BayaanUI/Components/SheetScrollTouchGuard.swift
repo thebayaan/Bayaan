@@ -230,4 +230,79 @@ private final class SheetScrollTouchSpy: UIGestureRecognizer, UIGestureRecognize
         state = .failed
     }
 }
+// TEMPORARY: says where every tap goes, to see why a tap on a switch changes nothing. Do not commit.
+public enum TempTapWatch {
+    @MainActor public static func start() {
+        NotificationCenter.default.addObserver(
+            TempTapWindows.shared, selector: #selector(TempTapWindows.shown),
+            name: UIWindow.didBecomeVisibleNotification, object: nil
+        )
+    }
+
+    static func note(_ line: String) { say(line) }
+}
+
+@MainActor private final class TempTapWindows: NSObject {
+    static let shared = TempTapWindows()
+    @objc func shown(_ note: Notification) {
+        guard let window = note.object as? UIWindow,
+              !(window.gestureRecognizers ?? []).contains(where: { $0 is TempTapRecognizer }) else { return }
+        let watch = TempTapRecognizer(target: nil, action: nil)
+        watch.delegate = watch
+        watch.cancelsTouchesInView = false
+        watch.delaysTouchesBegan = false
+        watch.delaysTouchesEnded = false
+        window.addGestureRecognizer(watch)
+        say("tapwatch installed on \(type(of: window))")
+    }
+}
+
+private final class TempTapRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
+    override func canPrevent(_: UIGestureRecognizer) -> Bool { false }
+    override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
+
+    func gestureRecognizer(_: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith _: UIGestureRecognizer) -> Bool { true }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesBegan(touches, with: event)
+        for touch in touches { report("down", touch) }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        for touch in touches { report("up", touch) }
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        for touch in touches { report("cancelled", touch) }
+        state = .failed
+    }
+
+    private func report(_ phase: String, _ touch: UITouch) {
+        let point = touch.location(in: nil)
+        var chain: [String] = []
+        var found: UISwitch?
+        var next = touch.view
+        var depth = 0
+        while let view = next, depth < 14 {
+            if depth < 4 { chain.append(String(String(describing: type(of: view)).prefix(48))) }
+            if let toggle = view as? UISwitch { found = toggle }
+            next = view.superview
+            depth += 1
+        }
+        let states = (touch.gestureRecognizers ?? [])
+            .map { "\(String(describing: type(of: $0)).prefix(48)):\(stateName($0.state))" }
+            .joined(separator: ",")
+        say("tap \(phase) at \(Int(point.x)),\(Int(point.y)) t=\(Int(touch.timestamp * 1000)) "
+            + "view=\(chain.joined(separator: " < ")) switchOn=\(found.map { String($0.isOn) } ?? "none") [\(states)]")
+        if phase == "up", let toggle = found {
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(1))
+                say("tap after 1 s: switchOn=\(toggle.isOn) enabled=\(toggle.isEnabled)")
+            }
+        }
+    }
+}
 #endif

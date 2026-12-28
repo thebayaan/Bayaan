@@ -975,6 +975,34 @@ jobs:
           path: ${{ runner.temp }}/screens
           retention-days: 3
 
+  verify-switch:
+    name: Taps on a switch on iOS 26
+    needs: asked
+    if: contains(needs.asked.outputs.checks, '[verify-switch]')
+    runs-on: macos-26
+    timeout-minutes: 60
+    defaults:
+      run:
+        working-directory: native
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Build the app
+        id: build
+        uses: ./native/ci/ios-app
+
+      - name: Many taps on the switch for usage data
+        run: ./scripts/walk-ios.sh ios "$RUNNER_TEMP/screens/switch" iPhone AppWalkBrowseUITests/testZ_SwitchTaps
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verify-switch
+          path: ${{ runner.temp }}/screens
+          retention-days: 3
+
   # The same on the simulators, with AppWalk<Part>PadUITests on an iPad where that class exists.
   ios-walks:
     name: iOS walks (${{ matrix.part }})
