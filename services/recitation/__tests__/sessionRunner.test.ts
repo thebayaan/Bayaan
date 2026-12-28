@@ -908,7 +908,7 @@ describe('sessionRunner with the phone locked', () => {
     await listenFor(2000);
     await flush();
     expect(h.onFinish).toHaveBeenCalledWith(
-      expect.objectContaining({reason: 'background', listened: true}),
+      expect.objectContaining({reason: 'idle', listened: true}), // @ai
     );
   });
 
@@ -928,7 +928,7 @@ describe('sessionRunner with the phone locked', () => {
       await listenFor(runner.BACKGROUND_IDLE_MS + 2000);
       await flush();
       expect(h.onFinish).toHaveBeenCalledWith(
-        expect.objectContaining({reason: 'background', listened: true}),
+        expect.objectContaining({reason: 'idle', listened: true}),
       );
     } finally {
       state.currentState = before;

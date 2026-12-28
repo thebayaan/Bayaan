@@ -1,0 +1,94 @@
+# The app in Arabic, right to left.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+# Android picks the language in the app.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - runFlow:
+          file: ../common/visit.yaml
+          env:
+            LINK: 'bayaan://language'
+            NAME: language
+      - tapOn: 'العربية'
+      - tapOn:
+          text: 'Restart|OK'
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 10000
+      # Start it again in case the in-app restart did not bring it back.
+      - stopApp
+      - launchApp
+# iOS keeps the language in Settings, so launch in Arabic instead.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - stopApp
+      - launchApp:
+          arguments:
+            AppleLanguages: '(ar)'
+            AppleLocale: 'ar'
+- extendedWaitUntil:
+    visible: 'الرئيسية'
+    timeout: 90000
+    optional: true
+- takeScreenshot: ar-home
+- tapOn:
+    text: 'السور'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-surahs
+- tapOn:
+    text: 'بحث'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-search
+- tapOn:
+    text: 'مكتبتي'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-collection
+- tapOn:
+    text: 'الإعدادات'
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: ar-tab-settings
+# Slow simulators deliver a link late, so wait for the reader's own options
+# button before the screenshot.
+- openLink: 'bayaan://mushaf?page=3'
+- extendedWaitUntil:
+    visible: 'Open'
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: 'خيارات|خيارات التشغيل'
+    timeout: 90000
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: ar-mushaf-3
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: ar-mushaf-settings
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://collection/playlists'
+      NAME: ar-playlists
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://reciter/browse'
+      NAME: ar-browse

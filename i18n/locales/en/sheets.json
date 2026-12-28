@@ -603,7 +603,11 @@
       "other": "That sounded like a different ayah.",
       "nothing": "Bayaan didn't hear the ayah."
     },
-    "flagLine": "{{ref}}: {{message}}"
+    "flagLine": "{{ref}}: {{message}}",
+    "download": {
+      "title": "Download the recognition model?",
+      "body": "Practice uses its own recognition model, a one-time {{size}} MB download."
+    }
   },
   "irab": {
     "tabBooks": "I'rab books",

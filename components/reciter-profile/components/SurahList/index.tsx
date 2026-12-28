@@ -55,6 +55,13 @@ interface UpdatedSurahListProps extends SurahListProps {
    * pins its own `SurahListTableHeader` above the list. @ai
    */
   hideTableHeader?: boolean;
+  // @ai-start
+  /**
+   * The surahs are in the order of a search's relevance, not mushaf order:
+   * no Juz headers, which would repeat (and repeat their keys).
+   */
+  ranked?: boolean;
+  // @ai-end
 }
 
 // @ai-start
@@ -119,6 +126,7 @@ export const SurahList = React.forwardRef<
       inline,
       tabletMargin,
       hideTableHeader = false, // @ai
+      ranked = false, // @ai
     },
     ref,
   ) => {
@@ -130,8 +138,12 @@ export const SurahList = React.forwardRef<
     const {data, stickyIndices} = React.useMemo(() => {
       const items: FlatItem[] = [];
       const stickies: number[] = [];
+      // @ai-start
       const showJuzHeaders =
-        viewMode === 'list' && (sortOption === 'asc' || sortOption === 'desc');
+        !ranked &&
+        viewMode === 'list' &&
+        (sortOption === 'asc' || sortOption === 'desc');
+      // @ai-end
 
       if (viewMode === 'card') {
         // Group surahs into pairs for card view
@@ -177,7 +189,7 @@ export const SurahList = React.forwardRef<
       }
 
       return {data: items, stickyIndices: stickies};
-    }, [surahs, viewMode, sortOption, t]);
+    }, [surahs, viewMode, sortOption, ranked, t]); // @ai
 
     // Render a card item (used by inline mode)
     const renderCardItem = React.useCallback(

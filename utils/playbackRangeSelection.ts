@@ -7,16 +7,18 @@
  * mushaf's rewayah when they are ready.
  *
  * Page and juz ranges come from the Hafs verse keys of the mushaf pages
- * (`hafsKeysOfPage`), mapped into the pickers' numbering.
+ * (`hafsKeysOfPage`), mapped into the pickers' numbering. Those pages are of
+ * the edition the reader serves (`edition`): juz and page numbers follow it.
  */
 
 import {SURAHS} from '@/data/surahData';
-import {PAGE_COUNT} from '@/services/mushaf/mushafLineLayout';
-import type {VerseTarget} from '@/components/mushaf/mushafSearchVerses';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
 import {
-  JUZ_START_PAGES as SHARED_JUZ_START_PAGES,
-  MUSHAF_PAGE_COUNT as SHARED_MUSHAF_PAGE_COUNT,
-} from '@/utils/search/constants';
+  juzOfPage,
+  juzStartPage,
+  pageCount,
+} from '@/services/mushaf/pageEditions';
+import type {VerseTarget} from '@/components/mushaf/mushafSearchVerses';
 import {parseQuranReference} from '@/utils/search/references';
 import type {RangePickerNumbering} from '@/utils/playbackRangePicker';
 
@@ -27,11 +29,6 @@ function pickerVerseCount(n: RangePickerNumbering, surah: number): number {
   return SURAHS[surah - 1]?.verses_count ?? 1;
 }
 
-export const MUSHAF_PAGE_COUNT = SHARED_MUSHAF_PAGE_COUNT || PAGE_COUNT.madani;
-
-// First page of each juz in the 604-page Madani layout.
-export const JUZ_START_PAGES: readonly number[] = SHARED_JUZ_START_PAGES;
-
 export interface VerseRange {
   start: string;
   end: string;
@@ -39,6 +36,8 @@ export interface VerseRange {
 
 export interface RangeEnv {
   numbering: RangePickerNumbering;
+  /** The page edition `hafsKeysOfPage` and `pageOfHafsKey` number. */
+  edition: PageEdition;
   /** Hafs verse keys of a mushaf page, in reading order. */
   hafsKeysOfPage: (page: number) => readonly string[];
   /** The mushaf page of a Hafs verse key. */
@@ -142,22 +141,18 @@ export function pageOfKey(env: RangeEnv, key: string): number | undefined {
   return hafs ? env.pageOfHafsKey(hafs) : undefined;
 }
 
-export function juzOfPage(page: number): number {
-  let juz = 1;
-  for (let i = 0; i < JUZ_START_PAGES.length; i++) {
-    if (page >= JUZ_START_PAGES[i]) juz = i + 1;
-  }
-  return juz;
-}
-
 export function pageRange(env: RangeEnv, page: number): VerseRange | null {
   return rangeForHafsKeys(env.numbering, env.hafsKeysOfPage(page));
 }
 
 export function juzRange(env: RangeEnv, juz: number): VerseRange | null {
-  if (juz < 1 || juz > 30) return null;
-  const firstPage = JUZ_START_PAGES[juz - 1];
-  const lastPage = juz === 30 ? MUSHAF_PAGE_COUNT : JUZ_START_PAGES[juz] - 1;
+  const firstPage = juzStartPage(juz, env.edition);
+  const nextStart =
+    juz === 30
+      ? pageCount(env.edition) + 1
+      : juzStartPage(juz + 1, env.edition);
+  if (firstPage === undefined || nextStart === undefined) return null;
+  const lastPage = nextStart - 1;
   const first = env.hafsKeysOfPage(firstPage)[0];
   const lastKeys = env.hafsKeysOfPage(lastPage);
   const last = lastKeys[lastKeys.length - 1];
@@ -176,7 +171,10 @@ export function presetRange(
   if (preset === 'page') return pageRange(env, page);
   if (preset === 'surah')
     return surahRange(env.numbering, parseKey(anchorKey)[0]);
-  return juzRange(env, juzOfPage(pageOfKey(env, anchorKey) ?? page));
+  return juzRange(
+    env,
+    juzOfPage(pageOfKey(env, anchorKey) ?? page, env.edition),
+  );
 }
 
 function sameRange(a: VerseRange | null, b: VerseRange): boolean {
@@ -193,7 +191,10 @@ export function detectPreset(
   const [ss] = parseKey(range.start);
   if (sameRange(surahRange(env.numbering, ss), range)) return 'surah';
   const startPage = pageOfKey(env, range.start);
-  if (startPage && sameRange(juzRange(env, juzOfPage(startPage)), range)) {
+  if (
+    startPage &&
+    sameRange(juzRange(env, juzOfPage(startPage, env.edition)), range)
+  ) {
     return 'juz';
   }
   return 'custom';
@@ -218,7 +219,7 @@ export function extendRange(
         ? null
         : kind === 'page'
           ? pageRange(env, page)
-          : juzRange(env, juzOfPage(page));
+          : juzRange(env, juzOfPage(page, env.edition));
     if (target) end = target.end;
   }
   return compareVerseKeys(end, range.end) > 0
@@ -305,6 +306,7 @@ export function parseRangeQuery(
 ): RangeSuggestion[] {
   const n = env.numbering;
   const refs = parseQuranReference(query, {
+    edition: env.edition,
     resolveVerse: (surah, ayah) => {
       const key = `${surah}:${ayah}`;
       return isValidKey(n, key) ? pickerTarget(n, key) : null;

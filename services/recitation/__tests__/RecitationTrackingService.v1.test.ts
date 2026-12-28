@@ -2,15 +2,18 @@
 // and Tajweed (Alpha) marks reach the page directly (matching tilawa.dev), and
 // a stop lets Tilawa settle open decisions first.
 
+import {AppState} from 'react-native'; // @ai
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
   digitalKhattModule,
+  flush, // @ai
   micControl,
   resetRecitationControls,
   wordProgress,
 } from '@/test-utils/recitationMocks';
 import type {EngineMessage} from '../recitationEngine';
+import {BACKGROUND_IDLE_MS} from '../sessionRunner'; // @ai
 import {TAJWEED_CLASSES, TASHKEEL_CLASSES} from '../v1/pronunciation';
 import type {V1MarkMessage} from '../v1/types';
 
@@ -58,6 +61,7 @@ const mockSettings = {
   recitationCheckTajweed: false,
   recitationCancelMayCancel: null,
   recitationEngine: 'v1',
+  viewMode: 'mushaf', // @ai
 };
 jest.mock('@/store/mushafSettingsStore', () => ({
   useMushafSettingsStore: {getState: () => mockSettings},
@@ -169,6 +173,10 @@ beforeEach(() => {
   mockSettings.recitationCheckMistakes = true;
   mockSettings.recitationCheckTashkeel = false;
   mockSettings.recitationCheckTajweed = false;
+  // @ai-start
+  mockSettings.recitationHideText = false;
+  mockSettings.viewMode = 'mushaf';
+  // @ai-end
   mockV1.atSettle = [];
   mockV1.settled = 0;
   digitalKhattModule.digitalKhattDataService.getPageForVerse.mockImplementation(
@@ -229,7 +237,14 @@ describe('follow-along with Tilawa v5', () => {
         id: 'j1',
         word: 3,
         errorClass: 'madd_natural',
-        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+        // @ai-start
+        madd: {
+          held: 1,
+          expected: {min: 4, max: 5},
+          direction: 'short',
+          rule: 'muttasil',
+          // @ai-end
+        },
       }),
     );
     expect(store.getState().marks).toEqual([
@@ -249,7 +264,14 @@ describe('follow-along with Tilawa v5', () => {
         word: 3,
         kind: 'tajweed',
         errorClass: 'madd_natural',
-        madd: {held: 1, expected: {min: 4, max: 5}, direction: 'short', rule: 'muttasil'},
+        // @ai-start
+        madd: {
+          held: 1,
+          expected: {min: 4, max: 5},
+          direction: 'short',
+          rule: 'muttasil',
+          // @ai-end
+        },
       }),
     ]);
     expect(mockHaptics.notificationAsync).toHaveBeenCalledTimes(3);
@@ -303,6 +325,87 @@ describe('follow-along with Tilawa v5', () => {
       'mistake',
       'mistake',
     ]);
+  });
+
+  // @ai-start
+  it('flags a skipped ayah, and saves it with the take', async () => {
+    await service.startRecitationTracking(null);
+    mockV1.send?.(wordProgress(2, 1, 0, 4));
+    mockV1.send?.(
+      v1Mark({
+        errorClass: 'skipped_passage',
+        surah: 2,
+        ayah: 2,
+        word: 0,
+        resumedAt: {surah: 2, ayah: 3, word: 0},
+      }),
+    );
+    const flag = expect.objectContaining({
+      kind: 'skippedAyah',
+      surah: 2,
+      ayah: 2,
+    });
+    expect(store.getState().flags).toEqual([flag]);
+    await service.stopRecitationTracking('user');
+    const take = mockLog.recordTake.mock.calls[0][0] as {flags: unknown[]};
+    expect(take.flags).toEqual([
+      {
+        kind: 'possible_skipped_ayah',
+        surah: 2,
+        ayah: 2,
+        word: 0,
+        source: 'ayah_order',
+      },
+    ]);
+    expect(store.getState().summary?.flags).toEqual([flag]);
+  });
+
+  it('records a take as hidden only where the page view hides it', async () => {
+    mockSettings.recitationHideText = true;
+    mockSettings.viewMode = 'list';
+    await service.startRecitationTracking(null);
+    await service.stopRecitationTracking('user');
+    mockSettings.viewMode = 'mushaf';
+    await service.startRecitationTracking(null);
+    await service.stopRecitationTracking('user');
+    expect(
+      mockLog.recordTake.mock.calls.map(
+        call => (call[0] as {hidden: boolean}).hidden,
+      ),
+    ).toEqual([false, true]);
+  });
+
+  it('a locked take that idles out settles, and shows its summary on return', async () => {
+    const appState = captureAppStateChange();
+    const app = AppState as {currentState: string};
+    const before = app.currentState;
+    jest.useFakeTimers();
+    try {
+      await service.startRecitationTracking(null);
+      mockV1.send?.(wordProgress(1, 1, 0, 4));
+      mockV1.atSettle = [v1Mark({id: 'end', errorClass: 'omitted_word'})];
+      app.currentState = 'background';
+      appState.fire('background');
+      for (let ms = 0; ms <= BACKGROUND_IDLE_MS; ms += 500) {
+        hear(0.5);
+        await jest.advanceTimersByTimeAsync(500);
+      }
+      await flush();
+      expect(mockV1.settled).toBe(1);
+      expect(mockLog.recordTake).toHaveBeenCalledWith(
+        expect.objectContaining({stopReason: 'idle'}),
+      );
+      expect(store.getState().summary).toBeNull();
+      app.currentState = 'active';
+      appState.fire('active');
+      expect(store.getState().summary?.marks).toEqual([
+        expect.objectContaining({kind: 'missed'}),
+      ]);
+    } finally {
+      app.currentState = before;
+      jest.useRealTimers();
+      // @ai-end
+    }
   });
 
   it('the take does not settle the engine when the reader left the mushaf', async () => {

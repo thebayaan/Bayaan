@@ -160,7 +160,12 @@ function onIdentify(state: AyahIdentifyState): void {
     if (r.activity) {
       r.activity = false;
       endActivity('notFound');
-      if (!appIsActive()) end();
+      if (!appIsActive()) {
+        end();
+        // No card is left to read the result: a failed identify left in the
+        // store would make every later "Which ayah?" return without listening.
+        void stopAyahIdentify();
+      }
     }
     return;
   }

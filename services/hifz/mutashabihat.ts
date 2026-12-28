@@ -1,4 +1,5 @@
 // @ai-generated
+import type {RecitationStopReason} from '@/services/analytics/events';
 import type {AyahRef, HifzProfile} from './types';
 import {isMemorizedAyah} from './types';
 
@@ -107,6 +108,22 @@ export function recordDrill(
       missed: (prev?.missed ?? 0) + (held ? 0 : 1),
     },
   };
+}
+
+/** Stops the phone made: what was not heard says nothing about the reader. */
+const CUT_SHORT: ReadonlySet<RecitationStopReason> = new Set([
+  'background',
+  'interruption',
+  'mic_silent',
+]);
+
+/** Whether a drill take says anything: something was heard, to its end. */
+export function drillCounts(verdict: {
+  outcome: string;
+  stopReason?: RecitationStopReason;
+}): boolean {
+  if (verdict.outcome === 'nothing') return false;
+  return !verdict.stopReason || !CUT_SHORT.has(verdict.stopReason);
 }
 
 /**

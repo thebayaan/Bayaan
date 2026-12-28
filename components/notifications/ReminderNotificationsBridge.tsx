@@ -12,6 +12,7 @@ import {
 import {syncReminders} from '@/services/notifications/reminderScheduler';
 import {useRemindersStore} from '@/store/remindersStore';
 import {runAfterInteractions} from '@/utils/afterInteractions';
+import {editionParams} from '@/utils/pageEditionParams';
 
 const SURAH_AL_KAHF = 18;
 
@@ -102,7 +103,10 @@ export function ReminderNotificationsBridge(): null {
         kind === 'kahf'
           ? {surah: String(SURAH_AL_KAHF)}
           : page
-            ? {page: String(page)}
+            ? {
+                page: String(page),
+                ...editionParams(mushafSessionStore.getLastReadEdition()),
+              }
             : {surah: '1'};
       // On a cold start, let the root stack mount first.
       runAfterInteractions(() => router.push({pathname: '/mushaf', params}));

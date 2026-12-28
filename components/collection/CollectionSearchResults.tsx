@@ -15,7 +15,7 @@ import {usePlaylists} from '@/hooks/usePlaylists';
 import {usePlaylistCovers} from '@/hooks/useCollectionPreviews';
 import {useFavoriteReciters} from '@/hooks/useFavoriteReciters';
 import {useDownloads} from '@/services/player/store/downloadSelectors';
-import {useUploadsStore} from '@/store/uploadsStore';
+import {useUploadsStore, getCustomReciterName} from '@/store/uploadsStore';
 import {getReciterByIdSync, getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {
@@ -291,7 +291,13 @@ export function CollectionSearchResults({query}: {query: string}) {
       getSurah: u => (u.surahNumber ? getSurahById(u.surahNumber) : undefined),
       getReciter: u =>
         u.reciterId ? getReciterByIdSync(u.reciterId) : undefined,
-      getExtraText: u => [u.title, u.originalFilename, u.category],
+      getExtraText: u => [
+        u.title,
+        u.originalFilename,
+        u.category,
+        // A reciter the person added is not in the catalogue.
+        u.customReciterId ? getCustomReciterName(u.customReciterId) : null,
+      ],
     }).map(u => {
       const surah = u.surahNumber ? getSurahById(u.surahNumber) : undefined;
       return {

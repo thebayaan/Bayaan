@@ -1,0 +1,33 @@
+# A link (a widget, Siri, a notification) that arrives while Search is open
+# should still take the app where it points.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - tapOn: 'Search'
+# iOS 26 draws Search as an unlabelled round button beside the tab bar.
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          point: '87%,93%'
+- waitForAnimationToEnd:
+    timeout: 8000
+# One attempt, then wait: a screenshot taken straight away can beat the link
+# to the app on a slow simulator.
+- openLink: 'bayaan://collection/playlists'
+- extendedWaitUntil:
+    visible: 'Open'
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: 'Open'
+    optional: true
+- extendedWaitUntil:
+    visible: '.*(first playlist|No playlists yet).*'
+    timeout: 90000
+- takeScreenshot: from-search-tab

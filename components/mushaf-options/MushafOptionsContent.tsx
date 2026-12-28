@@ -8,6 +8,7 @@ import React, {
   type ComponentRef,
 } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView as RNScrollView,
   StyleSheet,
@@ -27,6 +28,7 @@ import Animated, {
 import {runOnJS} from 'react-native-worklets';
 import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
+import {useBottomInset} from '@/hooks/useBottomInset';
 import {useTheme} from '@/hooks/useTheme';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {hideSheet} from '@/components/sheets/sheetControl';
@@ -158,9 +160,14 @@ export function MushafOptionsContent({
     moderateScale(18),
     SECTION_GAP,
   );
-  const bottomPadding = inSettings
-    ? SETTINGS_BOTTOM_PADDING
-    : sheetBottomPadding;
+  // Android's tab bar and mini player float over the Settings screen, and
+  // nothing insets the scroll view for them: the last row would sit under them.
+  const tabBarInset = useBottomInset();
+  const settingsBottomPadding =
+    Platform.OS === 'android'
+      ? tabBarInset + moderateScale(16)
+      : SETTINGS_BOTTOM_PADDING;
+  const bottomPadding = inSettings ? settingsBottomPadding : sheetBottomPadding;
   const toggle = useCallback(
     (card: OptionsCard) => () => setOpenCard(open => toggleCard(open, card)),
     [],
@@ -280,6 +287,7 @@ export function MushafOptionsContent({
                 <HighlightsCard
                   open={openCard === 'highlights'}
                   onToggle={toggle('highlights')}
+                  listLike={listLike}
                 />
                 <WordDetailsCard
                   open={openCard === 'words'}

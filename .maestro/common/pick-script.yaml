@@ -1,0 +1,60 @@
+# Leaves the mushaf if it is open, then picks ${SCRIPT} under Settings > Mushaf
+# > Mushaf text, and comes back to the settings screen.
+appId: com.bayaan.app
+---
+- runFlow:
+    when:
+      platform: iOS
+      visible: 'Options'
+    commands:
+      - tapOn: 'Back'
+      - waitForAnimationToEnd:
+          timeout: 10000
+- runFlow:
+    when:
+      visible:
+        id: 'BackButton'
+    commands:
+      - tapOn:
+          id: 'BackButton'
+      - waitForAnimationToEnd:
+          timeout: 10000
+- runFlow:
+    file: visit.yaml
+    env:
+      LINK: 'bayaan://mushaf-settings'
+      NAME: settings-before-${SCRIPT}
+# The settings screen can come back with the script list still open. Matched by
+# id: iOS exposes only the row's name, not its "Subcontinent style" subtitle.
+- runFlow:
+    when:
+      notVisible:
+        id: 'mushaf-options-script-dk_indopak'
+    commands:
+      # The row is below the fold on a phone. The long timeouts are for the CI
+      # Android emulator, where one read of the screen can take a minute.
+      - scrollUntilVisible:
+          element:
+            text: 'Mushaf text.*'
+          direction: DOWN
+          timeout: 240000
+      # Bring the row clear of the floating tab bar.
+      - swipe:
+          direction: UP
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - tapOn:
+          text: 'Mushaf text.*'
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: script-picker-${SCRIPT}
+- scrollUntilVisible:
+    element:
+      text: '${SCRIPT}.*'
+    direction: DOWN
+    timeout: 240000
+- tapOn:
+    text: '${SCRIPT}.*'
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: picked-${SCRIPT}

@@ -81,6 +81,7 @@ import {
   GRID_GAP,
   GRID_PADDING,
   useGridTileWidth,
+  usePaneWidth,
 } from '@/components/collection/CollectionGridTile';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
 import {getReciterDisplayName, getSurahDisplayName} from '@/i18n/format';
@@ -218,7 +219,8 @@ const LovedScreen = () => {
         : lovedData,
     [lovedData, searching, query],
   );
-  const tileWidth = useGridTileWidth(3);
+  const {paneWidth, onPaneLayout} = usePaneWidth();
+  const tileWidth = useGridTileWidth(3, paneWidth);
   const reciterCount = useMemo(
     () => new Set(lovedData.map(d => d.track.reciterId)).size,
     [lovedData],
@@ -879,7 +881,7 @@ const LovedScreen = () => {
   }
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onPaneLayout}>
       <StatusBar barStyle="default" />
 
       {/* Not at the stack root: nothing to go back to. @ai */}

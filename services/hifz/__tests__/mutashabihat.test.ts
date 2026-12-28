@@ -1,5 +1,6 @@
 // @ai-generated
 import {
+  drillCounts,
   drillHeld,
   drillOrder,
   lookAlikePairs,
@@ -90,5 +91,28 @@ describe('drillHeld', () => {
         recited: heard('2:35'),
       }),
     ).toBe(false);
+  });
+});
+
+describe('drillCounts', () => {
+  it('ignores a take that heard nothing', () => {
+    expect(drillCounts({outcome: 'nothing', stopReason: 'completed'})).toBe(
+      false,
+    );
+  });
+
+  it('ignores a take the phone cut short', () => {
+    for (const stopReason of [
+      'background',
+      'interruption',
+      'mic_silent',
+    ] as const) {
+      expect(drillCounts({outcome: 'partial', stopReason})).toBe(false);
+    }
+  });
+
+  it('counts a take that ran its course', () => {
+    expect(drillCounts({outcome: 'other', stopReason: 'completed'})).toBe(true);
+    expect(drillCounts({outcome: 'clean', stopReason: 'user'})).toBe(true);
   });
 });

@@ -43,16 +43,25 @@ const PREVIEW_WORDS = 9;
 
 /**
  * Whether the reader's highlights apply now. Tajweed colors are Hafs rules
- * and never drawn on another rewayah's text.
+ * and never drawn on another rewayah's text, nor on IndoPak pages
+ * (pageOverlays: isTajweedEnabled). Lists and the player (`listLike`) draw
+ * the Uthmani words under the IndoPak script too, so they keep the colors.
  */
-export function useHighlightState(): {
+export function useHighlightState(listLike: boolean): {
   hafs: boolean;
+  tajweedAvailable: boolean;
   tajweedShown: boolean;
 } {
   const rewayah = useMushafSettingsStore(s => s.rewayah);
+  const renderer = useMushafSettingsStore(s => s.mushafRenderer);
   const showTajweed = useMushafSettingsStore(s => s.showTajweed);
   const hafs = rewayah === 'hafs';
-  return {hafs, tajweedShown: hafs && showTajweed};
+  const tajweedAvailable = hafs && (listLike || renderer !== 'dk_indopak');
+  return {
+    hafs,
+    tajweedAvailable,
+    tajweedShown: tajweedAvailable && showTajweed,
+  };
 }
 
 /** Whether this app version has community reflections under each verse. */
@@ -63,9 +72,9 @@ export function hasCommunityReflections(): boolean {
   );
 }
 
-export function useHighlightsSummary(): string {
+export function useHighlightsSummary(listLike: boolean): string {
   const {t} = useTranslation('sheets');
-  const {tajweedShown} = useHighlightState();
+  const {tajweedShown} = useHighlightState(listLike);
   const showAllah = useMushafSettingsStore(s => s.showAllahNameHighlight);
   const showThemes = useMushafSettingsStore(s => s.showThemes);
   const parts = [
@@ -81,13 +90,16 @@ export function useHighlightsSummary(): string {
 export function HighlightsCard({
   open,
   onToggle,
+  listLike,
 }: {
   open: boolean;
   onToggle: () => void;
+  /** The text shows verse by verse (List view or the player). */
+  listLike: boolean;
 }): React.JSX.Element {
   const styles = useOptionStyles();
   const {t} = useTranslation('sheets');
-  const summary = useHighlightsSummary();
+  const summary = useHighlightsSummary(listLike);
   return (
     <View style={[styles.card, styles.section]}>
       <FoldHeader
@@ -98,34 +110,36 @@ export function HighlightsCard({
         testID="mushaf-options-card-highlights"
       />
       <Collapsible open={open}>
-        <HighlightOptions />
+        <HighlightOptions listLike={listLike} />
       </Collapsible>
     </View>
   );
 }
 
-function HighlightOptions(): React.JSX.Element {
+function HighlightOptions({listLike}: {listLike: boolean}): React.JSX.Element {
   const styles = useOptionStyles();
   const {theme} = useTheme();
   const local = useMemo(() => createStyles(theme), [theme]);
   const {t} = useTranslation(['sheets', 'settings']);
   const store = useMushafSettingsStore();
-  const {hafs, tajweedShown} = useHighlightState();
+  const {hafs, tajweedAvailable, tajweedShown} = useHighlightState(listLike);
   const [legendOpen, setLegendOpen] = useState(false);
   const rewayahName = getRewayahShortLabel(store.rewayah);
   const tajweedSubtitle = !hafs
     ? t('settings:mushafSettings.hafsOnlyTajweed', {rewayah: rewayahName})
-    : t('sheets:mushafOptions.highlights.tajweedHelp');
+    : !tajweedAvailable
+      ? t('settings:mushafSettings.indopakNoTajweed')
+      : t('sheets:mushafOptions.highlights.tajweedHelp');
 
   return (
     <View style={local.body}>
-      <HighlightPreview />
+      <HighlightPreview listLike={listLike} />
       <SwitchRow
         title={t('sheets:mushafOptions.highlights.tajweed')}
         subtitle={tajweedSubtitle}
         value={tajweedShown}
         onValueChange={store.toggleTajweed}
-        disabled={!hafs}
+        disabled={!tajweedAvailable}
         testID="mushaf-options-tajweed"
       />
       <Pressable
@@ -234,7 +248,7 @@ function themedTajweedColor(rule: string, theme: Theme): string {
  * One line of 2:7 drawn with the reader's highlights, which recolors as the
  * switches change. Thematic passages tint the line behind the text.
  */
-function HighlightPreview(): React.JSX.Element {
+function HighlightPreview({listLike}: {listLike: boolean}): React.JSX.Element {
   const styles = useOptionStyles();
   const {theme} = useTheme();
   const local = useMemo(() => createStyles(theme), [theme]);
@@ -246,7 +260,7 @@ function HighlightPreview(): React.JSX.Element {
   const showAllah = useMushafSettingsStore(s => s.showAllahNameHighlight);
   const allahColor = useMushafSettingsStore(s => s.allahNameHighlightColor);
   const showThemes = useMushafSettingsStore(s => s.showThemes);
-  const {tajweedShown} = useHighlightState();
+  const {tajweedShown} = useHighlightState(listLike);
   const indexedTajweedData = useTajweedStore(s => s.indexedTajweedData);
   const {words} = useRewayahWords(PREVIEW_VERSE, rewayah);
   const previewWords = useMemo(() => words.slice(0, PREVIEW_WORDS), [words]);

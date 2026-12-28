@@ -181,8 +181,12 @@ export function SearchMosaic() {
                 })
               : t('search.addYourOwn')
           }
+          // Another tab: withAnchor puts Library's home under Uploads when
+          // that tab is not opened yet, or it would hold Uploads only.
           onPress={() =>
-            router.push('/(tabs)/(c.collection)/collection/uploads')
+            router.push('/(tabs)/(c.collection)/collection/uploads', {
+              withAnchor: true,
+            })
           }
         />
         {playlists.map(p => (

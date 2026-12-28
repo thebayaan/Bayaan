@@ -7,6 +7,7 @@ import TestRenderer, {act} from 'react-test-renderer';
 
 let mockThemeMode: 'light' | 'dark' | 'system' = 'light';
 const mockSetThemeMode = jest.fn();
+jest.mock('@/hooks/useBottomInset', () => ({useBottomInset: () => 0}));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
     theme: {
@@ -138,6 +139,19 @@ jest.mock('@/components/native/NativeMenu', () => {
   };
 });
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+// The word meanings language picker's device reads and downloads.
+const mockInstallContent = jest.fn<Promise<void>, [string]>();
+jest.mock('@/services/content/contentSync', () => ({
+  getOfferedContent: jest.fn(async () => null),
+  installContent: (key: string) => mockInstallContent(key),
+  isEngineManagingWordByWord: () => true,
+}));
+jest.mock('@/services/wbw/WbwContentDbService', () => ({
+  wbwContentDbService: {getEditions: async () => []},
+}));
+jest.mock('@/services/wbw/WBWDataService', () => ({
+  wbwDataService: {reloadSynced: async () => undefined},
+}));
 jest.mock('@/hooks/useRewayahWords', () => ({
   useRewayahWords: () => ({words: [], status: 'ready'}),
 }));
@@ -183,6 +197,7 @@ import {
   getActualFontSize,
   useMushafSettingsStore,
 } from '@/store/mushafSettingsStore';
+import {useWbwEditionStore} from '@/store/wbwEditionStore';
 import {
   DARK_READING_THEMES,
   LIGHT_READING_THEMES,
@@ -281,6 +296,7 @@ beforeEach(() => {
       showWBW: false,
       wbwShowTranslation: false,
       wbwShowTransliteration: false,
+      wbwTranslationId: '59',
       showRewayahDiffs: false,
       arabicTextWeight: 'normal',
       lightThemeId: 'default',
@@ -288,6 +304,13 @@ beforeEach(() => {
     },
     true,
   );
+  useWbwEditionStore.setState({
+    offered: null,
+    installed: [],
+    installingId: null,
+    failedId: null,
+    load: async () => undefined,
+  });
 });
 
 afterEach(() => {
@@ -469,6 +492,67 @@ describe('settings written through the Reading sheet', () => {
     });
   });
 
+  it.each(['mushaf', 'settings', 'player'] as const)(
+    'Word details picks the meanings language, downloading it, and English again (%s)',
+    async context => {
+      useWbwEditionStore.setState({
+        installed: [{id: '104', name: 'urdu wbw', language: 'Urdu'}],
+        offered: [
+          {
+            key: 'qf:word_by_word_translations:100',
+            id: '100',
+            meta: {name: 'indonesian wbw', language: 'indonesian'},
+            bytes: 2_000_000,
+          },
+        ] as ReturnType<typeof useWbwEditionStore.getState>['offered'],
+      });
+      const r = render(<MushafOptionsContent context={context} />);
+      press(r, 'mushaf-options-card-words');
+      const withRole = (role: string) =>
+        r.root.findAll(
+          node =>
+            node.props.accessibilityRole === role &&
+            typeof node.props.onPress === 'function',
+        );
+      const header = withRole('button').find(node =>
+        String(node.props.accessibilityLabel).startsWith('Meanings language'),
+      );
+      if (!header) throw new Error('no language picker');
+      act(() => header.props.onPress());
+
+      const pick = async (title: string) => {
+        const row = withRole('radio').find(
+          node =>
+            node.findAll(
+              child =>
+                (child.type as unknown) === Text &&
+                child.props.children === title,
+            ).length > 0,
+        );
+        if (!row) throw new Error(`no ${title} row`);
+        await act(async () => {
+          row.props.onPress();
+        });
+      };
+      await pick('Urdu');
+      expect(state().wbwTranslationId).toBe('104');
+      await pick('English');
+      expect(state().wbwTranslationId).toBe('59');
+      expect(mockInstallContent).not.toHaveBeenCalled();
+      await pick('Indonesian');
+      expect(mockInstallContent).toHaveBeenCalledWith(
+        'qf:word_by_word_translations:100',
+      );
+      expect(state().wbwTranslationId).toBe('100');
+    },
+  );
+
+  it('Word details has no language picker while only English exists', () => {
+    const r = render(<MushafOptionsContent />);
+    press(r, 'mushaf-options-card-words');
+    expect(texts(r)).not.toContain('Meanings language');
+  });
+
   it('Recitation card exposes mistake checking, Tashkeel Beta, Tajweed Alpha, and haptics', () => {
     useMushafSettingsStore.setState({
       recitationCheckMistakes: false,
@@ -637,6 +721,43 @@ describe('special cases', () => {
     expect(state().showRewayahDiffs).toBe(true);
     expect(texts(r)).toEqual(expect.arrayContaining(['Word variant']));
   });
+
+  it('turns tajweed off for IndoPak pages and keeps the choice', () => {
+    useMushafSettingsStore.setState({
+      mushafRenderer: 'dk_indopak',
+      showTajweed: true,
+    });
+    const r = render(<MushafOptionsContent />);
+    expect(texts(r)).not.toContain('Tajweed');
+    press(r, 'mushaf-options-card-highlights');
+    const tajweed = byId(r, 'mushaf-options-tajweed', 'onValueChange');
+    expect(tajweed.props.disabled).toBe(true);
+    expect(tajweed.props.value).toBe(false);
+    expect(texts(r)).toContain('Not shown on IndoPak pages.');
+    expect(state().showTajweed).toBe(true);
+  });
+
+  it.each(['list view', 'player'])(
+    'keeps tajweed under IndoPak in the %s, which draws Uthmani words',
+    surface => {
+      useMushafSettingsStore.setState({
+        mushafRenderer: 'dk_indopak',
+        showTajweed: true,
+        viewMode: surface === 'list view' ? 'list' : 'mushaf',
+      });
+      const r = render(
+        <MushafOptionsContent
+          context={surface === 'player' ? 'player' : 'mushaf'}
+        />,
+      );
+      expect(texts(r)).toContain('Tajweed');
+      press(r, 'mushaf-options-card-highlights');
+      const tajweed = byId(r, 'mushaf-options-tajweed', 'onValueChange');
+      expect(tajweed.props.disabled).toBe(false);
+      expect(tajweed.props.value).toBe(true);
+      expect(texts(r)).not.toContain('Not shown on IndoPak pages.');
+    },
+  );
 
   it('shows no differences switch for Hafs', () => {
     const r = render(<MushafOptionsContent />);

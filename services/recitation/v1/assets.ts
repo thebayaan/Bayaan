@@ -5,7 +5,12 @@ import {
   type DeviceModelPlan,
   type InstalledModelSnapshot,
 } from './compatibility';
-import type {RecitationModelFile} from './manifest';
+// @ai-start
+import {
+  BUNDLED_RECITATION_MANIFEST,
+  type RecitationModelFile,
+} from './manifest';
+// @ai-end
 
 // The files Tilawa v5 (@tilawa/core@2.5.1) needs, downloaded by the app itself
 // rather than by the SDK: its default storage on React Native keeps the model
@@ -77,6 +82,12 @@ const ACTIVE_POINTER_TMP = 'active.json.tmp';
 const RELEASES_SUBDIR = 'releases/';
 const STAGING_SUBDIR = 'staging/';
 
+// @ai-start
+/** A version is quarantined only when it has failed to load this many times:
+ *  one failure is often the phone (memory pressure), not the model. */
+const QUARANTINE_AFTER_FAILURES = 2;
+// @ai-end
+
 /** Picks `'full'` on >= 6 GB RAM phones and `'lite'` on lower-RAM devices. */
 export function resolveV1Tier(
   totalMemoryBytes: number | null | undefined = Device.totalMemory,
@@ -147,6 +158,10 @@ export interface ActiveModelPointer {
   previous: InstalledModelRelease | null;
   pendingVerification: boolean;
   quarantinedVersions: string[];
+  // @ai-start
+  /** Failed loads per quarantine key, for versions not yet quarantined. */
+  loadFailures?: Record<string, number>;
+  // @ai-end
 }
 
 export interface InstalledV1ModelInfo {
@@ -163,7 +178,10 @@ async function defaultSha256File(uri: string): Promise<string> {
   // Uses expo-file-system v58 native streaming SHA-256 (64 KB chunks via
   // CryptoKit on iOS and MessageDigest on Android) so 68 MB ONNX files never
   // enter the JS heap.
-  const {File} = require('expo-file-system') as typeof import('expo-file-system');
+  // @ai-start
+  const {File} =
+    require('expo-file-system') as typeof import('expo-file-system');
+  // @ai-end
   const digest = await new File(uri).digest('SHA-256');
   return digest.toLowerCase();
 }
@@ -255,12 +273,15 @@ async function isReleaseIntact(
   return true;
 }
 
-async function readRawPointer(): Promise<ActiveModelPointer | null> {
-  if (typeof FileSystem.readAsStringAsync !== 'function') return null;
+// @ai-start
+async function readPointerFile(
+  uri: string,
+): Promise<ActiveModelPointer | null> {
+  // @ai-end
   try {
-    const info = await FileSystem.getInfoAsync(activePointerUri());
+    const info = await FileSystem.getInfoAsync(uri); // @ai
     if (!info.exists || info.isDirectory) return null;
-    const text = await FileSystem.readAsStringAsync(activePointerUri());
+    const text = await FileSystem.readAsStringAsync(uri); // @ai
     const parsed = JSON.parse(text) as Partial<ActiveModelPointer>;
     if (parsed?.schemaVersion !== 1) return null;
     return {
@@ -273,10 +294,27 @@ async function readRawPointer(): Promise<ActiveModelPointer | null> {
             (v): v is string => typeof v === 'string',
           )
         : [],
+      // @ai-start
+      ...(parsed.loadFailures && typeof parsed.loadFailures === 'object'
+        ? {loadFailures: parsed.loadFailures}
+        : {}),
+      // @ai-end
     };
   } catch {
     return null;
   }
+}
+
+// @ai-start
+async function readRawPointer(): Promise<ActiveModelPointer | null> {
+  if (typeof FileSystem.readAsStringAsync !== 'function') return null;
+  // A kill between the delete and the move in writePointerAtomically leaves
+  // only the finished temporary file.
+  return (
+    (await readPointerFile(activePointerUri())) ??
+    (await readPointerFile(activePointerTmpUri()))
+    // @ai-end
+  );
 }
 
 async function writePointerAtomically(
@@ -504,10 +542,24 @@ export async function installOrUpdateV1Assets(
     typeof callbacks === 'function' ? {onDownload: callbacks} : callbacks;
 
   const existingPointer = await readActiveModelPointer(plan.tier);
-  const previousRelease = existingPointer?.active ?? null;
+  // @ai-start
+  const activeRelease = existingPointer?.active ?? null;
+  // An update installed while a take held the old model has not loaded yet:
+  // the rollback target stays the last release that did.
+  const lastVerified =
+    existingPointer?.pendingVerification &&
+    (await isReleaseIntact(existingPointer.previous))
+      ? existingPointer.previous
+      : null;
+  const previousRelease = lastVerified ?? activeRelease;
+  // @ai-end
   const quarantined = existingPointer?.quarantinedVersions ?? [];
 
-  const txId = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  // @ai-start
+  const txId = `${Date.now().toString(36)}-${Math.random()
+    .toString(36)
+    .slice(2, 8)}`;
+  // @ai-end
   const safeId = plan.acoustic.id.replace(/[^a-z0-9_-]/gi, '-');
   const safeVersion = plan.bundleVersion.replace(/[^a-z0-9._-]/gi, '-');
   const stagingDir = `${rootDirUri()}${STAGING_SUBDIR}${txId}/`;
@@ -520,7 +572,7 @@ export async function installOrUpdateV1Assets(
   ];
 
   // Match reusable files already verified in the currently active release.
-  const activeFiles = previousRelease ? releaseFiles(previousRelease) : [];
+  const activeFiles = activeRelease ? releaseFiles(activeRelease) : []; // @ai
   const reusableMap = new Map<string, InstalledFileRef>();
   for (const target of requiredFiles) {
     const match = activeFiles.find(
@@ -635,7 +687,9 @@ export async function installOrUpdateV1Assets(
       previous: previousRelease,
       pendingVerification: true,
       quarantinedVersions: quarantined,
+      loadFailures: existingPointer?.loadFailures, // @ai
     });
+    if (lastVerified) await cleanupRelease(activeRelease, nextRelease); // @ai
 
     // Best-effort cleanup of staging dir and legacy v2 model file.
     await FileSystem.deleteAsync(stagingDir, {idempotent: true}).catch(
@@ -657,46 +711,133 @@ export async function installOrUpdateV1Assets(
   }
 }
 
+// @ai-start
+// The `modelPath` the three functions below take is the acoustic file the
+// caller loads. An update can switch the pointer while a take is loading the
+// previous release, and that load says nothing about the new one.
+function isAnotherRelease(
+  pointer: ActiveModelPointer,
+  modelPath: string | undefined,
+): boolean {
+  return (
+    modelPath !== undefined && pointer.active?.acoustic.file.path !== modelPath
+  );
+}
+
+/**
+ * Whether a release waiting to load for the first time would replace a working
+ * word verifier: its verifier then has to load too.
+ */
+export async function pendingV1ReleaseReplacesVerifier(
+  modelPath?: string,
+): Promise<boolean> {
+  const pointer = await readRawPointer();
+  if (!pointer || isAnotherRelease(pointer, modelPath)) return false;
+  return Boolean(
+    pointer.pendingVerification &&
+    pointer.active?.verifier &&
+    pointer.previous?.verifier &&
+    (await isReleaseIntact(pointer.previous)),
+    // @ai-end
+  );
+}
+
 /**
  * Confirms the newly activated release loaded cleanly in ONNX Runtime, clearing
  * `pendingVerification` and reclaiming disk space from the previous release.
  */
-export async function commitPendingV1Release(): Promise<void> {
+// @ai-start
+export async function commitPendingV1Release(
+  modelPath?: string,
+): Promise<void> {
+  // @ai-end
   const pointer = await readRawPointer();
   if (!pointer || !pointer.pendingVerification) return;
+  if (isAnotherRelease(pointer, modelPath)) return; // @ai
   const previous = pointer.previous;
+  // @ai-start
+  const loadFailures = {...pointer.loadFailures};
+  if (pointer.active) {
+    delete loadFailures[
+      quarantineKey(pointer.active.acoustic.id, pointer.active.acoustic.version)
+    ];
+    const verifier = pointer.active.verifier;
+    if (verifier) {
+      delete loadFailures[quarantineKey(verifier.id, verifier.version)];
+      // @ai-end
+    }
+  }
   await writePointerAtomically({
     ...pointer,
     previous: null,
     pendingVerification: false,
+    loadFailures, // @ai
   });
   await cleanupRelease(previous, pointer.active);
 }
 
+// @ai-start
+/** Bytes this build was released with, which it is known to load. */
+function isBundledFile(file: InstalledFileRef): boolean {
+  return BUNDLED_RECITATION_MANIFEST.models.some(model =>
+    model.files.some(bundled => bundled.sha256 === file.sha256),
+  );
+}
+
+/** The quarantine keys a failed load of `failed` can be blamed on: what it
+ *  changed from `previous`, the bundled files excepted. */
+function suspectVersions(
+  failed: InstalledModelRelease,
+  previous: InstalledModelRelease | null,
+): string[] {
+  const parts = [
+    [failed.acoustic, previous?.acoustic],
+    [failed.verifier, previous?.verifier],
+  ] as const;
+  return parts.flatMap(
+    ([part, before]) =>
+      part &&
+      !isBundledFile(part.file) &&
+      part.file.sha256 !== before?.file.sha256
+        ? [quarantineKey(part.id, part.version)]
+        : [],
+    // @ai-end
+  );
+}
+
 /**
- * Rolls back a newly activated release that failed ONNX Runtime load,
- * quarantines its version key(s) so the device won't re-download the broken
- * build, and returns the restored previous `V1AssetPaths` (or null).
+ // @ai-start
+ * Rolls back a newly activated release that failed ONNX Runtime load and
+ * returns the restored previous `V1AssetPaths` (or null). A version that keeps
+ * failing is quarantined so the device won't re-download it. With nothing to
+ * go back to and only bundled files, the verified download is kept to try
+ * again.
+ // @ai-end
  */
-export async function rollbackPendingV1Release(): Promise<V1AssetPaths | null> {
+// @ai-start
+export async function rollbackPendingV1Release(
+  modelPath?: string,
+): Promise<V1AssetPaths | null> {
+  // @ai-end
   const pointer = await readRawPointer();
   if (!pointer || !pointer.pendingVerification || !pointer.active) return null;
+  if (isAnotherRelease(pointer, modelPath)) return null; // @ai
 
   const failed = pointer.active;
-  const quarantined = new Set(pointer.quarantinedVersions);
-  quarantined.add(quarantineKey(failed.acoustic.id, failed.acoustic.version));
-  if (
-    failed.verifier &&
-    (!pointer.previous?.verifier ||
-      pointer.previous.verifier.version !== failed.verifier.version ||
-      pointer.previous.verifier.id !== failed.verifier.id)
-  ) {
-    quarantined.add(quarantineKey(failed.verifier.id, failed.verifier.version));
-  }
-
   const restored = (await isReleaseIntact(pointer.previous))
     ? pointer.previous
     : null;
+  // @ai-start
+  const suspects = suspectVersions(failed, pointer.previous);
+  if (!restored && suspects.length === 0) return null;
+
+  const quarantined = new Set(pointer.quarantinedVersions);
+  const loadFailures = {...pointer.loadFailures};
+  for (const key of suspects) {
+    loadFailures[key] = (loadFailures[key] ?? 0) + 1;
+    if (loadFailures[key] >= QUARANTINE_AFTER_FAILURES) quarantined.add(key);
+    // @ai-end
+  }
 
   await writePointerAtomically({
     schemaVersion: 1,
@@ -704,6 +845,7 @@ export async function rollbackPendingV1Release(): Promise<V1AssetPaths | null> {
     previous: null,
     pendingVerification: false,
     quarantinedVersions: [...quarantined],
+    loadFailures, // @ai
   });
 
   await cleanupRelease(failed, restored);

@@ -3,6 +3,11 @@ import React, {useMemo} from 'react';
 import {Pressable, StyleSheet, Text, View} from 'react-native';
 import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
+import {useWbwLanguagePicker} from '@/components/settings/useWbwLanguagePicker';
+import {
+  WbwLanguageAccordion,
+  type WbwLanguageStyles,
+} from '@/components/settings/WbwLanguageAccordion';
 import {useTheme} from '@/hooks/useTheme';
 import {
   getDkFontFamily,
@@ -224,11 +229,54 @@ export function WordDetailsCard({
             onValueChange={toggleTranslit}
             testID="mushaf-options-wbw-translit"
           />
+          <MeaningsLanguage />
           <Text style={[styles.subtitle, local.note]}>
             {t('mushafOptions.words.help')}
           </Text>
         </View>
       </Collapsible>
+    </View>
+  );
+}
+
+/**
+ * The language the word meanings show in: nothing until an edition besides
+ * the bundled English is offered or on the device. It mounts while the card
+ * is open, and loads the list then.
+ */
+function MeaningsLanguage(): React.JSX.Element {
+  const styles = useOptionStyles();
+  const {theme} = useTheme();
+  const local = useMemo(() => createStyles(theme), [theme]);
+  const language = useWbwLanguagePicker();
+  const rowStyles = useMemo<WbwLanguageStyles>(() => {
+    const row = {...styles.row, ...local.languageRow};
+    return {
+      settingRow: row,
+      settingRowPressed: styles.pressed,
+      radioRow: row,
+      radioRowPressed: styles.pressed,
+      radioRowDisabled: styles.disabled,
+      radioCircle: local.radio,
+      radioCircleSelected: local.radioSelected,
+      radioCircleFill: local.radioFill,
+      radioTextContainer: styles.texts,
+      divider: {...styles.separator, ...local.languageSeparator},
+      settingRowLabel: styles.title,
+      radioLabel: styles.title,
+      radioLabelSelected: {},
+      radioDescription: styles.subtitle,
+      accordionHeaderEyebrow: styles.title,
+      accordionHeaderTitle: styles.subtitle,
+    };
+  }, [styles, local]);
+  return (
+    <View style={local.language}>
+      <WbwLanguageAccordion
+        styles={rowStyles}
+        theme={theme}
+        language={language}
+      />
     </View>
   );
 }
@@ -277,6 +325,36 @@ function createStyles(theme: Theme) {
     note: {
       marginTop: moderateScale(10),
       paddingHorizontal: ROW_INSET,
+    },
+    // The language rows reach the card's edges through this padding, so the
+    // download failure message lines up with their text.
+    language: {
+      paddingHorizontal: ROW_INSET,
+    },
+    languageRow: {
+      marginHorizontal: -ROW_INSET,
+    },
+    languageSeparator: {
+      marginStart: 0,
+      marginEnd: -ROW_INSET,
+    },
+    radio: {
+      width: moderateScale(20),
+      height: moderateScale(20),
+      borderRadius: moderateScale(10),
+      borderWidth: 1.5,
+      borderColor: textAlpha(theme, 0.2),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    radioSelected: {
+      borderColor: theme.colors.text,
+    },
+    radioFill: {
+      width: moderateScale(10),
+      height: moderateScale(10),
+      borderRadius: moderateScale(5),
+      backgroundColor: theme.colors.text,
     },
     // Right to left whatever the app's language: Quran reading order.
     wordPreview: {

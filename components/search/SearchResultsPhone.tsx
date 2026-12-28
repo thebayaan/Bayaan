@@ -49,7 +49,8 @@ import type {QuranResultRow} from '@/components/search/quran/quranResultRows';
 import {LoadingIndicator} from '@/components/LoadingIndicator';
 import type {AdhkarHit, UploadHit} from '@/hooks/useAppWideSearch';
 import {uploadTitle} from '@/hooks/useAppWideSearch';
-import type {VerseReference} from '@/utils/search/verseReference';
+import {goToRefLabel, type GoToItem, type GoToRef} from './goTo';
+import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 import {SURAHS} from '@/data/surahData';
 import {normalizeSearchText} from '@/utils/search/normalize';
 import {dhikrTitle} from '@/utils/search/dhikrTitle';
@@ -76,14 +77,15 @@ interface Props {
   rootRows: boolean;
   adhkar: AdhkarHit[];
   uploads: UploadHit[];
-  verseRef: VerseReference | null;
+  /** Verse, range, page and juz references the query names. */
+  goTo: readonly GoToItem[];
   /** Results for what is typed are still coming. */
   pending: boolean;
   /** The query reads as Arabic Quran text (for the no-results hint). */
   quranQuery: boolean;
   onResultPress: (result: CatalogSearchResult) => void;
   onSurahLongPress: (result: CatalogSearchResult) => void;
-  onGoTo: (ref: VerseReference) => void;
+  onGoTo: (ref: GoToRef) => void;
   onAdhkarPress: (hit: AdhkarHit) => void;
   onUploadPress: (hit: UploadHit) => void;
   onRecite: () => void;
@@ -95,8 +97,8 @@ interface Props {
  * The Search tab's results on a phone: the scope pills, then a row of
  * cards for the best matches (Mosaic), then one inset panel per kind of
  * result (surahs, reciters, ayahs, adhkar and duas, uploads), each with a
- * "See all" that picks its pill. A typed verse reference ("2:255") leads
- * with a Go to row.
+ * "See all" that picks its pill. A typed reference ("2:255", "page 42",
+ * "juz 30") leads with its Go to rows.
  */
 export function SearchResultsPhone(props: Props) {
   const {
@@ -107,7 +109,7 @@ export function SearchResultsPhone(props: Props) {
     rootRows,
     adhkar,
     uploads,
-    verseRef,
+    goTo,
     pending,
   } = props;
   const {theme} = useTheme();
@@ -198,7 +200,7 @@ export function SearchResultsPhone(props: Props) {
 
   const nothing =
     !pending &&
-    !verseRef &&
+    goTo.length === 0 &&
     catalogue.length === 0 &&
     verseRows.length === 0 &&
     !rootRows &&
@@ -567,11 +569,36 @@ export function SearchResultsPhone(props: Props) {
     adhkarRow,
   );
 
-  const ref = verseRef;
-  const refLabel = ref
-    ? `${localizeDigits(ref.surah)}:${localizeDigits(ref.ayah)}`
-    : '';
-  const refSurah = ref ? SURAHS[ref.surah - 1] : undefined;
+  const goToRow = (item: GoToItem, i: number) => {
+    const {ref} = item;
+    const surah =
+      ref.kind === 'verse' || ref.kind === 'range'
+        ? SURAHS[(ref.kind === 'verse' ? ref.surah : ref.startSurah) - 1]
+        : undefined;
+    let subtitle = surah ? getSurahDisplayName(surah) : undefined;
+    if (ref.kind === 'juz') {
+      subtitle = t('common:labels.pageNumber', {number: ref.page});
+    }
+    return row(
+      item.key,
+      i === 0,
+      i === goTo.length - 1,
+      surah ? (
+        surahArt(surah)
+      ) : (
+        <View style={styles.goToArt}>
+          <Feather
+            name="book-open"
+            size={moderateScale(18)}
+            color={theme.colors.text}
+          />
+        </View>
+      ),
+      t('search.goTo', {ref: goToRefLabel(ref, t)}),
+      subtitle,
+      () => props.onGoTo(ref),
+    );
+  };
 
   return (
     <ScrollView
@@ -587,21 +614,9 @@ export function SearchResultsPhone(props: Props) {
       onScrollBeginDrag={props.onScrollBeginDrag}>
       <SearchScopePills scopes={scopes} selected={scope} onSelect={setScope} />
 
-      {ref && refSurah && (all || scope === 'ayahs') ? (
+      {goTo.length > 0 && (all || scope === 'ayahs') ? (
         <View style={styles.section}>
-          {row(
-            'goto',
-            true,
-            true,
-            <SurahCover
-              surahId={refSurah.id}
-              size={PANEL_ART_SIZE}
-              radius={PANEL_ART_RADIUS}
-            />,
-            t('search.goTo', {ref: refLabel}),
-            getSurahDisplayName(refSurah),
-            () => props.onGoTo(ref),
-          )}
+          <View>{goTo.map(goToRow)}</View>
         </View>
       ) : null}
 
@@ -665,7 +680,11 @@ export function SearchResultsPhone(props: Props) {
               ? t('reader:quranSearch.noAyahsHint')
               : t('search.nothingHint')
           }
-          link={{label: t('search.tryRecite'), onPress: props.onRecite}}
+          link={
+            RECITATION_AVAILABLE
+              ? {label: t('search.tryRecite'), onPress: props.onRecite}
+              : undefined
+          }
           style={styles.empty}
         />
       ) : null}
@@ -705,6 +724,14 @@ const createStyles = (theme: Theme) =>
       minHeight: '56@ms',
     },
     seeAllRow: {minHeight: '48@ms'},
+    goToArt: {
+      width: PANEL_ART_SIZE,
+      height: PANEL_ART_SIZE,
+      borderRadius: PANEL_ART_RADIUS,
+      backgroundColor: Color(theme.colors.text).alpha(0.06).string(),
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
     rowText: {flex: 1},
     title: {
       fontFamily: theme.fonts.semiBold,

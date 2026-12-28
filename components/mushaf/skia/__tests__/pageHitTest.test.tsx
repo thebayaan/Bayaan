@@ -126,6 +126,11 @@ const mockLineInfoFamilies: (string | undefined)[] = [];
 /** What each stand-in SkiaSurahHeader was last told of a line above it, by
  *  its yPos. */
 const mockHeaders = new Map<number, boolean | undefined>();
+// @ai The last text canvas's style, and how far down its lines are drawn.
+const mockCanvas = {
+  style: null as {height: number; marginTop?: number} | null,
+  drop: 0,
+};
 const mockHighlightLayers = {
   last: null as {playbackColor: string; selectionColor: string} | null,
 };
@@ -140,7 +145,14 @@ jest.mock('@shopify/react-native-skia', () => {
   const Renderer = jest.requireActual<typeof import('react-test-renderer')>(
     'react-test-renderer',
   );
-  const Canvas = ({children}: {children?: React.ReactNode}) => {
+  const Canvas = ({
+    children,
+    style,
+  }: {
+    children?: React.ReactNode;
+    style?: {height: number; marginTop?: number};
+  }) => {
+    mockCanvas.style = style ?? null; // @ai
     const root = ReactActual.useRef<ReturnType<typeof Renderer.create> | null>(
       null,
     );
@@ -162,7 +174,19 @@ jest.mock('@shopify/react-native-skia', () => {
     );
     return null;
   };
-  return {Canvas, Skia: {}};
+  // @ai-start
+  const Group = ({
+    children,
+    transform,
+  }: {
+    children?: React.ReactNode;
+    transform?: {translateY: number}[];
+  }) => {
+    mockCanvas.drop = transform?.[0]?.translateY ?? 0;
+    return ReactActual.createElement(ReactActual.Fragment, null, children);
+  };
+  // @ai-end
+  return {Canvas, Group, Skia: {}};
 });
 jest.mock('@/hooks/useMushafFontMgr', () => {
   const fontMgr = {};
@@ -825,6 +849,18 @@ describe.each(LAYOUTS)('the hit test of $name', ({render, frame}) => {
     expect(touch(2)).toEqual({lineIndex: 2, charIndex: 7});
     expect(lastRead()).toEqual({lineIndex: 2, x: 20 - MOCK_X_POS, y: 3});
   });
+
+  // @ai-start
+  it('keeps the lines in place below the room it leaves above them', () => {
+    mockCanvas.style = null;
+    mockCanvas.drop = 0;
+    renderer = mount(render());
+    const {originY} = frame();
+    const style = mockCanvas.style as {marginTop?: number} | null;
+    if (style?.marginTop === undefined) return; // The continuous canvas.
+    expect(style.marginTop + mockCanvas.drop).toBe(originY);
+  });
+  // @ai-end
 
   it('finds no text outside the text canvas', () => {
     renderer = mount(render());

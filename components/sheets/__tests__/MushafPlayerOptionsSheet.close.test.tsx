@@ -8,9 +8,12 @@
  *    (it used to become the start of the next Play on any page), and so is
  *    a range no playback is using;
  *  - closed by Play: the range Play applied stays.
+ *
+ * And that off iPhone both of its views shrink inside the sheet or iPad card.
  */
 
 import React, {act} from 'react';
+import {StyleSheet, View} from 'react-native';
 import TestRenderer from 'react-test-renderer';
 import type {SheetProps} from 'react-native-actions-sheet';
 
@@ -219,6 +222,26 @@ it('closed by Play: the range it applied stays, also when the start failed', asy
   // the page's first to last verse, kept for a retry with another reciter
   expect(st().rangeStart).toEqual({surah: 2, ayah: 30});
   expect(st().rangeEnd).toEqual({surah: 2, ayah: 32});
+});
+
+it('shrinks inside a height-limited sheet, main and verses views', async () => {
+  await open();
+  /** flexShrink of the view the sheet holds directly. */
+  const shrink = () => {
+    const sheet = renderer!.root.find(
+      n => n.props.testID === 'sheet' && (n.type as unknown) === View,
+    );
+    const child = sheet.findAll(n => (n.type as unknown) === View)[1];
+    return StyleSheet.flatten(child.props.style)?.flexShrink;
+  };
+  expect(shrink()).toBe(1);
+  const rangeCard = renderer!.root.find(
+    n =>
+      n.props.accessibilityHint === 'Choose verses' &&
+      typeof n.props.onPress === 'function',
+  );
+  act(() => rangeCard.props.onPress());
+  expect(shrink()).toBe(1);
 });
 
 it('keeps the sheet drag off Play', async () => {

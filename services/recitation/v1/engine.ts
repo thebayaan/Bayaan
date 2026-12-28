@@ -64,6 +64,7 @@ export interface V1Sdk {
     modelPath: string,
     tier?: V1ModelTier,
     verifierPath?: string,
+    requireVerifier?: boolean, // @ai
   ) => Promise<LoadedModel>;
   loadReference: (
     referencePath: string,
@@ -86,7 +87,10 @@ const tierSpec = (tier: V1ModelTier = 'full') => {
 };
 
 export const defaultV1Sdk: V1Sdk = {
-  async loadModel(modelPath, tier = 'full', verifierPath) {
+  // @ai-start
+  async loadModel(modelPath, tier = 'full', verifierPath, requireVerifier) {
+    // @ai-end
+    // @ai
     const spec = tierSpec(tier);
     const ortOpts = {executionProviders: ['cpu'], intraOpNumThreads: 1};
     const backend = await ortBackend(
@@ -101,11 +105,10 @@ export const defaultV1Sdk: V1Sdk = {
       supported: spec.supported,
     };
     const vSpec = MODEL_REGISTRY.verifier;
-    if (
-      verifierPath &&
-      vSpec &&
-      vSpec.inventory === spec.manifest.inventory
-    ) {
+    // @ai-start
+    if (verifierPath && vSpec && vSpec.inventory === spec.manifest.inventory) {
+      // @ai-end
+      // @ai
       try {
         const vBackend = await ortBackend(
           ort as never,
@@ -115,6 +118,12 @@ export const defaultV1Sdk: V1Sdk = {
         );
         loaded.wordVerifier = createWordVerifier(vSpec, vBackend);
       } catch (error) {
+        // @ai-start
+        if (requireVerifier) {
+          await backend.release().catch(() => undefined);
+          throw error;
+          // @ai-end
+        }
         console.warn('[recitation] v5 word verifier failed to load', error);
       }
     }
@@ -135,15 +144,64 @@ export const defaultV1Sdk: V1Sdk = {
 const wordKey = (w: {surah: number; ayah: number; word: number}) =>
   `${w.surah}:${w.ayah}:${w.word}`;
 
+// @ai-start
+/** An ayah of ref-v3: its words, and their phonemes with `|` between them. */
+export interface RefAyah {
+  s: number;
+  a: number;
+  w: string[];
+  p?: string;
+}
+
+/**
+ * The first word after a skipped passage. Tilawa names only the first word left
+ * out, and gives the phonemes of all of them as `expected`, so words are
+ * counted off the reference until they cover it. Words are 0-based.
+ * @param ayahs - The reference's ayahs, in mushaf order
+ */
+export function resumedAfter(
+  ayahs: readonly RefAyah[],
+  from: {surah: number; ayah: number; word: number},
+  expected: string,
+): {surah: number; ayah: number; word: number} | undefined {
+  let left = expected.length;
+  let index = ayahs.findIndex(a => a.s === from.surah && a.a === from.ayah);
+  let word = from.word;
+  for (; index >= 0 && index < ayahs.length; index++, word = 0) {
+    const {s, a, w, p} = ayahs[index];
+    const phonemes = p?.split('|') ?? [];
+    if (phonemes.length !== w.length) return undefined;
+    for (; word < phonemes.length; word++) {
+      left -= phonemes[word].length;
+      if (left > 0) continue;
+      return word + 1 < phonemes.length
+        ? {surah: s, ayah: a, word: word + 1}
+        : {surah: s, ayah: a + 1, word: 0};
+    }
+  }
+  return undefined;
+  // @ai-end
+}
+
 export async function createTilawaV1Engine(
-  assets: V1AssetPaths,
+  // @ai-start
+  // requireVerifier: fail, rather than go on without, if the verifier won't load.
+  assets: V1AssetPaths & {requireVerifier?: boolean},
+  // @ai-end
   onEvent: (msg: EngineMessage) => void,
   sdk: V1Sdk = defaultV1Sdk,
 ): Promise<V1Engine> {
   const tier: V1ModelTier = assets.tier ?? 'full';
   const loadStart = performance.now();
   const [model, reference] = await Promise.all([
-    sdk.loadModel(assets.modelPath, tier, assets.verifierPath),
+    // @ai-start
+    sdk.loadModel(
+      assets.modelPath,
+      tier,
+      assets.verifierPath,
+      assets.requireVerifier,
+      // @ai-end
+    ),
     sdk.loadReference(assets.referencePath),
   ]);
   let tilawa: Tilawa;
@@ -154,9 +212,12 @@ export async function createTilawaV1Engine(
     await model.backend.release().catch(() => undefined);
     throw error;
   }
+  const refAyahs = (reference as {ayahs?: RefAyah[]}).ayahs ?? []; // @ai
   const wordCounts = new Map<string, number>();
-  for (const a of (reference as {ayahs?: {s: number; a: number; w: string[]}[]})
-    .ayahs ?? []) {
+  // @ai-start
+  for (const a of refAyahs) {
+    // @ai-end
+    // @ai
     wordCounts.set(`${a.s}:${a.a}`, a.w.length);
   }
   const stats: RecitationStats = {
@@ -255,7 +316,11 @@ export async function createTilawaV1Engine(
       }
       if (e.withdrawn?.length) {
         for (const w of e.withdrawn) {
-          words.delete(wordKey({surah: w.surah, ayah: w.ayah, word: w.word - 1}));
+          // @ai-start
+          words.delete(
+            wordKey({surah: w.surah, ayah: w.ayah, word: w.word - 1}),
+            // @ai-end
+          );
         }
       }
       lastConfidence = best.confidence;
@@ -301,6 +366,16 @@ export async function createTilawaV1Engine(
 
   function onChecker(e: CheckerEvent): void {
     if (!ALL_V1_ERROR_CLASSES.has(e.errorClass)) return;
+    // @ai-start
+    const resumedAt =
+      e.errorClass === 'skipped_passage' && e.expected !== undefined
+        ? resumedAfter(
+            refAyahs,
+            {...e.location, word: e.location.word - 1},
+            e.expected,
+          )
+        : undefined;
+    // @ai-end
     const msg: V1MarkMessage = {
       type: 'v1_mark',
       id: e.id,
@@ -315,6 +390,7 @@ export async function createTilawaV1Engine(
       ...(e.expected !== undefined ? {expected: e.expected} : {}),
       ...(e.observed !== undefined ? {observed: e.observed} : {}),
       ...(e.madd !== undefined ? {madd: e.madd} : {}),
+      ...(resumedAt ? {resumedAt} : {}), // @ai
       ...(e.due ? {due: true as const} : {}),
     };
     onEvent(msg);

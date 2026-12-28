@@ -32,6 +32,10 @@ export interface V1Mark {
   observed?: string;
   /** Measured vs expected harakat for `madd_natural`. */
   madd?: V1MaddDetail;
+  // @ai-start
+  /** A skipped passage: the first word after those left out (0-based). */
+  resumedAt?: {surah: number; ayah: number; word: number};
+  // @ai-end
   /** Provisional omission still owed (`suspected` with `due: true`). */
   due?: true;
 }

@@ -41,10 +41,7 @@ jest.mock('expo-file-system/legacy', () => ({
 const V5_ENV: RuntimeCompatibilityEnv = {
   appVersion: '3.0.0',
   runtimeVersion: '2.5.1',
-  supportedFamilies: [
-    'tilawa-v3-multihead-int8',
-    'tilawa-microscope-v5-int8',
-  ],
+  supportedFamilies: ['tilawa-v3-multihead-int8', 'tilawa-microscope-v5-int8'], // @ai
   requiredInventory: 'tilawa-atomic-v3',
 };
 
@@ -105,7 +102,14 @@ beforeEach(() => {
   downloads = [];
   urlCatalog = new Map([
     [V1_REFERENCE.url, {size: V1_REFERENCE.bytes, sha256: V1_REFERENCE.sha256}],
-    [V1_MODEL_FULL.url, {size: V1_MODEL_FULL.bytes, sha256: V1_MODEL_FULL.sha256}],
+    // @ai-start
+    [
+      // @ai-end
+      // @ai-start
+      V1_MODEL_FULL.url,
+      {size: V1_MODEL_FULL.bytes, sha256: V1_MODEL_FULL.sha256},
+      // @ai-end
+    ],
     [V1_VERIFIER.url, {size: V1_VERIFIER.bytes, sha256: V1_VERIFIER.sha256}],
     [NEW_ACOUSTIC_URL, {size: NEW_ACOUSTIC_BYTES, sha256: NEW_ACOUSTIC_SHA}],
   ]);
@@ -274,24 +278,26 @@ describe('Cloud OTA asset lifecycle', () => {
 
     // Active v5.0.0 release is completely untouched, and staging is cleaned.
     expect(await getV1Assets('full')).toEqual(initial);
-    expect(
-      [...vfs.keys()].some(k => k.includes('/staging/')),
-    ).toBe(false);
+    expect([...vfs.keys()].some(k => k.includes('/staging/'))).toBe(false); // @ai
   });
 
-  it('rolls back and quarantines a pending release that fails ONNX load', async () => {
-    const v5Plan = resolveDeviceModelPlan(BUNDLED_RECITATION_MANIFEST, {
+  // @ai-start
+  const planOf = (manifest: RecitationModelsManifest) =>
+    resolveDeviceModelPlan(manifest, {
+      // @ai-end
       totalMemoryBytes: 8_000_000_000,
       env: V5_ENV,
     });
-    const initial = await installOrUpdateV1Assets(v5Plan);
+
+  // @ai-start
+  it('rolls back a release that fails to load, and quarantines it the second time', async () => {
+    const initial = await installOrUpdateV1Assets(
+      planOf(BUNDLED_RECITATION_MANIFEST),
+      // @ai-end
+    );
     await commitPendingV1Release();
 
-    const v51Plan = resolveDeviceModelPlan(makeV51Manifest(), {
-      totalMemoryBytes: 8_000_000_000,
-      env: V5_ENV,
-    });
-    const updated = await installOrUpdateV1Assets(v51Plan);
+    const updated = await installOrUpdateV1Assets(planOf(makeV51Manifest())); // @ai
     expect(updated.modelPath).not.toBe(initial.modelPath);
     expect(await hasPendingV1Release()).toBe(true);
 
@@ -300,13 +306,70 @@ describe('Cloud OTA asset lifecycle', () => {
     expect(restored).toEqual(initial);
     expect(await hasPendingV1Release()).toBe(false);
     expect(await getV1Assets('full')).toEqual(initial);
-
-    // Failing release is quarantined and deleted from disk.
-    const quarantined = await getQuarantinedV1Versions();
-    expect(quarantined.has('tilawa-v5-full@5.1.0')).toBe(true);
     expect(vfs.has(updated.modelPath)).toBe(false);
+    // @ai-start
+    // Once can be the phone: it may be tried again.
+    expect(await getQuarantinedV1Versions()).toEqual(new Set());
+
+    await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+    expect(await rollbackPendingV1Release()).toEqual(initial);
+    expect(await getQuarantinedV1Versions()).toEqual(
+      new Set(['tilawa-v5-full@5.1.0']),
+      // @ai-end
+    );
 
     const pointer = await readActiveModelPointer('full');
     expect(pointer?.active?.bundleVersion).toBe('5.0.0');
+  });
+
+  // @ai-start
+  it('keeps a first bundled download that failed to load once', async () => {
+    const first = await installOrUpdateV1Assets(
+      planOf(BUNDLED_RECITATION_MANIFEST),
+    );
+    expect(await rollbackPendingV1Release()).toBeNull();
+    expect(await rollbackPendingV1Release()).toBeNull();
+    expect(await getV1Assets('full')).toEqual(first);
+    expect(first.verifierPath).toBeDefined();
+    expect(await getQuarantinedV1Versions()).toEqual(new Set());
+  });
+
+  it('keeps the last loaded release to go back to across two unloaded updates', async () => {
+    const initial = await installOrUpdateV1Assets(
+      planOf(BUNDLED_RECITATION_MANIFEST),
+    );
+    await commitPendingV1Release();
+    const unloaded = await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+    await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+
+    expect(vfs.has(unloaded.modelPath)).toBe(false);
+    expect(await rollbackPendingV1Release()).toEqual(initial);
+  });
+
+  it('ignores a load of the previous release once a new one is in place', async () => {
+    const initial = await installOrUpdateV1Assets(
+      planOf(BUNDLED_RECITATION_MANIFEST),
+    );
+    await commitPendingV1Release();
+    const updated = await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+
+    // A take that read the old paths finishes loading, or fails to.
+    await commitPendingV1Release(initial.modelPath);
+    expect(await rollbackPendingV1Release(initial.modelPath)).toBeNull();
+    expect(await hasPendingV1Release()).toBe(true);
+    expect(vfs.has(initial.modelPath)).toBe(true);
+
+    await commitPendingV1Release(updated.modelPath);
+    expect(await hasPendingV1Release()).toBe(false);
+  });
+
+  it('recovers the pointer a kill left between the delete and the move', async () => {
+    const paths = await installOrUpdateV1Assets(planOf(makeV51Manifest()));
+    await commitPendingV1Release();
+    vfs.set(`${DIR}active.json.tmp`, vfs.get(`${DIR}active.json`)!);
+    vfs.delete(`${DIR}active.json`);
+
+    expect(await getV1Assets('full')).toEqual(paths);
+    // @ai-end
   });
 });

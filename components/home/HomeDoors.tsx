@@ -13,8 +13,9 @@ import {SURAHS} from '@/data/surahData';
 import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {isFeatureEnabled} from '@/config/featureFlags';
 import {mushafSessionStore} from '@/services/mushaf/MushafSessionStore';
-import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {pageToSurahFor} from '@/components/hero/ContinueReadingHero';
 import {getLastReadSurah} from '@/utils/quranPages';
+import {editionParams} from '@/utils/pageEditionParams';
 import {NOW_ADHKAR} from '@/services/bayaanNow/moments';
 import {useBayaanNow} from '@/hooks/useBayaanNow';
 import {
@@ -98,6 +99,17 @@ function Door({
   );
 }
 
+/** The saved page with its edition: the same number is another page in the other. */
+function readPosition() {
+  const page = mushafSessionStore.getLastReadPage();
+  const edition = mushafSessionStore.getLastReadEdition();
+  return {
+    page,
+    edition,
+    surahId: mushafSessionStore.getLastReadSurahId(edition),
+  };
+}
+
 /** The Mushaf where it was left, or its first page. */
 function ReadingDoor() {
   const {t} = useTranslation('home');
@@ -105,16 +117,16 @@ function ReadingDoor() {
   const colors = useHomeColors();
   // The Mushaf position lives in MMKV, which is not reactive: read it again
   // whenever Home comes back into view (after closing the reader).
-  const [reading, setReading] = useState(() => ({
-    page: mushafSessionStore.getLastReadPage(),
-    surahId: mushafSessionStore.getLastReadSurahId(),
-  }));
+  const [reading, setReading] = useState(readPosition);
   useFocusEffect(
     useCallback(() => {
-      const page = mushafSessionStore.getLastReadPage();
-      const surahId = mushafSessionStore.getLastReadSurahId();
+      const next = readPosition();
       setReading(prev =>
-        prev.page === page && prev.surahId === surahId ? prev : {page, surahId},
+        prev.page === next.page &&
+        prev.edition === next.edition &&
+        prev.surahId === next.surahId
+          ? prev
+          : next,
       );
     }, []),
   );
@@ -143,9 +155,8 @@ function ReadingDoor() {
   const surah = getLastReadSurah(
     page,
     reading.surahId,
-    digitalKhattDataService.initialized
-      ? digitalKhattDataService.getPageToSurah()
-      : {},
+    pageToSurahFor(page, reading.edition),
+    reading.edition,
   );
   return (
     <Door
@@ -161,7 +172,10 @@ function ReadingDoor() {
       }
       onPress={() => {
         Haptics.selectionAsync().catch(ignoreHaptics);
-        router.push({pathname: '/mushaf', params: {page: String(page)}});
+        router.push({
+          pathname: '/mushaf',
+          params: {page: String(page), ...editionParams(reading.edition)},
+        });
       }}
     />
   );

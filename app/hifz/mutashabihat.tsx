@@ -14,6 +14,7 @@ import {PracticePanel} from '@/components/hifz/PracticePanel';
 import {useTheme} from '@/hooks/useTheme';
 import {
   MIN_PAIR_SCORE,
+  drillCounts,
   drillHeld,
   drillOrder,
   lookAlikePairs,
@@ -33,7 +34,7 @@ import {useHifzStore} from '@/store/hifzStore';
 export default function HifzTrainerScreen(): React.JSX.Element {
   const {theme} = useTheme();
   const styles = hifzStyles(theme);
-  const {t} = useTranslation('home');
+  const {t} = useTranslation(['home', 'sheets']);
   const profile = useHifzStore(s => s.profile);
   const drills = useHifzStore(s => s.drills);
   const record = useHifzStore(s => s.recordDrill);
@@ -88,7 +89,7 @@ export default function HifzTrainerScreen(): React.JSX.Element {
 
   const onVerdict = useCallback(
     (v: PracticeVerdict) => {
-      if (!drill || !pair) return;
+      if (!drill || !pair || !drillCounts(v)) return;
       const held = drillHeld(drill.target, drill.other, v);
       record(pair.id, held, Date.now());
       setVerdict(held);
@@ -141,11 +142,16 @@ export default function HifzTrainerScreen(): React.JSX.Element {
         <PracticePanel
           target={drill.practice}
           onVerdict={onVerdict}
-          verdictText={v =>
-            drillHeld(drill.target, drill.other, v)
+          verdictText={v => {
+            if (!drillCounts(v)) {
+              return v.outcome === 'nothing'
+                ? t('sheets:practice.verdict.nothing')
+                : t('sheets:whichAyah.stopped');
+            }
+            return drillHeld(drill.target, drill.other, v)
               ? t('hifz.trainer.held')
-              : t('hifz.trainer.slipped')
-          }
+              : t('hifz.trainer.slipped');
+          }}
         />
       </HifzCard>
       {verdict !== null ? (

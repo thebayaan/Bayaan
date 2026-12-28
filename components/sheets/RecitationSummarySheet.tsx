@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
 import {type SheetProps} from 'react-native-actions-sheet';
+import {router} from 'expo-router'; // @ai
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
@@ -13,7 +14,12 @@ import type {FlagKind, ShownFlag} from '@/services/recitation/flags';
 import {recitationLogDatabase} from '@/services/recitation/RecitationLogDatabase';
 import {explainMark} from '@/services/recitation/v1/pronunciation';
 import type {MarkKind} from '@/services/recitation/wordMarks';
-import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
+// @ai-start
+import {
+  isReaderOpen,
+  useMushafNavigationStore,
+} from '@/store/mushafNavigationStore';
+// @ai-end
 import type {
   RecitationSummary,
   RecitationSummaryMark,
@@ -50,6 +56,16 @@ function markMessageKey(mark: RecitationSummaryMark) {
   const explained = explainMark(mark);
   return explained ? explained.textKey : MARK_KEYS[mark.kind];
 }
+
+// @ai-start
+// Practice runs on the v0 follower, which checks neither harakat and tajweed
+// nor added words, so those marks have no Retry.
+const NO_RETRY: ReadonlySet<MarkKind> = new Set([
+  'added',
+  'tashkeel',
+  'tajweed',
+  // @ai-end
+]);
 
 function surahName(surah: number): string {
   const data = SURAHS[surah - 1];
@@ -101,6 +117,16 @@ export const RecitationSummarySheet = (
     const key = `${flag.surah}:${flag.ayah}`;
     const page = digitalKhattDataService.getPageForVerse(key);
     await hideSheet('recitation-summary');
+    // @ai-start
+    // From the Hifz history no reader is open to turn: open one at the verse.
+    if (!isReaderOpen()) {
+      router.push({
+        pathname: '/mushaf',
+        params: {surah: String(flag.surah), ayah: String(flag.ayah)},
+      });
+      return;
+      // @ai-end
+    }
     if (page)
       useMushafNavigationStore.getState().navigateTo({page, verseKey: key}); // @ai
   }
@@ -180,12 +206,16 @@ export const RecitationSummarySheet = (
                   where={where}
                   onPress={() => show(mark)}
                 />
-                <Action
-                  styles={styles}
-                  label={t('recitationSummary.retry')}
-                  where={where}
-                  onPress={() => retry(mark)}
-                />
+                {/* @ai-start */}
+                {NO_RETRY.has(mark.kind) ? null : (
+                  <Action
+                    styles={styles}
+                    label={t('recitationSummary.retry')}
+                    where={where}
+                    onPress={() => retry(mark)}
+                    // @ai-end
+                  />
+                )}
               </View>
             </View>
           );

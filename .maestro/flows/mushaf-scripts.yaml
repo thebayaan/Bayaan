@@ -1,0 +1,32 @@
+# Fresh install: the Madani 1421, Madani 1441 and IndoPak pages that the new
+# layouts changed.
+appId: com.bayaan.app
+---
+- runFlow: ../common/launch.yaml
+- runFlow:
+    file: ../common/pick-script.yaml
+    env:
+      SCRIPT: 'Madani 1421'
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf?page=254'
+      NAME: madani1421-254
+- runFlow:
+    file: ../common/pick-script.yaml
+    env:
+      SCRIPT: 'Madani 1441'
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf?page=76'
+      NAME: madani1441-076
+- runFlow:
+    file: ../common/pick-script.yaml
+    env:
+      SCRIPT: 'IndoPak'
+- runFlow:
+    file: ../common/visit.yaml
+    env:
+      LINK: 'bayaan://mushaf?page=586&edition=indopak'
+      NAME: indopak-586

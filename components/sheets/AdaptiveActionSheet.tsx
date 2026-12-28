@@ -316,18 +316,26 @@ TabletSheet.displayName = 'TabletSheet';
 /**
  * A sheet's content inside a native sheet (`showSheet`): the native sheet
  * draws the background, grabber and corners, so the content only fills it.
- * `onOpen` and `onClose` still run, on mount and when the sheet is gone.
+ * `onOpen` still runs on mount, and `onBeforeClose` then `onClose` when the
+ * sheet is gone, whether swiped down or hidden.
  */
 function NativeSheetBody({
   onOpen,
+  onBeforeClose,
   onClose,
   children,
-}: Pick<ActionSheetProps, 'onOpen' | 'onClose' | 'children'>) {
-  const callbacks = useRef({onOpen, onClose});
-  callbacks.current = {onOpen, onClose};
+}: Pick<
+  ActionSheetProps,
+  'onOpen' | 'onBeforeClose' | 'onClose' | 'children'
+>) {
+  const callbacks = useRef({onOpen, onBeforeClose, onClose});
+  callbacks.current = {onOpen, onBeforeClose, onClose};
   useEffect(() => {
     callbacks.current.onOpen?.();
-    return () => callbacks.current.onClose?.();
+    return () => {
+      callbacks.current.onBeforeClose?.();
+      callbacks.current.onClose?.();
+    };
   }, []);
   const level = useNativeSheetLevel();
   const {height: windowHeight} = useWindowDimensions();
@@ -403,7 +411,10 @@ const AdaptiveActionSheet = forwardRef<
   const nativeSheetId = useNativeSheetId(); // @ai
   if (nativeSheetId) {
     return (
-      <NativeSheetBody onOpen={props.onOpen} onClose={props.onClose}>
+      <NativeSheetBody
+        onOpen={props.onOpen}
+        onBeforeClose={props.onBeforeClose}
+        onClose={props.onClose}>
         {props.children}
       </NativeSheetBody>
     );

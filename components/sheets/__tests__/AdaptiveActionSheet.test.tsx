@@ -55,6 +55,16 @@ import ActionSheet, {
   toCardStyle,
   type TabletPresentation,
 } from '@/components/sheets/AdaptiveActionSheet';
+import {NativeSheetLevelContext} from '@/components/native/nativeSheetContext';
+import {
+  getNativeSheetLevels,
+  hideNativeSheet,
+  notifyNativeSheetClosing,
+  notifyNativeSheetDismissed,
+  presentNativeSheet,
+  setNativeSheetHostMounted,
+  subscribeNativeSheets,
+} from '@/components/native/nativeSheets';
 
 const base = {
   backgroundColor: 'white',
@@ -213,6 +223,56 @@ it('falls back to a card when no recent tap opened the menu', () => {
   expect(card).toMatchObject({maxWidth: SHEET_MAX_WIDTH});
   expect(card?.position).toBeUndefined();
 });
+
+/** Stands in for NativeSheetHost: renders each level's content. */
+function Levels() {
+  const levels = React.useSyncExternalStore(
+    subscribeNativeSheets,
+    getNativeSheetLevels,
+  );
+  return (
+    <>
+      {levels.map(level => (
+        <NativeSheetLevelContext.Provider
+          key={level.key}
+          value={{id: level.id, key: level.key, fit: false, fitted: false}}>
+          {level.content}
+        </NativeSheetLevelContext.Provider>
+      ))}
+    </>
+  );
+}
+
+it.each(['swiped down', 'hidden'])(
+  'runs onBeforeClose then onClose once when a native sheet is %s',
+  how => {
+    const calls: string[] = [];
+    setNativeSheetHostMounted(true);
+    act(() => {
+      mounted.push(TestRenderer.create(<Levels />));
+    });
+    act(() => {
+      presentNativeSheet(
+        'ambient-sounds',
+        <ActionSheet
+          onBeforeClose={() => calls.push('before')}
+          onClose={() => calls.push('close')}>
+          <Text>sounds</Text>
+        </ActionSheet>,
+        false,
+      );
+    });
+    const [{key}] = getNativeSheetLevels();
+    expect(calls).toEqual([]);
+    act(() => {
+      if (how === 'hidden') hideNativeSheet('ambient-sounds');
+      else notifyNativeSheetClosing(key);
+    });
+    act(() => notifyNativeSheetDismissed(key));
+    expect(calls).toEqual(['before', 'close']);
+    setNativeSheetHostMounted(false);
+  },
+);
 
 describe('placeMenu', () => {
   const area = {width: 1032, height: 1300};

@@ -1,3 +1,4 @@
+import {Alert, type AlertButton} from 'react-native'; // @ai
 import * as mockRecitation from '@/test-utils/recitationMocks';
 import {
   captureAppStateChange,
@@ -104,7 +105,10 @@ describe('PracticeService', () => {
     expect(mockEngine.setStructural).toHaveBeenLastCalledWith(true);
   });
 
-  it('reciting the last expected ayah ends the take and judges it', async () => {
+  // @ai-start
+  it('reaching the last word of the passage ends the take and judges it', async () => {
+    // @ai-end
+    // @ai
     jest.useFakeTimers();
     mockEngine.stop.mockResolvedValueOnce([
       finalSequence([{surah: 18, ayah: 5, confidence: 0.9}]),
@@ -112,13 +116,84 @@ describe('PracticeService', () => {
     await service.startPractice(AYAH_18_5);
     engineControl.sendEvent?.(wordProgress(18, 5, 0, 9));
     engineControl.sendEvent?.(verseMatch(18, 5));
-    await listenFor(1_500);
+    // @ai-start
+    engineControl.sendEvent?.(wordProgress(18, 5, 8, 9));
+    await listenFor(service.COMPLETE_GRACE_MS + 500);
+    // @ai-end
     await flush();
     expect(state()).toMatchObject({
       status: 'done',
-      verdict: {outcome: 'clean'},
+      verdict: {outcome: 'clean', stopReason: 'completed'}, // @ai
     });
     expect(runner.activeSessionPurpose()).toBeNull();
+  });
+
+  // @ai-start
+  it('an ayah matched at half its words is heard to the end', async () => {
+    jest.useFakeTimers();
+    await service.startPractice(AYAH_18_5);
+    engineControl.sendEvent?.(wordProgress(18, 5, 4, 9));
+    engineControl.sendEvent?.(verseMatch(18, 5));
+    // Each newly followed word starts the silence wait again.
+    for (let word = 5; word < 8; word++) {
+      await listenFor(6_000);
+      engineControl.sendEvent?.(wordProgress(18, 5, word, 9));
+    }
+    expect(state().status).toBe('listening');
+  });
+
+  it('a one-word ayah is not cut off at its first sound', async () => {
+    jest.useFakeTimers();
+    await service.startPractice(AYAH_18_5);
+    engineControl.sendEvent?.(wordProgress(18, 5, 0, 1));
+    await listenFor(service.COMPLETE_GRACE_MS + 1_000);
+    expect(state().status).toBe('listening');
+  });
+
+  it('a take with no newly followed word ends after the silence wait', async () => {
+    jest.useFakeTimers();
+    await service.startPractice(AYAH_18_5);
+    engineControl.sendEvent?.(wordProgress(18, 5, 2, 9));
+    await listenFor(service.SILENCE_MS - 1_000);
+    // The same word judged again is not a newly followed one.
+    engineControl.sendEvent?.(wordProgress(18, 5, 2, 9));
+    expect(state().status).toBe('listening');
+    await listenFor(1_500);
+    await flush();
+    expect(state().status).toBe('done');
+  });
+
+  it('"Stop listening" judges what was heard', async () => {
+    await service.startPractice(AYAH_18_5);
+    engineControl.sendEvent?.(verseMatch(18, 5));
+    await service.finishPractice();
+    await flush();
+    expect(state()).toMatchObject({
+      status: 'done',
+      verdict: {outcome: 'clean', stopReason: 'user'},
+    });
+  });
+
+  it('asks before downloading the model practice needs', async () => {
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation((_title, _body, buttons?: AlertButton[]) =>
+        buttons?.[0].onPress?.(),
+      );
+    mockRecitation.recitationAssetsModule.getRecitationAssets.mockResolvedValueOnce(
+      null as never,
+    );
+    await expect(service.startPractice(AYAH_18_5)).resolves.toBe(false);
+    expect(alert).toHaveBeenCalledTimes(1);
+    expect(
+      mockRecitation.recitationAssetsModule.ensureRecitationAssets,
+    ).not.toHaveBeenCalled();
+    expect(
+      mockRecitation.micStreamModule.startMicStream,
+    ).not.toHaveBeenCalled();
+    expect(state()).toMatchObject({status: 'idle', target: AYAH_18_5});
+    alert.mockRestore();
+    // @ai-end
   });
 
   it('a practice take ends after 25 s with nothing', async () => {

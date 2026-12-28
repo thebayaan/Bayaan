@@ -25,7 +25,7 @@ import {
   View,
   useWindowDimensions,
 } from 'react-native';
-import type {ViewInstance} from 'react-native';
+import type {LayoutChangeEvent, ViewInstance} from 'react-native';
 import {FlashList, type FlashListRef} from '@shopify/flash-list';
 import {Feather, MaterialIcons} from '@expo/vector-icons';
 import {SymbolView} from 'expo-symbols';
@@ -37,7 +37,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {moderateScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {RECITERS, type Reciter, type Rewayat} from '@/data/reciterData';
-import {resolveRewayatName} from '@/data/rewayat';
+import {getRewayatPersonLabel, resolveRewayatName} from '@/data/rewayat';
 import {
   getQari,
   getQariLabel,
@@ -98,6 +98,7 @@ import {
   LETTERS_FROM,
   buildBrowseItems,
   filterReciters,
+  isByPeople,
   letterSections,
   reciterLine,
   rewayahChipLabel,
@@ -105,6 +106,7 @@ import {
   type BrowseItem,
   type BrowseSection,
   type BrowseSort,
+  type RewayahPeople,
 } from './reciterBrowseModel';
 
 /** The rewayah chip row: 8 above, a 32pt chip, 4 below. */
@@ -154,12 +156,15 @@ function rewayahFromPeople(
 function recordingFor(
   reciter: Reciter,
   rewayah: RewayahId | null,
+  people: RewayahPeople | null,
   surahId?: number,
 ): Rewayat | undefined {
-  if (!rewayah) return undefined;
+  if (!rewayah && !people) return undefined;
   return reciter.rewayat.find(
     r =>
-      resolveRewayahFromName(r.name) === rewayah &&
+      (rewayah
+        ? resolveRewayahFromName(r.name) === rewayah
+        : !!people && isByPeople(r, people)) &&
       (surahId === undefined || r.surah_list?.includes(surahId)),
   );
 }
@@ -202,6 +207,22 @@ export default function BrowseReciters({
   const [rewayah, setRewayah] = useState<RewayahId | null>(
     () => initialRewayah ?? rewayahFromPeople(initialTeacher, initialStudent),
   );
+  // A card with no canonical rewayah id (the combined Ruwais and Rawh)
+  // filters by its teacher and student instead.
+  const [people, setPeople] = useState<RewayahPeople | null>(() =>
+    rewayah === null && initialTeacher
+      ? {teacher: initialTeacher, student: initialStudent}
+      : null,
+  );
+  // A chip replaces the card's teacher and student filter.
+  const toggleRewayah = useCallback((id: RewayahId) => {
+    setPeople(null);
+    setRewayah(current => (current === id ? null : id));
+  }, []);
+  const showAllRewayat = useCallback(() => {
+    setPeople(null);
+    setRewayah(null);
+  }, []);
   const [completeOnly, setCompleteOnly] = useState(false);
   const [downloadedOnly, setDownloadedOnly] = useState(false);
   const [favoritesOnly, setFavoritesOnly] = useState(initialFavoritesOnly);
@@ -224,12 +245,12 @@ export default function BrowseReciters({
   useHideHeaderWhileSearching(searching); // @ai
 
   const clearFilters = useCallback(() => {
-    setRewayah(null);
+    showAllRewayat();
     setCompleteOnly(false);
     setDownloadedOnly(false);
     setFavoritesOnly(false);
     setQuery('');
-  }, []);
+  }, [showAllRewayat]);
 
   // ── Data ──────────────────────────────────────────────────────────────
   const {favoriteReciters, isFavoriteReciter, toggleFavorite} =
@@ -283,6 +304,7 @@ export default function BrowseReciters({
         {
           query: searching ? query : '',
           rewayah,
+          people,
           completeOnly,
           downloadedOnly,
           downloadedIds,
@@ -298,6 +320,7 @@ export default function BrowseReciters({
       searching,
       query,
       rewayah,
+      people,
       completeOnly,
       downloadedOnly,
       downloadedIds,
@@ -371,14 +394,18 @@ export default function BrowseReciters({
   }, [reciters, byLetter, surahId, isSearch, favoriteReciters, t]);
 
   const pageMargin = isTablet ? moderateScale(24) : PANEL_MARGIN;
+  // Beside the iPad sidebar this screen is narrower than the window, so the
+  // grid is sized from what the screen measures.
+  const [paneWidth, setPaneWidth] = useState(0);
+  const gridWidth = paneWidth || windowWidth;
   const columns = Math.max(
     3,
     Math.floor(
-      (windowWidth - pageMargin * 2 + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP),
+      (gridWidth - pageMargin * 2 + CARD_GAP) / (CARD_MIN_WIDTH + CARD_GAP),
     ),
   );
   const cardWidth =
-    (windowWidth - pageMargin * 2 - CARD_GAP * (columns - 1)) / columns;
+    (gridWidth - pageMargin * 2 - CARD_GAP * (columns - 1)) / columns;
   const items = useMemo(
     () => buildBrowseItems(sections, view, columns),
     [sections, view, columns],
@@ -413,7 +440,7 @@ export default function BrowseReciters({
   const handleReciterPress = useCallback(
     async (reciter: Reciter) => {
       Keyboard.dismiss();
-      const match = recordingFor(reciter, rewayah, surahId);
+      const match = recordingFor(reciter, rewayah, people, surahId);
       if (match?.id) setReciterPreference(reciter.id, match.id);
 
       if (!surahId) {
@@ -457,6 +484,7 @@ export default function BrowseReciters({
     },
     [
       rewayah,
+      people,
       surahId,
       setReciterPreference,
       router,
@@ -567,18 +595,26 @@ export default function BrowseReciters({
           </View>
         </NativeMenu>
       ) : (
+        // Android has no native menu: the same entries open as a sheet.
         <Pressable
-          onPress={() => setView(view === 'list' ? 'grid' : 'list')}
+          onPress={() =>
+            showSheet('view-menu', {
+              payload: {
+                title: t('browse.viewMenu'),
+                entries: menuEntries,
+                onSelect: onMenuSelect,
+              },
+            })
+          }
           hitSlop={8}
           accessibilityRole="button"
-          accessibilityLabel={
-            view === 'list' ? t('browse.viewGrid') : t('browse.viewList')
-          }>
-          <Feather
-            name={view === 'list' ? 'grid' : 'list'}
+          accessibilityLabel={t('browse.viewMenu')}>
+          <MaterialIcons
+            name="sort"
             size={moderateScale(20)}
             color={theme.colors.text}
           />
+          {filtered ? <View style={styles.menuDot} /> : null}
         </Pressable>
       )}
     </View>
@@ -601,7 +637,7 @@ export default function BrowseReciters({
         // Same order and candidates as the profile, so Play all plays the
         // recording that Open shows. @ai
         pickRewayatId(sortRewayat(reciter.rewayat), [
-          recordingFor(reciter, rewayah)?.id,
+          recordingFor(reciter, rewayah, people)?.id,
           useSettings.getState().reciterPreferences[reciter.id],
         ]) ?? reciter.rewayat[0]?.id;
       const recording = reciter.rewayat.find(r => r.id === rewayatId);
@@ -624,7 +660,7 @@ export default function BrowseReciters({
         console.error('Error playing reciter:', error);
       }
     },
-    [rewayah, toggleShuffle, updateQueue, startNewChain],
+    [rewayah, people, toggleShuffle, updateQueue, startNewChain],
   );
 
   const shareReciter = useCallback(
@@ -771,6 +807,13 @@ export default function BrowseReciters({
       : bottomInset - (windowHeight - (screenBottom ?? windowHeight)),
   );
   // @ai-end
+  const handleLayout = useCallback(
+    (event: LayoutChangeEvent) => {
+      setPaneWidth(event.nativeEvent.layout.width);
+      measureScreenBottom();
+    },
+    [measureScreenBottom],
+  );
   const renderItem = useCallback(
     ({item}: {item: BrowseItem}) => {
       if (item.type === 'header') {
@@ -822,16 +865,24 @@ export default function BrowseReciters({
       ]}>
       <Chip
         label={t('home:browse.allChip')}
-        selected={rewayah === null}
-        onPress={() => setRewayah(null)}
+        selected={rewayah === null && !people}
+        onPress={showAllRewayat}
         styles={styles}
       />
+      {people ? (
+        <Chip
+          label={getRewayatPersonLabel(people.student ?? people.teacher)}
+          selected
+          onPress={showAllRewayat}
+          styles={styles}
+        />
+      ) : null}
       {chipRewayat.map(id => (
         <Chip
           key={id}
           label={rewayahChipLabel(id, chipRewayat)}
           selected={rewayah === id}
-          onPress={() => setRewayah(current => (current === id ? null : id))}
+          onPress={() => toggleRewayah(id)}
           styles={styles}
         />
       ))}
@@ -839,10 +890,7 @@ export default function BrowseReciters({
         <NativeMenu
           entries={moreEntries}
           title={t('browse.moreRewayat')}
-          onSelect={id => {
-            const value = id.split(':')[1] as RewayahId;
-            setRewayah(current => (current === value ? null : value));
-          }}
+          onSelect={id => toggleRewayah(id.split(':')[1] as RewayahId)}
           accessibilityLabel={t('browse.moreRewayatTitle')}>
           <View style={[styles.chip, styles.moreChip]}>
             <Text style={styles.chipText}>{t('browse.moreRewayat')}</Text>
@@ -886,7 +934,7 @@ export default function BrowseReciters({
     ) : null;
 
   return (
-    <View ref={rootRef} style={styles.container} onLayout={measureScreenBottom}>
+    <View ref={rootRef} style={styles.container} onLayout={handleLayout}>
       {!USE_GLASS && !searching ? ( // @ai
         <Header
           title={screenTitle}

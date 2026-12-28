@@ -4,7 +4,8 @@
  * the rewayah chips, the filters, the sort and the flat list the screen
  * draws (letter headers, panel rows or rows of cards).
  */
-import type {Reciter} from '@/data/reciterData';
+import type {Reciter, Rewayat} from '@/data/reciterData';
+import {resolveRewayatName} from '@/data/rewayat';
 import {
   getNarratorLabel,
   getShortLabel,
@@ -105,9 +106,28 @@ export function reciterLine(
   return line;
 }
 
+/**
+ * A registry teacher and student. Filters a "rewayah" card that has no
+ * canonical RewayahId: the combined Ruwais and Rawh recordings.
+ */
+export interface RewayahPeople {
+  teacher: string;
+  student?: string;
+}
+
+export function isByPeople(rewaya: Rewayat, people: RewayahPeople): boolean {
+  const entry = rewaya.name ? resolveRewayatName(rewaya.name) : undefined;
+  return (
+    !!entry &&
+    entry.teacher === people.teacher &&
+    (!people.student || entry.student === people.student)
+  );
+}
+
 export interface BrowseFilters {
   query: string;
   rewayah: RewayahId | null;
+  people?: RewayahPeople | null;
   completeOnly: boolean;
   downloadedOnly: boolean;
   downloadedIds: ReadonlySet<string>;
@@ -131,6 +151,7 @@ export function filterReciters(
   const {
     query,
     rewayah,
+    people,
     completeOnly,
     downloadedOnly,
     downloadedIds,
@@ -141,6 +162,14 @@ export function filterReciters(
   } = filters;
   const passes = (reciter: Reciter) => {
     if (favoritesOnly && !favoriteIds?.has(reciter.id)) return false;
+    // Narrowed first, so the other filters pass on the same recording.
+    const scoped = people
+      ? {
+          ...reciter,
+          rewayat: reciter.rewayat.filter(r => isByPeople(r, people)),
+        }
+      : reciter;
+    if (people && scoped.rewayat.length === 0) return false;
     const needsUnitCheck =
       surahId !== undefined ||
       rewayah !== null ||
@@ -148,7 +177,7 @@ export function filterReciters(
       downloadedOnly;
     if (!needsUnitCheck) return true;
     return (
-      matchingRewayatForBrowse(reciter, {
+      matchingRewayatForBrowse(scoped, {
         surahId,
         rewayahId: rewayah,
         completeOnly,

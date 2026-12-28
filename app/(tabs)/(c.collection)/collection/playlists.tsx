@@ -54,6 +54,7 @@ import {
   GRID_GAP,
   GRID_PADDING,
   useGridTileWidth,
+  usePaneWidth,
 } from '@/components/collection/CollectionGridTile';
 import {usePlaylistCovers} from '@/hooks/useCollectionPreviews';
 import {useCollectionViewPref} from '@/store/collectionViewStore';
@@ -91,7 +92,8 @@ export default function PlaylistsScreen() {
   const [searching, setSearching] = useState(Boolean(initialQuery));
   const [query, setQuery] = useState(initialQuery ?? '');
   const covers = usePlaylistCovers(playlists);
-  const tileWidth = useGridTileWidth(3);
+  const {paneWidth, onPaneLayout} = usePaneWidth();
+  const tileWidth = useGridTileWidth(3, paneWidth);
   const sortedPlaylists = useMemo(() => {
     const list = [...playlists];
     if (sort === 'title') list.sort((a, b) => a.name.localeCompare(b.name));
@@ -466,7 +468,7 @@ export default function PlaylistsScreen() {
   // @ai-end
 
   return (
-    <View style={styles.container}>
+    <View style={styles.container} onLayout={onPaneLayout}>
       {/* Not at the stack root: nothing to go back to. @ai */}
       {!USE_GLASS &&
         !isStackRoot &&

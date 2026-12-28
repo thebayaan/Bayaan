@@ -436,8 +436,12 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
         onPlayPress={handlePlayAll}
         onShufflePress={handleShuffle}
         onOptionsPress={USE_GLASS ? undefined : handleRemoveAllDownloads}
+        // The header leaves the press to this menu, so pass one only where
+        // it draws (Android opens the sheet from the press).
         optionsMenu={
-          <CollectionOptionsMenu payload={optionsPayload} layout="overlay" />
+          nativeMenus ? (
+            <CollectionOptionsMenu payload={optionsPayload} layout="overlay" />
+          ) : undefined
         }
         theme={theme}
       />
@@ -450,6 +454,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
     handleShuffle,
     handleRemoveAllDownloads,
     optionsPayload,
+    nativeMenus,
     theme,
     reciterDisplayName,
     t,

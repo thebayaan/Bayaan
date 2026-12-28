@@ -88,7 +88,7 @@ export default function HifzTodayScreen(): React.JSX.Element {
             {sabaq.page !== null ? (
               <HifzButton
                 label={t('hifz.today.openLesson')}
-                onPress={() => open(sabaq.page!)}
+                onPress={() => openPageFromMemory(router, sabaq.page!, sabaq)}
               />
             ) : null}
             <HifzButton
