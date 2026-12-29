@@ -29,6 +29,7 @@ import {VerseActionsSheet} from './VerseActionsSheet';
 import {VerseNoteSheet} from './VerseNoteSheet';
 import {ReflectionSheet} from './ReflectionSheet'; // @ai
 import type {CommunityReflection} from '@/types/CommunityReflection'; // @ai
+import type {MyReflection} from '@/services/reflections/reflectionInteractions'; // @ai
 import {MushafPlayerOptionsSheet} from './MushafPlayerOptionsSheet';
 import {MushafReciterPickerSheet} from './MushafReciterPickerSheet'; // @ai
 import {MushafRepeatOptionsSheet} from './MushafRepeatOptionsSheet';
@@ -304,10 +305,14 @@ declare module 'react-native-actions-sheet' {
     }>;
     // @ai-start
     reflection: SheetDefinition<{
-      payload: {
-        reflection: CommunityReflection;
-        mode: 'comments' | 'report';
-      };
+      payload:
+        | {reflection: CommunityReflection; mode: 'comments' | 'report'}
+        | {
+            reflection: MyReflection;
+            mode: 'edit';
+            /** The saved reflection, or null when it must be reloaded. */
+            onSaved: (saved: MyReflection | null) => void;
+          };
     }>;
     // @ai-end
   }

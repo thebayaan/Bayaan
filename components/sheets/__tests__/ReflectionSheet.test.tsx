@@ -55,6 +55,15 @@ jest.mock('@/components/reflections/ReflectionReportForm', () => {
   };
 });
 
+jest.mock('@/components/reflections/WriteReflectionForm', () => {
+  const {View: MockView} = jest.requireActual('react-native');
+  return {
+    WriteReflectionForm: (props: Record<string, unknown>) => (
+      <MockView testID="edit" {...props} />
+    ),
+  };
+});
+
 import {ReflectionSheet} from '../ReflectionSheet';
 
 const SWIPE = 0;
@@ -67,14 +76,14 @@ const reflection = {
   author: {name: 'Author', handle: 'author', verified: false},
 };
 
-async function render() {
+async function render(payload: object = {reflection, mode: 'comments'}) {
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
     tree = TestRenderer.create(
       <ReflectionSheet
         {...({
           sheetId: 'reflection',
-          payload: {reflection, mode: 'comments'},
+          payload,
         } as unknown as SheetProps<'reflection'>)}
       />,
     );
@@ -115,6 +124,29 @@ describe('ReflectionSheet', () => {
     await act(async () => {
       buttons[1].onPress();
     });
+    expect(mockHideSheet).toHaveBeenCalledWith('reflection');
+  });
+
+  it("edits the reader's own reflection, asking before changes are lost", async () => {
+    const own = {id: '41234', body: 'Mine'};
+    const onSaved = jest.fn();
+    const {tree, request} = await render({
+      reflection: own,
+      mode: 'edit',
+      onSaved,
+    });
+    const form = tree.root.findByProps({testID: 'edit'});
+    expect(form.props).toMatchObject({
+      editing: own,
+      surface: 'reflections_mine',
+      onSaved,
+    });
+    expect(request(BACK_PRESS)).toBe(true);
+    await act(async () => form.props.onDirtyChange(true));
+    expect(request(SWIPE)).toBe(false);
+    expect(alert).toHaveBeenCalledTimes(1);
+    // Saved: the form closes the sheet itself.
+    await act(async () => form.props.onDone());
     expect(mockHideSheet).toHaveBeenCalledWith('reflection');
   });
 

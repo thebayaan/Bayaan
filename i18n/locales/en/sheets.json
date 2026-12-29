@@ -418,7 +418,13 @@
     "editAnyway": "Edit anyway",
     "commentStillChecking": "We're still checking whether your comment was posted. Reload the comments to see it, or try again in a few minutes.",
     "writeStillChecking": "We're still checking whether your reflection was posted. Try again in a few minutes.",
-    "reloadComments": "Reload comments"
+    "reloadComments": "Reload comments",
+    "editTitle": "Edit your reflection",
+    "editNotice": "Once you save, QuranReflect reviews your reflection again. Until then, it isn't shown in community reflections.",
+    "editCommentTitle": "Edit your comment",
+    "saveFailed": "Couldn't save your changes",
+    "saveUnconfirmed": "Couldn't confirm your changes were saved",
+    "saveMaybeDone": "They may already be saved. It's safe to save them again."
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",

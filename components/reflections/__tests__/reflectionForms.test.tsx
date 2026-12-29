@@ -7,7 +7,8 @@
  * review. Every write is sent once per press, with one Idempotency-Key per
  * text; a text whose outcome is unknown locks, so a retry cannot post twice,
  * and editing it asks first. While the session is still being restored,
- * the views wait.
+ * the views wait. An edit of the reader's own comment or reflection never
+ * locks: after a failure the text stays and Save works again.
  */
 import React from 'react';
 import {Alert, Text} from 'react-native';
@@ -17,7 +18,9 @@ const mockInteractions = {
   listComments: jest.fn(),
   addComment: jest.fn(),
   deleteComment: jest.fn(),
+  updateComment: jest.fn(),
   createReflection: jest.fn(),
+  updateReflection: jest.fn(),
   reportReflection: jest.fn(),
   reportComment: jest.fn(),
 };
@@ -57,6 +60,7 @@ jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
   qfReflectCommentCreated: jest.fn(),
   qfReflectCreated: jest.fn(),
+  qfReflectUpdated: jest.fn(),
 }));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
@@ -75,6 +79,7 @@ jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 import {
   ReflectActionError,
   writeMayHaveLanded,
+  type MyReflection,
 } from '@/services/reflections/reflectionInteractions';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore';
@@ -83,6 +88,7 @@ import {showToast} from '@/utils/toastUtils';
 import {
   qfReflectCommentCreated,
   qfReflectCreated,
+  qfReflectUpdated,
 } from '@/services/analytics/qf/qfReflectEvents';
 import {ReflectionComments} from '../ReflectionComments';
 import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
@@ -1106,6 +1112,167 @@ describe('ReflectionComments', () => {
   });
 });
 
+describe("editing one's own comment", () => {
+  const plain = {...comment('9', 'me', true), formatted: false};
+
+  function listed(...comments: ReturnType<typeof comment>[]) {
+    mockInteractions.listComments.mockResolvedValue({
+      comments,
+      page: 1,
+      pages: 1,
+      total: comments.length,
+    });
+  }
+
+  function editButtons(tree: TestRenderer.ReactTestRenderer) {
+    return tree.root.findAll(
+      node =>
+        node.props.accessibilityLabel === 'Edit' &&
+        typeof node.props.onPress === 'function',
+      {deep: false},
+    );
+  }
+
+  async function openEdit(onDirtyChange?: (dirty: boolean) => void) {
+    const tree = await render(
+      <ReflectionComments postId="10023" onDirtyChange={onDirtyChange} />,
+    );
+    await act(async () => editButtons(tree)[0].props.onPress());
+    return tree;
+  }
+
+  async function type(tree: TestRenderer.ReactTestRenderer, text: string) {
+    await act(async () => textInput(tree).props.onChangeText(text));
+  }
+
+  /** Presses Save without waiting for the answer. */
+  async function save(tree: TestRenderer.ReactTestRenderer) {
+    await act(async () => {
+      pressText(tree, 'Save');
+    });
+  }
+
+  it('is offered only for an own comment known to be plain text', async () => {
+    listed(
+      {...comment('1', 'friend'), formatted: false} as never,
+      {...comment('2', 'me', true), formatted: true} as never,
+      // A backend without edits does not say.
+      comment('3', 'me', true),
+    );
+    const tree = await render(<ReflectionComments postId="10023" />);
+    expect(editButtons(tree)).toHaveLength(0);
+    listed(plain);
+    const editable = await render(<ReflectionComments postId="10023" />);
+    expect(editButtons(editable)).toHaveLength(1);
+  });
+
+  it('starts from the comment as it is, saves the new text and shows it in place', async () => {
+    listed(plain, comment('1', 'friend'));
+    mockInteractions.updateComment.mockResolvedValue({
+      ...plain,
+      body: 'Edited comment',
+    });
+    const tree = await openEdit();
+    expect(textInput(tree).props.value).toBe('Comment by me');
+    // Unchanged, or empty: nothing to save.
+    await save(tree);
+    await type(tree, '   ');
+    await save(tree);
+    expect(mockInteractions.updateComment).not.toHaveBeenCalled();
+
+    await type(tree, ' Edited comment ');
+    await save(tree);
+    expect(mockInteractions.updateComment).toHaveBeenCalledWith(
+      '9',
+      'Edited comment',
+    );
+    const shown = texts(tree);
+    expect(shown).not.toContain('Comment by me');
+    expect(shown.indexOf('Edited comment')).toBeLessThan(
+      shown.indexOf('Comment by friend'),
+    );
+    expect(mockInteractions.listComments).toHaveBeenCalledTimes(1);
+  });
+
+  it('reloads the comments when the saved one could not be read', async () => {
+    listed(plain);
+    mockInteractions.updateComment.mockResolvedValue(null);
+    const tree = await openEdit();
+    await type(tree, 'Edited comment');
+    listed({...plain, body: 'Edited comment'});
+    await save(tree);
+    expect(mockInteractions.listComments).toHaveBeenCalledTimes(2);
+    expect(texts(tree)).toContain('Edited comment');
+  });
+
+  it('keeps the text after a lost answer, and saves again on a second press', async () => {
+    listed(plain);
+    mockInteractions.updateComment
+      .mockRejectedValueOnce(new ReflectActionError('unavailable', 503))
+      .mockResolvedValueOnce({...plain, body: 'Edited comment'});
+    const tree = await openEdit();
+    await type(tree, 'Edited comment');
+    await save(tree);
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your changes were saved",
+      "They may already be saved. It's safe to save them again.",
+      'error',
+    );
+    expect(textInput(tree).props.value).toBe('Edited comment');
+    expect(textInput(tree).props.editable).toBe(true);
+    await save(tree);
+    expect(mockInteractions.updateComment).toHaveBeenCalledTimes(2);
+    expect(texts(tree)).toContain('Edited comment');
+  });
+
+  it('says why QuranReflect refused, and keeps the text', async () => {
+    listed(plain);
+    const refused = new ReflectActionError('forbidden', 403);
+    mockInteractions.updateComment.mockRejectedValue(refused);
+    const tree = await openEdit();
+    await type(tree, 'Edited comment');
+    await save(tree);
+    expect(showReflectActionFailure).toHaveBeenCalledWith(
+      refused,
+      "Couldn't save your changes",
+    );
+    expect(textInput(tree).props.value).toBe('Edited comment');
+  });
+
+  it('asks before Cancel throws changes away', async () => {
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    const onDirtyChange = jest.fn();
+    listed(plain);
+    const tree = await openEdit(onDirtyChange);
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await type(tree, 'Edited comment');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await act(async () => pressText(tree, 'Cancel'));
+    expect(alert.mock.calls[0][0]).toBe('Discard your draft?');
+    expect(textInput(tree).props.value).toBe('Edited comment');
+    await act(async () => alert.mock.calls[0][2]?.[1].onPress?.());
+    expect(texts(tree)).toContain('Comment by me');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    alert.mockRestore();
+  });
+
+  it('closes for another account and drops the answer to its save', async () => {
+    listed(plain);
+    const answer = deferred<unknown>();
+    mockInteractions.updateComment.mockReturnValue(answer.promise);
+    const tree = await openEdit();
+    await type(tree, 'Edited comment');
+    await save(tree);
+    listed(comment('9', 'me'));
+    await act(async () => signIn('account-2'));
+    expect(texts(tree)).toContain('Comment by me');
+    await act(async () => answer.resolve({...plain, body: 'Edited comment'}));
+    expect(texts(tree)).not.toContain('Edited comment');
+  });
+});
+
 describe('ReflectionReportForm', () => {
   it('needs a reason, and a note of 6+ characters for something else', () => {
     expect(reportIsComplete(null, '')).toBe(false);
@@ -1586,5 +1753,172 @@ describe('WriteReflectionForm', () => {
     expect(
       tree.root.findAll(node => typeof node.props.onChangeText === 'function'),
     ).toEqual([]);
+  });
+});
+
+describe('WriteReflectionForm, editing', () => {
+  const reflection: MyReflection = {
+    id: '41234',
+    body: 'What I wrote before',
+    ranges: [{surah: 2, from: 255, to: 255}],
+    visibility: 'public',
+    status: 'published',
+    language: 'en',
+    likesCount: 2,
+    commentsCount: 0,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    updatedAt: '2026-12-01T00:00:00.000Z',
+  };
+  const saved: MyReflection = {
+    ...reflection,
+    body: 'What I write now',
+    status: 'under_review',
+  };
+
+  async function renderEdit() {
+    const onSaved = jest.fn();
+    const onDone = jest.fn();
+    const onDirtyChange = jest.fn();
+    const tree = await render(
+      <WriteReflectionForm
+        editing={reflection}
+        surface="reflections_mine"
+        onSaved={onSaved}
+        onDone={onDone}
+        onDirtyChange={onDirtyChange}
+      />,
+    );
+    const type = (text: string) =>
+      act(async () => textInput(tree).props.onChangeText(text));
+    /** Presses Save without waiting for the answer. */
+    const save = () =>
+      act(async () => {
+        pressText(tree, 'Save');
+      });
+    return {tree, onSaved, onDone, onDirtyChange, type, save};
+  }
+
+  it('starts from the reflection and says before Save that it is reviewed again', async () => {
+    const {tree, onDirtyChange} = await renderEdit();
+    expect(textInput(tree).props.value).toBe('What I wrote before');
+    expect(texts(tree)).toEqual(
+      expect.arrayContaining([
+        'Edit your reflection',
+        "Once you save, QuranReflect reviews your reflection again. Until then, it isn't shown in community reflections.",
+        'Save',
+      ]),
+    );
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('saves only a changed text of at least 6 characters', async () => {
+    const {onDirtyChange, type, save} = await renderEdit();
+    await save();
+    await type(' What I wrote before ');
+    await save();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await type('Short');
+    await save();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    expect(mockInteractions.updateReflection).not.toHaveBeenCalled();
+  });
+
+  it('hands over the saved reflection, sends the event and closes', async () => {
+    mockInteractions.updateReflection.mockResolvedValue(saved);
+    const {onSaved, onDone, type, save} = await renderEdit();
+    await type(' What I write now ');
+    await save();
+    expect(mockInteractions.updateReflection).toHaveBeenCalledWith(
+      '41234',
+      'What I write now',
+    );
+    expect(onSaved).toHaveBeenCalledWith(saved);
+    expect(qfReflectUpdated).toHaveBeenCalledWith(saved, 'reflections_mine');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockInteractions.createReflection).not.toHaveBeenCalled();
+  });
+
+  it('counts a save that could not be read back as saved', async () => {
+    mockInteractions.updateReflection.mockResolvedValue(null);
+    const {onSaved, onDone, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    expect(onSaved).toHaveBeenCalledWith(null);
+    expect(qfReflectUpdated).toHaveBeenCalledWith(
+      reflection,
+      'reflections_mine',
+    );
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('never locks: after a lost answer the text stays and Save works again', async () => {
+    mockInteractions.updateReflection
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce(saved);
+    const {tree, onDone, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your changes were saved",
+      "They may already be saved. It's safe to save them again.",
+      'error',
+    );
+    expect(textInput(tree).props.value).toBe('What I write now');
+    expect(textInput(tree).props.editable).toBe(true);
+    expect(texts(tree)).not.toContain('Send again');
+    expect(onDone).not.toHaveBeenCalled();
+    await save();
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the text and says why when QuranReflect refuses', async () => {
+    const gone = new ReflectActionError('not_found', 404);
+    mockInteractions.updateReflection.mockRejectedValue(gone);
+    const {tree, onSaved, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    expect(showReflectActionFailure).toHaveBeenCalledWith(
+      gone,
+      "Couldn't save your changes",
+    );
+    expect(textInput(tree).props.value).toBe('What I write now');
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('hands over a save that lands after it was left, without closing what is open now', async () => {
+    const answer = deferred<MyReflection>();
+    mockInteractions.updateReflection.mockReturnValue(answer.promise);
+    const {tree, onSaved, onDone, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    act(() => tree.unmount());
+    await act(async () => answer.resolve(saved));
+    expect(onSaved).toHaveBeenCalledWith(saved);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('shows no error for a save that failed after it was left', async () => {
+    const answer = deferred<MyReflection>();
+    mockInteractions.updateReflection.mockReturnValue(answer.promise);
+    const {tree, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    act(() => tree.unmount());
+    await act(async () => answer.reject(new ReflectActionError('timeout')));
+    expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('closes for another account and drops the answer to its save', async () => {
+    const answer = deferred<MyReflection>();
+    mockInteractions.updateReflection.mockReturnValue(answer.promise);
+    const {onSaved, onDone, type, save} = await renderEdit();
+    await type('What I write now');
+    await save();
+    await act(async () => signIn('account-2'));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    await act(async () => answer.resolve(saved));
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(qfReflectUpdated).not.toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalledTimes(1);
   });
 });
