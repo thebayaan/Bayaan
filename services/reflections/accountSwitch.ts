@@ -52,6 +52,11 @@ export function currentAccount(): string | null {
   return signedInAccount(useBayaanAuthStore.getState());
 }
 
+/** `currentAccount`, for a view that follows it. */
+export function useCurrentAccount(): string | null {
+  return useBayaanAuthStore(signedInAccount);
+}
+
 /** The account signed in now, or the last one while signed out. */
 export function lastSignedInAccount(): string | null {
   return accountSwitchStore.getState().account;

@@ -30,9 +30,9 @@ import {
 } from '@/services/reflections/reflectionInteractions';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
 import {
-  currentAccount,
   sameAccountSince,
   useAccountSwitch,
+  useCurrentAccount,
 } from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
@@ -86,15 +86,20 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   const [sending, setSending] = useState(false);
   // The send running: blocks a second press before `sending` renders.
   const inFlight = useRef<object | null>(null);
-  // The account that filled the form in; null when nobody was signed in.
+  const account = useCurrentAccount();
+  const empty = reason === null && note === '';
+  // Whose the filled-in form is: the account signed in while it had content,
+  // or null while nobody has been.
   const filledInBy = useRef<string | null>(null);
-  const markFilledIn = useCallback(() => {
-    filledInBy.current = currentAccount() ?? filledInBy.current;
-  }, []);
+  useEffect(() => {
+    if (empty) filledInBy.current = null;
+    else if (account !== null) filledInBy.current = account;
+  }, [account, empty]);
   useAccountSwitch(() => {
     inFlight.current = null;
     setSending(false);
-    // Filled in while signed out, to be sent once signed in: it stays.
+    // Filled in while signed out, to be sent once signed in: it stays, and
+    // is this account's from now on.
     if (filledInBy.current === null) return;
     filledInBy.current = null;
     setReason(null);
@@ -116,7 +121,6 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
     if (!reason || !complete || sending || inFlight.current) return;
     const request = {};
     inFlight.current = request;
-    markFilledIn();
     const sameAccount = sameAccountSince();
     setSending(true);
     try {
@@ -137,17 +141,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
         setSending(false);
       }
     }
-  }, [
-    commentId,
-    complete,
-    markFilledIn,
-    note,
-    onDone,
-    postId,
-    reason,
-    sending,
-    t,
-  ]);
+  }, [commentId, complete, note, onDone, postId, reason, sending, t]);
 
   return (
     <View style={styles.container}>
@@ -167,10 +161,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
               key={item}
               accessibilityRole="radio"
               accessibilityState={{checked: selected}}
-              onPress={() => {
-                markFilledIn();
-                setReason(item);
-              }}
+              onPress={() => setReason(item)}
               style={({pressed}) => [
                 styles.reason,
                 selected && styles.reasonSelected,
@@ -193,10 +184,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
       <TextInput
         style={styles.input}
         value={note}
-        onChangeText={text => {
-          markFilledIn();
-          setNote(text);
-        }}
+        onChangeText={setNote}
         placeholder={
           reason === 'other'
             ? t('reflectionActions.reportNoteRequired')

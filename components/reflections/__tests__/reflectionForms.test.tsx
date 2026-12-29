@@ -781,6 +781,36 @@ describe('ReflectionComments', () => {
     });
   });
 
+  it('gives a text posted again on purpose a new key, although its first send fails late', async () => {
+    const first = deferred<unknown>();
+    mockInteractions.addComment
+      .mockReset()
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue(comment('20', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      pressText(tree, 'Send');
+    });
+    await act(async () => signIn('account-2'));
+    await act(async () => signIn('account-1'));
+    async function sendSalam() {
+      await act(async () => {
+        textInput(tree).props.onChangeText('Salam');
+      });
+      await act(async () => {
+        await pressText(tree, 'Send');
+      });
+    }
+    await sendSalam();
+    await act(async () => first.reject(new ReflectActionError('timeout')));
+    await sendSalam();
+    expect(mockInteractions.addComment.mock.calls.map(c => c[2])).toEqual([
+      'key-1',
+      'key-1',
+      'key-2',
+    ]);
+  });
+
   describe('when the answer to a delete is lost', () => {
     async function deleteOwnComment() {
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
@@ -1108,18 +1138,9 @@ describe('ReflectionReportForm', () => {
     });
     await act(async () => signIn('account-2'));
     expect(textInput(tree).props.value).toBe('Not about this verse');
-    // Once an account sent it, it is that account's.
-    mockInteractions.reportReflection
-      .mockReset()
-      .mockRejectedValueOnce(new ReflectActionError('timeout'));
-    await act(async () => {
-      await pressText(tree, 'Send report');
-    });
-    expect(mockInteractions.reportReflection).toHaveBeenCalledWith(
-      '10023',
-      'other',
-      'Not about this verse',
-    );
+    // From then on it is that account's, even untouched: the next account
+    // does not get it.
+    await act(async () => setStatus('signed_out'));
     await act(async () => signIn('account-1'));
     expect(textInput(tree).props.value).toBe('');
   });

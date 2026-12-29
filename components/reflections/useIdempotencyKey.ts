@@ -21,6 +21,12 @@ import {newIdempotencyKey} from '@/services/reflections/reflectionInteractions';
 /** Keys of texts whose outcome is unknown, by account, scope and text. */
 const heldKeys = new Map<string, string>();
 
+/**
+ * Keys whose text went through or was released: an earlier send of the same
+ * key that fails late must not bring them back.
+ */
+const settledKeys = new Set<string>();
+
 function heldId(scope: string, text: string): string {
   return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
 }
@@ -28,6 +34,7 @@ function heldId(scope: string, text: string): string {
 /** Forgets every held key (tests). */
 export function forgetHeldIdempotencyKeys(): void {
   heldKeys.clear();
+  settledKeys.clear();
 }
 
 export function useIdempotencyKey(scope: string): {
@@ -38,7 +45,8 @@ export function useIdempotencyKey(scope: string): {
   /**
    * `hold` for the text last given a key, for when its answer comes: it
    * still holds that text's key after the form closed, another account
-   * signed in or another text got a key.
+   * signed in or another text got a key, unless that key was settled
+   * since (`posted`, `release`).
    */
   holdLater: () => () => void;
   /** The last text went through: the next one gets a new key. */
@@ -66,11 +74,14 @@ export function useIdempotencyKey(scope: string): {
   const holdLater = useCallback(() => {
     const sent = current.current;
     return () => {
-      if (sent) heldKeys.set(sent.id, sent.key);
+      if (sent && !settledKeys.has(sent.key)) heldKeys.set(sent.id, sent.key);
     };
   }, []);
   const posted = useCallback(() => {
-    if (current.current) heldKeys.delete(current.current.id);
+    if (current.current) {
+      heldKeys.delete(current.current.id);
+      settledKeys.add(current.current.key);
+    }
     current.current = null;
   }, []);
   return useMemo(
