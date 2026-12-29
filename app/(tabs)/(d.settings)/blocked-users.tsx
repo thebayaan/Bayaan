@@ -50,7 +50,9 @@ export default function BlockedUsersScreen() {
           <View style={styles.card}>
             {sorted.map((author, index) => (
               <React.Fragment
-                key={`${author.id ?? ''}|${author.handle}|${author.blockedAt}`}>
+                key={`${author.key ?? ''}|${author.handle}|${
+                  author.blockedAt
+                }`}>
                 {index > 0 && <View style={styles.divider} />}
                 <View style={styles.row}>
                   <View style={styles.rowContent}>

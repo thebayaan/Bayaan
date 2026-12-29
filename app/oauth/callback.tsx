@@ -7,6 +7,7 @@ import {
   BayaanAuthError,
   bayaanAuthService,
 } from '@/services/auth/bayaanAuthService';
+import {inAppSignInPending} from '@/services/auth/authReturnTarget'; // @ai
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 const CALLBACK_URL_WAIT_MS = 2_000;
@@ -58,10 +59,22 @@ export default function OAuthCallbackScreen() {
 
     callbackHandled.current = true;
 
+    // @ai-start
+    // A sign-in started from a screen (a QuranReflect action) owns the
+    // attempt this route shares, and returns to that screen; Settings and
+    // cold starts land in Settings.
+    const inApp = inAppSignInPending();
+    const finish = () => {
+      if (inApp && router.canGoBack()) router.back();
+      else router.replace('/(tabs)/(d.settings)');
+    };
+    // @ai-end
+
     bayaanAuthService
       .handleCallbackUrl(currentUrl, () => {
         const current = useBayaanAuthStore.getState();
         if (
+          !inApp && // @ai: the in-app sign-in already owns this attempt
           attempt === current.authAttempt &&
           current.status !== 'signing_in'
         ) {
@@ -74,7 +87,7 @@ export default function OAuthCallbackScreen() {
         useBayaanAuthStore
           .getState()
           .setAuthenticated(session.profile, attempt);
-        router.replace('/(tabs)/(d.settings)');
+        finish(); // @ai
       })
       .catch(error => {
         if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
@@ -82,7 +95,7 @@ export default function OAuthCallbackScreen() {
           error instanceof BayaanAuthError ? error.code : 'auth_failed',
           attempt,
         );
-        router.replace('/(tabs)/(d.settings)');
+        finish(); // @ai
       });
   }, [currentUrl, router]);
 

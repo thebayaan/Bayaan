@@ -1,7 +1,7 @@
 // @ai-generated
 /**
  * Blocking a QuranReflect author on this device: who counts as blocked
- * (the same user id, or the same username in any case), merging repeated
+ * (the same author key, or the same username in any case), merging repeated
  * blocks, and unblocking.
  */
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -19,24 +19,36 @@ beforeEach(() => {
 });
 
 describe('reflectionBlocksStore', () => {
-  it('matches a blocked username in any case, and the same user id', () => {
+  it('matches a blocked username in any case, and the same author key', () => {
     useReflectionBlocksStore
       .getState()
-      .block({id: 'u1', handle: 'SomeUser', name: 'Some User'});
+      .block({key: 'k1', handle: 'SomeUser', name: 'Some User'});
     const {blocked} = useReflectionBlocksStore.getState();
     expect(isAuthorBlocked(blocked, {handle: 'someuser'})).toBe(true);
-    expect(isAuthorBlocked(blocked, {id: 'u1', handle: 'renamed'})).toBe(true);
+    expect(isAuthorBlocked(blocked, {key: 'k1', handle: 'renamed'})).toBe(true);
     expect(isAuthorBlocked(blocked, {handle: 'other'})).toBe(false);
-    expect(isAuthorBlocked(blocked, {id: 'u2', handle: ''})).toBe(false);
+    expect(isAuthorBlocked(blocked, {key: 'k2', handle: ''})).toBe(false);
   });
 
-  it('merges a second block of the same author and learns the id', () => {
+  it('matches by author key first: another key under the same username is someone else', () => {
+    useReflectionBlocksStore
+      .getState()
+      .block({key: 'k1', handle: 'SomeUser', name: 'Some User'});
+    const {blocked} = useReflectionBlocksStore.getState();
+    expect(isAuthorBlocked(blocked, {key: 'k2', handle: 'someuser'})).toBe(
+      false,
+    );
+    // An older answer without keys still matches by username.
+    expect(isAuthorBlocked(blocked, {handle: 'SOMEUSER'})).toBe(true);
+  });
+
+  it('merges a second block of the same author and learns the key', () => {
     const {block} = useReflectionBlocksStore.getState();
     block({handle: 'someuser', name: 'Some User'});
-    block({id: 'u1', handle: 'SomeUser', name: 'Some User'});
+    block({key: 'k1', handle: 'SomeUser', name: 'Some User'});
     const {blocked} = useReflectionBlocksStore.getState();
     expect(blocked).toHaveLength(1);
-    expect(blocked[0]).toMatchObject({id: 'u1', handle: 'someuser'});
+    expect(blocked[0]).toMatchObject({key: 'k1', handle: 'someuser'});
   });
 
   it('never blocks an author it could not recognize again', () => {

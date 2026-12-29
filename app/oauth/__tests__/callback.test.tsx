@@ -1,6 +1,8 @@
 const mockHandleCallbackUrl = jest.fn();
 const mockRestore = jest.fn();
 const mockReplace = jest.fn();
+const mockBack = jest.fn();
+const mockCanGoBack = jest.fn(() => true);
 const mockUseLocalSearchParams = jest.fn();
 const mockUseLinkingURL = jest.fn();
 
@@ -10,7 +12,11 @@ jest.mock('expo-linking', () => ({
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockUseLocalSearchParams(),
-  useRouter: () => ({replace: mockReplace}),
+  useRouter: () => ({
+    replace: mockReplace,
+    back: mockBack,
+    canGoBack: mockCanGoBack,
+  }),
 }));
 
 jest.mock('@/services/auth/bayaanAuthService', () => ({
@@ -33,6 +39,7 @@ import React from 'react';
 import renderer, {act} from 'react-test-renderer';
 import OAuthCallbackScreen from '../callback';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
+import {beginInAppSignIn} from '@/services/auth/authReturnTarget';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 beforeEach(() => {
@@ -42,6 +49,9 @@ beforeEach(() => {
     profile: {accountId: 'account-1'},
   });
   mockReplace.mockReset();
+  mockBack.mockReset();
+  mockCanGoBack.mockReset();
+  mockCanGoBack.mockReturnValue(true);
   mockUseLocalSearchParams.mockReset();
   mockUseLinkingURL.mockReset();
   mockUseLinkingURL.mockReturnValue(null);
@@ -316,3 +326,73 @@ describe('OAuth callback route', () => {
     }
   });
 });
+
+// @ai-start
+describe('OAuth callback route after an in-app sign-in', () => {
+  let ended: (() => void) | null = null;
+  afterEach(() => {
+    ended?.();
+    ended = null;
+  });
+
+  it('goes back to the screen the sign-in started on', async () => {
+    const attempt = useBayaanAuthStore.getState().setSigningIn();
+    ended = beginInAppSignIn();
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      authAttempt: attempt,
+    });
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('lands in Settings when there is nothing to go back to', async () => {
+    useBayaanAuthStore.getState().setSigningIn();
+    ended = beginInAppSignIn();
+    mockCanGoBack.mockReturnValue(false);
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+
+  it('shares a signed-in renewal attempt instead of taking it over', async () => {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
+    // The renewal owns an attempt without leaving the signed-in state.
+    const attempt = useBayaanAuthStore.getState().invalidateAttempt();
+    ended = beginInAppSignIn();
+    const seen: string[] = [];
+    mockHandleCallbackUrl.mockImplementationOnce(
+      async (_url: string, onAccepted: () => void) => {
+        onAccepted();
+        seen.push(useBayaanAuthStore.getState().status);
+        return {profile: {accountId: 'account-1'}};
+      },
+    );
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(seen).toEqual(['authenticated']);
+    // The in-app sign-in's own success, with its attempt, still applies.
+    expect(useBayaanAuthStore.getState().authAttempt).toBe(attempt);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('still lands in Settings for a sign-in started there', async () => {
+    useBayaanAuthStore.getState().setSigningIn();
+    mockUseLinkingURL.mockReturnValue('settings-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+});
+// @ai-end

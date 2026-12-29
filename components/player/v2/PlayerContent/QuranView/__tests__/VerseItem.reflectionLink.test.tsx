@@ -20,9 +20,17 @@ jest.mock('../WBWVerseView', () => ({
 // The slot stands in for the reflection cards of a row: one card per key in
 // `mockLink.cards` (a merged rewayah row holds several), each handing the row
 // its link once shown.
-const mockLink: {cards: string[]; open: jest.Mock} = {
+const mockLink: {
+  cards: string[];
+  open: jest.Mock;
+  /** @ai: the cards also offer their like button */
+  withLike: boolean;
+  like: jest.Mock;
+} = {
   cards: [],
   open: jest.fn(),
+  withLike: false,
+  like: jest.fn(),
 };
 jest.mock('@/components/mushaf/AyahCommunityReflections', () => {
   const ReactActual = jest.requireActual('react');
@@ -38,6 +46,19 @@ jest.mock('@/components/mushaf/AyahCommunityReflections', () => {
           label: "Open A Siddiqui's reflection on QuranReflect",
           open: () => mockLink.open(verseKey),
         }),
+      [register, verseKey],
+    );
+    // @ai: the card's action bar registers its buttons the same way
+    ReactActual.useEffect(
+      () =>
+        mockLink.withLike
+          ? register({
+              verseKey,
+              kind: 'like',
+              label: 'Like',
+              open: () => mockLink.like(verseKey),
+            })
+          : undefined,
       [register, verseKey],
     );
     return null;
@@ -165,6 +186,8 @@ beforeEach(() => {
     showCommunityReflections: true,
   } as never);
   mockLink.open.mockClear();
+  mockLink.like.mockClear();
+  mockLink.withLike = false;
   onVersePress.mockClear();
 });
 
@@ -222,6 +245,27 @@ it('offers one action per card in a merged row, each opening its own link', () =
     },
   ]);
 });
+
+// @ai-start
+it("offers a card's buttons next to its link, named without the ayah for one card", () => {
+  mockLink.cards = ['2:255'];
+  mockLink.withLike = true;
+  const verseRow = row();
+  expect(verseRow.props.accessibilityActions).toEqual(
+    expect.arrayContaining([
+      {
+        name: 'openReflection:2:255',
+        label: "Open A Siddiqui's reflection on QuranReflect",
+      },
+      {name: 'likeReflection:2:255', label: 'Like'},
+    ]),
+  );
+  expect(verseRow.props.accessibilityActions).toHaveLength(2);
+  action(verseRow, 'likeReflection:2:255');
+  expect(mockLink.like).toHaveBeenCalledWith('2:255');
+  expect(mockLink.open).not.toHaveBeenCalled();
+});
+// @ai-end
 
 it('offers no action while no reflection is shown', () => {
   mockLink.cards = [];

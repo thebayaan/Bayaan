@@ -6,11 +6,23 @@
  * reflections stays in `quranReflectProvider.ts`.
  *
  * Every call needs a Bayaan session. Without one, or when the backend
- * refuses it (401), it fails with `signed_out`; a session granted before
- * Bayaan asked for the `post` and `comment` scopes fails with
- * `scope_required`. Both mean "show the sign-in prompt" (reflectSignIn.ts).
+ * says the Bayaan session itself is invalid (401 QF_REFLECT_SESSION_INVALID),
+ * it fails with `signed_out`; a session granted before Bayaan asked for the
+ * `post` and `comment` scopes fails with `scope_required`. Both mean "show
+ * the sign-in prompt" (reflectSignIn.ts). Any other 401 (Quran Foundation
+ * refused the reader's token upstream) is a failed action, not a sign-out.
+ * Only an action the reader took forgets the session on the device; a
+ * passive lookup (liked state) never does.
+ *
+ * Posting a reflection or a comment sends an Idempotency-Key. The caller
+ * keeps one key per text: a retry of the same text with the same key gets
+ * the first attempt's result back, so it can never post twice, and 409
+ * QF_REFLECT_IN_PROGRESS (`in_progress`) means that attempt is still being
+ * saved.
  */
+import * as Crypto from 'expo-crypto';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
+import branding from '@/config/branding';
 import {bayaanAuthService} from '@/services/auth/bayaanAuthService';
 import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {
@@ -21,7 +33,14 @@ import {
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {BayaanOpaqueSession} from '@/types/bayaan-auth';
 
-const REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * Longer than the backend's worst case, so a timeout here means the answer
+ * was lost, not that the backend was still working. The backend gives every
+ * upstream call 8 s: a token refresh, then up to two calls (a like reads,
+ * then toggles), and on a 401 a forced refresh and the same calls again:
+ * 8 + 16 + 8 + 16 = 48 s.
+ */
+export const REQUEST_TIMEOUT_MS = 55_000;
 /** A page of 20 comments of at most 8,000 characters. */
 const MAX_RESPONSE_BYTES = 512 * 1024;
 /** QuranReflect's bounds, which the backend checks too. */
@@ -33,6 +52,11 @@ export const MAX_REPORT_NOTE_LENGTH = 10_000;
 /** The backend asks QuranReflect for at most this many liked states at once. */
 export const MAX_LIKED_IDS = 10;
 export const COMMENTS_PAGE_SIZE = 20;
+/**
+ * Where the backend tells the signed-in reader's own author key. One small
+ * getter (getOwnAuthorKey) reads it, so it can move to another route.
+ */
+const OWN_AUTHOR_PATH = '/me';
 
 export type ReflectActionErrorCode =
   /** No session, or the backend refused it: sign in. */
@@ -49,8 +73,15 @@ export type ReflectActionErrorCode =
   | 'unconfigured'
   /** The backend or QuranReflect failed, or the answer was malformed. */
   | 'unavailable'
-  /** The request did not complete (offline or timeout). */
-  | 'network';
+  /** The request did not complete (offline). */
+  | 'network'
+  /**
+   * No answer in time. A write may still have been saved: only the same
+   * Idempotency-Key may send it again.
+   */
+  | 'timeout'
+  /** The first attempt with this Idempotency-Key is still being saved. */
+  | 'in_progress';
 
 export class ReflectActionError extends Error {
   constructor(
@@ -76,7 +107,13 @@ export interface ReflectionComment {
   /** ISO-8601. */
   createdAt: string;
   likesCount: number;
-  author: {id: string; name: string; handle: string; verified: boolean};
+  author: {
+    /** Opaque and stable per author: what a block matches first. */
+    key?: string;
+    name: string;
+    handle: string;
+    verified: boolean;
+  };
   /** Written by the signed-in reader, who may delete it. */
   isOwn: boolean;
 }
@@ -84,34 +121,57 @@ export interface ReflectionComment {
 export interface CommentsPage {
   comments: ReflectionComment[];
   page: number;
+  /** 0 when the post has no comments, or is gone: nothing more to load. */
   pages: number;
   total: number;
 }
 
 export interface ReflectionInteractions {
-  /** Liked state of up to MAX_LIKED_IDS posts. */
+  /**
+   * Liked state of up to MAX_LIKED_IDS posts. A post whose lookup failed
+   * upstream is left out: unknown, not "not liked".
+   */
   getLiked(postIds: string[]): Promise<Record<string, boolean>>;
   /** Sets the like; resolves with the state QuranReflect now has. */
   setLiked(postId: string, liked: boolean): Promise<boolean>;
   listComments(postId: string, page?: number): Promise<CommentsPage>;
   /** The new comment, or null when it was saved but must be reloaded. */
-  addComment(postId: string, body: string): Promise<ReflectionComment | null>;
+  addComment(
+    postId: string,
+    body: string,
+    idempotencyKey: string,
+  ): Promise<ReflectionComment | null>;
+  /** Rejects unless QuranReflect says the comment was removed. */
   deleteComment(commentId: string): Promise<void>;
-  /** A new public reflection on one ayah; QuranReflect reviews it first. */
-  createReflection(verseKey: string, body: string): Promise<{id: string}>;
+  /**
+   * A new public reflection on one ayah; QuranReflect reviews it first.
+   * The id is null when QuranReflect saved it without saying which.
+   */
+  createReflection(
+    verseKey: string,
+    body: string,
+    idempotencyKey: string,
+  ): Promise<{id: string | null}>;
   reportReflection(
     postId: string,
     reason: ReportReason,
     note?: string,
   ): Promise<void>;
+  /**
+   * The signed-in reader's own author key (as on `author.key`), or null
+   * when the backend has none for them. A passive lookup.
+   */
+  getOwnAuthorKey(): Promise<string | null>;
 }
 
 export interface ReflectionInteractionsOptions {
   fetchImpl?: BoundedFetch;
   resolveBase?: () => string | null;
   getSession?: () => Promise<BayaanOpaqueSession | null>;
-  /** A 401 for this session: forget it on the device. */
+  /** The backend says this session is invalid: forget it on the device. */
   onSessionRefused?: (session: BayaanOpaqueSession) => Promise<void> | void;
+  /** Default REQUEST_TIMEOUT_MS. */
+  timeoutMs?: number;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -136,10 +196,21 @@ function forgetSession(session: BayaanOpaqueSession): Promise<void> {
   );
 }
 
+/** The backend's 401 for a Bayaan session it no longer accepts. */
+const SESSION_INVALID = 'QF_REFLECT_SESSION_INVALID';
+
 function failureFor(status: number, body: unknown): ReflectActionError {
   const code =
     isRecord(body) && isRecord(body.error) ? body.error.code : undefined;
-  if (status === 401) return new ReflectActionError('signed_out', status);
+  if (status === 401) {
+    // Only the Bayaan session itself being invalid means "sign in". Quran
+    // Foundation refusing the reader's token (QF_REFLECT_UNAUTHORIZED) is a
+    // failed action: signing the reader out would not be the cause's fix.
+    return new ReflectActionError(
+      code === SESSION_INVALID ? 'signed_out' : 'unavailable',
+      status,
+    );
+  }
   if (status === 403) {
     return new ReflectActionError(
       code === 'QF_REFLECT_SCOPE_REQUIRED' ? 'scope_required' : 'forbidden',
@@ -148,7 +219,17 @@ function failureFor(status: number, body: unknown): ReflectActionError {
   }
   if (status === 404) return new ReflectActionError('not_found', status);
   if (status === 429) return new ReflectActionError('rate_limited', status);
-  if (status === 400 || status === 409 || status === 413) {
+  if (status === 409 && code === 'QF_REFLECT_IN_PROGRESS') {
+    return new ReflectActionError('in_progress', status);
+  }
+  // E.g. a report QuranReflect refused.
+  if (
+    code === 'QF_REFLECT_REJECTED' ||
+    status === 400 ||
+    status === 409 ||
+    status === 413 ||
+    status === 422
+  ) {
     return new ReflectActionError('rejected', status);
   }
   return new ReflectActionError('unavailable', status);
@@ -163,7 +244,7 @@ function isComment(value: unknown): value is ReflectionComment {
     typeof value.createdAt === 'string' &&
     typeof value.likesCount === 'number' &&
     typeof value.isOwn === 'boolean' &&
-    typeof value.author.id === 'string' &&
+    (value.author.key === undefined || typeof value.author.key === 'string') &&
     typeof value.author.name === 'string' &&
     typeof value.author.handle === 'string' &&
     typeof value.author.verified === 'boolean'
@@ -177,11 +258,17 @@ export function createReflectionInteractions(
   const resolveBase = options.resolveBase ?? defaultBase;
   const getSession = options.getSession ?? getBayaanSession;
   const onSessionRefused = options.onSessionRefused ?? forgetSession;
+  const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
 
   async function call(
     method: 'GET' | 'PUT' | 'POST' | 'DELETE',
     path: string,
     body?: unknown,
+    options: {
+      /** A lookup the reader did not ask for: it never forgets the session. */
+      passive?: boolean;
+      idempotencyKey?: string;
+    } = {},
   ): Promise<Record<string, unknown>> {
     const base = resolveBase();
     if (!base) throw new ReflectActionError('unconfigured');
@@ -192,6 +279,9 @@ export function createReflectionInteractions(
       Accept: 'application/json',
     };
     if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (options.idempotencyKey) {
+      headers['Idempotency-Key'] = options.idempotencyKey;
+    }
     let result: {response: Response; body: unknown};
     try {
       result = await boundedJsonRequest(
@@ -203,24 +293,29 @@ export function createReflectionInteractions(
           ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
         },
         {
-          timeoutMs: REQUEST_TIMEOUT_MS,
+          timeoutMs,
           maxResponseBytes: MAX_RESPONSE_BYTES,
-          // A 403 says whether a scope is missing.
-          readErrorBodyStatus: 403,
+          // Their codes tell an invalid session, a missing scope, a write
+          // still in progress and a refused request apart.
+          readErrorBodyStatus: [400, 401, 403, 409, 422],
         },
       );
     } catch (cause) {
       throw new ReflectActionError(
-        cause instanceof BoundedHttpError &&
-        (cause.code === 'invalid_json' || cause.code === 'response_too_large')
-          ? 'unavailable'
+        cause instanceof BoundedHttpError
+          ? cause.code === 'timeout'
+            ? 'timeout'
+            : cause.code === 'invalid_json' ||
+              cause.code === 'response_too_large'
+            ? 'unavailable'
+            : 'network'
           : 'network',
       );
     }
     const {response} = result;
     if (!response.ok) {
       const error = failureFor(response.status, result.body);
-      if (error.code === 'signed_out') {
+      if (error.code === 'signed_out' && !options.passive) {
         await Promise.resolve(onSessionRefused(session)).catch(() => undefined);
       }
       throw error;
@@ -239,11 +334,14 @@ export function createReflectionInteractions(
       const body = await call(
         'GET',
         `/posts/liked?ids=${postIds.map(encodeURIComponent).join(',')}`,
+        undefined,
+        {passive: true},
       );
       if (!isRecord(body.liked)) malformed();
       const liked: Record<string, boolean> = {};
       for (const id of postIds) {
         const value = (body.liked as Record<string, unknown>)[id];
+        // null: the lookup failed upstream, so it stays unknown.
         if (typeof value === 'boolean') liked[id] = value;
       }
       return liked;
@@ -267,29 +365,49 @@ export function createReflectionInteractions(
         )}/comments?page=${page}&limit=${COMMENTS_PAGE_SIZE}`,
       );
       if (!Array.isArray(body.comments)) malformed();
+      const count = (value: unknown, fallback: number) =>
+        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+          ? value
+          : fallback;
       return {
         comments: (body.comments as unknown[]).filter(isComment),
-        page: typeof body.page === 'number' ? body.page : page,
-        pages: typeof body.pages === 'number' ? body.pages : 1,
-        total: typeof body.total === 'number' ? body.total : 0,
+        page: Math.max(1, count(body.page, page)),
+        // 0 (no comments, or a deleted post) means no page to load.
+        pages: count(body.pages, 1),
+        total: count(body.total, 0),
       };
     },
 
-    async addComment(postId, text) {
-      const body = await call('POST', '/comments', {postId, body: text});
+    async addComment(postId, text, idempotencyKey) {
+      const body = await call(
+        'POST',
+        '/comments',
+        {postId, body: text},
+        {idempotencyKey},
+      );
       if (body.comment === null) return null;
       return isComment(body.comment) ? body.comment : null;
     },
 
     async deleteComment(commentId) {
-      await call('DELETE', `/comments/${encodeURIComponent(commentId)}`);
+      const body = await call(
+        'DELETE',
+        `/comments/${encodeURIComponent(commentId)}`,
+      );
+      // `removed: false`: QuranReflect kept the comment.
+      if (body.removed !== true) throw new ReflectActionError('unavailable');
     },
 
-    async createReflection(verseKey, text) {
-      const body = await call('POST', '/posts', {verseKey, body: text});
-      const post = isRecord(body.post) ? body.post : null;
-      if (!post || typeof post.id !== 'string') malformed();
-      return {id: (post as {id: string}).id};
+    async createReflection(verseKey, text, idempotencyKey) {
+      const body = await call(
+        'POST',
+        '/posts',
+        {verseKey, body: text},
+        {idempotencyKey},
+      );
+      // A 2xx is a saved reflection, even when QuranReflect gave no id.
+      const id = isRecord(body.post) ? body.post.id : null;
+      return {id: typeof id === 'string' ? id : null};
     },
 
     async reportReflection(postId, reason, note) {
@@ -299,12 +417,33 @@ export function createReflectionInteractions(
         ...(trimmed ? {comment: trimmed} : {}),
       });
     },
+
+    async getOwnAuthorKey() {
+      const body = await call('GET', OWN_AUTHOR_PATH, undefined, {
+        passive: true,
+      });
+      return typeof body.key === 'string' && body.key !== '' ? body.key : null;
+    },
   };
 }
 
-/** Whether the app can offer likes, comments and writing at all. */
+/**
+ * Whether the app can offer likes, comments and writing at all: Quran ID
+ * sync and a backend, and reflections from Bayaan's QuranReflect provider.
+ * A fork's provider serves posts from elsewhere, whose ids QuranReflect
+ * does not know, so it gets none of these actions.
+ */
 export function reflectionInteractionsAvailable(): boolean {
-  return bayaanAuthConfig.qfSyncEnabled && defaultBase() !== null;
+  return (
+    bayaanAuthConfig.qfSyncEnabled &&
+    defaultBase() !== null &&
+    branding.communityReflectionsProvider?.quranReflectActions === true
+  );
 }
 
 export const reflectionInteractions = createReflectionInteractions();
+
+/** A new Idempotency-Key, for one text the reader posts. */
+export function newIdempotencyKey(): string {
+  return Crypto.randomUUID();
+}

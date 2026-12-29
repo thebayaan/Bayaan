@@ -3,19 +3,34 @@
  * The signed-in reader's likes on QuranReflect posts, shared by the inline
  * card and the popup so both show the same heart.
  *
- * - Liked state is asked in batches: every card that asks within
- *   BATCH_WINDOW_MS goes out as one request of up to MAX_LIKED_IDS posts.
+ * - Liked state is asked in requests of up to MAX_LIKED_IDS posts. Cards
+ *   ask passively: batched over BATCH_WINDOW_MS, at most
+ *   PASSIVE_LOOKUPS_PER_MINUTE requests a minute, and none for a minute
+ *   after a 429. The backend allows 60 requests a minute per session, so
+ *   passive lookups can never use up what a tap needs. A tap asks at once
+ *   and takes waiting passive posts along in the same request; a tap that
+ *   joined a passive request that failed is asked again on its own. A post
+ *   whose state the backend could not look up stays unknown, and a tap on
+ *   it fails rather than guess.
  * - A tap changes the heart at once (optimistic) and is sent in the
- *   background. Taps on one post are sent one after another, and only the
- *   last wanted state is sent, so fast taps cost one request at most; a
- *   failure puts back what QuranReflect last confirmed.
+ *   background, one request per post at a time. Only the newest tap is
+ *   sent next, and QuranReflect's answer to it is final: a request is
+ *   repeated only for a newer tap, never because the answer differed. A
+ *   failure puts back what QuranReflect last confirmed; after a timeout the
+ *   liked state is read again first, since the like may have been saved.
  * - The shown count is the feed's count, corrected by the reader's own
- *   change: the feed already counted a like that existed when it was read.
+ *   change while the feed count is the one that change was based on. A
+ *   refreshed feed has its own count, which already includes the change.
  *
- * State is kept for the session in memory only; signing out clears it.
+ * State is kept for the session in memory only. Another account (or
+ * signing out) starts over: entries, queued lookups and sends are dropped,
+ * and answers that arrive for the previous session are ignored.
  */
 import {create} from 'zustand';
-import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {
+  useBayaanAuthStore,
+  type BayaanAuthStatus,
+} from '@/store/bayaanAuthStore';
 import {
   MAX_LIKED_IDS,
   ReflectActionError,
@@ -24,12 +39,17 @@ import {
 } from './reflectionInteractions';
 
 const BATCH_WINDOW_MS = 120;
+const RATE_WINDOW_MS = 60_000;
+/** A third of the backend's 60 requests a minute per session. */
+export const PASSIVE_LOOKUPS_PER_MINUTE = 20;
 
-interface LikeEntry {
-  /** What QuranReflect said before this session changed anything. */
+export interface LikeEntry {
+  /** What QuranReflect had when `baseCount` was counted. */
   initial: boolean;
   /** What the heart shows. */
   liked: boolean;
+  /** The feed count the reader's change is based on; unset until a tap. */
+  baseCount?: number;
 }
 
 interface LikesState {
@@ -41,6 +61,8 @@ interface LikesState {
    * scopes are missing): cards stop asking until the session changes.
    */
   passiveStopped: boolean;
+  /** Counts resets: a card asks again once it changes. */
+  generation: number;
   reset: () => void;
 }
 
@@ -48,7 +70,14 @@ export const useReflectionLikesStore = create<LikesState>(set => ({
   entries: {},
   sending: {},
   passiveStopped: false,
-  reset: () => set({entries: {}, sending: {}, passiveStopped: false}),
+  generation: 0,
+  reset: () =>
+    set(state => ({
+      entries: {},
+      sending: {},
+      passiveStopped: false,
+      generation: state.generation + 1,
+    })),
 }));
 
 /** The count to show for a post the feed counted `feedCount` likes on. */
@@ -57,33 +86,115 @@ export function shownLikeCount(
   entry: LikeEntry | undefined,
 ): number {
   if (!entry) return feedCount;
+  // A newer feed than the change was based on has counted it already.
+  if (entry.baseCount !== undefined && entry.baseCount !== feedCount) {
+    return feedCount;
+  }
   return Math.max(0, feedCount + Number(entry.liked) - Number(entry.initial));
 }
 
 export interface ReflectionLikes {
-  /** Asks for a post's liked state unless it is known or asked already. */
+  /** Asks passively for a post's liked state unless it is known or asked. */
   request(postId: string): void;
-  /** Resolves with the post's liked state (asking for it if needed). */
+  /** Resolves with the post's liked state, asking for it at once if needed. */
   ensure(postId: string): Promise<boolean>;
-  /** Shows `liked` at once and sends it; rejects when it could not be saved. */
-  setLiked(postId: string, liked: boolean): Promise<void>;
+  /**
+   * Shows `liked` at once and sends it. Resolves true once QuranReflect
+   * saved a change to this tap's state; false when nothing changed, a newer
+   * tap or a new session replaced it, or QuranReflect kept another state.
+   * Rejects when it could not be saved (the heart is put back).
+   * `feedCount` is the like count the card shows from its feed.
+   */
+  setLiked(
+    postId: string,
+    liked: boolean,
+    feedCount?: number,
+  ): Promise<boolean>;
+}
+
+/** Callers of a session that ended. */
+class LikesResetError extends Error {}
+
+interface Caller {
+  resolve: (liked: boolean) => void;
+  reject: (cause: unknown) => void;
+}
+
+interface TapCaller {
+  tap: number;
+  resolve: (saved: boolean) => void;
+  reject: (cause: unknown) => void;
+}
+
+/** One post's sends, one at a time. */
+interface PostQueue {
+  /** What QuranReflect had when the queue started. */
+  start: boolean;
+  /** The newest tap's state. */
+  wanted: boolean;
+  /** What QuranReflect last confirmed. */
+  confirmed: boolean;
+  /** The newest tap. */
+  tap: number;
+  /** The tap whose state was sent last (0: none yet). */
+  sentTap: number;
+  callers: TapCaller[];
+  /** Its session ended: it must not touch the store again. */
+  dead: boolean;
+}
+
+function isTimeout(error: unknown): boolean {
+  return error instanceof ReflectActionError && error.code === 'timeout';
 }
 
 export function createReflectionLikes(
   api: Pick<ReflectionInteractions, 'getLiked' | 'setLiked'>,
-  options: {batchWindowMs?: number} = {},
+  options: {batchWindowMs?: number; now?: () => number} = {},
 ): ReflectionLikes {
   const windowMs = options.batchWindowMs ?? BATCH_WINDOW_MS;
+  const now = options.now ?? Date.now;
   const store = useReflectionLikesStore;
-  let queued: string[] = [];
+  let activeIds: string[] = [];
+  let passiveIds: string[] = [];
   let timer: ReturnType<typeof setTimeout> | null = null;
-  const waiting = new Map<
-    string,
-    Array<{resolve: (liked: boolean) => void; reject: (cause: unknown) => void}>
-  >();
-  /** The last state the reader wants, per post, while one is being sent. */
-  const wanted = new Map<string, boolean>();
-  const chains = new Map<string, Promise<void>>();
+  let timerAt = 0;
+  /** Posts asked for and not answered yet, with who waits for them. */
+  let waiting = new Map<string, Caller[]>();
+  const queues = new Map<string, PostQueue>();
+  /** When the passive lookups of the last minute were sent. */
+  let passiveSent: number[] = [];
+  let pausedUntil = 0;
+  let taps = 0;
+
+  // A reset drops everything of the session that ended.
+  store.subscribe((state, previous) => {
+    if (state.generation === previous.generation) return;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    activeIds = [];
+    passiveIds = [];
+    const callers = waiting;
+    waiting = new Map();
+    for (const list of callers.values()) {
+      for (const caller of list) caller.reject(new LikesResetError());
+    }
+    for (const queue of queues.values()) {
+      queue.dead = true;
+      for (const caller of queue.callers) caller.resolve(false);
+      queue.callers = [];
+    }
+    queues.clear();
+    passiveSent = [];
+    pausedUntil = 0;
+  });
+
+  function schedule(delayMs: number) {
+    const at = now() + delayMs;
+    if (timer && timerAt <= at) return;
+    if (timer) clearTimeout(timer);
+    timerAt = at;
+    timer = setTimeout(flush, delayMs);
+  }
 
   function settle(postId: string, result: boolean | {error: unknown}) {
     const callers = waiting.get(postId) ?? [];
@@ -94,13 +205,42 @@ export function createReflectionLikes(
     }
   }
 
+  function pause() {
+    pausedUntil = now() + RATE_WINDOW_MS;
+  }
+
   function flush() {
     timer = null;
-    const batch = queued.splice(0, MAX_LIKED_IDS);
-    if (queued.length > 0) timer = setTimeout(flush, 0);
-    if (batch.length === 0) return;
+    const generation = store.getState().generation;
+    const at = now();
+    passiveSent = passiveSent.filter(sent => at - sent < RATE_WINDOW_MS);
+    let batch: string[];
+    let passive = false;
+    if (activeIds.length > 0) {
+      batch = activeIds.splice(0, MAX_LIKED_IDS);
+      // Waiting passive posts ride along at no extra cost.
+      batch.push(...passiveIds.splice(0, MAX_LIKED_IDS - batch.length));
+    } else if (passiveIds.length > 0) {
+      const freeAt = Math.max(
+        pausedUntil,
+        passiveSent.length >= PASSIVE_LOOKUPS_PER_MINUTE
+          ? passiveSent[0] + RATE_WINDOW_MS
+          : 0,
+      );
+      if (freeAt > at) {
+        schedule(freeAt - at);
+        return;
+      }
+      batch = passiveIds.splice(0, MAX_LIKED_IDS);
+      passive = true;
+      passiveSent.push(at);
+    } else {
+      return;
+    }
+    if (activeIds.length > 0 || passiveIds.length > 0) schedule(0);
     api.getLiked(batch).then(
       liked => {
+        if (store.getState().generation !== generation) return;
         store.setState(state => {
           const entries = {...state.entries};
           for (const id of batch) {
@@ -112,23 +252,43 @@ export function createReflectionLikes(
         });
         for (const id of batch) {
           const entry = store.getState().entries[id];
-          settle(id, entry ? entry.liked : false);
+          // Left out: the lookup failed upstream. Unknown is not "not
+          // liked", so a tap waiting for it fails instead of guessing.
+          settle(
+            id,
+            entry
+              ? entry.liked
+              : {error: new ReflectActionError('unavailable')},
+          );
         }
       },
       error => {
-        if (error instanceof ReflectActionError && error.needsSignIn) {
-          store.setState({passiveStopped: true});
+        if (store.getState().generation !== generation) return;
+        if (error instanceof ReflectActionError) {
+          if (error.needsSignIn) store.setState({passiveStopped: true});
+          if (error.code === 'rate_limited') pause();
         }
-        for (const id of batch) settle(id, {error});
+        for (const id of batch) {
+          if (passive && (waiting.get(id)?.length ?? 0) > 0) {
+            // A tap joined this passive lookup: ask again for the tap.
+            activeIds.push(id);
+            continue;
+          }
+          settle(id, {error});
+        }
+        if (activeIds.length > 0) schedule(0);
       },
     );
   }
 
-  function enqueue(postId: string) {
-    if (queued.includes(postId) || waiting.has(postId)) return;
-    waiting.set(postId, waiting.get(postId) ?? []);
-    queued.push(postId);
-    timer ??= setTimeout(flush, windowMs);
+  function request(postId: string) {
+    const state = store.getState();
+    if (state.entries[postId] || state.passiveStopped || waiting.has(postId)) {
+      return;
+    }
+    waiting.set(postId, []);
+    passiveIds.push(postId);
+    schedule(windowMs);
   }
 
   function ensure(postId: string): Promise<boolean> {
@@ -138,27 +298,60 @@ export function createReflectionLikes(
       const callers = waiting.get(postId);
       if (callers) {
         callers.push({resolve, reject});
+        const queued = passiveIds.indexOf(postId);
+        if (queued >= 0) {
+          passiveIds.splice(queued, 1);
+          activeIds.push(postId);
+          schedule(0);
+        }
         return;
       }
       waiting.set(postId, [{resolve, reject}]);
-      queued.push(postId);
-      timer ??= setTimeout(flush, windowMs);
+      activeIds.push(postId);
+      schedule(0);
     });
   }
 
-  function request(postId: string) {
-    const state = store.getState();
-    if (state.entries[postId] || state.passiveStopped) return;
-    enqueue(postId);
-  }
-
-  function show(postId: string, liked: boolean, initial?: boolean) {
+  function show(postId: string, liked: boolean) {
     store.setState(state => {
       const current = state.entries[postId];
       return {
         entries: {
           ...state.entries,
-          [postId]: {initial: current?.initial ?? initial ?? liked, liked},
+          [postId]: current ? {...current, liked} : {initial: liked, liked},
+        },
+      };
+    });
+  }
+
+  /** A tap's heart, with the feed count its change is based on. */
+  function showTap(
+    postId: string,
+    liked: boolean,
+    shownBefore: boolean,
+    feedCount: number | undefined,
+  ) {
+    store.setState(state => {
+      const current = state.entries[postId] ?? {
+        initial: shownBefore,
+        liked: shownBefore,
+      };
+      let {initial, baseCount} = current;
+      if (feedCount !== undefined) {
+        // A newer feed counted the state the heart showed before this tap.
+        if (baseCount !== undefined && baseCount !== feedCount) {
+          initial = current.liked;
+        }
+        baseCount = feedCount;
+      }
+      return {
+        entries: {
+          ...state.entries,
+          [postId]: {
+            initial,
+            liked,
+            ...(baseCount !== undefined ? {baseCount} : {}),
+          },
         },
       };
     });
@@ -173,38 +366,105 @@ export function createReflectionLikes(
     });
   }
 
-  async function setLiked(postId: string, liked: boolean): Promise<void> {
-    // The count needs what QuranReflect had before the first change.
-    const before = await ensure(postId);
-    const confirmedBefore = store.getState().entries[postId]?.liked ?? before;
-    show(postId, liked, before);
-    wanted.set(postId, liked);
-    const previous = chains.get(postId);
-    if (previous) {
-      // The running send picks up the newest wanted state when it ends.
-      return previous;
-    }
-    let confirmed = confirmedBefore;
-    const run = (async () => {
-      setSending(postId, true);
+  async function drain(postId: string, queue: PostQueue): Promise<void> {
+    let failure: unknown = null;
+    setSending(postId, true);
+    // Send the newest tap until QuranReflect has answered it; repeat only
+    // for a tap newer than the one sent.
+    while (
+      !queue.dead &&
+      queue.wanted !== queue.confirmed &&
+      queue.sentTap !== queue.tap
+    ) {
+      const next = queue.wanted;
+      queue.sentTap = queue.tap;
       try {
-        while (wanted.has(postId) && wanted.get(postId) !== confirmed) {
-          const next = wanted.get(postId)!;
-          confirmed = await api.setLiked(postId, next);
-        }
-        wanted.delete(postId);
-        show(postId, confirmed);
+        const answer = await api.setLiked(postId, next);
+        if (queue.dead) return;
+        queue.confirmed = answer;
+        failure = null;
       } catch (error) {
-        wanted.delete(postId);
-        show(postId, confirmed);
-        throw error;
-      } finally {
-        setSending(postId, false);
-        chains.delete(postId);
+        if (queue.dead) return;
+        failure = error;
+        if (error instanceof ReflectActionError) {
+          if (error.code === 'rate_limited') pause();
+        }
+        if (isTimeout(error)) {
+          // It may have been saved: read it back instead of guessing.
+          const reread = await api.getLiked([postId]).catch(() => null);
+          if (queue.dead) return;
+          const value = reread?.[postId];
+          if (typeof value === 'boolean') queue.confirmed = value;
+        }
       }
-    })();
-    chains.set(postId, run);
-    return run;
+    }
+    if (queue.dead) return;
+    if (queues.get(postId) === queue) queues.delete(postId);
+    setSending(postId, false);
+    show(postId, queue.confirmed);
+    const saved =
+      queue.wanted === queue.confirmed && queue.confirmed !== queue.start;
+    for (const caller of queue.callers) {
+      if (caller.tap !== queue.tap) caller.resolve(false);
+      else if (queue.wanted === queue.confirmed) caller.resolve(saved);
+      else if (failure !== null) caller.reject(failure);
+      else caller.resolve(false); // QuranReflect kept another state.
+    }
+    queue.callers = [];
+  }
+
+  async function setLiked(
+    postId: string,
+    liked: boolean,
+    feedCount?: number,
+  ): Promise<boolean> {
+    const generation = store.getState().generation;
+    let before: boolean;
+    try {
+      // The count needs what QuranReflect had before the first change.
+      before = await ensure(postId);
+    } catch (error) {
+      if (error instanceof LikesResetError) return false;
+      throw error;
+    }
+    if (store.getState().generation !== generation) return false;
+    const shownBefore = store.getState().entries[postId]?.liked ?? before;
+    showTap(postId, liked, shownBefore, feedCount);
+    const tap = ++taps;
+    const running = queues.get(postId);
+    if (running) {
+      // The running send takes the newest tap when its request ends.
+      running.wanted = liked;
+      running.tap = tap;
+      return new Promise((resolve, reject) =>
+        running.callers.push({tap, resolve, reject}),
+      );
+    }
+    if (liked === shownBefore) return false;
+    const queue: PostQueue = {
+      start: shownBefore,
+      wanted: liked,
+      confirmed: shownBefore,
+      tap,
+      sentTap: 0,
+      callers: [],
+      dead: false,
+    };
+    // Registered before any request starts, so a tap arriving meanwhile
+    // joins it, and a queue that ended is never left behind.
+    queues.set(postId, queue);
+    const result = new Promise<boolean>((resolve, reject) =>
+      queue.callers.push({tap, resolve, reject}),
+    );
+    drain(postId, queue).catch(error => {
+      if (queue.dead) return;
+      if (queues.get(postId) === queue) queues.delete(postId);
+      setSending(postId, false);
+      show(postId, queue.confirmed);
+      for (const caller of queue.callers) caller.reject(error);
+      queue.callers = [];
+    });
+    return result;
   }
 
   return {request, ensure, setLiked};
@@ -212,10 +472,26 @@ export function createReflectionLikes(
 
 export const reflectionLikes = createReflectionLikes(reflectionInteractions);
 
-// A new session (another account, or the same one signed in again with
-// more scopes) starts over: no hearts from the previous one.
+/** The account whose session this is, or null when none is signed in. */
+function sessionAccount(state: {
+  status: BayaanAuthStatus;
+  profile: {accountId: string} | null;
+}): string | null {
+  return state.status === 'authenticated'
+    ? state.profile?.accountId ?? null
+    : null;
+}
+
+// Another account, or signing out, starts over. A new profile object for
+// the same account (a restore, a name change) keeps the hearts; a new
+// session of the same account resets through resetReflectionLikes().
 useBayaanAuthStore.subscribe((state, previous) => {
-  if (state.profile !== previous.profile || state.status !== previous.status) {
+  if (sessionAccount(state) !== sessionAccount(previous)) {
     useReflectionLikesStore.getState().reset();
   }
 });
+
+/** Starts over for a new session of the same account (e.g. new scopes). */
+export function resetReflectionLikes(): void {
+  useReflectionLikesStore.getState().reset();
+}

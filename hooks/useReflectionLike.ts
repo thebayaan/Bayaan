@@ -2,7 +2,8 @@
 /**
  * A reflection's heart: whether the signed-in reader likes it, the count to
  * show, and a toggle that updates at once and rolls back when QuranReflect
- * could not save it. Signed out, a tap asks the reader to sign in instead.
+ * could not save it. Signed out, a tap asks the reader to sign in instead;
+ * while the session is still being restored, the heart waits (`pending`).
  */
 import {useCallback, useEffect} from 'react';
 import {useTranslation} from 'react-i18next';
@@ -16,6 +17,7 @@ import {
   useReflectionLikesStore,
 } from '@/services/reflections/reflectionLikes';
 import {
+  isAuthPending,
   isSignedIn,
   promptReflectSignIn,
   showReflectActionFailure,
@@ -26,6 +28,8 @@ export interface ReflectionLike {
   count: number;
   /** Whether liking is offered at all (a backend and Quran ID sign-in). */
   available: boolean;
+  /** The session is still being restored: the actions wait for it. */
+  pending: boolean;
   toggle: () => void;
 }
 
@@ -36,38 +40,41 @@ export function useReflectionLike(
 ): ReflectionLike {
   const {t} = useTranslation('sheets');
   const available = reflectionInteractionsAvailable();
-  const signedIn = useBayaanAuthStore(
-    state => state.status === 'authenticated',
-  );
+  const status = useBayaanAuthStore(state => state.status);
+  const signedIn = status === 'authenticated';
+  const pending = status === 'initializing';
   const entry = useReflectionLikesStore(state => state.entries[reflection.id]);
-  const {id, type} = reflection;
+  // A reset (another account) drops the liked state: ask again.
+  const generation = useReflectionLikesStore(state => state.generation);
+  const {id, type, likesCount} = reflection;
 
   useEffect(() => {
     if (available && signedIn) reflectionLikes.request(id);
-  }, [available, signedIn, id]);
+  }, [available, signedIn, id, generation]);
 
   const toggle = useCallback(() => {
-    if (!available) return;
+    if (!available || isAuthPending()) return;
     if (!isSignedIn()) {
       promptReflectSignIn('signed_out').catch(() => undefined);
       return;
     }
     const current = useReflectionLikesStore.getState().entries[id]?.liked;
     const next = !(current ?? false);
-    reflectionLikes.setLiked(id, next).then(
-      // Sent once QuranReflect saved it, as Tadabbur does.
-      () => qfReflectLike(next, {id, type}, surface),
+    reflectionLikes.setLiked(id, next, likesCount).then(
+      // Sent once QuranReflect saved the change, as Tadabbur does.
+      saved => {
+        if (saved) qfReflectLike(next, {id, type}, surface);
+      },
       error =>
         showReflectActionFailure(error, t('reflectionActions.likeFailed')),
     );
-  }, [available, id, type, surface, t]);
+  }, [available, id, likesCount, type, surface, t]);
 
   return {
     liked: signedIn ? entry?.liked ?? false : false,
-    count: signedIn
-      ? shownLikeCount(reflection.likesCount, entry)
-      : reflection.likesCount,
+    count: signedIn ? shownLikeCount(likesCount, entry) : likesCount,
     available,
+    pending,
     toggle,
   };
 }

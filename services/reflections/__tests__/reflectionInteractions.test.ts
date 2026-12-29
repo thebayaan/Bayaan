@@ -2,8 +2,11 @@
 /**
  * The client for QuranReflect actions through the Bayaan backend: what it
  * sends, how backend failures map to the codes the UI acts on (a missing
- * scope versus any other 403), and that a refused session is forgotten.
+ * scope versus any other 403, an invalid session versus a refusal
+ * upstream, a timeout, a write still in progress), and that only an invalid
+ * session met by an action is forgotten.
  */
+let mockProvider: {quranReflectActions?: boolean} | undefined;
 jest.mock('@/config/bayaanAuth', () => ({
   bayaanAuthConfig: {apiUrl: 'https://api.bayaan.test', qfSyncEnabled: true},
 }));
@@ -16,10 +19,19 @@ jest.mock('@/services/auth/bayaanSessionStorage', () => ({
 jest.mock('@/store/bayaanAuthStore', () => ({
   useBayaanAuthStore: {getState: () => ({setSignedOut: jest.fn()})},
 }));
+jest.mock('@/config/branding', () => ({
+  __esModule: true,
+  default: {
+    get communityReflectionsProvider() {
+      return mockProvider;
+    },
+  },
+}));
 
 import {
   createReflectionInteractions,
   ReflectActionError,
+  reflectionInteractionsAvailable,
 } from '../reflectionInteractions';
 import type {BayaanOpaqueSession} from '@/types/bayaan-auth';
 
@@ -46,7 +58,10 @@ function jsonResponse(body: unknown, status = 200) {
   } as Response;
 }
 
-function setup(response: Response | (() => Promise<Response>)) {
+function setup(
+  response: Response | (() => Promise<Response>),
+  timeoutMs?: number,
+) {
   const fetchImpl = jest.fn((_url: string, _init?: RequestInit) =>
     typeof response === 'function' ? response() : Promise.resolve(response),
   );
@@ -56,8 +71,13 @@ function setup(response: Response | (() => Promise<Response>)) {
     resolveBase: () => 'https://api.bayaan.test',
     getSession: async () => session,
     onSessionRefused,
+    ...(timeoutMs ? {timeoutMs} : {}),
   });
   return {api, fetchImpl, onSessionRefused};
+}
+
+function headers(init: RequestInit | undefined): Record<string, string> {
+  return init?.headers as Record<string, string>;
 }
 
 async function failure(promise: Promise<unknown>): Promise<ReflectActionError> {
@@ -83,9 +103,9 @@ describe('reflectionInteractions', () => {
     );
   });
 
-  it('asks for liked state in one request and keeps only booleans', async () => {
+  it('asks for liked state in one request; a failed lookup (null) stays unknown', async () => {
     const {api, fetchImpl} = setup(
-      jsonResponse({liked: {'1': true, '2': false, '3': 'yes'}}),
+      jsonResponse({liked: {'1': true, '2': false, '3': null}}),
     );
     await expect(api.getLiked(['1', '2', '3'])).resolves.toEqual({
       '1': true,
@@ -104,7 +124,7 @@ describe('reflectionInteractions', () => {
       createdAt: '2026-12-01T00:00:00.000Z',
       likesCount: 0,
       isOwn: false,
-      author: {id: 'u1', name: 'A', handle: 'a', verified: false},
+      author: {key: 'k1', name: 'A', handle: 'a', verified: false},
     };
     const {api, fetchImpl} = setup(
       jsonResponse({
@@ -125,15 +145,84 @@ describe('reflectionInteractions', () => {
     );
   });
 
-  it('writes a reflection on a verse and returns its id', async () => {
+  it('treats a post with no comments, or a deleted one (pages 0), as nothing more to load', async () => {
+    const {api} = setup(
+      jsonResponse({comments: [], page: 0, pages: 0, total: 0}),
+    );
+    await expect(api.listComments('10023')).resolves.toEqual({
+      comments: [],
+      page: 1,
+      pages: 0,
+      total: 0,
+    });
+  });
+
+  it('writes a reflection on a verse with its Idempotency-Key and returns its id', async () => {
     const {api, fetchImpl} = setup(jsonResponse({post: {id: '555'}}, 201));
     await expect(
-      api.createReflection('2:255', 'A reflection long enough'),
+      api.createReflection('2:255', 'A reflection long enough', 'key-1'),
     ).resolves.toEqual({id: '555'});
-    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))).toEqual({
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.bayaan.test/v1/qf/reflect/posts');
+    expect(headers(init)['Idempotency-Key']).toBe('key-1');
+    expect(JSON.parse(String(init?.body))).toEqual({
       verseKey: '2:255',
       body: 'A reflection long enough',
     });
+  });
+
+  it('counts a saved reflection without an id as posted', async () => {
+    const {api} = setup(jsonResponse({post: {id: null}}, 201));
+    await expect(
+      api.createReflection('2:255', 'A reflection long enough', 'key-1'),
+    ).resolves.toEqual({id: null});
+  });
+
+  it('sends a comment with its Idempotency-Key', async () => {
+    const {api, fetchImpl} = setup(jsonResponse({comment: null}, 201));
+    await expect(api.addComment('10023', 'Salam', 'key-2')).resolves.toBe(null);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.bayaan.test/v1/qf/reflect/comments');
+    expect(headers(init)['Idempotency-Key']).toBe('key-2');
+  });
+
+  it('maps a write still in progress to in_progress, any other 409 to rejected', async () => {
+    const progress = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_IN_PROGRESS'}}, 409),
+    );
+    expect(
+      (await failure(progress.api.addComment('1', 'Salam', 'key-3'))).code,
+    ).toBe('in_progress');
+    const other = setup(jsonResponse({error: {code: 'OTHER'}}, 409));
+    expect((await failure(other.api.addComment('1', 'Salam', 'k'))).code).toBe(
+      'rejected',
+    );
+  });
+
+  it('maps a report QuranReflect refused to rejected', async () => {
+    const {api} = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_REJECTED'}}, 422),
+    );
+    expect(
+      (await failure(api.reportReflection('10023', 'offensive'))).code,
+    ).toBe('rejected');
+  });
+
+  it('deletes a comment only when QuranReflect says it was removed', async () => {
+    const removed = setup(jsonResponse({removed: true}));
+    await expect(removed.api.deleteComment('c1')).resolves.toBeUndefined();
+    const kept = setup(jsonResponse({removed: false}));
+    expect((await failure(kept.api.deleteComment('c1'))).code).toBe(
+      'unavailable',
+    );
+  });
+
+  it("reads the reader's own author key", async () => {
+    const {api, fetchImpl} = setup(jsonResponse({key: 'own-key'}));
+    await expect(api.getOwnAuthorKey()).resolves.toBe('own-key');
+    expect(fetchImpl.mock.calls[0][0]).toBe(
+      'https://api.bayaan.test/v1/qf/reflect/me',
+    );
   });
 
   it('sends a report note only when there is one', async () => {
@@ -165,16 +254,41 @@ describe('reflectionInteractions', () => {
     const {api} = setup(
       jsonResponse({error: {code: 'QF_REFLECT_FORBIDDEN'}}, 403),
     );
-    const error = await failure(api.addComment('10023', 'Salam'));
+    const error = await failure(api.addComment('10023', 'Salam', 'key-4'));
     expect(error.code).toBe('forbidden');
     expect(error.needsSignIn).toBe(false);
   });
 
-  it('forgets a session the backend refuses', async () => {
-    const {api, onSessionRefused} = setup(jsonResponse({}, 401));
+  it('forgets a session the backend calls invalid, on an action', async () => {
+    const {api, onSessionRefused} = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_SESSION_INVALID'}}, 401),
+    );
     const error = await failure(api.deleteComment('c1'));
     expect(error.code).toBe('signed_out');
     expect(onSessionRefused).toHaveBeenCalledWith(session);
+  });
+
+  it('never forgets the session from a passive liked lookup', async () => {
+    const {api, onSessionRefused} = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_SESSION_INVALID'}}, 401),
+    );
+    expect((await failure(api.getLiked(['1']))).code).toBe('signed_out');
+    expect(onSessionRefused).not.toHaveBeenCalled();
+  });
+
+  it('treats QuranReflect refusing the token as a failed action, not a sign-out', async () => {
+    const {api, onSessionRefused} = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_UNAUTHORIZED'}}, 401),
+    );
+    const error = await failure(api.setLiked('1', true));
+    expect(error.code).toBe('unavailable');
+    expect(error.needsSignIn).toBe(false);
+    expect(onSessionRefused).not.toHaveBeenCalled();
+  });
+
+  it('fails as timeout, apart from offline, when no answer comes in time', async () => {
+    const {api} = setup(() => new Promise<Response>(() => undefined), 20);
+    expect((await failure(api.setLiked('1', true))).code).toBe('timeout');
   });
 
   it.each([
@@ -206,5 +320,14 @@ describe('reflectionInteractions', () => {
   it('fails as unavailable on a malformed answer', async () => {
     const {api} = setup(jsonResponse({liked: 'yes'}));
     expect((await failure(api.setLiked('1', true))).code).toBe('unavailable');
+  });
+
+  it("offers the actions only for Bayaan's QuranReflect provider", () => {
+    mockProvider = {quranReflectActions: true};
+    expect(reflectionInteractionsAvailable()).toBe(true);
+    mockProvider = {};
+    expect(reflectionInteractionsAvailable()).toBe(false);
+    mockProvider = undefined;
+    expect(reflectionInteractionsAvailable()).toBe(false);
   });
 });

@@ -5,18 +5,21 @@
  * docs/architecture/sync-registry.md); Settings → Blocked users unblocks
  * them. Reporting is separate and goes to QuranReflect.
  *
- * Reflections name their author by handle (QuranReflect username) and
- * comments by id and handle, so an author matches on either: a block made
- * from a comment keeps working on that author's comments after a username
- * change.
+ * Authors are matched by `key` first: an opaque, stable string the backend
+ * sends for each author on reflections and comments (raw QuranReflect ids
+ * are not sent, for privacy). The username (handle) is the fallback when
+ * one side has no key, e.g. a block made from an older answer. Two
+ * different keys are two people, even under the same username (a username
+ * can change hands). Blocking an already blocked author again adds the key
+ * the block lacked.
  */
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
 import {persistStorage} from '@/utils/storage';
 
 export interface BlockedAuthor {
-  /** QuranReflect user id, when the block came from a comment. */
-  id?: string;
+  /** The author's opaque key, when the answer carried one. */
+  key?: string;
   /** QuranReflect username. */
   handle: string;
   /** Display name when blocked, for the Settings list. */
@@ -26,7 +29,7 @@ export interface BlockedAuthor {
 }
 
 export interface ReflectionAuthorRef {
-  id?: string;
+  key?: string;
   handle: string;
   name: string;
 }
@@ -43,21 +46,24 @@ function normalizedHandle(handle: string): string {
 
 function matches(
   blocked: BlockedAuthor,
-  author: {id?: string; handle: string},
+  author: {key?: string; handle: string},
 ) {
-  if (blocked.id && author.id && blocked.id === author.id) return true;
+  if (blocked.key && author.key) return blocked.key === author.key;
   const handle = normalizedHandle(author.handle);
   return handle !== '' && normalizedHandle(blocked.handle) === handle;
 }
 
 /** An author can be blocked only when Bayaan can recognize them again. */
-export function canBlockAuthor(author: {id?: string; handle: string}): boolean {
-  return Boolean(author.id) || normalizedHandle(author.handle) !== '';
+export function canBlockAuthor(author: {
+  key?: string;
+  handle: string;
+}): boolean {
+  return Boolean(author.key) || normalizedHandle(author.handle) !== '';
 }
 
 export function isAuthorBlocked(
   blocked: readonly BlockedAuthor[],
-  author: {id?: string; handle: string},
+  author: {key?: string; handle: string},
 ): boolean {
   return blocked.some(entry => matches(entry, author));
 }
@@ -71,10 +77,10 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
           if (!canBlockAuthor(author)) return state;
           const existing = state.blocked.find(entry => matches(entry, author));
           if (existing) {
-            // Learn the id (or handle) the first block did not have.
+            // Learn the key (or handle) the first block did not have.
             const merged: BlockedAuthor = {
               ...existing,
-              id: existing.id ?? author.id,
+              key: existing.key ?? author.key,
               handle: existing.handle || author.handle,
             };
             return {
@@ -87,7 +93,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
             blocked: [
               ...state.blocked,
               {
-                ...(author.id ? {id: author.id} : {}),
+                ...(author.key ? {key: author.key} : {}),
                 handle: author.handle,
                 name: author.name,
                 blockedAt: Date.now(),
@@ -100,7 +106,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
           blocked: state.blocked.filter(
             entry =>
               entry.handle !== author.handle ||
-              entry.id !== author.id ||
+              entry.key !== author.key ||
               entry.blockedAt !== author.blockedAt,
           ),
         })),
@@ -116,7 +122,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
 
 /** Whether an author is blocked on this device (reactive). */
 export function useIsAuthorBlocked(author: {
-  id?: string;
+  key?: string;
   handle: string;
 }): boolean {
   return useReflectionBlocksStore(state =>

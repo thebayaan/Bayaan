@@ -162,6 +162,27 @@ describe('createQuranReflectProvider', () => {
     await expect(provider(1, 1)).resolves.toEqual([reflection]);
   });
 
+  // @ai-start
+  it("keeps an author's opaque key, and drops a malformed one", async () => {
+    const keyed = {
+      ...reflection,
+      id: '2',
+      author: {...reflection.author, key: 'author-key'},
+    };
+    const badKey = {
+      ...reflection,
+      id: '3',
+      author: {...reflection.author, key: 42},
+    };
+    const {provider} = setup([page([reflection, keyed, badKey])]);
+    await expect(provider(1, 1)).resolves.toEqual([reflection, keyed]);
+  });
+
+  it('says its reflections take QuranReflect actions', () => {
+    expect(setup([]).provider.quranReflectActions).toBe(true);
+  });
+  // @ai-end
+
   it('rejects on HTTP errors and malformed bodies with typed codes', async () => {
     const clock = {now: 0};
     const {provider} = setup(

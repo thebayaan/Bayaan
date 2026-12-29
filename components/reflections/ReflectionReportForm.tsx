@@ -2,9 +2,12 @@
 /**
  * Reports a reflection to QuranReflect with one of the reasons its API
  * accepts. "Something else" needs a note of at least 6 characters, as
- * QuranReflect requires; the other reasons take an optional one.
+ * QuranReflect requires; the other reasons take an optional one. A report
+ * is sent once per press (sending one again is harmless: the backend counts
+ * an existing report as done). While the session is still being restored,
+ * it cannot be sent yet.
  */
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -23,6 +26,7 @@ import {
   type ReportReason,
 } from '@/services/reflections/reflectionInteractions';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
@@ -63,10 +67,16 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  const complete = reportIsComplete(reason, note);
+  // Blocks a second press before `sending` renders.
+  const inFlight = useRef(false);
+  const restoring = useBayaanAuthStore(
+    state => state.status === 'initializing',
+  );
+  const complete = reportIsComplete(reason, note) && !restoring;
 
   const submit = useCallback(async () => {
-    if (!reason || !complete || sending) return;
+    if (!reason || !complete || sending || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     try {
       await reflectionInteractions.reportReflection(postId, reason, note);
@@ -75,6 +85,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
     } catch (error) {
       showReflectActionFailure(error, t('reflectionActions.reportFailed'));
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
   }, [complete, note, onDone, postId, reason, sending, t]);

@@ -393,7 +393,16 @@
     "writeSent": "Thank you. Your reflection will appear once QuranReflect reviews it.",
     "writeFailed": "Couldn't post your reflection",
     "writeSignIn": "Sign in with Quran ID to write a reflection.",
-    "writeSignInAgain": "Sign in again to write a reflection."
+    "writeSignInAgain": "Sign in again to write a reflection.",
+    "timedOut": "No answer in time. Check your connection and try again.",
+    "commentUnconfirmed": "Couldn't confirm your comment was posted",
+    "commentMaybeSent": "It may already be posted. Sending it again won't post it twice.",
+    "writeUnconfirmed": "Couldn't confirm your reflection was posted",
+    "writeMaybeSent": "It may already be posted. Posting it again won't post it twice.",
+    "stillSendingTitle": "Still sending",
+    "stillSendingMessage": "Your last try is still being saved. Try again in a moment.",
+    "accountMismatchTitle": "Different Quran ID account",
+    "accountMismatchMessage": "You signed in with a different Quran ID account. To switch accounts, sign out in Settings first, then sign in with the other account."
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",

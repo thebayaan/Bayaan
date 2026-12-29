@@ -8,9 +8,15 @@
  * partner apps no way to send one.
  *
  * Signed out, or with a session that lacks the QuranReflect scopes, it
- * shows the Quran ID sign-in card instead.
+ * shows the Quran ID sign-in card instead; while the session is still being
+ * restored, it waits.
+ *
+ * A comment is sent once per press, with an Idempotency-Key that stays the
+ * same until the text changes or it went through. After a timeout the
+ * comment may have been saved: the draft stays, and sending it again
+ * replays the first attempt instead of posting a second comment.
  */
-import React, {useCallback, useEffect, useMemo, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -34,7 +40,9 @@ import {
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {showToast} from '@/utils/toastUtils';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
+import {useIdempotencyKey} from './useIdempotencyKey';
 import {
   canBlockAuthor,
   isAuthorBlocked,
@@ -74,15 +82,18 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const signedIn = useBayaanAuthStore(
-    state => state.status === 'authenticated',
-  );
+  const status = useBayaanAuthStore(state => state.status);
+  const signedIn = status === 'authenticated';
+  const restoring = status === 'initializing';
   const blocked = useReflectionBlocksStore(state => state.blocked);
   const [state, setState] = useState<LoadState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
+  // Blocks a second press before `sending` renders.
+  const inFlight = useRef(false);
+  const writeKey = useIdempotencyKey();
 
   const signInMessages = useMemo(
     () => ({
@@ -100,6 +111,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   }, []);
 
   useEffect(() => {
+    if (restoring) {
+      setState({kind: 'loading'});
+      return;
+    }
     if (!signedIn) {
       setState({kind: 'signIn', reason: 'signed_out'});
       return;
@@ -117,7 +132,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     return () => {
       current = false;
     };
-  }, [postId, signedIn, attempt, failure]);
+  }, [postId, signedIn, restoring, attempt, failure]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
 
@@ -149,30 +164,49 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
 
   const body = draft.trim();
   const canSend =
-    body.length > 0 && body.length <= MAX_COMMENT_LENGTH && !sending;
+    body.length > 0 &&
+    body.length <= MAX_COMMENT_LENGTH &&
+    !sending &&
+    !restoring;
 
   const send = useCallback(async () => {
-    if (!canSend) return;
+    if (!canSend || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
     try {
-      const comment = await reflectionInteractions.addComment(postId, body);
+      const comment = await reflectionInteractions.addComment(
+        postId,
+        body,
+        writeKey.keyFor(body),
+      );
+      writeKey.posted();
       setDraft('');
-      if (comment) qfReflectCommentCreated(comment.id, postId);
       if (!comment) {
         reload();
         return;
       }
+      qfReflectCommentCreated(comment.id, postId);
       setState(previous =>
         previous.kind === 'ready'
-          ? {...previous, comments: [comment, ...previous.comments]}
+          ? {...previous, comments: mergeComments([comment], previous.comments)}
           : {kind: 'ready', comments: [comment], page: 1, pages: 1},
       );
     } catch (error) {
-      showReflectActionFailure(error, t('reflectionActions.commentFailed'));
+      // The draft and its key stay: sending it again is safe.
+      if (error instanceof ReflectActionError && error.code === 'timeout') {
+        showToast(
+          t('reflectionActions.commentUnconfirmed'),
+          t('reflectionActions.commentMaybeSent'),
+          'error',
+        );
+      } else {
+        showReflectActionFailure(error, t('reflectionActions.commentFailed'));
+      }
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
-  }, [body, canSend, postId, reload, t]);
+  }, [body, canSend, postId, reload, t, writeKey]);
 
   const remove = useCallback(
     (comment: ReflectionComment) => {
@@ -219,7 +253,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         return;
       }
       confirmBlockAuthor({
-        id: comment.author.id,
+        key: comment.author.key,
         handle: comment.author.handle,
         name: comment.author.name,
       }).catch(() => undefined);
@@ -293,7 +327,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             <Text style={styles.retryText}>{t('common:actions.tryAgain')}</Text>
           </Pressable>
         </View>
-      ) : visible.length === 0 ? (
+      ) : visible.length === 0 &&
+        // Blocked authors can fill a whole page: offer the next one.
+        (state.kind !== 'ready' || state.page >= state.pages) ? (
         <View style={styles.centered}>
           <Text style={styles.muted}>
             {t('reflectionActions.commentsEmpty')}

@@ -155,8 +155,9 @@ export const QuranReflectAyahReflection: React.FC<
     ? t(openReflectionLabelKey(reflection), {author: reflection.author.name})
     : '';
 
-  // The verse row is one element to VoiceOver, so it offers the link as an
-  // action of its own (see reflectionLinkAction.ts).
+  // The verse row is one element to VoiceOver, so it offers the link (and,
+  // through the action bar, like, comments and more) as actions of its own
+  // (see reflectionLinkAction.ts).
   const registerLink = useContext(ReflectionLinkContext);
   useEffect(() => {
     if (!registerLink || !isWebUrl) return undefined;
@@ -192,6 +193,7 @@ export const QuranReflectAyahReflection: React.FC<
           onReport={openReport}
           surface="quran_reader"
           compact
+          rowActionsVerseKey={verseKey}
         />
       </View>
       <View style={styles.footer}>

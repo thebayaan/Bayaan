@@ -4,7 +4,9 @@
  * blocked on this device (never the reader's own) and show the Quran ID
  * sign-in card when the session lacks the scopes; the report form needs a
  * note for "Something else"; writing posts the verse and says it awaits
- * review.
+ * review. Every write is sent once per press, with one Idempotency-Key per
+ * text, so a retry after a timeout cannot post twice; while the session is
+ * still being restored, the views wait.
  */
 import React from 'react';
 import {Text} from 'react-native';
@@ -18,6 +20,7 @@ const mockInteractions = {
   reportReflection: jest.fn(),
 };
 let mockStatus = 'authenticated';
+let mockKeys = 0;
 
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
@@ -27,9 +30,11 @@ jest.mock('@/services/reflections/reflectionInteractions', () => {
     '@/services/reflections/reflectionInteractions',
   );
   // A getter: this factory runs before the test's own constants exist.
-  return Object.defineProperty({...actual}, 'reflectionInteractions', {
-    get: () => mockInteractions,
-  });
+  return Object.defineProperty(
+    {...actual, newIdempotencyKey: () => `key-${++mockKeys}`},
+    'reflectionInteractions',
+    {get: () => mockInteractions},
+  );
 });
 jest.mock('@/services/reflections/reflectSignIn', () => ({
   showReflectActionFailure: jest.fn(),
@@ -89,7 +94,7 @@ function comment(id: string, handle: string, isOwn = false) {
     createdAt: '2026-12-01T00:00:00.000Z',
     likesCount: 0,
     isOwn,
-    author: {id: `id-${handle}`, name: handle, handle, verified: false},
+    author: {key: `key-${handle}`, name: handle, handle, verified: false},
   };
 }
 
@@ -134,6 +139,7 @@ function pressText(tree: TestRenderer.ReactTestRenderer, label: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockStatus = 'authenticated';
+  mockKeys = 0;
   act(() => useReflectionBlocksStore.setState({blocked: []}));
 });
 
@@ -192,12 +198,129 @@ describe('ReflectionComments', () => {
     await act(async () => {
       await pressText(tree, 'Send');
     });
-    expect(mockInteractions.addComment).toHaveBeenCalledWith('10023', 'Salam');
+    expect(mockInteractions.addComment).toHaveBeenCalledWith(
+      '10023',
+      'Salam',
+      'key-1',
+    );
     expect(qfReflectCommentCreated).toHaveBeenCalledWith('9', '10023');
     const shown = texts(tree);
     expect(shown.indexOf('Comment by me')).toBeLessThan(
       shown.indexOf('Comment by friend'),
     );
+  });
+
+  async function commentsReady(pages = 1) {
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('1', 'friend')],
+      page: 1,
+      pages,
+      total: 1,
+    });
+    const tree = await render(<ReflectionComments postId="10023" />);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    return tree;
+  }
+
+  it('sends a fast double tap once', async () => {
+    let release!: (value: unknown) => void;
+    mockInteractions.addComment.mockImplementation(
+      () => new Promise(resolve => (release = resolve)),
+    );
+    const tree = await commentsReady();
+    await act(async () => {
+      pressText(tree, 'Send');
+      pressText(tree, 'Send');
+    });
+    await act(async () => release(comment('9', 'me', true)));
+    expect(mockInteractions.addComment).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the draft and its key after a timeout, so sending again cannot post twice', async () => {
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce(comment('9', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your comment was posted",
+      "It may already be posted. Sending it again won't post it twice.",
+      'error',
+    );
+    expect(textInput(tree).props.value).toBe('Salam');
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls).toEqual([
+      ['10023', 'Salam', 'key-1'],
+      ['10023', 'Salam', 'key-1'],
+    ]);
+    expect(textInput(tree).props.value).toBe('');
+  });
+
+  it('gives a changed text a new key', async () => {
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce(comment('9', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam alaikum');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls[1]).toEqual([
+      '10023',
+      'Salam alaikum',
+      'key-2',
+    ]);
+  });
+
+  it('offers the next page when blocked authors fill the loaded one', async () => {
+    act(() =>
+      useReflectionBlocksStore.setState({
+        blocked: [{handle: 'blocked', name: 'blocked', blockedAt: 1}],
+      }),
+    );
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('2', 'blocked')],
+      page: 1,
+      pages: 2,
+      total: 21,
+    });
+    const tree = await render(<ReflectionComments postId="10023" />);
+    const shown = texts(tree);
+    expect(shown).toContain('Show more comments');
+    expect(shown).not.toContain('No comments yet');
+  });
+
+  it('shows no page to load for a post without comments (pages 0)', async () => {
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [],
+      page: 1,
+      pages: 0,
+      total: 0,
+    });
+    const tree = await render(<ReflectionComments postId="10023" />);
+    const shown = texts(tree);
+    expect(shown).toContain('No comments yet');
+    expect(shown).not.toContain('Show more comments');
+  });
+
+  it('waits while the session is still being restored', async () => {
+    mockStatus = 'initializing';
+    const tree = await render(<ReflectionComments postId="10023" />);
+    expect(tree.root.findAllByProps({testID: 'sign-in-signed_out'})).toEqual(
+      [],
+    );
+    expect(mockInteractions.listComments).not.toHaveBeenCalled();
   });
 });
 
@@ -231,6 +354,25 @@ describe('ReflectionReportForm', () => {
     expect(showToast).toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
   });
+
+  it('sends a fast double tap once', async () => {
+    let release!: () => void;
+    mockInteractions.reportReflection.mockImplementation(
+      () => new Promise<void>(resolve => (release = resolve)),
+    );
+    const tree = await render(
+      <ReflectionReportForm postId="10023" onDone={jest.fn()} />,
+    );
+    await act(async () => {
+      await pressText(tree, 'Offensive language');
+    });
+    await act(async () => {
+      pressText(tree, 'Send report');
+      pressText(tree, 'Send report');
+    });
+    await act(async () => release());
+    expect(mockInteractions.reportReflection).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('WriteReflectionForm', () => {
@@ -253,6 +395,7 @@ describe('WriteReflectionForm', () => {
     expect(mockInteractions.createReflection).toHaveBeenCalledWith(
       '2:255',
       'A test reflection',
+      'key-1',
     );
     expect(texts(tree).join(' ')).toMatch(/review/i);
     expect(qfReflectCreated).toHaveBeenCalledWith(
@@ -303,5 +446,89 @@ describe('WriteReflectionForm', () => {
       tree.root.findByProps({testID: 'sign-in-scope_required'}),
     ).toBeTruthy();
     expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  async function writeReady() {
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      textInput(tree).props.onChangeText('Long enough text');
+    });
+    return tree;
+  }
+
+  it('posts a fast double tap once', async () => {
+    let release!: (value: unknown) => void;
+    mockInteractions.createReflection.mockImplementation(
+      () => new Promise(resolve => (release = resolve)),
+    );
+    const tree = await writeReady();
+    await act(async () => {
+      pressText(tree, 'Post');
+      pressText(tree, 'Post');
+    });
+    await act(async () => release({id: '555'}));
+    expect(mockInteractions.createReflection).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a timed-out post may be posted, and posts it again with the same key', async () => {
+    mockInteractions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce({id: '555'});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    const maybe =
+      "It may already be posted. Posting it again won't post it twice.";
+    expect(texts(tree)).toContain(maybe);
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your reflection was posted",
+      maybe,
+      'error',
+    );
+    expect(textInput(tree).props.value).toBe('Long enough text');
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(mockInteractions.createReflection.mock.calls).toEqual([
+      ['2:255', 'Long enough text', 'key-1'],
+      ['2:255', 'Long enough text', 'key-1'],
+    ]);
+    expect(qfReflectCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a post saved without an id as posted, with no event', async () => {
+    mockInteractions.createReflection.mockResolvedValue({id: null});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(texts(tree).join(' ')).toMatch(/review/i);
+    expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  it('waits while the session is still being restored', async () => {
+    mockStatus = 'initializing';
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    expect(tree.root.findAllByProps({testID: 'sign-in-signed_out'})).toEqual(
+      [],
+    );
+    expect(
+      tree.root.findAll(node => typeof node.props.onChangeText === 'function'),
+    ).toEqual([]);
   });
 });

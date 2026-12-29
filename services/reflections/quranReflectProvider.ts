@@ -47,6 +47,7 @@ import type {
   CommunityReflection,
   CommunityReflectionsFailure,
   CommunityReflectionsProvider,
+  CommunityReflectionsRequestOptions,
 } from '@/types/CommunityReflection';
 
 const REQUEST_TIMEOUT_MS = 10_000;
@@ -174,6 +175,7 @@ function isReflection(value: unknown): value is CommunityReflection {
     typeof value.author.name === 'string' &&
     typeof value.author.handle === 'string' &&
     typeof value.author.verified === 'boolean' &&
+    (value.author.key === undefined || typeof value.author.key === 'string') &&
     typeof value.body === 'string' &&
     typeof value.likesCount === 'number' &&
     typeof value.commentsCount === 'number' &&
@@ -445,7 +447,12 @@ export function createQuranReflectProvider(
     }
   }
 
-  return (surahNumber, ayahNumber, locale, requestOptions) => {
+  const provide = (
+    surahNumber: number,
+    ayahNumber: number,
+    locale?: string,
+    requestOptions?: CommunityReflectionsRequestOptions,
+  ): Promise<CommunityReflection[]> => {
     const refresh = requestOptions?.refresh === true;
     const signal = requestOptions?.signal;
     const base = resolveBase();
@@ -490,6 +497,9 @@ export function createQuranReflectProvider(
     inFlight.set(key, entry);
     return withResume(entry.promise);
   };
+  // Its posts are QuranReflect's, so the backend can like, comment on,
+  // report and write them as the reader.
+  return Object.assign(provide, {quranReflectActions: true});
 }
 
 /** Bayaan's provider, wired in `config/branding.js`. */

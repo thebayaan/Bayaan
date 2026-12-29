@@ -25,6 +25,7 @@ import {
   openSettingsItem,
   settingsHref,
 } from './settingsItems';
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 
 const ICON_TILE = 28;
 const ROW_PADDING = 12;
@@ -151,7 +152,11 @@ export function TabletSettingsList({
   const {t} = useTranslation(['settings', 'common']);
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
-  const sections = getSettingsSections(t);
+  // @ai: the Blocked users row follows the block list as it changes
+  const hasBlockedAuthors = useReflectionBlocksStore(
+    state => state.blocked.length > 0,
+  );
+  const sections = getSettingsSections(t, {hasBlockedAuthors});
   const inSplit = selectedRoute !== undefined;
   const text = theme.colors.text;
   const secondary = theme.colors.textSecondary;

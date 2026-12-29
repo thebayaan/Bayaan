@@ -2,11 +2,16 @@
 /**
  * The actions under a QuranReflect reflection, on the inline card and in the
  * popup: like (with its count), comments (with their count) and a menu with
- * Report and "Block this user". Liking, comments and reports need Quran ID;
+ * Report and "Block this user", neither of which the reader's own
+ * reflection offers. Liking, comments and reports need Quran ID;
  * blocking works signed out too, since it only hides the author on this
  * device. Without a backend that offers them, only the counts and Block show.
+ * While the session is still being restored, like and comments wait.
+ *
+ * Inside a verse row, which VoiceOver reads as one element, the bar also
+ * offers its buttons as actions of the row (`rowActionsVerseKey`).
  */
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useContext, useEffect, useMemo} from 'react';
 import {Alert, Pressable, Text, View} from 'react-native';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
@@ -17,9 +22,11 @@ import {useTheme} from '@/hooks/useTheme';
 import {useReflectionLike} from '@/hooks/useReflectionLike';
 import {formatNumber} from '@/i18n/format';
 import {canBlockAuthor} from '@/store/reflectionBlocksStore';
+import {useIsOwnReflection} from '@/services/reflections/ownAuthor';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import type {CommunityReflection} from '@/types/CommunityReflection';
+import {ReflectionLinkContext} from '@/components/mushaf/reflectionLinkAction';
 import {confirmBlockAuthor} from './blockAuthor';
 
 interface ReflectionActionBarProps {
@@ -30,6 +37,11 @@ interface ReflectionActionBarProps {
   surface: QfReflectSurface;
   /** The inline card's smaller size. */
   compact?: boolean;
+  /**
+   * The ayah of the verse row the bar sits in: its buttons are also
+   * offered as actions of that row, for screen readers.
+   */
+  rowActionsVerseKey?: string;
 }
 
 export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
@@ -38,6 +50,7 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
   onReport,
   surface,
   compact = false,
+  rowActionsVerseKey,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
@@ -47,14 +60,21 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
   const iconColor = Color(theme.colors.text).alpha(0.7).toString();
 
   const author = useMemo(
-    () => ({handle: reflection.author.handle, name: reflection.author.name}),
-    [reflection.author.handle, reflection.author.name],
+    () => ({
+      ...(reflection.author.key ? {key: reflection.author.key} : {}),
+      handle: reflection.author.handle,
+      name: reflection.author.name,
+    }),
+    [reflection.author.key, reflection.author.handle, reflection.author.name],
   );
-  const blockable = canBlockAuthor(author);
+  // QuranReflect refuses a report on one's own reflection.
+  const own = useIsOwnReflection(author);
+  const blockable = !own && canBlockAuthor(author);
+  const reportable = like.available && !own;
 
   const openMenu = useCallback(() => {
     const buttons: Parameters<typeof Alert.alert>[2] = [];
-    if (like.available) {
+    if (reportable) {
       buttons.push({text: t('reflectionActions.report'), onPress: onReport});
     }
     if (blockable) {
@@ -70,21 +90,73 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
     Alert.alert(reflection.author.name, undefined, buttons, {
       cancelable: true,
     });
-  }, [author, blockable, like.available, onReport, reflection.author.name, t]);
+  }, [author, blockable, reportable, onReport, reflection.author.name, t]);
 
-  const hasMenu = like.available || blockable;
+  const hasMenu = reportable || blockable;
+  const waiting = like.pending;
+
+  // The verse row is one element to VoiceOver: it offers these buttons.
+  const registerAction = useContext(ReflectionLinkContext);
+  const likeLabel = t(
+    like.liked ? 'reflectionActions.unlike' : 'reflectionActions.like',
+  );
+  const commentsLabel = t('reflectionActions.comments');
+  const moreLabel = t('reflectionActions.more');
+  useEffect(() => {
+    if (!registerAction || !rowActionsVerseKey) return undefined;
+    const verseKey = rowActionsVerseKey;
+    const taken: Array<() => void> = [];
+    if (like.available && !waiting) {
+      taken.push(
+        registerAction({
+          verseKey,
+          kind: 'like',
+          label: likeLabel,
+          open: like.toggle,
+        }),
+        registerAction({
+          verseKey,
+          kind: 'comments',
+          label: commentsLabel,
+          open: onOpenComments,
+        }),
+      );
+    }
+    if (hasMenu) {
+      taken.push(
+        registerAction({
+          verseKey,
+          kind: 'more',
+          label: moreLabel,
+          open: openMenu,
+        }),
+      );
+    }
+    return () => taken.forEach(takeBack => takeBack());
+  }, [
+    registerAction,
+    rowActionsVerseKey,
+    like.available,
+    like.toggle,
+    waiting,
+    likeLabel,
+    commentsLabel,
+    moreLabel,
+    onOpenComments,
+    hasMenu,
+    openMenu,
+  ]);
 
   return (
     <View style={styles.row}>
       {like.available ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t(
-            like.liked ? 'reflectionActions.unlike' : 'reflectionActions.like',
-          )}
-          accessibilityState={{selected: like.liked}}
+          accessibilityLabel={likeLabel}
+          accessibilityState={{selected: like.liked, disabled: waiting}}
           accessibilityValue={{text: formatNumber(like.count)}}
           hitSlop={moderateScale(8)}
+          disabled={waiting}
           onPress={like.toggle}
           style={({pressed}) => [styles.action, pressed && styles.pressed]}>
           <HeartIcon
@@ -109,9 +181,11 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
       {like.available ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('reflectionActions.comments')}
+          accessibilityLabel={commentsLabel}
+          accessibilityState={{disabled: waiting}}
           accessibilityValue={{text: formatNumber(reflection.commentsCount)}}
           hitSlop={moderateScale(8)}
+          disabled={waiting}
           onPress={onOpenComments}
           style={({pressed}) => [styles.action, pressed && styles.pressed]}>
           <Feather name="message-circle" size={iconSize} color={iconColor} />
@@ -134,7 +208,7 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
       {hasMenu && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={t('reflectionActions.more')}
+          accessibilityLabel={moreLabel}
           hitSlop={moderateScale(8)}
           onPress={openMenu}
           style={({pressed}) => [styles.action, pressed && styles.pressed]}>

@@ -30,7 +30,10 @@ export type BayaanAuthErrorCode =
   | 'superseded'
   | 'oauth_failed'
   | 'handoff_invalid'
-  | 'network_error';
+  | 'network_error'
+  // @ai: a sign-in meant to renew one account's session came back as
+  // another account; the new session was revoked and never saved.
+  | 'account_mismatch';
 
 export class BayaanAuthError extends Error {
   constructor(
@@ -112,6 +115,8 @@ export function createBayaanAuthService(
     epoch: number;
     promise: Promise<BayaanOpaqueSession>;
   } | null = null;
+  // @ai: the account a sign-in must keep (see signIn's keepAccountId).
+  let accountGuard: {epoch: number; accountId: string} | null = null;
 
   function storage<T>(task: () => Promise<T>): Promise<T> {
     const result = storageQueue.then(task, task);
@@ -156,6 +161,20 @@ export function createBayaanAuthService(
         proof.deviceVerifier,
       );
       assertCurrent(owner);
+      // @ai-start
+      // Renewing one account's session must not switch accounts: the old
+      // account's data would stay on the device under the new one.
+      if (
+        accountGuard?.epoch === owner &&
+        session.profile.accountId !== accountGuard.accountId
+      ) {
+        await client.logout(session.token).catch(() => undefined);
+        throw new BayaanAuthError(
+          'account_mismatch',
+          'Signed in with a different account',
+        );
+      }
+      // @ai-end
       await storage(async () => {
         assertCurrent(owner);
         await saveBayaanSession(session!);
@@ -173,7 +192,14 @@ export function createBayaanAuthService(
   }
 
   const service = {
-    signIn(): Promise<BayaanOpaqueSession> {
+    /**
+     * @ai: with `keepAccountId`, a sign-in that comes back as any other
+     * account fails with `account_mismatch` and changes nothing on the
+     * device (renewing a session, e.g. for new scopes).
+     */
+    signIn(
+      signInOptions: {keepAccountId?: string} = {},
+    ): Promise<BayaanOpaqueSession> {
       if (logoutPromise)
         return Promise.reject(
           new BayaanAuthError('superseded', 'Sign-in was interrupted'),
@@ -182,6 +208,10 @@ export function createBayaanAuthService(
       const owner = ++epoch;
       pending = null;
       exchange = null;
+      // @ai
+      accountGuard = signInOptions.keepAccountId
+        ? {epoch: owner, accountId: signInOptions.keepAccountId}
+        : null;
       const promise = Promise.resolve().then(async () => {
         try {
           if (!enabled)

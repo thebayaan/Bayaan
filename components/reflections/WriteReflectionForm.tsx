@@ -4,8 +4,14 @@
  * signed-in reader. QuranReflect detects the reflection's language itself
  * (its API takes none) and reviews every new reflection before it appears,
  * so the form ends with that notice instead of showing the post.
+ *
+ * A reflection is sent once per press, with an Idempotency-Key that stays
+ * the same until the text changes or it went through. After a timeout it
+ * may have been posted: the draft stays, the form says so, and posting it
+ * again replays the first attempt instead of posting it twice. While the
+ * session is still being restored, the form waits.
  */
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {useCallback, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -32,7 +38,9 @@ import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+import {showToast} from '@/utils/toastUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
+import {useIdempotencyKey} from './useIdempotencyKey';
 
 interface WriteReflectionFormProps {
   /** The Hafs verse the reflection is about, e.g. "2:255". */
@@ -53,13 +61,17 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const signedIn = useBayaanAuthStore(
-    state => state.status === 'authenticated',
-  );
+  const status = useBayaanAuthStore(state => state.status);
+  const signedIn = status === 'authenticated';
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
+  /** The text whose post timed out: it may be on QuranReflect already. */
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  // Blocks a second press before `sending` renders.
+  const inFlight = useRef(false);
+  const writeKey = useIdempotencyKey();
   const length = draft.trim().length;
   const tooShort = length < MIN_REFLECTION_LENGTH;
   const canSend = !tooShort && length <= MAX_REFLECTION_LENGTH && !sending;
@@ -73,27 +85,51 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   );
 
   const send = useCallback(async () => {
-    if (!canSend) return;
+    if (!canSend || inFlight.current) return;
+    inFlight.current = true;
     setSending(true);
+    const text = draft.trim();
     try {
-      const text = draft.trim();
       const post = await reflectionInteractions.createReflection(
         verseKey,
         text,
+        writeKey.keyFor(text),
       );
+      writeKey.posted();
+      setUnconfirmed(null);
       setSent(true);
-      // Only once QuranReflect accepted the post.
-      qfReflectCreated(post.id, verseKey, text, surface);
+      // Only once QuranReflect accepted the post, and only with its id.
+      if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
     } catch (error) {
       if (error instanceof ReflectActionError && error.needsSignIn) {
         setSignIn(error.code as SignInReason);
+      } else if (
+        error instanceof ReflectActionError &&
+        error.code === 'timeout'
+      ) {
+        // The draft and its key stay: posting it again is safe.
+        setUnconfirmed(text);
+        showToast(
+          t('reflectionActions.writeUnconfirmed'),
+          t('reflectionActions.writeMaybeSent'),
+          'error',
+        );
       } else {
         showReflectActionFailure(error, t('reflectionActions.writeFailed'));
       }
     } finally {
+      inFlight.current = false;
       setSending(false);
     }
-  }, [canSend, draft, surface, t, verseKey]);
+  }, [canSend, draft, surface, t, verseKey, writeKey]);
+
+  if (status === 'initializing') {
+    return (
+      <View style={styles.container}>
+        <ActivityIndicator size="small" color={theme.colors.text} />
+      </View>
+    );
+  }
 
   const reason: SignInReason | null = !signedIn ? 'signed_out' : signIn;
   if (reason) {
@@ -149,6 +185,11 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         </Text>
       </View>
       <Text style={styles.notice}>{t('reflectionActions.writeNotice')}</Text>
+      {unconfirmed !== null && unconfirmed === draft.trim() && (
+        <Text style={styles.notice} accessibilityLiveRegion="polite">
+          {t('reflectionActions.writeMaybeSent')}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityState={{disabled: !canSend}}

@@ -1,13 +1,18 @@
 // @ai-generated
 /**
  * The heart sends the Quran Foundation like event only once QuranReflect
- * saved the change, and none when the save failed.
+ * saved the change, and none when the save failed or a newer tap replaced
+ * it; it asks for the liked state again after a reset, and waits while the
+ * session is still being restored.
  */
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockSetLiked = jest.fn();
 const mockLikeEvent = jest.fn();
+const mockRequest = jest.fn();
+const mockPrompt = jest.fn(async () => false);
+let mockStatus = 'authenticated';
 
 jest.mock('@/services/reflections/reflectionInteractions', () => ({
   reflectionInteractionsAvailable: () => true,
@@ -16,28 +21,36 @@ jest.mock('@/services/reflections/reflectionLikes', () => {
   const {create} = jest.requireActual('zustand');
   return {
     reflectionLikes: {
-      request: jest.fn(),
+      request: (...args: unknown[]) => mockRequest(...args),
       setLiked: (...args: unknown[]) => mockSetLiked(...args),
     },
     shownLikeCount: (count: number) => count,
-    useReflectionLikesStore: create(() => ({entries: {}})),
+    useReflectionLikesStore: create(() => ({entries: {}, generation: 0})),
   };
 });
 jest.mock('@/services/reflections/reflectSignIn', () => ({
-  isSignedIn: () => true,
-  promptReflectSignIn: jest.fn(async () => false),
+  isAuthPending: () => mockStatus === 'initializing',
+  isSignedIn: () => mockStatus === 'authenticated',
+  promptReflectSignIn: () => mockPrompt(),
   showReflectActionFailure: jest.fn(),
 }));
 jest.mock('@/store/bayaanAuthStore', () => ({
   useBayaanAuthStore: (select: (state: {status: string}) => unknown) =>
-    select({status: 'authenticated'}),
+    select({status: mockStatus}),
 }));
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
   qfReflectLike: (...args: unknown[]) => mockLikeEvent(...args),
 }));
 
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
+import {useReflectionLikesStore} from '@/services/reflections/reflectionLikes';
 import {useReflectionLike, type ReflectionLike} from '../useReflectionLike';
+
+const mounted: TestRenderer.ReactTestRenderer[] = [];
+
+afterEach(() => {
+  act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+});
 
 async function renderLike() {
   const result: {current?: ReflectionLike} = {};
@@ -49,7 +62,7 @@ async function renderLike() {
     return null;
   }
   await act(async () => {
-    TestRenderer.create(<Probe />);
+    mounted.push(TestRenderer.create(<Probe />));
   });
   return result;
 }
@@ -57,14 +70,20 @@ async function renderLike() {
 beforeEach(() => {
   mockSetLiked.mockReset();
   mockLikeEvent.mockReset();
+  mockRequest.mockReset();
+  mockPrompt.mockClear();
+  jest.mocked(showReflectActionFailure).mockClear();
+  mockStatus = 'authenticated';
+  useReflectionLikesStore.setState({generation: 0});
 });
 
 describe('useReflectionLike', () => {
   it('sends the like event once QuranReflect saved the like', async () => {
-    mockSetLiked.mockResolvedValue(undefined);
+    mockSetLiked.mockResolvedValue(true);
     const like = await renderLike();
     await act(async () => like.current!.toggle());
-    expect(mockSetLiked).toHaveBeenCalledWith('41234', true);
+    // With the feed count the change is based on.
+    expect(mockSetLiked).toHaveBeenCalledWith('41234', true, 3);
     expect(mockLikeEvent).toHaveBeenCalledWith(
       true,
       {id: '41234', type: 'lesson'},
@@ -78,5 +97,32 @@ describe('useReflectionLike', () => {
     await act(async () => like.current!.toggle());
     expect(mockLikeEvent).not.toHaveBeenCalled();
     expect(showReflectActionFailure).toHaveBeenCalled();
+  });
+
+  it('sends no event for a tap a newer one replaced', async () => {
+    mockSetLiked.mockResolvedValue(false);
+    const like = await renderLike();
+    await act(async () => like.current!.toggle());
+    expect(mockLikeEvent).not.toHaveBeenCalled();
+    expect(showReflectActionFailure).not.toHaveBeenCalled();
+  });
+
+  it('asks for the liked state again after a reset', async () => {
+    await renderLike();
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      useReflectionLikesStore.setState({generation: 1});
+    });
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits while the session is still being restored', async () => {
+    mockStatus = 'initializing';
+    const like = await renderLike();
+    expect(like.current!.pending).toBe(true);
+    await act(async () => like.current!.toggle());
+    expect(mockPrompt).not.toHaveBeenCalled();
+    expect(mockSetLiked).not.toHaveBeenCalled();
+    expect(mockRequest).not.toHaveBeenCalled();
   });
 });

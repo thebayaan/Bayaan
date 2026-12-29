@@ -17,6 +17,7 @@ jest.mock('@/config/branding', () => ({
 
 import {Linking} from 'react-native';
 import branding from '@/config/branding';
+import {bayaanAuthConfig} from '@/config/bayaanAuth'; // @ai
 import {
   canOpenAppStoreForReview,
   openAppStoreForReview,
@@ -100,6 +101,26 @@ describe('getSettingsSections', () => {
     expect(itemTypes()).not.toContain('rateApp');
     expect(itemTypes()).toContain('featureRequest');
   });
+
+  // @ai-start
+  it('shows Blocked users without Quran ID sync only while the screen says authors are blocked', () => {
+    const syncEnabled = bayaanAuthConfig.qfSyncEnabled;
+    bayaanAuthConfig.qfSyncEnabled = false;
+    try {
+      const t = ((key: string) => key) as unknown as Parameters<
+        typeof getSettingsSections
+      >[0];
+      const types = (hasBlockedAuthors: boolean) =>
+        getSettingsSections(t, {hasBlockedAuthors}).flatMap(section =>
+          section.items.map(item => item.type),
+        );
+      expect(types(false)).not.toContain('blockedUsers');
+      expect(types(true)).toContain('blockedUsers');
+    } finally {
+      bayaanAuthConfig.qfSyncEnabled = syncEnabled;
+    }
+  });
+  // @ai-end
 });
 
 describe('openSettingsItem without branding.githubUrl', () => {

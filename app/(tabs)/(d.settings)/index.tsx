@@ -32,6 +32,7 @@ import {TabletSettingsHome} from '@/components/settings/TabletSettingsList';
 import MushafSettingsScreen from './mushaf-settings';
 // @ai-end
 import {QfAccountCard} from '@/components/auth/QfAccountCard';
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 
 const renderIcon = (
   item: {icon: string; iconType: string},
@@ -87,7 +88,14 @@ function PhoneSettingsScreen() {
   const glassColorScheme = useGlassColorScheme();
   const {showFloatingDevMenu, toggleFloatingDevMenu} = useDevSettingsStore();
   const {t} = useTranslation(['settings', 'common']);
-  const settingsSections = useMemo(() => getSettingsSections(t), [t]);
+  // @ai: the Blocked users row follows the block list as it changes
+  const hasBlockedAuthors = useReflectionBlocksStore(
+    state => state.blocked.length > 0,
+  );
+  const settingsSections = useMemo(
+    () => getSettingsSections(t, {hasBlockedAuthors}),
+    [t, hasBlockedAuthors],
+  );
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
 
   const handleAnalyticsToggle = (value: boolean): void => {

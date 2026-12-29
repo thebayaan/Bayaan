@@ -441,7 +441,16 @@
     "writeSent": "شكرًا لك. سيظهر تدبّرك بعد أن يراجعه QuranReflect.",
     "writeFailed": "تعذّر نشر تدبّرك",
     "writeSignIn": "سجّل الدخول باستخدام Quran ID لكتابة تدبّر.",
-    "writeSignInAgain": "سجّل الدخول مرة أخرى لكتابة تدبّر."
+    "writeSignInAgain": "سجّل الدخول مرة أخرى لكتابة تدبّر.",
+    "timedOut": "لم يصل رد في الوقت المحدد. تحقّق من اتصالك وحاول مرة أخرى.",
+    "commentUnconfirmed": "تعذّر التأكد من نشر تعليقك",
+    "commentMaybeSent": "ربما نُشر بالفعل. إرساله مرة أخرى لن ينشره مرتين.",
+    "writeUnconfirmed": "تعذّر التأكد من نشر تدبّرك",
+    "writeMaybeSent": "ربما نُشر بالفعل. نشره مرة أخرى لن ينشره مرتين.",
+    "stillSendingTitle": "جارٍ الإرسال",
+    "stillSendingMessage": "لا تزال محاولتك السابقة قيد الحفظ. حاول مرة أخرى بعد قليل.",
+    "accountMismatchTitle": "حساب Quran ID مختلف",
+    "accountMismatchMessage": "سجّلت الدخول بحساب Quran ID مختلف. لتبديل الحساب، سجّل الخروج من الإعدادات أولًا، ثم سجّل الدخول بالحساب الآخر."
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",

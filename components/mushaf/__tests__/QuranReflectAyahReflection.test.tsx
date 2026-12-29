@@ -689,6 +689,8 @@ describe('blocking and actions', () => {
     const bar = hosts(tree, 'action-bar')[0];
     expect(bar.props.compact).toBe(true);
     expect(bar.props.surface).toBe('quran_reader');
+    // Its buttons are offered as actions of the verse row (VoiceOver).
+    expect(bar.props.rowActionsVerseKey).toBe('1:1');
     await act(async () => {
       bar.props.onOpenComments();
       bar.props.onReport();

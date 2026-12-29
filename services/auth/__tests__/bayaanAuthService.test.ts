@@ -316,6 +316,72 @@ describe('Bayaan BFF auth service', () => {
     expect(global.fetch).toHaveBeenCalledTimes(2);
   });
 
+  // @ai-start
+  it('refuses a renewal that comes back as another account, revoking it unsaved', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          authorizationUrl: `${apiUrl}/v1/qf/auth/launch?state=state-123`,
+          state: 'state-123',
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionToken: 'other-account-session',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          profile: {...profile, accountId: 'other-account-id'},
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}, 204));
+    mockOpenBrowserAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'bayaan://oauth/callback?handoff=handoff-123&state=state-123',
+    });
+    const service = createBayaanAuthService({apiUrl});
+    await expect(
+      service.signIn({keepAccountId: profile.accountId}),
+    ).rejects.toMatchObject({code: 'account_mismatch'});
+    await expect(getBayaanSession()).resolves.toBeNull();
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    const [logoutUrl, logoutInit] = (global.fetch as jest.Mock).mock.calls[2];
+    expect(String(logoutUrl)).toBe(`${apiUrl}/v1/qf/auth/logout`);
+    expect(logoutInit.headers.Authorization).toBe(
+      'Bearer other-account-session',
+    );
+  });
+
+  it('keeps a renewal of the same account', async () => {
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          authorizationUrl: `${apiUrl}/v1/qf/auth/launch?state=state-123`,
+          state: 'state-123',
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionToken: 'renewed-session',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          profile,
+        }),
+      );
+    mockOpenBrowserAsync.mockResolvedValueOnce({
+      type: 'success',
+      url: 'bayaan://oauth/callback?handoff=handoff-123&state=state-123',
+    });
+    await expect(
+      createBayaanAuthService({apiUrl}).signIn({
+        keepAccountId: profile.accountId,
+      }),
+    ).resolves.toMatchObject({token: 'renewed-session'});
+    await expect(getBayaanSession()).resolves.toMatchObject({
+      token: 'renewed-session',
+    });
+  });
+  // @ai-end
+
   it('joins Android cancel while the deep-link exchange is still in flight', async () => {
     let releaseExchange: ((response: Response) => void) | undefined;
     (global.fetch as jest.Mock)
@@ -1605,8 +1671,8 @@ describe('Bayaan BFF auth service', () => {
         failure === 'provider error'
           ? 'bayaan://oauth/callback?error=access_denied&state=cold-state'
           : failure === 'missing handoff'
-            ? 'bayaan://oauth/callback?state=cold-state'
-            : validUrl;
+          ? 'bayaan://oauth/callback?state=cold-state'
+          : validUrl;
       const failed = service.handleCallbackUrl(url).catch(error => error);
       await deleteReached;
       const delayed = service.handleCallbackUrl(validUrl).catch(error => error);
