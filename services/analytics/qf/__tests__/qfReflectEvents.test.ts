@@ -10,7 +10,9 @@ import {
   qfReflectCommentCreated,
   qfReflectCommentsOpened,
   qfReflectCreated,
+  qfReflectEditClicked,
   qfReflectLike,
+  qfReflectUpdated,
 } from '../qfReflectEvents';
 
 beforeEach(() => mockTrack.mockClear());
@@ -81,11 +83,65 @@ describe('qfReflectEvents', () => {
     expect(mockTrack).toHaveBeenCalledTimes(2);
   });
 
+  it('sends a press on Edit, and the saved edit with its ranges', () => {
+    qfReflectEditClicked('41234', 'reflections_mine');
+    qfReflectUpdated(
+      {
+        id: '41234',
+        visibility: 'public',
+        ranges: [
+          {surah: 2, from: 255, to: 257},
+          {surah: 112, from: 1, to: 1},
+        ],
+      },
+      'reflections_mine',
+    );
+    expect(mockTrack.mock.calls).toEqual([
+      [
+        'user_reflection_edit_clicked',
+        {
+          reflection_id: '41234',
+          origin: 'composer',
+          surface: 'reflections_mine',
+        },
+      ],
+      [
+        'user_reflection_updated',
+        {
+          reflection_id: '41234',
+          visibility: 'public',
+          ranges: '2:255-2:257,112:1',
+          surface: 'reflections_mine',
+        },
+      ],
+    ]);
+  });
+
+  it("sends a group's reflection as private, and leaves out ranges the relay would refuse", () => {
+    const range = {surah: 1, from: 1, to: 1};
+    for (const ranges of [[], Array.from({length: 21}, () => range)]) {
+      qfReflectUpdated(
+        {id: '41234', visibility: 'members', ranges},
+        'reflections_mine',
+      );
+      expect(mockTrack).toHaveBeenLastCalledWith('user_reflection_updated', {
+        reflection_id: '41234',
+        visibility: 'private',
+        surface: 'reflections_mine',
+      });
+    }
+  });
+
   it('sends nothing for an ID that is not a QuranReflect number', () => {
     qfReflectLike(true, {id: 'abc'}, 'quran_reader');
     qfReflectCommentsOpened({id: '0', commentsCount: 1});
     qfReflectCommentCreated('', '41234');
     qfReflectCreated('12a', '2:255', 'text', 'reflection_community');
+    qfReflectEditClicked('12a', 'reflections_mine');
+    qfReflectUpdated(
+      {id: '', visibility: 'public', ranges: []},
+      'reflections_mine',
+    );
     expect(mockTrack).not.toHaveBeenCalled();
   });
 });

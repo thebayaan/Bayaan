@@ -319,10 +319,12 @@ These events keep the names and property formats of Tadabbur's catalog
 same: `reflection_id` and `comment_id` are QuranReflect IDs as digit strings,
 and `ranges` is Tadabbur's form (`2:255` for one verse, unlike Bayaan's
 reading-time `ranges`, which always write `2:255-2:255`). `surface` is
-`quran_reader` (the reader's inline reflection and the sheet it opens) or
-`reflection_community` (the verse sheet's Community Reflections screen). Each
-event is sent only once QuranReflect confirmed the action. Reports and blocks
-send none (Tadabbur has no such events).
+`quran_reader` (the reader's inline reflection and the sheet it opens),
+`reflection_community` (the verse sheet's Community Reflections screen) or,
+for edits only, `reflections_mine` (Settings → My reflections). Each event is
+sent only once QuranReflect confirmed the action, except
+`user_reflection_edit_clicked`, sent on the press. Reports, blocks, deletes
+and comment edits send none (Tadabbur has no such events).
 
 | event_name | What the person did | When and where it fires | Code | Parameters | Example |
 | --- | --- | --- | --- | --- | --- |
@@ -330,6 +332,8 @@ send none (Tadabbur has no such events).
 | `reflection_replies_expanded` | Opened a reflection's comments. | The comments button of a reflection, in the reader's inline reflection (opens the reflection sheet) and on Community Reflections. Tadabbur sends it when a comment's replies open; Bayaan has no replies, so it names the post and leaves out Tadabbur's `comment_id` | `components/mushaf/QuranReflectAyahReflection.tsx`, `components/sheets/verse-actions/CommunityReflectionsContent.tsx` | `reflection_id` (string); `reply_count` (integer): the post's comment count | `{"reflection_id":"41234","reply_count":4}` |
 | `user_reflection_comment_created` | Commented on a reflection. | Send in a reflection's comments, once QuranReflect accepted the comment (one accepted without an ID sends nothing; a resend after a timeout that QuranReflect matches to the first try sends one event) | `components/reflections/ReflectionComments.tsx` | `comment_id` (string); `reflection_id` (string); `is_reply` (boolean): always `false`, Bayaan does not reply to comments | `{"comment_id":"9001","reflection_id":"41234","is_reply":false}` |
 | `user_reflection_created` | Wrote a reflection on a verse. | Post in "Write a reflection" on Community Reflections, once QuranReflect accepted the post (it is reviewed before it shows; one accepted without an ID sends nothing) | `components/reflections/WriteReflectionForm.tsx` | `reflection_id` (string): the new post; `visibility`: `public`; `origin`: `composer`; `ranges`: the verse, `2:255`; `length_chars` (integer): characters of the text sent; `surface`. Tadabbur's `item_id` (a Tadabbur prompt, for `origin` `tadabbur_answer`) has no Bayaan counterpart and is left out | `{"reflection_id":"41235","visibility":"public","origin":"composer","ranges":"2:255","length_chars":120,"surface":"reflection_community"}` |
+| `user_reflection_edit_clicked` | Started to edit a reflection of their own. | Edit on Settings → My reflections, on the press | `app/(tabs)/(d.settings)/my-reflections.tsx` | `reflection_id` (string); `origin`: `composer`; `surface`: `reflections_mine` | `{"reflection_id":"41235","origin":"composer","surface":"reflections_mine"}` |
+| `user_reflection_updated` | Changed the text of a reflection of their own. | Save in the edit form, once QuranReflect saved it (it is reviewed again before the community feed shows it) | `components/reflections/WriteReflectionForm.tsx` | `reflection_id` (string); `visibility`: `public`, or `private` for one only a QuranReflect group sees; `ranges` (optional): its verses, `2:255-2:257` for several, comma-separated; left out when it has none or more than 20; `surface`: `reflections_mine` | `{"reflection_id":"41235","visibility":"public","ranges":"2:255","surface":"reflections_mine"}` |
 
 #### Mushaf audio bar
 
