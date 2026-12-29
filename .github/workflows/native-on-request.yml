@@ -933,7 +933,8 @@ jobs:
       group: native-ios-walks-${{ matrix.part }}-${{ github.ref }}
       cancel-in-progress: true
     runs-on: macos-26
-    timeout-minutes: 120
+    # The memory walk measures the app again and again, and has taken close to two hours when it passed.
+    timeout-minutes: ${{ matrix.part == 'Memory' && 170 || 120 }}
     defaults:
       run:
         working-directory: native
