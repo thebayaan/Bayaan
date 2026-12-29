@@ -71,11 +71,11 @@ export function useReflectionLike(
         if (saved) qfReflectLike(next, {id, type}, surface);
       },
       error => {
-        // The tap's session ended, and another account is signed in now:
-        // nothing to sign in to.
+        // The tap's session ended (or lacked the scopes), and another
+        // session is signed in now: nothing to sign in to.
         if (
           error instanceof ReflectActionError &&
-          error.code === 'signed_out' &&
+          error.needsSignIn &&
           isSignedIn() &&
           useReflectionLikesStore.getState().generation !== tapGeneration
         ) {

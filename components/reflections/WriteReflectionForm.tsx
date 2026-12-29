@@ -14,7 +14,8 @@
  * the first attempt's outcome can no longer be told (`outcome_unknown`),
  * sending it again cannot tell more: only "Edit anyway" is offered, and the
  * text then gets a new key. While the session is still being restored, the
- * form waits.
+ * form waits. When another account signs in, the form starts empty for it,
+ * and the answer to a post the previous account sent is dropped.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -33,16 +34,17 @@ import {
   MIN_REFLECTION_LENGTH,
   ReflectActionError,
   reflectionInteractions,
-} from '@/services/reflections/reflectionInteractions';
-import {
-  confirmEditUnconfirmed,
   writeMayHaveLanded,
-  writeOutcomeUnknown,
-} from './draftGuards';
+} from '@/services/reflections/reflectionInteractions';
+import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
 import {
   showReflectActionFailure,
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
+import {
+  sameAccountSince,
+  useAccountSwitch,
+} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
@@ -85,9 +87,22 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const locked = unconfirmed !== null;
   /** Its outcome can no longer be told: sending it again cannot help. */
   const [unknownForGood, setUnknownForGood] = useState(false);
-  // Blocks a second press before `sending` renders.
-  const inFlight = useRef(false);
+  // The send running: blocks a second press before `sending` renders.
+  const inFlight = useRef<object | null>(null);
   const writeKey = useIdempotencyKey(`reflection:${verseKey}`);
+  // Another account signing in here: the previous one's text is not theirs
+  // to send, least of all one that may already be posted.
+  useAccountSwitch(() => {
+    // Still being sent: the previous account's text keeps its key.
+    if (inFlight.current) writeKey.hold();
+    inFlight.current = null;
+    setSending(false);
+    setSent(false);
+    setSignIn(null);
+    setUnconfirmed(null);
+    setUnknownForGood(false);
+    setDraft('');
+  });
   const length = draft.trim().length;
   const tooShort = length < MIN_REFLECTION_LENGTH;
   const canSend =
@@ -110,7 +125,9 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
 
   const send = useCallback(async () => {
     if (!canSend || inFlight.current) return;
-    inFlight.current = true;
+    const request = {};
+    inFlight.current = request;
+    const sameAccount = sameAccountSince();
     setSending(true);
     const text = draft.trim();
     try {
@@ -119,6 +136,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         text,
         writeKey.keyFor(text),
       );
+      if (!sameAccount()) return;
       writeKey.posted();
       setUnconfirmed(null);
       setUnknownForGood(false);
@@ -126,6 +144,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       // Only once QuranReflect accepted the post, and only with its id.
       if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
     } catch (error) {
+      if (!sameAccount()) return;
       if (error instanceof ReflectActionError && error.needsSignIn) {
         setSignIn(error.code as SignInReason);
         return;
@@ -163,8 +182,10 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         );
       }
     } finally {
-      inFlight.current = false;
-      setSending(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setSending(false);
+      }
     }
   }, [canSend, draft, surface, t, verseKey, writeKey]);
 

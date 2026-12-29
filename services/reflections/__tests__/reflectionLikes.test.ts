@@ -212,6 +212,42 @@ describe('reflectionLikes', () => {
     expect(entry('a')?.liked).toBe(false);
   });
 
+  // @ai-start
+  it.each([
+    ['a dropped connection', new ReflectActionError('network')],
+    ['a 5xx', new ReflectActionError('unavailable', 502)],
+    ['an unreadable answer', new ReflectActionError('unavailable')],
+  ])(
+    'reads the state back after %s: saved counts as saved',
+    async (_, lost) => {
+      const backend = api();
+      const likes = createReflectionLikes(backend, {batchWindowMs: 0});
+      await likes.ensure('a');
+      backend.setLiked.mockRejectedValueOnce(lost);
+      backend.getLiked.mockResolvedValueOnce({a: true});
+      // True once: the like event is sent for it.
+      await expect(likes.setLiked('a', true)).resolves.toBe(true);
+      expect(backend.setLiked).toHaveBeenCalledTimes(1);
+      expect(entry('a')?.liked).toBe(true);
+    },
+  );
+
+  it('does not read the state back after a refusal', async () => {
+    const backend = api();
+    const likes = createReflectionLikes(backend, {batchWindowMs: 0});
+    await likes.ensure('a');
+    // QuranReflect refused the reader's token: nothing was written.
+    backend.setLiked.mockRejectedValueOnce(
+      new ReflectActionError('unavailable', 401),
+    );
+    await expect(likes.setLiked('a', true)).rejects.toMatchObject({
+      code: 'unavailable',
+    });
+    expect(backend.getLiked).toHaveBeenCalledTimes(1);
+    expect(entry('a')?.liked).toBe(false);
+  });
+  // @ai-end
+
   it('stops passive requests after a sign-in failure', async () => {
     const backend = api();
     backend.getLiked.mockRejectedValueOnce(

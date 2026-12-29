@@ -21,8 +21,6 @@ const mockInteractions = {
   reportReflection: jest.fn(),
   reportComment: jest.fn(),
 };
-let mockStatus = 'authenticated';
-let mockAccount = 'account-1';
 let mockKeys = 0;
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -42,14 +40,6 @@ jest.mock('@/services/reflections/reflectionInteractions', () => {
 jest.mock('@/services/reflections/reflectSignIn', () => ({
   showReflectActionFailure: jest.fn(),
   signInWithQuranId: jest.fn(async () => false),
-}));
-jest.mock('@/store/bayaanAuthStore', () => ({
-  useBayaanAuthStore: (
-    select: (state: {
-      status: string;
-      profile: {accountId: string} | null;
-    }) => unknown,
-  ) => select({status: mockStatus, profile: {accountId: mockAccount}}),
 }));
 jest.mock('../ReflectionSignInCard', () => {
   const {Text: MockText} = require('react-native');
@@ -82,18 +72,44 @@ jest.mock('@/hooks/useTheme', () => ({
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 
-import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
+import {
+  ReflectActionError,
+  writeMayHaveLanded,
+} from '@/services/reflections/reflectionInteractions';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore';
+import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
 import {showToast} from '@/utils/toastUtils';
 import {
   qfReflectCommentCreated,
   qfReflectCreated,
 } from '@/services/analytics/qf/qfReflectEvents';
 import {ReflectionComments} from '../ReflectionComments';
-import {writeMayHaveLanded} from '../draftGuards';
 import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
 import {ReflectionReportForm, reportIsComplete} from '../ReflectionReportForm';
 import {WriteReflectionForm} from '../WriteReflectionForm';
+
+function signIn(accountId: string) {
+  useBayaanAuthStore.setState({
+    status: 'authenticated',
+    profile: {accountId} as never,
+  });
+}
+
+function setStatus(status: 'signed_out' | 'initializing') {
+  useBayaanAuthStore.setState({status, profile: null});
+}
+
+/** A promise the test settles itself. */
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return {promise, resolve, reject};
+}
 
 function comment(id: string, handle: string, isOwn = false) {
   return {
@@ -147,8 +163,7 @@ function pressText(tree: TestRenderer.ReactTestRenderer, label: string) {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockStatus = 'authenticated';
-  mockAccount = 'account-1';
+  act(() => signIn('account-1'));
   mockKeys = 0;
   forgetHeldIdempotencyKeys();
   act(() => useReflectionBlocksStore.setState({blocked: []}));
@@ -212,7 +227,7 @@ describe('ReflectionComments', () => {
   });
 
   it('asks a signed-out reader to sign in without calling the backend', async () => {
-    mockStatus = 'signedOut';
+    setStatus('signed_out');
     const tree = await render(<ReflectionComments postId="10023" />);
     expect(tree.root.findByProps({testID: 'sign-in-signed_out'})).toBeTruthy();
     expect(mockInteractions.listComments).not.toHaveBeenCalled();
@@ -549,10 +564,7 @@ describe('ReflectionComments', () => {
       await pressText(tree, 'Send');
     });
     expect(textInput(tree).props.editable).toBe(false);
-    mockAccount = 'account-2';
-    await act(async () => {
-      tree.update(<ReflectionComments postId="10023" />);
-    });
+    await act(async () => signIn('account-2'));
     expect(texts(tree)).not.toContain('Comment by me');
     expect(textInput(tree).props.value).toBe('');
     expect(textInput(tree).props.editable).toBe(true);
@@ -582,10 +594,166 @@ describe('ReflectionComments', () => {
     alert.mockRestore();
     expect(texts(tree)).not.toContain('Comment by me');
     expect(texts(tree)).toContain('Comment by friend');
-    const {showReflectActionFailure} = jest.requireMock(
-      '@/services/reflections/reflectSignIn',
-    );
     expect(showReflectActionFailure).not.toHaveBeenCalled();
+  });
+
+  it('deletes again when the answer to a delete was lost', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('9', 'me', true)],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    // Deleted, but the connection dropped before the answer.
+    mockInteractions.deleteComment
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('network'))
+      .mockRejectedValueOnce(new ReflectActionError('not_found', 404));
+    const tree = await render(<ReflectionComments postId="10023" />);
+    const trash = tree.root.find(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessibilityLabel === 'Delete',
+    );
+    await act(async () => trash.props.onPress());
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    expect(mockInteractions.deleteComment).toHaveBeenCalledTimes(2);
+    expect(texts(tree)).not.toContain('Comment by me');
+    expect(showReflectActionFailure).not.toHaveBeenCalled();
+  });
+
+  describe('when another account signs in while a request runs', () => {
+    /** Account 1 pressed Send, its session ended, and account 2 signed in. */
+    async function sentThenSwitched() {
+      const answer = deferred<unknown>();
+      mockInteractions.addComment
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise)
+        .mockResolvedValue(comment('20', 'other', true));
+      const tree = await commentsReady();
+      await act(async () => {
+        pressText(tree, 'Send');
+      });
+      await act(async () => setStatus('signed_out'));
+      await act(async () => signIn('account-2'));
+      return {tree, answer};
+    }
+
+    it("starts empty and leaves out the previous account's comment", async () => {
+      const {tree, answer} = await sentThenSwitched();
+      expect(textInput(tree).props.value).toBe('');
+      expect(textInput(tree).props.editable).toBe(true);
+      await act(async () => answer.resolve(comment('9', 'me', true)));
+      expect(texts(tree)).toContain('Comment by friend');
+      expect(texts(tree)).not.toContain('Comment by me');
+      expect(qfReflectCommentCreated).not.toHaveBeenCalled();
+    });
+
+    it("does not lock the new account's box with the previous one's text", async () => {
+      const {tree, answer} = await sentThenSwitched();
+      await act(async () => {
+        textInput(tree).props.onChangeText('Mine');
+      });
+      await act(async () => answer.reject(new ReflectActionError('timeout')));
+      expect(textInput(tree).props.value).toBe('Mine');
+      expect(textInput(tree).props.editable).toBe(true);
+      expect(showToast).not.toHaveBeenCalled();
+      await act(async () => {
+        await pressText(tree, 'Send');
+      });
+      expect(mockInteractions.addComment).toHaveBeenLastCalledWith(
+        '10023',
+        'Mine',
+        'key-2',
+      );
+      // Back as the first account: its text, whose outcome it never
+      // learned, still has its key.
+      await act(async () => signIn('account-1'));
+      await act(async () => {
+        textInput(tree).props.onChangeText('Salam');
+      });
+      await act(async () => {
+        await pressText(tree, 'Send');
+      });
+      expect(mockInteractions.addComment).toHaveBeenLastCalledWith(
+        '10023',
+        'Salam',
+        'key-1',
+      );
+    });
+
+    it('keeps the answer when the same account signs in again', async () => {
+      const answer = deferred<unknown>();
+      mockInteractions.addComment
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise);
+      const tree = await commentsReady();
+      await act(async () => {
+        pressText(tree, 'Send');
+      });
+      await act(async () => setStatus('signed_out'));
+      await act(async () => signIn('account-1'));
+      await act(async () => answer.reject(new ReflectActionError('timeout')));
+      expect(textInput(tree).props.value).toBe('Salam');
+      expect(textInput(tree).props.editable).toBe(false);
+    });
+
+    it("merges no page loaded for the previous account into the new one's list", async () => {
+      const tree = await commentsReady(2);
+      const more = deferred<unknown>();
+      mockInteractions.listComments.mockImplementationOnce(() => more.promise);
+      await act(async () => {
+        pressText(tree, 'Show more comments');
+      });
+      await act(async () => signIn('account-2'));
+      await act(async () =>
+        more.resolve({
+          comments: [comment('5', 'me', true)],
+          page: 2,
+          pages: 2,
+          total: 2,
+        }),
+      );
+      expect(texts(tree)).toContain('Comment by friend');
+      expect(texts(tree)).not.toContain('Comment by me');
+      // The new account can load its own second page.
+      expect(texts(tree)).toContain('Show more comments');
+    });
+
+    it('shows no error for a delete the previous account asked for', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      mockInteractions.listComments.mockResolvedValue({
+        comments: [comment('9', 'me', true)],
+        page: 1,
+        pages: 1,
+        total: 1,
+      });
+      const answer = deferred<void>();
+      mockInteractions.deleteComment
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise);
+      const tree = await render(<ReflectionComments postId="10023" />);
+      const trash = tree.root.find(
+        node =>
+          typeof node.props.onPress === 'function' &&
+          node.props.accessibilityLabel === 'Delete',
+      );
+      await act(async () => trash.props.onPress());
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+      await act(async () => signIn('account-2'));
+      await act(async () => answer.reject(new ReflectActionError('timeout')));
+      // Not sent again as the new account, and nothing is shown to it.
+      expect(mockInteractions.deleteComment).toHaveBeenCalledTimes(1);
+      expect(showReflectActionFailure).not.toHaveBeenCalled();
+    });
   });
   // @ai-end
 
@@ -661,7 +829,7 @@ describe('ReflectionComments', () => {
   });
 
   it('waits while the session is still being restored', async () => {
-    mockStatus = 'initializing';
+    setStatus('initializing');
     const tree = await render(<ReflectionComments postId="10023" />);
     expect(tree.root.findAllByProps({testID: 'sign-in-signed_out'})).toEqual(
       [],
@@ -818,6 +986,34 @@ describe('ReflectionReportForm', () => {
     await act(async () => release());
     expect(mockInteractions.reportReflection).toHaveBeenCalledTimes(1);
   });
+
+  // @ai-start
+  it('starts empty for another account, without closing on the old answer', async () => {
+    const answer = deferred<void>();
+    mockInteractions.reportReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise);
+    const onDone = jest.fn();
+    const tree = await render(
+      <ReflectionReportForm postId="10023" onDone={onDone} />,
+    );
+    await act(async () => {
+      await pressText(tree, 'Something else');
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Not about this verse');
+    });
+    await act(async () => {
+      pressText(tree, 'Send report');
+    });
+    await act(async () => signIn('account-2'));
+    await act(async () => answer.resolve());
+    expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
+    expect(onDone).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+  });
+  // @ai-end
 });
 
 describe('WriteReflectionForm', () => {
@@ -1010,6 +1206,55 @@ describe('WriteReflectionForm', () => {
   });
   // @ai-end
 
+  // @ai-start
+  it("clears the previous account's locked text for another account", async () => {
+    mockInteractions.createReflection
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockRejectedValueOnce(new ReflectActionError('signed_out', 401));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    await act(async () => setStatus('signed_out'));
+    await act(async () => signIn('account-2'));
+    expect(texts(tree)).not.toContain('Send again');
+    expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
+  });
+
+  it('keeps the locked text when the same account signs in again', async () => {
+    mockInteractions.createReflection
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    await act(async () => setStatus('signed_out'));
+    await act(async () => signIn('account-1'));
+    expect(texts(tree)).toContain('Send again');
+    expect(textInput(tree).props.value).toBe('Long enough text');
+  });
+
+  it('drops the answer to a post the previous account sent', async () => {
+    const answer = deferred<unknown>();
+    mockInteractions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise);
+    const tree = await writeReady();
+    await act(async () => {
+      pressText(tree, 'Post');
+    });
+    await act(async () => signIn('account-2'));
+    await act(async () => answer.resolve({id: '555'}));
+    // The empty form, not "Thank you", and no event for the new account.
+    expect(textInput(tree).props.value).toBe('');
+    expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+  // @ai-end
+
   it('counts a post saved without an id as posted, with no event', async () => {
     mockInteractions.createReflection.mockResolvedValue({id: null});
     const tree = await writeReady();
@@ -1021,7 +1266,7 @@ describe('WriteReflectionForm', () => {
   });
 
   it('waits while the session is still being restored', async () => {
-    mockStatus = 'initializing';
+    setStatus('initializing');
     const tree = await render(
       <WriteReflectionForm
         verseKey="2:255"

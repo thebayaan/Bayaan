@@ -688,6 +688,35 @@ describe('signing in and out', () => {
       expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
     });
 
+    it.each([2, 3])(
+      'keeps the claim through %i renewals before a round',
+      async renewals => {
+        const qf = server();
+        const a = device(qf.api, days(DAY, [[1, 1]]), DAY, {
+          accountId: 'acct',
+          signIn: 'h:t0',
+          since: 0,
+        });
+        for (let i = 1; i <= renewals; i++) {
+          await carryListeningShare(a.storage, {
+            accountId: 'acct',
+            previousToken: `t${i - 1}`,
+            token: `t${i}`,
+          });
+        }
+        // A round that started with the session just replaced keeps it too.
+        await a.sync('acct', `h:t${renewals - 1}`);
+        expect(a.owner()).toMatchObject({since: 0});
+        await a.sync('acct', `h:t${renewals}`);
+        expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
+        expect(a.owner()).toEqual({
+          accountId: 'acct',
+          signIn: `h:t${renewals}`,
+          since: 0,
+        });
+      },
+    );
+
     it("leaves another account's or another sign-in's claim alone", async () => {
       const qf = server();
       const owner = {accountId: 'acct', signIn: 'h:t1', since: 0};

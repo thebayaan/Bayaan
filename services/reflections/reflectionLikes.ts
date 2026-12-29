@@ -15,8 +15,9 @@
  *   background, one request per post at a time. Only the newest tap is
  *   sent next, and QuranReflect's answer to it is final: a request is
  *   repeated only for a newer tap, never because the answer differed. A
- *   failure puts back what QuranReflect last confirmed; after a timeout the
- *   liked state is read again first, since the like may have been saved.
+ *   failure puts back what QuranReflect last confirmed; when the answer was
+ *   lost (a timeout, a dropped connection, a 5xx) the liked state is read
+ *   again first, since the like may have been saved.
  * - The shown count is the feed's count, corrected by the reader's own
  *   change while the feed count is the one that change was based on. A
  *   refreshed feed has its own count, which already includes the change.
@@ -40,6 +41,7 @@ import {
   MAX_LIKED_IDS,
   ReflectActionError,
   reflectionInteractions,
+  writeMayHaveLanded,
   type ReflectionInteractions,
 } from './reflectionInteractions';
 
@@ -150,10 +152,6 @@ interface PostQueue {
   callers: TapCaller[];
   /** Its session ended: it must not touch the store again. */
   dead: boolean;
-}
-
-function isTimeout(error: unknown): boolean {
-  return error instanceof ReflectActionError && error.code === 'timeout';
 }
 
 export function createReflectionLikes(
@@ -438,8 +436,9 @@ export function createReflectionLikes(
         if (error instanceof ReflectActionError) {
           if (error.code === 'rate_limited') pause();
         }
-        if (isTimeout(error)) {
-          // It may have been saved: read it back instead of guessing.
+        if (writeMayHaveLanded(error)) {
+          // Its answer was lost (a timeout, a dropped connection, a 5xx): it
+          // may have been saved, so read it back instead of guessing.
           const reread = await api.getLiked([postId]).catch(() => null);
           if (queue.dead) return endDead(queue, null);
           const value = reread?.[postId];

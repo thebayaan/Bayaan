@@ -187,7 +187,8 @@ export function createBayaanAuthService(
           'Signed in with a different account',
         );
       }
-      if (proof.keepAccountId !== undefined && options.onSessionRenewed) {
+      let replacedToken: string | null = null;
+      if (proof.keepAccountId !== undefined) {
         const previous = await storage(getBayaanSession).catch(() => null);
         assertCurrent(owner);
         if (
@@ -195,16 +196,19 @@ export function createBayaanAuthService(
           previous.profile.accountId === session.profile.accountId &&
           previous.token !== session.token
         ) {
+          replacedToken = previous.token;
           const renewed = options.onSessionRenewed;
-          const renewal = {
-            accountId: session.profile.accountId,
-            previousToken: previous.token,
-            token: session.token,
-          };
-          await Promise.resolve()
-            .then(() => renewed(renewal))
-            .catch(() => undefined);
-          assertCurrent(owner);
+          if (renewed) {
+            const renewal = {
+              accountId: session.profile.accountId,
+              previousToken: previous.token,
+              token: session.token,
+            };
+            await Promise.resolve()
+              .then(() => renewed(renewal))
+              .catch(() => undefined);
+            assertCurrent(owner);
+          }
         }
       }
       // @ai-end
@@ -212,6 +216,14 @@ export function createBayaanAuthService(
         assertCurrent(owner);
         await saveBayaanSession(session!);
         saved = true;
+        // @ai-start
+        // The session this one replaced is no longer on the device, so sign
+        // it out on the backend. Here, not in the caller: a cold start or a
+        // newer attempt leaves no caller to do it. Not waited for, and a
+        // failure never fails the renewal.
+        if (replacedToken !== null)
+          client.logout(replacedToken).catch(() => undefined);
+        // @ai-end
         assertCurrent(owner);
       });
       assertCurrent(owner);
@@ -228,7 +240,8 @@ export function createBayaanAuthService(
     /**
      * @ai: with `keepAccountId`, a sign-in that comes back as any other
      * account fails with `account_mismatch` and changes nothing on the
-     * device (renewing a session, e.g. for new scopes).
+     * device (renewing a session, e.g. for new scopes). Once the renewed
+     * session is saved, the one it replaced is signed out on the backend.
      */
     signIn(
       signInOptions: {keepAccountId?: string} = {},

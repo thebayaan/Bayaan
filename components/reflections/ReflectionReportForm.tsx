@@ -6,7 +6,9 @@
  * one, which QuranReflect holds to the same minimum. A note that is too
  * short says so under the field. A report is sent once per press (sending
  * one again is harmless: the backend counts an existing report as done).
- * While the session is still being restored, it cannot be sent yet.
+ * While the session is still being restored, it cannot be sent yet. When
+ * another account signs in, the form starts empty for it, and the answer to
+ * a report the previous account sent is dropped.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -27,6 +29,10 @@ import {
   type ReportReason,
 } from '@/services/reflections/reflectionInteractions';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
+import {
+  sameAccountSince,
+  useAccountSwitch,
+} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -77,8 +83,14 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
-  // Blocks a second press before `sending` renders.
-  const inFlight = useRef(false);
+  // The send running: blocks a second press before `sending` renders.
+  const inFlight = useRef<object | null>(null);
+  useAccountSwitch(() => {
+    inFlight.current = null;
+    setSending(false);
+    setReason(null);
+    setNote('');
+  });
   const restoring = useBayaanAuthStore(
     state => state.status === 'initializing',
   );
@@ -93,7 +105,9 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
 
   const submit = useCallback(async () => {
     if (!reason || !complete || sending || inFlight.current) return;
-    inFlight.current = true;
+    const request = {};
+    inFlight.current = request;
+    const sameAccount = sameAccountSince();
     setSending(true);
     try {
       if (commentId) {
@@ -101,13 +115,17 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
       } else {
         await reflectionInteractions.reportReflection(postId, reason, note);
       }
+      if (!sameAccount()) return;
       showToast(t('reflectionActions.reportSent'));
       onDone();
     } catch (error) {
+      if (!sameAccount()) return;
       showReflectActionFailure(error, t('reflectionActions.reportFailed'));
     } finally {
-      inFlight.current = false;
-      setSending(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setSending(false);
+      }
     }
   }, [commentId, complete, note, onDone, postId, reason, sending, t]);
 

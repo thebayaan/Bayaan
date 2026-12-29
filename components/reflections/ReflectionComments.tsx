@@ -24,6 +24,11 @@
  *
  * A comment the reader posted stays listed when a page loaded meanwhile
  * does not have it yet. Back steps out of a report form first (sheetBack).
+ *
+ * When another account signs in, the view starts over for it, and answers to
+ * what the previous account started are dropped (accountSwitch). A delete
+ * whose answer was lost is sent once more: QuranReflect then says whether
+ * the comment is gone.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -42,12 +47,17 @@ import {
   MAX_COMMENT_LENGTH,
   ReflectActionError,
   reflectionInteractions,
+  writeMayHaveLanded,
   type ReflectionComment,
 } from '@/services/reflections/reflectionInteractions';
 import {
   showReflectActionFailure,
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
+import {
+  sameAccountSince,
+  useAccountSwitch,
+} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
@@ -63,7 +73,6 @@ import {confirmBlockAuthor} from './blockAuthor';
 import {
   confirmDiscardDraft,
   confirmEditUnconfirmed,
-  writeMayHaveLanded,
   writeOutcomeUnknown,
 } from './draftGuards';
 import {useSheetBack} from '@/components/sheets/sheetBack';
@@ -112,10 +121,12 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const [state, setState] = useState<LoadState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
+  /** The "Show more" request running. */
+  const moreRequest = useRef<object | null>(null);
   const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
-  // Blocks a second press before `sending` renders.
-  const inFlight = useRef(false);
+  // The send running: blocks a second press before `sending` renders.
+  const inFlight = useRef<object | null>(null);
   const writeKey = useIdempotencyKey(`comment:${postId}`);
   /** The text whose outcome is unknown: it may be posted already. */
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
@@ -129,22 +140,6 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
    * may not have them yet.
    */
   const postedHere = useRef<ReflectionComment[]>([]);
-  // Another account signing in here: what the previous one posted is not
-  // this reader's own, and its unconfirmed comment is not theirs to send.
-  // Signing in again as the same account keeps both.
-  const lastAccount = useRef(accountId);
-  useEffect(() => {
-    if (accountId === null) return;
-    const previous = lastAccount.current;
-    lastAccount.current = accountId;
-    if (previous === null || previous === accountId) return;
-    postedHere.current = [];
-    if (unconfirmedRef.current !== null) {
-      setUnconfirmed(null);
-      setUnknownForGood(false);
-      setDraft('');
-    }
-  }, [accountId]);
   const stateRef = useRef(state);
   stateRef.current = state;
   const [reporting, setReporting] = useState<ReflectionComment | null>(null);
@@ -153,6 +148,22 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     setReporting(null);
     setReportDirty(false);
   }, []);
+  // Another account signing in here: what the previous one posted is not
+  // this reader's own, and what it wrote is not theirs to send. Signing in
+  // again as the same account keeps both.
+  useAccountSwitch(() => {
+    // Still being sent: the previous account's text keeps its key.
+    if (inFlight.current) writeKey.hold();
+    inFlight.current = null;
+    setSending(false);
+    moreRequest.current = null;
+    setLoadingMore(false);
+    postedHere.current = [];
+    setUnconfirmed(null);
+    setUnknownForGood(false);
+    setDraft('');
+    stopReporting();
+  });
   // Back from a report form returns to the comments, asking first when it
   // would throw away the note.
   useSheetBack(() => {
@@ -227,11 +238,15 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
 
   const loadMore = useCallback(() => {
     if (state.kind !== 'ready' || loadingMore) return;
+    const request = {};
+    moreRequest.current = request;
+    const sameAccount = sameAccountSince();
     setLoadingMore(true);
     reflectionInteractions
       .listComments(postId, state.page + 1)
       .then(
-        result =>
+        result => {
+          if (!sameAccount()) return;
           setState(previous =>
             previous.kind === 'ready'
               ? {
@@ -241,14 +256,21 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                   pages: result.pages,
                 }
               : previous,
-          ),
-        error =>
+          );
+        },
+        error => {
+          if (!sameAccount()) return;
           showReflectActionFailure(
             error,
             t('reflectionActions.commentsLoadFailed'),
-          ),
+          );
+        },
       )
-      .finally(() => setLoadingMore(false));
+      .finally(() => {
+        if (moreRequest.current !== request) return;
+        moreRequest.current = null;
+        setLoadingMore(false);
+      });
   }, [loadingMore, postId, state, t]);
 
   const body = draft.trim();
@@ -272,7 +294,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
 
   const send = useCallback(async () => {
     if (!canSend || inFlight.current) return;
-    inFlight.current = true;
+    const request = {};
+    inFlight.current = request;
+    const sameAccount = sameAccountSince();
     setSending(true);
     try {
       const comment = await reflectionInteractions.addComment(
@@ -280,6 +304,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         body,
         writeKey.keyFor(body),
       );
+      if (!sameAccount()) return;
       writeKey.posted();
       setUnconfirmed(null);
       setUnknownForGood(false);
@@ -306,6 +331,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       // While loading, the page on its way adds it (postedHere).
     } catch (error) {
+      if (!sameAccount()) return;
       if (!writeMayHaveLanded(error)) {
         showReflectActionFailure(error, t('reflectionActions.commentFailed'));
         return;
@@ -339,8 +365,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         );
       }
     } finally {
-      inFlight.current = false;
-      setSending(false);
+      if (inFlight.current === request) {
+        inFlight.current = null;
+        setSending(false);
+      }
     }
   }, [body, canSend, postId, reload, t, writeKey]);
 
@@ -370,8 +398,17 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                     : previous,
                 );
               };
-              reflectionInteractions
-                .deleteComment(comment.id)
+              const sameAccount = sameAccountSince();
+              const send = () =>
+                reflectionInteractions.deleteComment(comment.id);
+              send()
+                .catch(error => {
+                  // Its answer was lost: deleting again tells (`not_found`
+                  // when it was deleted).
+                  if (!writeMayHaveLanded(error) || !sameAccount()) throw error;
+                  return send();
+                })
+                // Deleted is deleted for the next account too.
                 .then(drop, error => {
                   // Already deleted (e.g. on QuranReflect's website).
                   if (
@@ -381,6 +418,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                     drop();
                     return;
                   }
+                  if (!sameAccount()) return;
                   showReflectActionFailure(
                     error,
                     t('reflectionActions.deleteFailed'),

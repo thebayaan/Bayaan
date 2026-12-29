@@ -142,15 +142,18 @@ describe('useReflectionLike', () => {
     );
   });
 
-  it('asks nothing when another account signed in meanwhile', async () => {
-    mockSetLiked.mockImplementation(async () => {
-      useReflectionLikesStore.setState({generation: 1});
-      throw new ReflectActionError('signed_out', 401);
-    });
-    const like = await renderLike();
-    await act(async () => like.current!.toggle());
-    expect(showReflectActionFailure).not.toHaveBeenCalled();
-  });
+  it.each(['signed_out', 'scope_required'] as const)(
+    "asks nothing about the previous session's %s once another one is signed in",
+    async code => {
+      mockSetLiked.mockImplementation(async () => {
+        useReflectionLikesStore.setState({generation: 1});
+        throw new ReflectActionError(code, 401);
+      });
+      const like = await renderLike();
+      await act(async () => like.current!.toggle());
+      expect(showReflectActionFailure).not.toHaveBeenCalled();
+    },
+  );
   // @ai-end
 
   it('waits while the session is still being restored', async () => {

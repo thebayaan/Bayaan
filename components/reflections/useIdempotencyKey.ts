@@ -6,22 +6,23 @@
  * posting twice.
  *
  * A text whose outcome is unknown keeps its key for the rest of the app
- * session, in memory, by where it is posted (`scope`: a post's comments, an
- * ayah) and its text: editing it and coming back to the same text, or
- * leaving the form and writing the same text again, sends the same key.
- * The backend holds such a key per account (another account sending it is
- * a new write) and never writes with it again. A text that went through,
+ * session, in memory, by the account sending it, where it is posted
+ * (`scope`: a post's comments, an ayah) and its text: editing it and coming
+ * back to the same text, or leaving the form and writing the same text
+ * again, sends the same key. The backend holds such a key per account too
+ * and never writes with it again. A text that went through,
  * a new text, or a text released after the backend said its outcome can no
  * longer be told (`release`), gets a new key.
  */
 import {useCallback, useMemo, useRef} from 'react';
+import {lastSignedInAccount} from '@/services/reflections/accountSwitch';
 import {newIdempotencyKey} from '@/services/reflections/reflectionInteractions';
 
-/** Keys of texts whose outcome is unknown, by scope and text. */
+/** Keys of texts whose outcome is unknown, by account, scope and text. */
 const heldKeys = new Map<string, string>();
 
 function heldId(scope: string, text: string): string {
-  return `${scope}\u0000${text}`;
+  return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
 }
 
 /** Forgets every held key (tests). */

@@ -7,8 +7,6 @@
  * in progress.
  */
 const mockSignIn = jest.fn();
-const mockLogout = jest.fn(async () => undefined);
-const mockGetSession = jest.fn();
 const mockResetLikes = jest.fn();
 const mockToast = jest.fn();
 
@@ -37,12 +35,6 @@ jest.mock('@/services/auth/bayaanAuthService', () => {
     bayaanAuthService: {signIn: (...args: unknown[]) => mockSignIn(...args)},
   };
 });
-jest.mock('@/services/auth/bayaanBffClient', () => ({
-  BayaanBffClient: jest.fn(() => ({logout: mockLogout})),
-}));
-jest.mock('@/services/auth/bayaanSessionStorage', () => ({
-  getBayaanSession: () => mockGetSession(),
-}));
 jest.mock('@/utils/toastUtils', () => ({
   showToast: (...args: unknown[]) => mockToast(...args),
 }));
@@ -71,7 +63,6 @@ beforeEach(() => {
 
 function signedIn() {
   useBayaanAuthStore.getState().setAuthenticated(reader);
-  mockGetSession.mockResolvedValue({token: 'old-token', profile: reader});
 }
 
 describe('signInWithQuranId, signed in (renewing the session)', () => {
@@ -98,7 +89,6 @@ describe('signInWithQuranId, signed in (renewing the session)', () => {
     // Owned: the success did not move the attempt the route holds.
     expect(useBayaanAuthStore.getState().authAttempt).toBe(before + 1);
     expect(inAppSignInPending()).toBe(false);
-    expect(mockLogout).toHaveBeenCalledWith('old-token');
     expect(mockResetLikes).toHaveBeenCalledTimes(1);
   });
 
@@ -116,7 +106,6 @@ describe('signInWithQuranId, signed in (renewing the session)', () => {
       status: 'authenticated',
       profile: reader,
     });
-    expect(mockLogout).not.toHaveBeenCalled();
     expect(mockToast).not.toHaveBeenCalled();
     expect(inAppSignInPending()).toBe(false);
   });

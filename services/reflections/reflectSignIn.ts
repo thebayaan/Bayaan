@@ -9,13 +9,10 @@
 import {Alert} from 'react-native';
 import i18n from '@/i18n';
 import branding from '@/config/branding';
-import {bayaanAuthConfig} from '@/config/bayaanAuth';
 import {
   BayaanAuthError,
   bayaanAuthService,
 } from '@/services/auth/bayaanAuthService';
-import {BayaanBffClient} from '@/services/auth/bayaanBffClient';
-import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {beginInAppSignIn} from '@/services/auth/authReturnTarget';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
@@ -39,10 +36,11 @@ function quietCode(error: unknown): boolean {
  * in-app sign-in, so that route returns to this screen, not Settings.
  *
  * A reader already signed in keeps the current session until the new one
- * exists, so a cancel changes nothing; the replaced session is then signed
- * out on the backend. That new session must be the same account: Quran ID
- * may still be signed in as someone else in the browser, and switching
- * accounts here would skip the sign-out that clears the old account's data.
+ * exists, so a cancel changes nothing; bayaanAuthService then signs the
+ * replaced session out on the backend. The new one must be the same
+ * account: Quran ID may still be signed in as someone else in the browser,
+ * and switching accounts here would skip the sign-out that clears the old
+ * account's data.
  * Another account is refused before anything is saved.
  */
 export async function signInWithQuranId(): Promise<boolean> {
@@ -61,7 +59,6 @@ export async function signInWithQuranId(): Promise<boolean> {
 }
 
 async function renewSession(accountId: string): Promise<boolean> {
-  const previous = await getBayaanSession().catch(() => null);
   // Own an attempt without leaving the signed-in state the reader is in.
   const attempt = useBayaanAuthStore.getState().invalidateAttempt();
   try {
@@ -69,11 +66,6 @@ async function renewSession(accountId: string): Promise<boolean> {
     const auth = useBayaanAuthStore.getState();
     auth.setAuthenticated(session.profile, attempt);
     if (useBayaanAuthStore.getState().authAttempt !== attempt) return false;
-    if (previous && previous.token !== session.token) {
-      new BayaanBffClient(bayaanAuthConfig.apiUrl)
-        .logout(previous.token)
-        .catch(() => undefined);
-    }
     // A new session (e.g. with the new scopes) asks for likes again.
     resetReflectionLikes();
     return true;

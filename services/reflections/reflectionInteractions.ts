@@ -130,6 +130,31 @@ export class ReflectActionError extends Error {
   }
 }
 
+/**
+ * Whether a failed write (a post, a comment, a like, a delete) may have been
+ * saved anyway: no answer came back (`timeout`, `network`, an unreadable
+ * answer), the backend failed upstream (5xx, such as
+ * QF_REFLECT_UPSTREAM_UNAVAILABLE), or the first attempt with this
+ * Idempotency-Key is still running (`in_progress`) or its outcome can no
+ * longer be told (`outcome_unknown`). Refusals (a bad request, a missing
+ * scope, a rate limit, QuranReflect refusing the token) are answered before
+ * anything is written.
+ */
+export function writeMayHaveLanded(error: unknown): boolean {
+  if (!(error instanceof ReflectActionError)) return true;
+  switch (error.code) {
+    case 'timeout':
+    case 'network':
+    case 'in_progress':
+    case 'outcome_unknown':
+      return true;
+    case 'unavailable':
+      return error.status !== 401;
+    default:
+      return false;
+  }
+}
+
 export type ReportReason = 'offensive' | 'inappropriate' | 'other';
 
 export interface ReflectionComment {

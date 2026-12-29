@@ -217,8 +217,10 @@ export async function claimListeningShare(
  * (a new sign-in for new scopes, see bayaanAuthService): the claim of the
  * session it renews passes to the new one. The old session keeps the claim
  * until a round runs with the new one, so a round in between, with either
- * token, keeps `since` too. A claim of another account, or of another
- * sign-in, is left as it is.
+ * token, keeps `since` too. The renewed session may itself be a renewal no
+ * round has run with yet: the claim then passes on from it the same way, so
+ * any number of renewals before a round keep it. A claim of another account,
+ * or of another sign-in, is left as it is.
  */
 export async function carryListeningShare(
   storage: QfListeningSyncStorage,
@@ -230,8 +232,8 @@ export async function carryListeningShare(
     listeningSignIn(renewal.previousToken),
     listeningSignIn(renewal.token),
   ]);
-  if (current.signIn !== previous) return;
-  await storage.setOwner({...current, renewedTo: next});
+  if (current.signIn !== previous && current.renewedTo !== previous) return;
+  await storage.setOwner({...current, signIn: previous, renewedTo: next});
 }
 // @ai-end
 
