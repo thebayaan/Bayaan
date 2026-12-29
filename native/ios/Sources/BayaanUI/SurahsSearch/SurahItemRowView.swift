@@ -7,9 +7,8 @@ import UIKit
 
 // MARK: - Deepened Light-Mode Active Surah Title Gradient (`RC-13`)
 
-/// WCAG AA (`>= 4.5:1` against Light Cream `#FBFBF8`) jewel-toned gradient stops matching the
-/// hue sequence of `M5GradientPalette.colorsHex` so active Surah titles remain crisp and legible
-/// in Light Mode while Dark Mode retains luminous `M5GradientText` pastels.
+/// WCAG AA (`>= 4.5:1` against Light Cream `#FBFBF8`) jewel-toned gradient stops, so active Surah
+/// titles remain crisp and legible in Light Mode. Dark Mode uses `M5GradientText`.
 public enum SurahActiveTitlePalette {
     public static let lightColorsHex: [String] = [
         "#B91C1C", "#0F766E", "#0369A1", "#15803D", "#B45309", "#4338CA",
@@ -447,7 +446,7 @@ public struct SurahItemRowView<OptionsMenuContent: View>: View {
                 surah.revelationPlace == .makkah ? .makkah : .madinah,
                 size: BayaanScale.ms(13),
                 color: theme.textSecondary,
-                secondaryColor: theme.card
+                secondaryColor: theme.card.opacity(0.8)
             )
             Text(M5Formatting.revelationLabel(surah.revelationPlace, language: language))
                 .font(BayaanFont.ui(size: BayaanScale.ms(9), weight: .medium, language: language))

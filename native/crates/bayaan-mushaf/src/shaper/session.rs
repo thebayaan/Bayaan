@@ -6,8 +6,8 @@ use rustybuzz::{BufferClusterLevel, Direction, Feature, Language, UnicodeBuffer,
 use ttf_parser::{Face as TtfFace, Tag};
 
 use super::{
-    FATHA, MARK_MODELS, MeasuredModel, MushafFont, OpenTypeFeatureSpan, PlacedGlyph,
-    PositionedGlyph,
+    FATHA, HAMZA, HIGH_VOWELS, MARK_MODELS, MeasuredModel, MushafFont, OpenTypeFeatureSpan,
+    PlacedGlyph, PositionedGlyph,
 };
 
 /// Per-page/per-line reusable OpenType shaping session keeping a single parsed
@@ -24,9 +24,9 @@ pub(super) struct MushafShaperSession<'a> {
     pub(super) fallback: Option<&'a MushafFont>,
     /// Models for the characters `font` lacks (empty for a font that has them all).
     models: Vec<MeasuredModel>,
-    /// `(cluster, index into models, follows a fatha)` of the characters replaced in the
-    /// current buffer.
-    replaced: Vec<(u32, usize, bool)>,
+    /// `(cluster, index into models, follows a fatha, follows a vowel to move off)` of the
+    /// characters replaced in the current buffer.
+    replaced: Vec<(u32, usize, bool, bool)>,
 }
 
 impl<'a> MushafShaperSession<'a> {
@@ -84,7 +84,7 @@ impl<'a> MushafShaperSession<'a> {
                 });
             return placed;
         }
-        for &(cluster, model_idx, after_fatha) in &self.replaced {
+        for &(cluster, model_idx, after_fatha, after_vowel) in &self.replaced {
             let model = &self.models[model_idx];
             if info.cluster == cluster && info.glyph_id == model.model_glyph {
                 placed.glyph_id = 0;
@@ -93,6 +93,9 @@ impl<'a> MushafShaperSession<'a> {
                 placed.y_offset += model.offset.1;
                 if after_fatha {
                     placed.y_offset += model.lift_over_fatha;
+                }
+                if after_vowel {
+                    placed.x_offset += model.shift_off_vowel;
                 }
                 if let Some(y) = model.fixed_y {
                     placed.y_offset = y;
@@ -115,13 +118,17 @@ impl<'a> MushafShaperSession<'a> {
         }
         buffer.set_cluster_level(BufferClusterLevel::Characters);
         self.replaced.clear();
-        let mut after_fatha = false;
+        let (mut after_fatha, mut after_vowel) = (false, false);
+        let mut previous = None;
         for (char_idx, ch) in text.chars().enumerate() {
             let model_idx = self.models.iter().position(|m| m.missing == ch);
             if let Some(idx) = model_idx {
-                self.replaced.push((char_idx as u32, idx, after_fatha));
+                self.replaced
+                    .push((char_idx as u32, idx, after_fatha, after_vowel));
             }
             after_fatha = ch == FATHA;
+            after_vowel = HIGH_VOWELS.contains(&ch) && previous != Some(HAMZA);
+            previous = Some(ch);
             buffer.add(
                 model_idx.map_or(ch, |idx| self.models[idx].model),
                 char_idx as u32,

@@ -162,6 +162,8 @@ private final class AdhkarTextParseCache {
 ///   zero background card box, physical right alignment, `gap = fontSize * 0.4`.
 public struct AdhkarArabicTextView: View {
     @Environment(\.bayaanTheme) private var theme
+    /// Dynamic Type in percent. The scaling font initialiser rounds the size, which moves line breaks.
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 100
 
     public let dhikrId: String
     public let arabic: String
@@ -222,7 +224,9 @@ public struct AdhkarArabicTextView: View {
                 }
             } else if segments.isEmpty {
                 Text(arabic)
-                    .font(MushafFontLoader.shared.scheherazadeRegularFont(size: scaledSize))
+                    .font(
+                        MushafFontLoader.shared.scheherazadeRegularFont(size: scaledSize * textScale / 100, fixed: true)
+                    )
                     .foregroundStyle(theme.text)
                     .multilineTextAlignment(rtlTextAlign)
                     .frame(maxWidth: .infinity, alignment: frameAlign)
@@ -249,7 +253,8 @@ public struct AdhkarArabicTextView: View {
                 MushafFontLoader.shared.digitalKhattReadingFont(
                     for: quranStyle.renderer,
                     rewayah: .hafs,
-                    size: size
+                    size: size * textScale / 100,
+                    fixed: true
                 )
             )
             .foregroundStyle(AdhkarSegmentTone.color(for: segment.kind, theme: theme))
@@ -287,7 +292,7 @@ public struct AdhkarArabicTextView: View {
     private func styledSegmentText(_ segment: AdhkarArabicSegmentModel, scaledSize: CGFloat) -> Text {
         let size = scaledSize * AdhkarSegmentTone.scale(for: segment.kind)
         return Text(segment.text)
-            .font(MushafFontLoader.shared.scheherazadeRegularFont(size: size))
+            .font(MushafFontLoader.shared.scheherazadeRegularFont(size: size * textScale / 100, fixed: true))
             .foregroundStyle(AdhkarSegmentTone.color(for: segment.kind, theme: theme))
     }
 

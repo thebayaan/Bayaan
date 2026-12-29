@@ -1328,6 +1328,17 @@ final class ListeningAudioTests: XCTestCase {
         XCTAssertNil(player.failedTimestampsRequest)
     }
 
+    @MainActor
+    func testNoTimingsAreAskedForWhereTheCatalogueListsNone() async throws {
+        let (player, _) = try makePlayerWithTimingsServer(body: timingsJson(surah: 112, ayahs: 4))
+        _ = try player.engine.loadRecitersJson(Self.recitersJson)
+        let unlisted = mainTrack(surah: 112, reciterId: "abdul-basit", rewayahId: "rw-hafs")
+        player.loadQueue(source: .main, tracks: [unlisted])
+        try await waitUntil { player.failedTimestampsRequest != nil }
+        XCTAssertTrue(player.currentSurahTimestamps.isEmpty)
+        XCTAssertFalse(player.isFollowAlongAvailable)
+    }
+
     // MARK: - Downloads and uploads
 
     @MainActor

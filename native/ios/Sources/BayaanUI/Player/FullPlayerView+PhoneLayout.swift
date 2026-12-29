@@ -771,7 +771,7 @@ extension FullPlayerView {
                     }
                 }
             } content: {
-                BayaanIconView(.queue, size: iconSize, color: theme.text, filled: showQueueInline)
+                BayaanIconView(.queue, size: iconSize, color: theme.text)
             }
             .accessibilityLabel(tr("player:a11y.queue", en: "Queue", ar: "قائمة التشغيل"))
             .accessibilityAddTraits(showQueueInline ? .isSelected : [])
