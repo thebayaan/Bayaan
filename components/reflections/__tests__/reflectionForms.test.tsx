@@ -811,6 +811,41 @@ describe('ReflectionComments', () => {
     ]);
   });
 
+  it('does not take an older comment with the same text for the one sent', async () => {
+    const older = {...comment('4', 'me', true), body: 'Salam'};
+    const listing = (...comments: unknown[]) => ({
+      comments,
+      page: 1,
+      pages: 1,
+      total: comments.length,
+    });
+    mockInteractions.listComments.mockResolvedValue(listing(older));
+    mockInteractions.addComment
+      .mockReset()
+      .mockRejectedValue(new ReflectActionError('timeout'));
+    const tree = await render(<ReflectionComments postId="10023" />);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      pressText(tree, 'Reload comments');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(textInput(tree).props.value).toBe('Salam');
+    // The one sent is there now.
+    mockInteractions.listComments.mockResolvedValue(
+      listing({...older, id: '5'}, older),
+    );
+    await act(async () => {
+      pressText(tree, 'Reload comments');
+    });
+    expect(textInput(tree).props.editable).toBe(true);
+    expect(textInput(tree).props.value).toBe('');
+  });
+
   it('posts a text anew once the reader deleted its comment', async () => {
     const first = deferred<unknown>();
     const salam = {...comment('9', 'me', true), body: 'Salam'};
@@ -1197,6 +1232,27 @@ describe('ReflectionReportForm', () => {
     expect(textInput(tree).props.editable).toBe(true);
     expect(onDone).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
+  });
+
+  it('does not close what opened after it, when its answer comes late', async () => {
+    const answer = deferred<void>();
+    mockInteractions.reportReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise);
+    const onDone = jest.fn();
+    const tree = await render(
+      <ReflectionReportForm postId="10023" onDone={onDone} />,
+    );
+    await act(async () => {
+      await pressText(tree, 'Offensive language');
+    });
+    await act(async () => {
+      pressText(tree, 'Send report');
+    });
+    act(() => tree.unmount());
+    await act(async () => answer.resolve());
+    expect(onDone).not.toHaveBeenCalled();
+    expect(showToast).toHaveBeenCalledTimes(1);
   });
 
   it('keeps a note typed while signed out for the account that signs in to send it', async () => {

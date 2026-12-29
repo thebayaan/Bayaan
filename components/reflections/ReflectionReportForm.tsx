@@ -86,6 +86,14 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   const [sending, setSending] = useState(false);
   // The send running: blocks a second press before `sending` renders.
   const inFlight = useRef<object | null>(null);
+  // Leaving the form ends it for this view: its answer must not close
+  // whatever opened since.
+  useEffect(
+    () => () => {
+      inFlight.current = null;
+    },
+    [],
+  );
   const account = useCurrentAccount();
   const empty = reason === null && note === '';
   // Whose the filled-in form is: the account signed in while it had content,
@@ -131,7 +139,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
       }
       if (!sameAccount()) return;
       showToast(t('reflectionActions.reportSent'));
-      onDone();
+      if (inFlight.current === request) onDone();
     } catch (error) {
       if (!sameAccount()) return;
       showReflectActionFailure(error, t('reflectionActions.reportFailed'));

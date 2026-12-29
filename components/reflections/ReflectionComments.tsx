@@ -16,7 +16,7 @@
  * attempt is still being checked), it may already be posted: the text
  * locks, and "Send again" sends it with the same key, which can only replay
  * the first attempt. "Reload comments" shows whether it was posted (a
- * reload that finds it clears the draft); "Edit anyway" asks first, then
+ * reload that newly lists it clears the draft); "Edit anyway" asks first, then
  * unlocks it, and the same text keeps its key even then. Once the backend
  * says the first attempt's outcome can no longer be told
  * (`outcome_unknown`), sending it again cannot tell more: only "Reload
@@ -136,6 +136,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const locked = unconfirmed !== null;
   const unconfirmedRef = useRef(unconfirmed);
   unconfirmedRef.current = unconfirmed;
+  // The comments listed when the text was sent; null when the list had not
+  // loaded. Then, or when the sent one was listed by a later send, a reload
+  // cannot tell it from an older one with the same text, and the text stays
+  // locked on purpose: unlocking it wrongly could post it twice.
+  const listedBefore = useRef<ReadonlySet<string> | null>(null);
   /** Its outcome can no longer be told: sending it again cannot help. */
   const [unknownForGood, setUnknownForGood] = useState(false);
   /**
@@ -212,12 +217,18 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           ...result,
           comments: mergeComments(postedHere.current, result.comments),
         });
-        // The comment whose outcome was unknown is there: it was posted.
+        // The comment whose outcome was unknown is there, and was not when it
+        // was sent: it was posted.
         const pending = unconfirmedRef.current;
+        const before = listedBefore.current;
         if (
           pending !== null &&
+          before !== null &&
           result.comments.some(
-            item => item.isOwn && item.body.trim() === pending,
+            item =>
+              item.isOwn &&
+              item.body.trim() === pending &&
+              !before.has(item.id),
           )
         ) {
           writeKey.posted();
@@ -299,6 +310,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     inFlight.current = request;
     const sameAccount = sameAccountSince();
     setSending(true);
+    if (!locked) {
+      const list = stateRef.current;
+      listedBefore.current =
+        list.kind === 'ready'
+          ? new Set(list.comments.map(item => item.id))
+          : null;
+    }
     try {
       const comment = await reflectionInteractions.addComment(
         postId,
@@ -370,7 +388,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         setSending(false);
       }
     }
-  }, [body, canSend, postId, reload, t, writeKey]);
+  }, [body, canSend, locked, postId, reload, t, writeKey]);
 
   const remove = useCallback(
     (comment: ReflectionComment) => {
