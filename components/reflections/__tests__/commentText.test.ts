@@ -1,3 +1,4 @@
+// @ai-generated
 import {commentText} from '../commentText';
 
 const shown = (body: string, formatted?: boolean) =>

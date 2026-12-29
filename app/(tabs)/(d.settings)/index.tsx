@@ -142,6 +142,7 @@ function PhoneSettingsScreen() {
       <View style={styles.card}>{children}</View>
     );
 
+  // @ai-start
   const renderRow = (item: ReturnType<typeof getMyReflectionsItem>) => (
     <Pressable
       style={({pressed}) => [styles.settingsRow, pressed && styles.pressed]}
@@ -159,6 +160,7 @@ function PhoneSettingsScreen() {
       />
     </Pressable>
   );
+  // @ai-end
 
   return (
     <View style={styles.container}>
@@ -180,6 +182,7 @@ function PhoneSettingsScreen() {
             {t('settings:index.account')}
           </Text>
           <QfAccountCard />
+          {/* @ai */}
           {myReflectionsOffered && (
             <View style={styles.underAccount}>
               {renderCard(renderRow(getMyReflectionsItem(t)))}
