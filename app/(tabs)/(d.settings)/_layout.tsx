@@ -108,6 +108,11 @@ export default function SettingsLayout() {
         name="blocked-users"
         options={pageOptions(t('layout.blockedUsers'))}
       />
+      {/* @ai */}
+      <Stack.Screen
+        name="my-reflections"
+        options={pageOptions(t('layout.myReflections'))}
+      />
       <Stack.Screen
         name="mushaf-settings"
         options={pageOptions(t('layout.mushafSettings'))}
