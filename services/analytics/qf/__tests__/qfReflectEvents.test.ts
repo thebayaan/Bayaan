@@ -73,6 +73,14 @@ describe('qfReflectEvents', () => {
     });
   });
 
+  it('sends a comment or reflection once, however often its send is replayed', () => {
+    qfReflectCommentCreated('901', '10023');
+    qfReflectCommentCreated('901', '10023');
+    qfReflectCreated('901', '2:255', 'Long enough', 'reflection_community');
+    qfReflectCreated('901', '2:255', 'Long enough', 'reflection_community');
+    expect(mockTrack).toHaveBeenCalledTimes(2);
+  });
+
   it('sends nothing for an ID that is not a QuranReflect number', () => {
     qfReflectLike(true, {id: 'abc'}, 'quran_reader');
     qfReflectCommentsOpened({id: '0', commentsCount: 1});

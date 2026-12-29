@@ -384,6 +384,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             style: 'destructive',
             onPress: () => {
               const drop = () => {
+                if (sameAccount()) writeKey.forget(comment.body.trim());
                 postedHere.current = postedHere.current.filter(
                   item => item.id !== comment.id,
                 );
@@ -444,7 +445,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         {cancelable: true},
       );
     },
-    [t],
+    [t, writeKey],
   );
 
   const openCommentMenu = useCallback(

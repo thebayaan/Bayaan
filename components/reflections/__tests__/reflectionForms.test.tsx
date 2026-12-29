@@ -811,6 +811,50 @@ describe('ReflectionComments', () => {
     ]);
   });
 
+  it('posts a text anew once the reader deleted its comment', async () => {
+    const first = deferred<unknown>();
+    const salam = {...comment('9', 'me', true), body: 'Salam'};
+    mockInteractions.addComment
+      .mockReset()
+      .mockImplementationOnce(() => first.promise)
+      .mockResolvedValue(comment('20', 'me', true));
+    mockInteractions.deleteComment.mockReset().mockResolvedValue(undefined);
+    const closed = await commentsReady();
+    await act(async () => {
+      pressText(closed, 'Send');
+    });
+    act(() => closed.unmount());
+    await act(async () => first.resolve(salam));
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [salam],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    const tree = await render(<ReflectionComments postId="10023" />);
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const trash = tree.root.find(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessibilityLabel === 'Delete',
+    );
+    await act(async () => trash.props.onPress());
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls.map(c => c[2])).toEqual([
+      'key-1',
+      'key-2',
+    ]);
+  });
+
   it('gives a text posted again on purpose a new key, although its first send fails late', async () => {
     const first = deferred<unknown>();
     mockInteractions.addComment

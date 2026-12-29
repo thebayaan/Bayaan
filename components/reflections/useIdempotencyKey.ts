@@ -15,8 +15,11 @@
  *
  * A new text gets a new key, and so does a text the reader saw go through
  * (`posted`) or released after the backend said its outcome can no longer be
- * told (`release`). One that went through after its form closed keeps its
- * key: the reader never saw it, and sending it again shows that result.
+ * told (`release`), or whose comment the reader deleted (`forget`). One that
+ * went through after its form closed keeps its key, on purpose: the reader
+ * never saw it, and sending it again shows that result. So the same text is
+ * not posted a second time there even when the reader means to; telling the
+ * two apart is not worth the risk of posting twice by accident.
  */
 import {useCallback, useEffect, useMemo, useRef} from 'react';
 import {lastSignedInAccount} from '@/services/reflections/accountSwitch';
@@ -45,6 +48,8 @@ export function useIdempotencyKey(scope: string): {
    * any text, the same one included, gets a new key.
    */
   release: () => void;
+  /** The reader deleted their comment with this text: it can be posted anew. */
+  forget: (text: string) => void;
 } {
   const lastId = useRef<string | null>(null);
   const scopeRef = useRef(scope);
@@ -68,8 +73,11 @@ export function useIdempotencyKey(scope: string): {
     heldKeys.delete(lastId.current);
     lastId.current = null;
   }, []);
+  const forget = useCallback((text: string) => {
+    heldKeys.delete(heldId(scopeRef.current, text));
+  }, []);
   return useMemo(
-    () => ({keyFor, posted: settle, release: settle}),
-    [keyFor, settle],
+    () => ({keyFor, posted: settle, release: settle, forget}),
+    [keyFor, settle, forget],
   );
 }

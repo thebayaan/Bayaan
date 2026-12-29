@@ -16,6 +16,19 @@ function reflectId(id: string): string | undefined {
   return REFLECT_ID.test(id) ? id : undefined;
 }
 
+/**
+ * Posts and comments whose created event went out: a send replayed with its
+ * Idempotency-Key answers with the same one again.
+ */
+const createdSent = new Set<string>();
+
+function firstTime(kind: 'comment' | 'reflection', id: string): boolean {
+  const entry = `${kind}:${id}`;
+  if (createdSent.has(entry)) return false;
+  createdSent.add(entry);
+  return true;
+}
+
 /** A like or unlike QuranReflect saved. */
 export function qfReflectLike(
   liked: boolean,
@@ -48,7 +61,10 @@ export function qfReflectCommentsOpened(reflection: {
   });
 }
 
-/** A comment QuranReflect accepted. Bayaan comments are never replies. */
+/**
+ * A comment QuranReflect accepted, sent once per comment. Bayaan comments
+ * are never replies.
+ */
 export function qfReflectCommentCreated(
   commentId: string,
   postId: string,
@@ -56,6 +72,7 @@ export function qfReflectCommentCreated(
   const comment_id = reflectId(commentId);
   const reflection_id = reflectId(postId);
   if (!comment_id || !reflection_id) return;
+  if (!firstTime('comment', comment_id)) return;
   qfAction('user_reflection_comment_created', {
     comment_id,
     reflection_id,
@@ -64,7 +81,8 @@ export function qfReflectCommentCreated(
 }
 
 /**
- * A reflection QuranReflect accepted, written in Bayaan on one verse.
+ * A reflection QuranReflect accepted, written in Bayaan on one verse; sent
+ * once per reflection.
  * `ranges` is Tadabbur's form for one verse, `2:255`; the length counts
  * characters (code points) as Tadabbur's `mb_strlen` does.
  */
@@ -75,7 +93,7 @@ export function qfReflectCreated(
   surface: QfReflectSurface,
 ): void {
   const reflection_id = reflectId(postId);
-  if (!reflection_id) return;
+  if (!reflection_id || !firstTime('reflection', reflection_id)) return;
   qfAction('user_reflection_created', {
     reflection_id,
     visibility: 'public',
