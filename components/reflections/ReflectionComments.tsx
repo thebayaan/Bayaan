@@ -62,6 +62,7 @@ import {
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
+import {commentText} from './commentText';
 import {useIdempotencyKey} from './useIdempotencyKey';
 import {
   canBlockAuthor,
@@ -669,7 +670,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                   </Pressable>
                 </View>
               </View>
-              <Text style={styles.commentBody}>{comment.body}</Text>
+              <Text style={styles.commentBody}>{commentText(comment)}</Text>
             </View>
           ))}
           {state.kind === 'ready' && state.page < state.pages && (
