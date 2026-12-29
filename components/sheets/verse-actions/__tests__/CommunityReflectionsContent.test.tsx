@@ -51,6 +51,11 @@ const mockCommentsOpened = jest.fn();
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
   qfReflectCommentsOpened: (...args: unknown[]) => mockCommentsOpened(...args),
 }));
+const mockContentTime = jest.fn();
+jest.mock('@/hooks/useQfContentTime', () => ({
+  useQfContentTime: (content: unknown) => mockContentTime(content),
+  useSheetFront: () => () => true,
+}));
 // The views below are tested on their own; here they only have to be
 // reachable from the list.
 jest.mock('@/components/reflections/ReflectionActionBar', () => {
@@ -411,6 +416,20 @@ describe('likes, comments, reports, writing and blocking', () => {
       hosts(tree, 'action-bar')[0].props.onReport();
     });
     expect(hosts(tree, 'report')[0].props.postId).toBe(reflection.id);
+  });
+
+  it('counts reading time only while the list shows', async () => {
+    mockProvider.mockResolvedValue([reflection]);
+    const tree = await render();
+    expect(mockContentTime.mock.lastCall![0]).not.toBeNull();
+    await act(async () => {
+      tree.root.findByProps({testID: 'action-bar'}).props.onReport();
+    });
+    expect(mockContentTime.mock.lastCall![0]).toBeNull();
+    await act(async () => {
+      tree.root.findByProps({testID: 'report'}).props.onDone();
+    });
+    expect(mockContentTime.mock.lastCall![0]).not.toBeNull();
   });
 
   it('offers Write a reflection on an ayah without reflections', async () => {

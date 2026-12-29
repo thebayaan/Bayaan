@@ -781,6 +781,36 @@ describe('ReflectionComments', () => {
     });
   });
 
+  it('sends the same text with the same key while its first send still runs', async () => {
+    const first = deferred<unknown>();
+    mockInteractions.addComment
+      .mockReset()
+      .mockImplementationOnce(() => first.promise)
+      .mockRejectedValueOnce(new ReflectActionError('in_progress', 409))
+      .mockResolvedValue(comment('9', 'me', true));
+    const closed = await commentsReady();
+    await act(async () => {
+      pressText(closed, 'Send');
+    });
+    act(() => closed.unmount());
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    // The first send went through unseen: the next one still replays it.
+    await act(async () => first.resolve(comment('9', 'me', true)));
+    act(() => tree.unmount());
+    const again = await commentsReady();
+    await act(async () => {
+      await pressText(again, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls.map(c => c[2])).toEqual([
+      'key-1',
+      'key-1',
+      'key-1',
+    ]);
+  });
+
   it('gives a text posted again on purpose a new key, although its first send fails late', async () => {
     const first = deferred<unknown>();
     mockInteractions.addComment
@@ -1383,6 +1413,25 @@ describe('WriteReflectionForm', () => {
     // The empty form, not "Thank you", and no event for the new account.
     expect(textInput(tree).props.value).toBe('');
     expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  it('posts the same text with the same key while its first send still runs', async () => {
+    mockInteractions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValue({id: '555'});
+    const closed = await writeReady();
+    await act(async () => {
+      pressText(closed, 'Post');
+    });
+    act(() => closed.unmount());
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(mockInteractions.createReflection.mock.calls.map(c => c[2])).toEqual(
+      ['key-1', 'key-1'],
+    );
   });
 
   it('keeps the key of a post whose answer is lost after the form closed', async () => {

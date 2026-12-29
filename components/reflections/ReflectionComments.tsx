@@ -116,7 +116,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const signedIn = status === 'authenticated';
   const restoring = status === 'initializing';
   const accountId = useBayaanAuthStore(state =>
-    state.status === 'authenticated' ? state.profile?.accountId ?? null : null,
+    state.status === 'authenticated'
+      ? (state.profile?.accountId ?? null)
+      : null,
   );
   const blocked = useReflectionBlocksStore(state => state.blocked);
   const [state, setState] = useState<LoadState>({kind: 'loading'});
@@ -153,8 +155,6 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   // this reader's own, and what it wrote is not theirs to send. Signing in
   // again as the same account keeps both.
   useAccountSwitch(() => {
-    // Still being sent: the previous account's text keeps its key.
-    if (inFlight.current) writeKey.hold();
     inFlight.current = null;
     setSending(false);
     moreRequest.current = null;
@@ -299,13 +299,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     inFlight.current = request;
     const sameAccount = sameAccountSince();
     setSending(true);
-    const key = writeKey.keyFor(body);
-    const holdKey = writeKey.holdLater();
     try {
       const comment = await reflectionInteractions.addComment(
         postId,
         body,
-        key,
+        writeKey.keyFor(body),
       );
       if (!sameAccount()) return;
       writeKey.posted();
@@ -334,17 +332,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       // While loading, the page on its way adds it (postedHere).
     } catch (error) {
-      const mayHaveLanded = writeMayHaveLanded(error);
-      // It may be posted: the text keeps its key, whoever is signed in by
-      // now and whether or not these comments are still open.
-      if (mayHaveLanded) holdKey();
       if (!sameAccount()) return;
-      if (!mayHaveLanded) {
+      if (!writeMayHaveLanded(error)) {
         showReflectActionFailure(error, t('reflectionActions.commentFailed'));
         return;
       }
-      // The text locks too, so sending it again can only replay the first
-      // attempt.
+      // It may be posted: the text locks, and sending it again keeps its
+      // key, so it can only replay the first attempt.
       setUnconfirmed(body);
       const forGood = writeOutcomeUnknown(error);
       setUnknownForGood(forGood);

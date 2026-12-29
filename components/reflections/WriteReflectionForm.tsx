@@ -93,8 +93,6 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   // Another account signing in here: the previous one's text is not theirs
   // to send, least of all one that may already be posted.
   useAccountSwitch(() => {
-    // Still being sent: the previous account's text keeps its key.
-    if (inFlight.current) writeKey.hold();
     inFlight.current = null;
     setSending(false);
     setSent(false);
@@ -130,13 +128,11 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     const sameAccount = sameAccountSince();
     setSending(true);
     const text = draft.trim();
-    const key = writeKey.keyFor(text);
-    const holdKey = writeKey.holdLater();
     try {
       const post = await reflectionInteractions.createReflection(
         verseKey,
         text,
-        key,
+        writeKey.keyFor(text),
       );
       if (!sameAccount()) return;
       writeKey.posted();
@@ -146,21 +142,17 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       // Only once QuranReflect accepted the post, and only with its id.
       if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
     } catch (error) {
-      const mayHaveLanded = writeMayHaveLanded(error);
-      // It may be posted: the text keeps its key, whoever is signed in by
-      // now and whether or not this form is still open.
-      if (mayHaveLanded) holdKey();
       if (!sameAccount()) return;
       if (error instanceof ReflectActionError && error.needsSignIn) {
         setSignIn(error.code as SignInReason);
         return;
       }
-      if (!mayHaveLanded) {
+      if (!writeMayHaveLanded(error)) {
         showReflectActionFailure(error, t('reflectionActions.writeFailed'));
         return;
       }
-      // The text locks too, so sending it again can only replay the first
-      // attempt.
+      // It may be posted: the text locks, and sending it again keeps its
+      // key, so it can only replay the first attempt.
       setUnconfirmed(text);
       const forGood = writeOutcomeUnknown(error);
       setUnknownForGood(forGood);

@@ -165,9 +165,10 @@ export const CommunityReflectionsContent: React.FC<
   }, [surahNumber, ayahNumber, language, attempt]); // @ai
 
   // @ai-start
-  // Reading time while posts are listed (reflectionsContent).
+  // Reading time while posts are listed (reflectionsContent): not while the
+  // comments, a report or the write form take the list's place.
   useQfContentTime(
-    reflectionsContent(verseKey, shown), // @ai: the posts shown
+    screen.kind === 'list' ? reflectionsContent(verseKey, shown) : null, // @ai: the posts shown
     useSheetFront(),
   );
   // @ai-end
