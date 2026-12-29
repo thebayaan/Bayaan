@@ -549,6 +549,7 @@ internal suspend fun BayaanPlaybackController.applyUnifiedTransition(
                                 rewayatId = me.rewayatId,
                                 surah = me.surah.toInt(),
                                 cdnUrl = me.cdnUrl,
+                                reciterId = transition.mushafState.reciterId,
                             )
                         }
                     }

@@ -585,6 +585,13 @@ public struct PlayerQueueListView: View {
         .background(theme.text.opacity(0.06), in: RoundedRectangle(cornerRadius: pt(16, pad: 12), style: .continuous))
     }
 
+    /// The phone list draws the title in the gradient of its bars (`GradientText`, `QueueList.tsx`).
+    private func nowPlayingTitleStyle(for track: AudioTrack) -> AnyShapeStyle {
+        guard !isPane else { return AnyShapeStyle(theme.readableAccent()) }
+        let colors = PlayerNowPlayingIndicator.colors(forSurah: track.surah.map(Int.init))
+        return AnyShapeStyle(LinearGradient(colors: colors, startPoint: .leading, endPoint: .trailing))
+    }
+
     private func nowPlayingRowBody(track: AudioTrack) -> some View {
         HStack(spacing: pt(12)) {
             queueArtwork(for: track, size: pt(56, pad: 44), cornerRadius: pt(12, pad: 8))
@@ -592,7 +599,7 @@ public struct PlayerQueueListView: View {
             VStack(alignment: .leading, spacing: pt(3, pad: 2)) {
                 Text(rowTitle(for: track))
                     .font(BayaanFont.ui(size: pt(15, pad: 16), weight: .bold, language: language))
-                    .foregroundStyle(theme.readableAccent())
+                    .foregroundStyle(nowPlayingTitleStyle(for: track))
                     .lineLimit(1)
                 namesLine(for: track, isCurrent: true)
             }

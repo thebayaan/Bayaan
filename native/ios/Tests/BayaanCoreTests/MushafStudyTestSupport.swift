@@ -554,6 +554,18 @@ func locateStagedIosBayaanDataDir() -> URL? {
     return locateRepoAssetsDir()
 }
 
+/// Adds two reciters with verse timings. The bundled catalogue marks none (the live one does), and the
+/// reader lists timed recordings only.
+@MainActor
+func addTimedReciters(to engine: UniFfiBayaanEngine) throws {
+    let reciters = ["one", "two"].map { name in
+        #"{"id":"timed-\#(name)","name":"Timed \#(name)","slug":"timed-\#(name)","rewayat":[{"id":"rw-timed-\#(name)","#
+            + #""name":"Hafs A'n Assem","style":"murattal","server":"https://example.com/\#(name)","#
+            + #""surah_total":114,"has_timestamps":true}]}"#
+    }
+    _ = try engine.loadRecitersJson("[\(reciters.joined(separator: ","))]")
+}
+
 /// Builds a minimal valid TrueType sfnt font with `head`, `hhea`, `maxp`, `cmap`, `hmtx`, `COLR`, `CPAL`
 /// (matching Rust `bayaan-ffi` `m2_mushaf_study_ffi_tests.rs` for QCF V4 atomic commit & COLR/CPAL patching).
 func buildMinimalValidQcfTtf() -> Data {

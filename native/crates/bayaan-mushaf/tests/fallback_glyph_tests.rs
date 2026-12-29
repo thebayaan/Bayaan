@@ -388,6 +388,57 @@ fn waqf_sign_sits_above_the_end_of_its_word() {
 }
 
 #[test]
+fn waqf_sign_moves_left_off_a_high_vowel() {
+    let Some(assets) = assets() else { return };
+    // Where the first sign of a page starts from the origin of its word's last letter, in ems,
+    // with the vowel of that letter and with the vowel taken out of the word.
+    let start = |page_number: u16, with_vowel: bool| {
+        let mut layout = assets
+            .reader
+            .load_page(MushafScript::IndoPak, RewayahId::Hafs, page_number)
+            .expect("load mushaf page");
+        let word = layout
+            .lines
+            .iter_mut()
+            .flat_map(|l| &mut l.words)
+            .find(|w| w.text.contains(QAF_LAM_WAQF))
+            .expect("word with the sign");
+        if !with_vowel {
+            let sign = word.text.find(QAF_LAM_WAQF).expect("waqf sign");
+            let (vowel, _) = word.text[..sign].char_indices().next_back().expect("vowel");
+            word.text.remove(vowel);
+        }
+        let page = shape_page_with_role_and_basmala(
+            &layout,
+            &assets.fonts,
+            MushafFontRole::IndoPak,
+            None,
+            VIEWPORT.0,
+            VIEWPORT.1,
+            &oversized_metrics(),
+        )
+        .expect("shape mushaf page");
+        let (line, word, cluster) = word_with(&page, QAF_LAM_WAQF);
+        let sign = line
+            .fallback_glyphs
+            .iter()
+            .find(|g| g.cluster == cluster)
+            .expect("waqf sign");
+        let letter = word
+            .glyphs
+            .iter()
+            .find(|g| g.cluster == cluster - 1 - u32::from(with_vowel))
+            .expect("last letter");
+        (sign.x - letter.x) / line.effective_font_size
+    };
+    // 17:105 "نَزَلَۗ", and 2:13 "ٱلسُّفَهَآءُۗ", whose damma sits low on a hamza.
+    let lam = start(293, true) - start(293, false);
+    assert!((lam + 0.2).abs() < 0.005, "{lam}");
+    let hamza = start(3, true) - start(3, false);
+    assert!(hamza.abs() < 0.005, "{hamza}");
+}
+
+#[test]
 fn waqf_sign_takes_no_room_in_any_word() {
     let Some(assets) = assets() else { return };
     let metrics = oversized_metrics();
