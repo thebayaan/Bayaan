@@ -77,7 +77,11 @@ def maestro(name, commands, timeout=420):
     print(f"{'ok     ' if ok else '::warning::'} {name}", flush=True)
     if not ok:
         print("\n".join(result.stdout.splitlines()[-12:]), flush=True)
-        hierarchy = run("maestro", "--device", device, "hierarchy", timeout=120)
+        try:
+            hierarchy = run("maestro", "--device", device, "hierarchy", timeout=120)
+        except subprocess.TimeoutExpired:
+            print(f"::warning::{name}: the screen could not be read", flush=True)
+            return
         (out / f"{name}.json").write_text(hierarchy, encoding="utf-8")
 
 
