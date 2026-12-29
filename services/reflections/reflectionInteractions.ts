@@ -392,9 +392,9 @@ export function createReflectionInteractions(
           ? cause.code === 'timeout'
             ? 'timeout'
             : cause.code === 'invalid_json' ||
-              cause.code === 'response_too_large'
-            ? 'unavailable'
-            : 'network'
+                cause.code === 'response_too_large'
+              ? 'unavailable'
+              : 'network'
           : 'network',
       );
     }

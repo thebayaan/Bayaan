@@ -36,7 +36,7 @@ export const useOwnAuthorStore = create<OwnAuthorState>(() => ({
 
 function signedInAccount(): string | null {
   const {status, profile} = useBayaanAuthStore.getState();
-  return status === 'authenticated' ? profile?.accountId ?? null : null;
+  return status === 'authenticated' ? (profile?.accountId ?? null) : null;
 }
 
 export function createOwnAuthor(
@@ -76,7 +76,9 @@ export const ownAuthor = createOwnAuthor(reflectionInteractions);
 
 useBayaanAuthStore.subscribe(state => {
   const account =
-    state.status === 'authenticated' ? state.profile?.accountId ?? null : null;
+    state.status === 'authenticated'
+      ? (state.profile?.accountId ?? null)
+      : null;
   const known = useOwnAuthorStore.getState().account;
   if (known !== null && known !== account) {
     useOwnAuthorStore.setState({account: null, key: null});
@@ -91,7 +93,9 @@ useBayaanAuthStore.subscribe(state => {
 export function useIsOwnReflection(author: {key?: string}): boolean | null {
   const available = useReflectionInteractionsAvailable();
   const account = useBayaanAuthStore(state =>
-    state.status === 'authenticated' ? state.profile?.accountId ?? null : null,
+    state.status === 'authenticated'
+      ? (state.profile?.accountId ?? null)
+      : null,
   );
   const known = useOwnAuthorStore(
     state => account !== null && state.account === account,

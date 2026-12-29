@@ -87,7 +87,7 @@ export function useReflectionLike(
   }, [available, id, likesCount, type, surface, t]);
 
   return {
-    liked: signedIn ? entry?.liked ?? false : false,
+    liked: signedIn ? (entry?.liked ?? false) : false,
     count: signedIn ? shownLikeCount(likesCount, entry) : likesCount,
     available,
     pending,

@@ -262,7 +262,7 @@ export function createQfListeningSyncStorage(
     async load(accountId) {
       try {
         const raw = await store.getItem(`${CACHE_PREFIX}${accountId}`);
-        return raw ? decodeListeningDays(JSON.parse(raw)) ?? null : null;
+        return raw ? (decodeListeningDays(JSON.parse(raw)) ?? null) : null;
       } catch {
         // A corrupt copy only costs showing this device's days until sync.
         return null;
@@ -345,7 +345,9 @@ export function followAuthForListening(
   let hydrated: string | null = null;
   const check = (auth: AuthSnapshot) => {
     const account =
-      auth.status === 'authenticated' ? auth.profile?.accountId ?? null : null;
+      auth.status === 'authenticated'
+        ? (auth.profile?.accountId ?? null)
+        : null;
     if (account === hydrated) return;
     hydrated = account;
     if (!account) return;

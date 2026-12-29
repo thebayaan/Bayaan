@@ -168,14 +168,14 @@ export function showReflectActionFailure(
       ? error.code === 'network'
         ? i18n.t('sheets:reflectionActions.offline')
         : error.code === 'timeout'
-        ? i18n.t('sheets:reflectionActions.timedOut')
-        : error.code === 'rate_limited'
-        ? i18n.t('sheets:reflectionActions.rateLimited')
-        : error.code === 'forbidden'
-        ? i18n.t('sheets:reflectionActions.notAllowed')
-        : error.code === 'disabled'
-        ? i18n.t('sheets:reflectionActions.actionsOff')
-        : undefined
+          ? i18n.t('sheets:reflectionActions.timedOut')
+          : error.code === 'rate_limited'
+            ? i18n.t('sheets:reflectionActions.rateLimited')
+            : error.code === 'forbidden'
+              ? i18n.t('sheets:reflectionActions.notAllowed')
+              : error.code === 'disabled'
+                ? i18n.t('sheets:reflectionActions.actionsOff')
+                : undefined
       : undefined;
   showToast(failedTitle, message, 'error');
 }

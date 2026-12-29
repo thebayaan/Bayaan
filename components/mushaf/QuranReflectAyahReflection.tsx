@@ -123,8 +123,8 @@ export const QuranReflectAyahReflection: React.FC<
   const reflection = useMemo(
     () =>
       loaded?.key === key
-        ? loaded.reflections.find(r => !isAuthorBlocked(blocked, r.author)) ??
-          null
+        ? (loaded.reflections.find(r => !isAuthorBlocked(blocked, r.author)) ??
+          null)
         : null,
     [blocked, key, loaded],
   );

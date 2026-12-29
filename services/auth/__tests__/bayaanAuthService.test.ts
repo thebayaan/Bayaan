@@ -1887,8 +1887,8 @@ describe('Bayaan BFF auth service', () => {
         failure === 'provider error'
           ? 'bayaan://oauth/callback?error=access_denied&state=cold-state'
           : failure === 'missing handoff'
-          ? 'bayaan://oauth/callback?state=cold-state'
-          : validUrl;
+            ? 'bayaan://oauth/callback?state=cold-state'
+            : validUrl;
       const failed = service.handleCallbackUrl(url).catch(error => error);
       await deleteReached;
       const delayed = service.handleCallbackUrl(validUrl).catch(error => error);

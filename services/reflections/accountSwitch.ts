@@ -28,7 +28,7 @@ function signedInAccount(state: {
   profile: {accountId: string} | null;
 }): string | null {
   return state.status === 'authenticated'
-    ? state.profile?.accountId ?? null
+    ? (state.profile?.accountId ?? null)
     : null;
 }
 
