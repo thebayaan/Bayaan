@@ -67,7 +67,7 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {showToast} from '@/utils/toastUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
-import {useIdempotencyKey} from './useIdempotencyKey';
+import {reflectionScope, useIdempotencyKey} from './useIdempotencyKey';
 
 interface CommonProps {
   onDone: () => void;
@@ -124,7 +124,7 @@ export const WriteReflectionForm: React.FC<
     [],
   );
   const writeKey = useIdempotencyKey(
-    `reflection:${props.editing ? props.editing.id : props.verseKey}`,
+    reflectionScope(props.editing ? props.editing.id : props.verseKey),
   );
   // Another account signing in here: the previous one's text is not theirs
   // to send, least of all one that may already be posted.

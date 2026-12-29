@@ -1166,6 +1166,27 @@ describe("editing one's own comment", () => {
     expect(editButtons(editable)).toHaveLength(1);
   });
 
+  it('keeps the edited text while the reader signs in again', async () => {
+    listed(plain);
+    mockInteractions.updateComment.mockImplementation(async () => {
+      // What the service does with a session the backend no longer knows.
+      setStatus('signed_out');
+      throw new ReflectActionError('signed_out', 401);
+    });
+    const tree = await openEdit();
+    await type(tree, 'A long rewrite');
+    await save(tree);
+    expect(
+      tree.root.findAll(node => node.props.onChangeText !== undefined),
+    ).toHaveLength(0);
+    await act(async () => signIn('account-1'));
+    expect(textInput(tree).props.value).toBe('A long rewrite');
+    // Another account does not get it.
+    await act(async () => signIn('account-2'));
+    await act(async () => editButtons(tree)[0].props.onPress());
+    expect(textInput(tree).props.value).toBe('Comment by me');
+  });
+
   it('starts from the comment as it is, saves the new text and shows it in place', async () => {
     listed(plain, comment('1', 'friend'));
     mockInteractions.updateComment.mockResolvedValue({

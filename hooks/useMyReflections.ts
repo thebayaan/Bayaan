@@ -3,7 +3,9 @@
  * The signed-in reader's own QuranReflect reflections, for the My
  * reflections page: loaded page by page, refreshed on a pull, and updated in
  * place when one is edited or deleted, so the list keeps its scroll
- * position.
+ * position. It is also asked for quietly when the reader comes back to the
+ * page or to the app: they may have written or edited one elsewhere, and an
+ * edit started from an old copy would overwrite that.
  *
  * It starts over when the reader signs in, out, or as another account; an
  * answer to anything asked before that is dropped. So is a page on its way
@@ -11,8 +13,11 @@
  */
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
+import {useAppForeground} from '@/hooks/useAppForeground';
+import {useScreenFocusEffect} from '@/hooks/useScreenFocusEffect';
 import {useCurrentAccount} from '@/services/reflections/accountSwitch';
 import {
+  MY_REFLECTIONS_PAGE_SIZE,
   ReflectActionError,
   reflectionInteractions,
   type MyReflection,
@@ -31,15 +36,40 @@ type MyReflectionsState =
   | {
       kind: 'ready';
       reflections: MyReflection[];
-      /** The last page loaded. */
-      page: number;
-      /** The page "Show more" asks for. */
-      next: number;
-      pages: number;
+      /**
+       * How many of the newest ones the loaded pages covered. One deleted
+       * since moved the rest up, so it no longer counts.
+       */
+      covered: number;
+      more: boolean;
     };
 
 function firstPage(result: MyReflectionsPage): MyReflectionsState {
-  return {kind: 'ready', ...result, page: 1, next: 2};
+  return {
+    kind: 'ready',
+    reflections: result.reflections,
+    covered: MY_REFLECTIONS_PAGE_SIZE,
+    more: result.pages > 1,
+  };
+}
+
+/**
+ * The first page asked for again. When it holds the same ones, they are
+ * updated in place, so a longer list keeps its pages and scroll position.
+ */
+function refreshed(
+  previous: MyReflectionsState,
+  result: MyReflectionsPage,
+): MyReflectionsState {
+  if (previous.kind !== 'ready') return previous;
+  const listed = previous.reflections;
+  const fresh = result.reflections;
+  const same =
+    fresh.every((item, index) => listed[index]?.id === item.id) &&
+    (result.pages > 1 || fresh.length === listed.length);
+  return same
+    ? {...previous, reflections: [...fresh, ...listed.slice(fresh.length)]}
+    : firstPage(result);
 }
 
 export function useMyReflections() {
@@ -53,8 +83,11 @@ export function useMyReflections() {
   /** The refresh or "Show more" running, one at a time. */
   const [busy, setBusy] = useState<'refresh' | 'more' | null>(null);
   const running = useRef<object | null>(null);
+  /** The quiet refresh running; anything the reader does ends it. */
+  const quiet = useRef<object | null>(null);
   const drop = useCallback(() => {
     running.current = null;
+    quiet.current = null;
     setBusy(null);
   }, []);
 
@@ -96,6 +129,7 @@ export function useMyReflections() {
     ) => {
       const request = {};
       running.current = request;
+      quiet.current = null;
       setBusy(kind);
       try {
         const result = await reflectionInteractions.getMyReflections(page);
@@ -116,7 +150,33 @@ export function useMyReflections() {
     [ask],
   );
 
-  const next = state.kind === 'ready' ? state.next : 1;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  const foreground = useAppForeground();
+  useScreenFocusEffect(
+    useCallback(() => {
+      if (!foreground || running.current) return;
+      if (stateRef.current.kind === 'error') reload();
+      // Opening the page loads it already.
+      if (stateRef.current.kind !== 'ready') return;
+      const request = {};
+      quiet.current = request;
+      reflectionInteractions.getMyReflections(1).then(
+        result => {
+          if (quiet.current !== request) return;
+          quiet.current = null;
+          setState(previous => refreshed(previous, result));
+        },
+        // Nobody asked for it: the list stays as it is.
+        () => undefined,
+      );
+    }, [foreground, reload]),
+  );
+
+  const next =
+    state.kind === 'ready'
+      ? Math.floor(state.covered / MY_REFLECTIONS_PAGE_SIZE) + 1
+      : 1;
   const loadMore = useCallback(() => {
     if (running.current) return;
     ask('more', next, result =>
@@ -129,9 +189,8 @@ export function useMyReflections() {
             ...previous.reflections,
             ...result.reflections.filter(item => !listed.has(item.id)),
           ],
-          page: next,
-          next: next + 1,
-          pages: result.pages,
+          covered: next * MY_REFLECTIONS_PAGE_SIZE,
+          more: next < result.pages,
         };
       }),
     );
@@ -167,10 +226,7 @@ export function useMyReflections() {
           ? {
               ...previous,
               reflections: previous.reflections.filter(item => item.id !== id),
-              // The rest moved up: the next page's first one is now on the
-              // last page loaded, so that page is asked for again.
-              next:
-                previous.page < previous.pages ? previous.page : previous.next,
+              covered: Math.max(previous.covered - 1, 0),
             }
           : previous,
       );
@@ -180,7 +236,7 @@ export function useMyReflections() {
 
   return {
     state,
-    hasMore: state.kind === 'ready' && state.next <= state.pages,
+    hasMore: state.kind === 'ready' && state.more,
     refreshing: busy === 'refresh',
     loadingMore: busy === 'more',
     reload,

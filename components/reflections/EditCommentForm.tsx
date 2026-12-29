@@ -3,6 +3,8 @@
  * Edits one of the reader's own comments, in place of the comments like the
  * report form. It starts with the comment exactly as QuranReflect has it. A
  * failed save keeps the text, and Save can be pressed again (editFailure).
+ * The view that opens it keeps the draft too: when the session ends, the
+ * sign-in card takes the form's place until the reader is back.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -28,6 +30,9 @@ import {showEditFailure} from './editFailure';
 
 interface EditCommentFormProps {
   comment: ReflectionComment;
+  /** What the reader had written before the form was replaced, if anything. */
+  initialDraft: string | null;
+  onDraftChange: (draft: string) => void;
   /** The saved comment, or null when it must be reloaded. */
   onSaved: (saved: ReflectionComment | null) => void;
   /** Leaves the form: once saved, or by Cancel. */
@@ -39,6 +44,8 @@ interface EditCommentFormProps {
 
 export const EditCommentForm: React.FC<EditCommentFormProps> = ({
   comment,
+  initialDraft,
+  onDraftChange,
   onSaved,
   onDone,
   onCancel,
@@ -47,7 +54,7 @@ export const EditCommentForm: React.FC<EditCommentFormProps> = ({
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const [draft, setDraft] = useState(comment.body);
+  const [draft, setDraft] = useState(initialDraft ?? comment.body);
   const [saving, setSaving] = useState(false);
   // The save running: blocks a second press before `saving` renders.
   const inFlight = useRef<object | null>(null);
@@ -108,7 +115,10 @@ export const EditCommentForm: React.FC<EditCommentFormProps> = ({
       <TextInput
         style={styles.input}
         value={draft}
-        onChangeText={setDraft}
+        onChangeText={text => {
+          setDraft(text);
+          onDraftChange(text);
+        }}
         placeholder={t('reflectionActions.commentPlaceholder')}
         placeholderTextColor={theme.colors.textSecondary}
         multiline

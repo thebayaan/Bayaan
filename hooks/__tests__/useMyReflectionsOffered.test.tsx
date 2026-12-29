@@ -5,6 +5,7 @@
  * reflections page said so.
  */
 import React from 'react';
+import {AppState} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockGetOwnKey = jest.fn();
@@ -61,6 +62,26 @@ describe('useMyReflectionsOffered', () => {
     expect(offered.current).toBe(false);
     await act(async () => recordInteractionsOffered(false));
     expect(offered.current).toBe(false);
+  });
+
+  it('asks again when the reader comes back after a failure', async () => {
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(1_000_000);
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-5'});
+    mockGetOwnKey.mockRejectedValueOnce(new Error('offline'));
+    const offered = await render();
+    expect(offered.current).toBe(false);
+    clock.mockReturnValue(1_000_000 + 61_000);
+    for (const next of ['background', 'active']) {
+      await act(async () => {
+        (AppState as unknown as {currentState: string}).currentState = next;
+        (AppState.addEventListener as jest.Mock).mock.calls
+          .filter(([type]) => type === 'change')
+          .forEach(([, listener]) => listener(next));
+      });
+    }
+    clock.mockRestore();
+    expect(mockGetOwnKey).toHaveBeenCalledTimes(2);
+    expect(offered.current).toBe(true);
   });
 
   it('asks nothing once a page said, and follows signing out', async () => {

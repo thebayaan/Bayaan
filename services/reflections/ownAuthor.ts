@@ -43,7 +43,7 @@ function signedInAccount(): string | null {
 
 export function createOwnAuthor(
   api: Pick<ReflectionInteractions, 'getOwnAuthorKey'>,
-  now: () => number = Date.now,
+  now: () => number = () => Date.now(),
 ): {ensure(account: string): void} {
   let asking: string | null = null;
   let failed: {account: string; at: number} | null = null;

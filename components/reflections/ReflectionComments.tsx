@@ -159,7 +159,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     comment: ReflectionComment;
   } | null>(null);
   const [formDirty, setFormDirty] = useState(false);
+  /** The text of the edit form, kept while the sign-in card replaces it. */
+  const editDraft = useRef<string | null>(null);
   const closeForm = useCallback(() => {
+    editDraft.current = null;
     setForm(null);
     setFormDirty(false);
   }, []);
@@ -509,6 +512,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     return (
       <EditCommentForm
         comment={form.comment}
+        initialDraft={editDraft.current}
+        onDraftChange={text => {
+          editDraft.current = text;
+        }}
         onSaved={saved => showEdited(form.comment, saved)}
         onDone={closeForm}
         onCancel={leaveForm}

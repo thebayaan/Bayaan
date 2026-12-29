@@ -13,6 +13,10 @@ import {useTranslation} from 'react-i18next';
 import {MyReflectionCard} from '@/components/reflections/MyReflectionCard';
 import {ReflectionSignInCard} from '@/components/reflections/ReflectionSignInCard';
 import {confirmDelete} from '@/components/reflections/confirmDelete';
+import {
+  forgetHeldKey,
+  reflectionScope,
+} from '@/components/reflections/useIdempotencyKey';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {useMyReflections} from '@/hooks/useMyReflections';
 import {useTheme} from '@/hooks/useTheme';
@@ -23,6 +27,13 @@ import {
 } from '@/services/reflections/reflectionInteractions';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+
+/** This text is no longer posted there: writing it again posts it anew. */
+function forgetPosted({ranges, body}: MyReflection): void {
+  for (const {surah, from} of ranges) {
+    forgetHeldKey(reflectionScope(`${surah}:${from}`), body.trim());
+  }
+}
 
 export default function MyReflectionsScreen() {
   const {theme} = useTheme();
@@ -45,7 +56,14 @@ export default function MyReflectionsScreen() {
     (reflection: MyReflection) => {
       qfReflectEditClicked(reflection.id, 'reflections_mine');
       SheetManager.show('reflection', {
-        payload: {mode: 'edit', reflection, onSaved: showSaved},
+        payload: {
+          mode: 'edit',
+          reflection,
+          onSaved: saved => {
+            forgetPosted(reflection);
+            showSaved(saved);
+          },
+        },
       });
     },
     [showSaved],
@@ -58,7 +76,10 @@ export default function MyReflectionsScreen() {
         message: t('myReflections.deleteMessage'),
         failedTitle: t('myReflections.deleteFailed'),
         send: () => reflectionInteractions.deleteReflection(reflection.id),
-        onDeleted: () => showDeleted(reflection.id),
+        onDeleted: sameReader => {
+          if (sameReader) forgetPosted(reflection);
+          showDeleted(reflection.id);
+        },
       }),
     [showDeleted, t],
   );

@@ -32,6 +32,19 @@ function heldId(scope: string, text: string): string {
   return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
 }
 
+/**
+ * The reader deleted or rewrote what they posted with this text: no key
+ * replays it any more, so the same text can be posted anew.
+ */
+export function forgetHeldKey(scope: string, text: string): void {
+  heldKeys.delete(heldId(scope, text));
+}
+
+/** Where a reflection is posted: the ayah it is about, e.g. "2:255". */
+export function reflectionScope(verseKey: string): string {
+  return `reflection:${verseKey}`;
+}
+
 /** Forgets every held key (tests). */
 export function forgetHeldIdempotencyKeys(): void {
   heldKeys.clear();
@@ -74,7 +87,7 @@ export function useIdempotencyKey(scope: string): {
     lastId.current = null;
   }, []);
   const forget = useCallback((text: string) => {
-    heldKeys.delete(heldId(scopeRef.current, text));
+    forgetHeldKey(scopeRef.current, text);
   }, []);
   return useMemo(
     () => ({keyFor, posted: settle, release: settle, forget}),

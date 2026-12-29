@@ -5,7 +5,7 @@
  * and deleted. The screen lives in app/, so its test lives here.
  */
 import React from 'react';
-import {Alert, Text} from 'react-native';
+import {Alert, AppState, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockInteractions = {
@@ -26,6 +26,10 @@ jest.mock('@/services/reflections/reflectSignIn', () => ({
 }));
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
   qfReflectEditClicked: jest.fn(),
+}));
+jest.mock('@/components/reflections/useIdempotencyKey', () => ({
+  reflectionScope: (verseKey: string) => `reflection:${verseKey}`,
+  forgetHeldKey: jest.fn(),
 }));
 jest.mock('@/components/reflections/ReflectionSignInCard', () => {
   const {Text: MockText} = jest.requireActual('react-native');
@@ -83,6 +87,10 @@ jest.mock('@/components/Icons', () => ({HeartIcon: () => null}));
 
 import {FlashList} from '@shopify/flash-list';
 import {SheetManager} from 'react-native-actions-sheet';
+import {
+  forgetHeldKey,
+  reflectionScope,
+} from '@/components/reflections/useIdempotencyKey';
 import MyReflectionsScreen from '@/app/(tabs)/(d.settings)/my-reflections';
 import {qfReflectEditClicked} from '@/services/analytics/qf/qfReflectEvents';
 import {
@@ -386,6 +394,130 @@ describe('My reflections', () => {
     await press('Show more');
     expect(mockInteractions.getMyReflections).toHaveBeenLastCalledWith(1);
     expect(bodies()).toEqual(['Reflection 2', 'Reflection 3']);
+  });
+
+  it('skips none after deleting more than a page of them', async () => {
+    const all = Array.from({length: 45}, (_, index) => reflection(`${index}`));
+    const server = [...all];
+    mockInteractions.getMyReflections.mockImplementation(async asked =>
+      page(
+        server.slice((asked - 1) * 20, asked * 20),
+        Math.ceil(server.length / 20),
+      ),
+    );
+    mockInteractions.deleteReflection.mockImplementation(async id => {
+      server.splice(
+        server.findIndex(item => item.id === id),
+        1,
+      );
+    });
+    const {texts, bodies, press} = await render();
+    await press('Show more');
+    for (let deleted = 0; deleted < 21; deleted += 1) {
+      await press('Delete');
+      await confirm();
+    }
+    while (texts().includes('Show more')) await press('Show more');
+    expect(bodies()).toEqual(server.map(item => item.body));
+    expect(server).toHaveLength(24);
+  });
+
+  it('lets the text of a deleted or rewritten reflection be posted anew', async () => {
+    mockInteractions.getMyReflections.mockResolvedValue(
+      page([reflection('1')]),
+    );
+    mockInteractions.deleteReflection.mockResolvedValue(undefined);
+    const {press} = await render();
+    await press('Edit');
+    await act(async () =>
+      editPayload().onSaved(reflection('1', {body: 'Reflection new'})),
+    );
+    expect(forgetHeldKey).toHaveBeenLastCalledWith(
+      reflectionScope('2:255'),
+      'Reflection 1',
+    );
+    await press('Delete');
+    await confirm();
+    expect(forgetHeldKey).toHaveBeenLastCalledWith(
+      reflectionScope('2:255'),
+      'Reflection new',
+    );
+  });
+
+  describe('when the reader comes back', () => {
+    const addEventListener = AppState.addEventListener as jest.Mock;
+    const appState = AppState as unknown as {currentState: string};
+    async function comeBack() {
+      for (const next of ['background', 'active']) {
+        await act(async () => {
+          appState.currentState = next;
+          addEventListener.mock.calls
+            .filter(([type]) => type === 'change')
+            .forEach(([, listener]) => listener(next));
+        });
+      }
+    }
+
+    it('shows what changed elsewhere, and keeps the pages already loaded', async () => {
+      const first = Array.from({length: 20}, (_, index) =>
+        reflection(`${index + 1}`),
+      );
+      mockInteractions.getMyReflections
+        .mockResolvedValueOnce(page(first, 2))
+        .mockResolvedValueOnce(page([reflection('21')], 2));
+      const {bodies, list, press} = await render();
+      expect(mockInteractions.getMyReflections).toHaveBeenCalledTimes(1);
+      await press('Show more');
+      const edited = [
+        reflection('1', {body: 'Reflection edited elsewhere'}),
+        ...first.slice(1),
+      ];
+      mockInteractions.getMyReflections.mockResolvedValueOnce(page(edited, 2));
+      await comeBack();
+      expect(list().refreshing).toBe(false);
+      expect(bodies()).toHaveLength(21);
+      expect(bodies()[0]).toBe('Reflection edited elsewhere');
+
+      // One written elsewhere starts the list over from it.
+      mockInteractions.getMyReflections.mockResolvedValueOnce(
+        page([reflection('22'), ...edited.slice(0, 19)], 2),
+      );
+      await comeBack();
+      expect(bodies()).toHaveLength(20);
+      expect(bodies()[0]).toBe('Reflection 22');
+    });
+
+    it('keeps the list, without a message, when that fails, and an edit saved meanwhile', async () => {
+      mockInteractions.getMyReflections.mockResolvedValueOnce(
+        page([reflection('1')]),
+      );
+      const {bodies, press} = await render();
+      mockInteractions.getMyReflections.mockRejectedValueOnce(
+        new ReflectActionError('network'),
+      );
+      await comeBack();
+      expect(bodies()).toEqual(['Reflection 1']);
+      expect(showReflectActionFailure).not.toHaveBeenCalled();
+
+      const old = deferred<ReturnType<typeof page>>();
+      mockInteractions.getMyReflections.mockReturnValueOnce(old.promise);
+      await press('Edit');
+      await comeBack();
+      await act(async () =>
+        editPayload().onSaved(reflection('1', {body: 'Reflection new'})),
+      );
+      await act(async () => old.resolve(page([reflection('1')])));
+      expect(bodies()).toEqual(['Reflection new']);
+    });
+
+    it('tries again after an error', async () => {
+      mockInteractions.getMyReflections
+        .mockRejectedValueOnce(new ReflectActionError('network'))
+        .mockResolvedValueOnce(page([reflection('1')]));
+      const {bodies} = await render();
+      await comeBack();
+      expect(bodies()).toEqual(['Reflection 1']);
+    });
   });
 
   it('keeps a reflection QuranReflect did not delete, and says so', async () => {
