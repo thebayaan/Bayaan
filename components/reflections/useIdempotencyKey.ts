@@ -35,6 +35,12 @@ export function useIdempotencyKey(scope: string): {
   keyFor: (text: string) => string;
   /** The last text's outcome is unknown: it keeps its key for good. */
   hold: () => void;
+  /**
+   * `hold` for the text last given a key, for when its answer comes: it
+   * still holds that text's key after the form closed, another account
+   * signed in or another text got a key.
+   */
+  holdLater: () => () => void;
   /** The last text went through: the next one gets a new key. */
   posted: () => void;
   /**
@@ -57,12 +63,18 @@ export function useIdempotencyKey(scope: string): {
   const hold = useCallback(() => {
     if (current.current) heldKeys.set(current.current.id, current.current.key);
   }, []);
+  const holdLater = useCallback(() => {
+    const sent = current.current;
+    return () => {
+      if (sent) heldKeys.set(sent.id, sent.key);
+    };
+  }, []);
   const posted = useCallback(() => {
     if (current.current) heldKeys.delete(current.current.id);
     current.current = null;
   }, []);
   return useMemo(
-    () => ({keyFor, hold, posted, release: posted}),
-    [keyFor, hold, posted],
+    () => ({keyFor, hold, holdLater, posted, release: posted}),
+    [keyFor, hold, holdLater, posted],
   );
 }

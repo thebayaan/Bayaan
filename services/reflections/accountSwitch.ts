@@ -47,6 +47,11 @@ useBayaanAuthStore.subscribe(state => {
   });
 });
 
+/** The account signed in now; null while signed out. */
+export function currentAccount(): string | null {
+  return signedInAccount(useBayaanAuthStore.getState());
+}
+
 /** The account signed in now, or the last one while signed out. */
 export function lastSignedInAccount(): string | null {
   return accountSwitchStore.getState().account;

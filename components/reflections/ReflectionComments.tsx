@@ -55,6 +55,7 @@ import {
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
 import {
+  currentAccount,
   sameAccountSince,
   useAccountSwitch,
 } from '@/services/reflections/accountSwitch';
@@ -298,11 +299,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     inFlight.current = request;
     const sameAccount = sameAccountSince();
     setSending(true);
+    const key = writeKey.keyFor(body);
+    const holdKey = writeKey.holdLater();
     try {
       const comment = await reflectionInteractions.addComment(
         postId,
         body,
-        writeKey.keyFor(body),
+        key,
       );
       if (!sameAccount()) return;
       writeKey.posted();
@@ -331,14 +334,17 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       // While loading, the page on its way adds it (postedHere).
     } catch (error) {
+      const mayHaveLanded = writeMayHaveLanded(error);
+      // It may be posted: the text keeps its key, whoever is signed in by
+      // now and whether or not these comments are still open.
+      if (mayHaveLanded) holdKey();
       if (!sameAccount()) return;
-      if (!writeMayHaveLanded(error)) {
+      if (!mayHaveLanded) {
         showReflectActionFailure(error, t('reflectionActions.commentFailed'));
         return;
       }
-      // It may be posted: the text keeps its key and locks, so sending it
-      // again can only replay the first attempt.
-      writeKey.hold();
+      // The text locks too, so sending it again can only replay the first
+      // attempt.
       setUnconfirmed(body);
       const forGood = writeOutcomeUnknown(error);
       setUnknownForGood(forGood);
@@ -402,11 +408,25 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
               const send = () =>
                 reflectionInteractions.deleteComment(comment.id);
               send()
-                .catch(error => {
+                .catch(async error => {
                   // Its answer was lost: deleting again tells (`not_found`
-                  // when it was deleted).
-                  if (!writeMayHaveLanded(error) || !sameAccount()) throw error;
-                  return send();
+                  // when it was deleted). Not once the reader signed out:
+                  // that would only ask them to sign in.
+                  if (
+                    !writeMayHaveLanded(error) ||
+                    !sameAccount() ||
+                    currentAccount() === null
+                  ) {
+                    throw error;
+                  }
+                  try {
+                    await send();
+                  } catch (retryError) {
+                    throw retryError instanceof ReflectActionError &&
+                      retryError.needsSignIn
+                      ? error
+                      : retryError;
+                  }
                 })
                 // Deleted is deleted for the next account too.
                 .then(drop, error => {

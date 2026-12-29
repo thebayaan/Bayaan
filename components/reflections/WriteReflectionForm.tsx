@@ -130,11 +130,13 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     const sameAccount = sameAccountSince();
     setSending(true);
     const text = draft.trim();
+    const key = writeKey.keyFor(text);
+    const holdKey = writeKey.holdLater();
     try {
       const post = await reflectionInteractions.createReflection(
         verseKey,
         text,
-        writeKey.keyFor(text),
+        key,
       );
       if (!sameAccount()) return;
       writeKey.posted();
@@ -144,18 +146,21 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       // Only once QuranReflect accepted the post, and only with its id.
       if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
     } catch (error) {
+      const mayHaveLanded = writeMayHaveLanded(error);
+      // It may be posted: the text keeps its key, whoever is signed in by
+      // now and whether or not this form is still open.
+      if (mayHaveLanded) holdKey();
       if (!sameAccount()) return;
       if (error instanceof ReflectActionError && error.needsSignIn) {
         setSignIn(error.code as SignInReason);
         return;
       }
-      if (!writeMayHaveLanded(error)) {
+      if (!mayHaveLanded) {
         showReflectActionFailure(error, t('reflectionActions.writeFailed'));
         return;
       }
-      // It may be posted: the text keeps its key and locks, so sending it
-      // again can only replay the first attempt.
-      writeKey.hold();
+      // The text locks too, so sending it again can only replay the first
+      // attempt.
       setUnconfirmed(text);
       const forGood = writeOutcomeUnknown(error);
       setUnknownForGood(forGood);

@@ -754,6 +754,87 @@ describe('ReflectionComments', () => {
       expect(mockInteractions.deleteComment).toHaveBeenCalledTimes(1);
       expect(showReflectActionFailure).not.toHaveBeenCalled();
     });
+
+    it('keeps the key of a comment whose answer is lost after the view closed', async () => {
+      const answer = deferred<unknown>();
+      mockInteractions.addComment
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise)
+        .mockResolvedValue(comment('20', 'me', true));
+      const closed = await commentsReady();
+      await act(async () => {
+        pressText(closed, 'Send');
+      });
+      act(() => closed.unmount());
+      await act(async () => signIn('account-2'));
+      await act(async () => answer.reject(new ReflectActionError('timeout')));
+      await act(async () => signIn('account-1'));
+      const tree = await commentsReady();
+      await act(async () => {
+        await pressText(tree, 'Send');
+      });
+      expect(mockInteractions.addComment).toHaveBeenLastCalledWith(
+        '10023',
+        'Salam',
+        'key-1',
+      );
+    });
+  });
+
+  describe('when the answer to a delete is lost', () => {
+    async function deleteOwnComment() {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      mockInteractions.listComments.mockResolvedValue({
+        comments: [comment('9', 'me', true)],
+        page: 1,
+        pages: 1,
+        total: 1,
+      });
+      const tree = await render(<ReflectionComments postId="10023" />);
+      const trash = tree.root.find(
+        node =>
+          typeof node.props.onPress === 'function' &&
+          node.props.accessibilityLabel === 'Delete',
+      );
+      await act(async () => trash.props.onPress());
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+    }
+
+    it('does not delete again, or ask to sign in, once the reader signed out', async () => {
+      const answer = deferred<void>();
+      mockInteractions.deleteComment
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise);
+      await deleteOwnComment();
+      await act(async () => setStatus('signed_out'));
+      const lost = new ReflectActionError('timeout');
+      await act(async () => answer.reject(lost));
+      expect(mockInteractions.deleteComment).toHaveBeenCalledTimes(1);
+      expect(showReflectActionFailure).toHaveBeenCalledTimes(1);
+      expect(showReflectActionFailure).toHaveBeenCalledWith(
+        lost,
+        expect.any(String),
+      );
+    });
+
+    it('shows the first error when the second try only asks to sign in', async () => {
+      const lost = new ReflectActionError('timeout');
+      mockInteractions.deleteComment
+        .mockReset()
+        .mockRejectedValueOnce(lost)
+        .mockRejectedValueOnce(new ReflectActionError('signed_out', 401));
+      await deleteOwnComment();
+      expect(mockInteractions.deleteComment).toHaveBeenCalledTimes(2);
+      expect(showReflectActionFailure).toHaveBeenCalledTimes(1);
+      expect(showReflectActionFailure).toHaveBeenCalledWith(
+        lost,
+        expect.any(String),
+      );
+    });
   });
   // @ai-end
 
@@ -1013,6 +1094,35 @@ describe('ReflectionReportForm', () => {
     expect(onDone).not.toHaveBeenCalled();
     expect(showToast).not.toHaveBeenCalled();
   });
+
+  it('keeps a note typed while signed out for the account that signs in to send it', async () => {
+    act(() => setStatus('signed_out'));
+    const tree = await render(
+      <ReflectionReportForm postId="10023" onDone={jest.fn()} />,
+    );
+    await act(async () => {
+      await pressText(tree, 'Something else');
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Not about this verse');
+    });
+    await act(async () => signIn('account-2'));
+    expect(textInput(tree).props.value).toBe('Not about this verse');
+    // Once an account sent it, it is that account's.
+    mockInteractions.reportReflection
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'));
+    await act(async () => {
+      await pressText(tree, 'Send report');
+    });
+    expect(mockInteractions.reportReflection).toHaveBeenCalledWith(
+      '10023',
+      'other',
+      'Not about this verse',
+    );
+    await act(async () => signIn('account-1'));
+    expect(textInput(tree).props.value).toBe('');
+  });
   // @ai-end
 });
 
@@ -1252,6 +1362,31 @@ describe('WriteReflectionForm', () => {
     // The empty form, not "Thank you", and no event for the new account.
     expect(textInput(tree).props.value).toBe('');
     expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  it('keeps the key of a post whose answer is lost after the form closed', async () => {
+    const answer = deferred<unknown>();
+    mockInteractions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise)
+      .mockResolvedValue({id: '555'});
+    const closed = await writeReady();
+    await act(async () => {
+      pressText(closed, 'Post');
+    });
+    act(() => closed.unmount());
+    await act(async () => signIn('account-2'));
+    await act(async () => answer.reject(new ReflectActionError('timeout')));
+    await act(async () => signIn('account-1'));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(mockInteractions.createReflection).toHaveBeenLastCalledWith(
+      '2:255',
+      'Long enough text',
+      'key-1',
+    );
   });
   // @ai-end
 
