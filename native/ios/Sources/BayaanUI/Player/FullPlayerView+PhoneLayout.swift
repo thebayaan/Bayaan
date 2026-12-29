@@ -746,6 +746,8 @@ extension FullPlayerView {
                 handleFollowAlongTap()
             } label: {
                 BayaanIconView(.locate, size: iconSize, color: theme.text)
+                    // Faded as one picture, so that the ticks do not show brighter where they cross the ring.
+                    .compositingGroup()
                     .opacity(followAvail ? 1.0 : 0.35)
                     .frame(width: pillSize, height: pillSize)
                     .background(

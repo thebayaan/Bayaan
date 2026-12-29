@@ -265,6 +265,8 @@ public struct SurahGridCardView: View {
                         secondaryColor: theme.background
                     )
                     .padding(BayaanScale.ms(3))
+                    // Faded as one picture: faded layer by layer, the white fill shows through the roof.
+                    .compositingGroup()
                     .opacity(0.80)
                 }
                 Spacer()
