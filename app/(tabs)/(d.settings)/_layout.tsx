@@ -103,6 +103,11 @@ export default function SettingsLayout() {
         options={pageOptions(t('layout.about', {appName: branding.appName}))}
       />
       <Stack.Screen name="credits" options={pageOptions(t('layout.credits'))} />
+      {/* @ai */}
+      <Stack.Screen
+        name="blocked-users"
+        options={pageOptions(t('layout.blockedUsers'))}
+      />
       <Stack.Screen
         name="mushaf-settings"
         options={pageOptions(t('layout.mushafSettings'))}

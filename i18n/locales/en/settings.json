@@ -10,7 +10,8 @@
     "translations": "Translations & Tafaseer",
     "readingTheme": "Reading Theme",
     "whatsNew": "What's New",
-    "reminders": "Reminders"
+    "reminders": "Reminders",
+    "blockedUsers": "Blocked users"
   },
   "index": {
     "appearance": "Appearance",
@@ -82,6 +83,10 @@
       "privacy": {
         "title": "Privacy Policy",
         "description": "View our privacy policy"
+      },
+      "blockedUsers": {
+        "title": "Blocked users",
+        "description": "QuranReflect authors you blocked"
       }
     },
     "analytics": {
@@ -531,5 +536,12 @@
         "body": "Take a moment to read Surat Al-Kahf today."
       }
     }
+  },
+  "blockedUsers": {
+    "intro": "Reflections and comments from these QuranReflect authors are hidden on this device.",
+    "empty": "You haven't blocked anyone.",
+    "unblock": "Unblock",
+    "unblockLabel": "Unblock {{name}}",
+    "unblocked": "{{name}} is unblocked"
   }
 }

@@ -39,7 +39,55 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+// @ai-start
+let mockAvailable = false;
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/services/reflections/reflectionInteractions', () => ({
+  reflectionInteractionsAvailable: () => mockAvailable,
+}));
+const mockCommentsOpened = jest.fn();
+jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
+  qfReflectCommentsOpened: (...args: unknown[]) => mockCommentsOpened(...args),
+}));
+// The views below are tested on their own; here they only have to be
+// reachable from the list.
+jest.mock('@/components/reflections/ReflectionActionBar', () => {
+  const {View: MockView} = require('react-native');
+  return {
+    ReflectionActionBar: (props: Record<string, unknown>) => (
+      <MockView testID="action-bar" {...props} />
+    ),
+  };
+});
+jest.mock('@/components/reflections/ReflectionComments', () => {
+  const {View: MockView} = require('react-native');
+  return {
+    ReflectionComments: (props: Record<string, unknown>) => (
+      <MockView testID="comments" {...props} />
+    ),
+  };
+});
+jest.mock('@/components/reflections/ReflectionReportForm', () => {
+  const {View: MockView} = require('react-native');
+  return {
+    ReflectionReportForm: (props: Record<string, unknown>) => (
+      <MockView testID="report" {...props} />
+    ),
+  };
+});
+jest.mock('@/components/reflections/WriteReflectionForm', () => {
+  const {View: MockView} = require('react-native');
+  return {
+    WriteReflectionForm: (props: Record<string, unknown>) => (
+      <MockView testID="write" {...props} />
+    ),
+  };
+});
+// @ai-end
 
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 import {CommunityReflectionsContent} from '../CommunityReflectionsContent';
 
 const reflection: CommunityReflection = {
@@ -180,3 +228,89 @@ it('offers no link for an http address, like the inline card', async () => {
   expect(tree.root.findAllByProps({accessibilityRole: 'link'})).toHaveLength(0);
   expect(tree.root.findByProps({accessible: false}).props.disabled).toBe(true);
 });
+
+// @ai-start
+/** The rendered stand-ins with this testID (host nodes only). */
+function hosts(tree: TestRenderer.ReactTestRenderer, testID: string) {
+  return tree.root.findAll(
+    node => typeof node.type === 'string' && node.props.testID === testID,
+  );
+}
+
+describe('likes, comments, reports, writing and blocking', () => {
+  beforeEach(() => {
+    mockAvailable = true;
+    act(() => useReflectionBlocksStore.setState({blocked: []}));
+  });
+  afterEach(() => {
+    mockAvailable = false;
+  });
+
+  function pressText(tree: TestRenderer.ReactTestRenderer, label: string) {
+    let node: TestRenderer.ReactTestInstance | null = tree.root.find(
+      child => child.type === Text && child.props.children === label,
+    );
+    while (node && typeof node.props.onPress !== 'function') {
+      node = node.parent;
+    }
+    node!.props.onPress();
+  }
+
+  it('hides reflections by blocked authors from the list and the count', async () => {
+    act(() =>
+      useReflectionBlocksStore.setState({
+        blocked: [{handle: 'asidd', name: 'A Siddiqui', blockedAt: 1}],
+      }),
+    );
+    mockProvider.mockResolvedValue([
+      reflection,
+      {
+        ...reflection,
+        id: '2',
+        body: 'Kept',
+        author: {name: 'B', handle: 'b', verified: false},
+      },
+    ]);
+    const tree = await render();
+    expect(texts(tree.root)).toContain('Kept');
+    expect(texts(tree.root)).not.toContain(reflection.body);
+    expect(hosts(tree, 'action-bar')).toHaveLength(1);
+  });
+
+  it('opens a reflection comments from its bar, and goes back', async () => {
+    mockProvider.mockResolvedValue([reflection]);
+    const tree = await render();
+    await act(async () => {
+      hosts(tree, 'action-bar')[0].props.onOpenComments();
+    });
+    expect(hosts(tree, 'comments')[0].props.postId).toBe(reflection.id);
+    expect(mockCommentsOpened).toHaveBeenCalledWith(reflection);
+    await act(async () => pressText(tree, 'Reflections'));
+    expect(hosts(tree, 'comments')).toHaveLength(0);
+    expect(hosts(tree, 'action-bar')).toHaveLength(1);
+  });
+
+  it('opens the report form from the bar', async () => {
+    mockProvider.mockResolvedValue([reflection]);
+    const tree = await render();
+    await act(async () => {
+      hosts(tree, 'action-bar')[0].props.onReport();
+    });
+    expect(hosts(tree, 'report')[0].props.postId).toBe(reflection.id);
+  });
+
+  it('offers Write a reflection on an ayah without reflections', async () => {
+    mockProvider.mockResolvedValue([]);
+    const tree = await render();
+    await act(async () => pressText(tree, 'Write a reflection'));
+    expect(hosts(tree, 'write')[0].props.verseKey).toBe('1:1');
+  });
+
+  it('offers no writing without Quran ID sync', async () => {
+    mockAvailable = false;
+    mockProvider.mockResolvedValue([]);
+    const tree = await render();
+    expect(texts(tree.root)).not.toContain('Write a reflection');
+  });
+});
+// @ai-end

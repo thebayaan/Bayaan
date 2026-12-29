@@ -182,6 +182,7 @@ the first pull, offline after the update, is replaced by the account's value.
 | `store/analyticsConsentStore.ts` | Deliberately per device, so a new device's default can't override an opt-out made elsewhere |
 | MMKV `qf-analytics` (`services/analytics/qf/`) | Quran Foundation analytics device ID, session and unsent events. The device ID must stay per device (Partner Tracking Standard §4.1). |
 | `store/devSettingsStore.ts` | Developer controls |
+| `store/reflectionBlocksStore.ts` | QuranReflect authors the reader blocked. Blocking hides their reflections and comments on this device only, by decision; reports go to QuranReflect. |
 | `dhikr_counts` | Daily tasbeeh counts |
 | `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |

@@ -4,6 +4,8 @@ import type {Href} from 'expo-router';
 import type {TFunction} from 'i18next';
 import branding from '@/config/branding';
 import {isFeatureEnabled} from '@/config/featureFlags';
+import {bayaanAuthConfig} from '@/config/bayaanAuth'; // @ai
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 import {
   canOpenAppStoreForReview,
   openAppStoreForReview,
@@ -108,6 +110,22 @@ export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
           icon: 'database',
           iconType: 'custom',
         },
+        // @ai-start
+        // QuranReflect authors blocked on this device. Shown where Quran ID
+        // sync is on, and wherever a block list exists, so it can be emptied.
+        ...(bayaanAuthConfig.qfSyncEnabled ||
+        useReflectionBlocksStore.getState().blocked.length > 0
+          ? [
+              {
+                title: t('settings:index.items.blockedUsers.title'),
+                type: 'blockedUsers',
+                description: t('settings:index.items.blockedUsers.description'),
+                icon: 'slash',
+                iconType: 'feather',
+              },
+            ]
+          : []),
+        // @ai-end
       ],
     },
     {
@@ -231,6 +249,7 @@ export const SETTINGS_ROUTE_NAMES: Record<string, string> = {
   whatsNew: 'whats-new',
   about: 'about',
   credits: 'credits',
+  blockedUsers: 'blocked-users', // @ai
 };
 
 export const settingsHref = (routeName: string): Href =>

@@ -311,6 +311,26 @@ in `audio_listening_time`; own uploads send no recitation actions.
 | `play_from_verse` | Played the recitation from a verse. | Play in the verse sheet, and "Play from here" | `components/sheets/VerseActionsSheet.tsx` | `ayah_key`: the first verse | `{"ayah_key":"36:1"}` |
 | `verse_repeat_set` | Set the selected verses to repeat. | Repeat in the verse sheet | same | `ayah_key`: the first verse; `end_ayah_key`: the last | `{"ayah_key":"36:1","end_ayah_key":"36:5"}` |
 
+#### QuranReflect actions
+
+Likes, comments and reflections the signed-in reader sends to QuranReflect.
+These events keep the names and property formats of Tadabbur's catalog
+(`tadabor_backend` `config/analytics.php`), so both apps' events read the
+same: `reflection_id` and `comment_id` are QuranReflect IDs as digit strings,
+and `ranges` is Tadabbur's form (`2:255` for one verse, unlike Bayaan's
+reading-time `ranges`, which always write `2:255-2:255`). `surface` is
+`quran_reader` (the reader's inline reflection and the sheet it opens) or
+`reflection_community` (the verse sheet's Community Reflections screen). Each
+event is sent only once QuranReflect confirmed the action. Reports and blocks
+send none (Tadabbur has no such events).
+
+| event_name | What the person did | When and where it fires | Code | Parameters | Example |
+| --- | --- | --- | --- | --- | --- |
+| `post_like_clicked`, `post_unlike_clicked` | Liked a reflection, or took the like back. | The heart on a reflection, in the reader's inline reflection and on Community Reflections, once QuranReflect saved the change (a failed save sends nothing) | `hooks/useReflectionLike.ts`, `services/analytics/qf/qfReflectEvents.ts` | `reflection_id` (string); `post_type`: `reflection` or `lesson`; `surface` | `{"reflection_id":"41234","post_type":"reflection","surface":"quran_reader"}` |
+| `reflection_replies_expanded` | Opened a reflection's comments. | The comments button of a reflection, in the reader's inline reflection (opens the reflection sheet) and on Community Reflections. Tadabbur sends it when a comment's replies open; Bayaan has no replies, so it names the post and leaves out Tadabbur's `comment_id` | `components/mushaf/QuranReflectAyahReflection.tsx`, `components/sheets/verse-actions/CommunityReflectionsContent.tsx` | `reflection_id` (string); `reply_count` (integer): the post's comment count | `{"reflection_id":"41234","reply_count":4}` |
+| `user_reflection_comment_created` | Commented on a reflection. | Send in a reflection's comments, once QuranReflect accepted the comment | `components/reflections/ReflectionComments.tsx` | `comment_id` (string); `reflection_id` (string); `is_reply` (boolean): always `false`, Bayaan does not reply to comments | `{"comment_id":"9001","reflection_id":"41234","is_reply":false}` |
+| `user_reflection_created` | Wrote a reflection on a verse. | Post in "Write a reflection" on Community Reflections, once QuranReflect accepted the post (it is reviewed before it shows) | `components/reflections/WriteReflectionForm.tsx` | `reflection_id` (string): the new post; `visibility`: `public`; `origin`: `composer`; `ranges`: the verse, `2:255`; `length_chars` (integer): characters of the text sent; `surface`. Tadabbur's `item_id` (a Tadabbur prompt, for `origin` `tadabbur_answer`) has no Bayaan counterpart and is left out | `{"reflection_id":"41235","visibility":"public","origin":"composer","ranges":"2:255","length_chars":120,"surface":"reflection_community"}` |
+
 #### Mushaf audio bar
 
 The reader's own audio player. Play is `audio_playback_started` with

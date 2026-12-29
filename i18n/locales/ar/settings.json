@@ -10,7 +10,8 @@
     "translations": "الترجمات والتفاسير",
     "readingTheme": "سمة القراءة",
     "whatsNew": "ما الجديد",
-    "reminders": "التذكيرات"
+    "reminders": "التذكيرات",
+    "blockedUsers": "المستخدمون المحظورون"
   },
   "index": {
     "appearance": "المظهر",
@@ -82,6 +83,10 @@
       "privacy": {
         "title": "سياسة الخصوصية",
         "description": "اطّلع على سياسة الخصوصية"
+      },
+      "blockedUsers": {
+        "title": "المستخدمون المحظورون",
+        "description": "كتّاب QuranReflect الذين حظرتهم"
       }
     },
     "analytics": {
@@ -547,5 +552,12 @@
         "body": "خصّص لحظة لقراءة سورة الكهف اليوم."
       }
     }
+  },
+  "blockedUsers": {
+    "intro": "تُخفى تدبّرات هؤلاء الكتّاب على QuranReflect وتعليقاتهم على هذا الجهاز.",
+    "empty": "لم تحظر أحدًا.",
+    "unblock": "إلغاء الحظر",
+    "unblockLabel": "إلغاء حظر {{name}}",
+    "unblocked": "تم إلغاء حظر {{name}}"
   }
 }

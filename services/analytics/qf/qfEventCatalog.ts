@@ -106,6 +106,11 @@ export const QF_EVENT_VERSIONS = {
   dhikr_saved: 1,
   dhikr_unsaved: 1,
   dhikr_copied: 1,
+  post_like_clicked: 1,
+  post_unlike_clicked: 1,
+  user_reflection_comment_created: 1,
+  user_reflection_created: 1,
+  reflection_replies_expanded: 1,
 } as const;
 
 export type QfEventName = keyof typeof QF_EVENT_VERSIONS;
@@ -167,6 +172,21 @@ interface QfAyahProps {
 interface QfTranslationProps {
   bayaan_translation_id: string;
   translations?: number[];
+}
+
+/**
+ * Where a QuranReflect action happened, as Tadabbur names its surfaces: the
+ * reader's inline reflection (and the sheet it opens), or the verse sheet's
+ * Community Reflections screen.
+ */
+export type QfReflectSurface = 'quran_reader' | 'reflection_community';
+
+/** A like or unlike, as Tadabbur sends it. */
+interface QfReflectLikeProps {
+  /** QuranReflect post ID, digits. */
+  reflection_id: string;
+  post_type: 'reflection' | 'lesson';
+  surface: QfReflectSurface;
 }
 
 /** Where a person searched. */
@@ -471,6 +491,31 @@ export interface QfEventProps {
   dhikr_saved: QfDhikrRef;
   dhikr_unsaved: QfDhikrRef;
   dhikr_copied: QfDhikrRef;
+
+  // --- QuranReflect actions (Tadabbur's names and formats) ---
+  post_like_clicked: QfReflectLikeProps;
+  post_unlike_clicked: QfReflectLikeProps;
+  user_reflection_comment_created: {
+    comment_id: string;
+    reflection_id: string;
+    /** Always false: Bayaan does not reply to comments. */
+    is_reply: boolean;
+  };
+  user_reflection_created: {
+    reflection_id: string;
+    visibility: 'public';
+    origin: 'composer';
+    /** The verse, in Tadabbur's form: `2:255`. */
+    ranges: string;
+    length_chars: number;
+    surface: QfReflectSurface;
+  };
+  /** A post's comments opened (Tadabbur: a comment's replies opened). */
+  reflection_replies_expanded: {
+    reflection_id: string;
+    /** The post's comment count. */
+    reply_count: number;
+  };
 }
 
 /**

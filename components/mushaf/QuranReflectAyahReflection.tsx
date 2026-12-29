@@ -15,6 +15,10 @@
  *
  * Screen readers read the excerpt as text; the link to the post is its own
  * "Read on QuranReflect" control.
+ *
+ * It shows the most popular reflection whose author the reader has not
+ * blocked, with a small like, comments and more bar; comments and the report
+ * form open in the 'reflection' sheet.
  */
 import React, {
   useCallback,
@@ -25,6 +29,7 @@ import React, {
 } from 'react';
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {Linking, Pressable, Text, View} from 'react-native';
+import {SheetManager} from 'react-native-actions-sheet';
 import Color from 'color';
 import {Feather} from '@expo/vector-icons';
 import {useTranslation} from 'react-i18next';
@@ -33,6 +38,12 @@ import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {ReflectionLinkContext} from './reflectionLinkAction';
+import {ReflectionActionBar} from '@/components/reflections/ReflectionActionBar';
+import {qfReflectCommentsOpened} from '@/services/analytics/qf/qfReflectEvents';
+import {
+  isAuthorBlocked,
+  useReflectionBlocksStore,
+} from '@/store/reflectionBlocksStore';
 import {
   isWebReflectionUrl,
   LessonChip,
@@ -56,7 +67,7 @@ interface QuranReflectAyahReflectionProps {
 interface Loaded {
   /** The ayah and language it answers, e.g. "2:255|en". */
   key: string;
-  reflection: CommunityReflection | null;
+  reflections: CommunityReflection[];
 }
 
 export const QuranReflectAyahReflection: React.FC<
@@ -90,7 +101,7 @@ export const QuranReflectAyahReflection: React.FC<
     const timer = setTimeout(() => {
       provider(surahNumber, ayahNumber, language, {signal: controller.signal})
         .then(reflections => {
-          if (current) setLoaded({key, reflection: reflections[0] ?? null});
+          if (current) setLoaded({key, reflections});
         })
         .catch((cause: unknown) => {
           // Unanswered: render nothing now; ask again as above.
@@ -107,7 +118,28 @@ export const QuranReflectAyahReflection: React.FC<
   }, [surahNumber, ayahNumber, language, key, isVisible, answered, attempt]);
 
   // A recycled row keeps the previous ayah's state until its own answer lands.
-  const reflection = loaded?.key === key ? loaded.reflection : null;
+  // The first reflection by an author the reader has not blocked.
+  const blocked = useReflectionBlocksStore(state => state.blocked);
+  const reflection = useMemo(
+    () =>
+      loaded?.key === key
+        ? loaded.reflections.find(r => !isAuthorBlocked(blocked, r.author)) ??
+          null
+        : null,
+    [blocked, key, loaded],
+  );
+  const openSheet = useCallback(
+    (mode: 'comments' | 'report') => {
+      if (!reflection) return;
+      SheetManager.show('reflection', {payload: {reflection, mode}}).catch(
+        () => undefined,
+      );
+      if (mode === 'comments') qfReflectCommentsOpened(reflection);
+    },
+    [reflection],
+  );
+  const openComments = useCallback(() => openSheet('comments'), [openSheet]);
+  const openReport = useCallback(() => openSheet('report'), [openSheet]);
   const isWebUrl = reflection ? isWebReflectionUrl(reflection.url) : false;
   const handleOpen = useCallback(() => {
     if (reflection && isWebUrl) {
@@ -153,6 +185,15 @@ export const QuranReflectAyahReflection: React.FC<
       <Text style={styles.body} numberOfLines={4}>
         {reflection.body}
       </Text>
+      <View style={styles.actions}>
+        <ReflectionActionBar
+          reflection={reflection}
+          onOpenComments={openComments}
+          onReport={openReport}
+          surface="quran_reader"
+          compact
+        />
+      </View>
       <View style={styles.footer}>
         <View style={styles.author}>
           <Text style={styles.authorName} numberOfLines={1}>
@@ -194,6 +235,9 @@ const createStyles = (theme: Theme) =>
       backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
       borderWidth: 1,
       borderColor: Color(theme.colors.text).alpha(0.06).toString(),
+    },
+    actions: {
+      marginTop: verticalScale(8),
     },
     cardPressed: {
       backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
