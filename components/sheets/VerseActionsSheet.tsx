@@ -139,6 +139,7 @@ import {
 } from '@/services/keyboard/keyCommands';
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
 import {SheetBackContext, useSheetBackStack} from './sheetBack'; // @ai
+import {confirmDiscardDraft} from '@/components/reflections/draftGuards'; // @ai
 import {SheetScrollView} from './verse-actions/sheetGestures';
 
 const surahData = require('@/data/surahData.json');
@@ -992,17 +993,33 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // takes the back press itself (BackHandler never hears it while the sheet
   // is up) and asks onRequestClose whether to close: a screen steps back
   // instead (false). A swipe or a backdrop tap still closes the sheet from
-  // any screen. The library memoizes its back handler without
-  // onRequestClose among its dependencies, so it can call an older one:
-  // this one never changes and reads the latest render.
-  const backRef = useRef({backCloses, handleBack});
-  backRef.current = {backCloses, handleBack};
-  const handleRequestClose = useCallback((type: CloseRequest) => {
-    const {backCloses: closes, handleBack: back} = backRef.current;
-    if (type !== BACK_PRESS || closes) return true;
-    back();
-    return false;
-  }, []);
+  // any screen, @ai: but asks first when a screen holds a draft (Community
+  // Reflections' forms and comments). The library memoizes its back handler
+  // without onRequestClose among its dependencies, so it can call an older
+  // one: this one never changes and reads the latest render.
+  const backRef = useRef({backCloses, handleBack, hideCurrentSheet});
+  backRef.current = {backCloses, handleBack, hideCurrentSheet};
+  const handleRequestClose = useCallback(
+    (type: CloseRequest) => {
+      const {
+        backCloses: closes,
+        handleBack: back,
+        hideCurrentSheet: hide,
+      } = backRef.current;
+      if (type !== BACK_PRESS || closes) {
+        // @ai-start
+        if (screenBack.hasDraft()) {
+          confirmDiscardDraft(() => hide());
+          return false;
+        }
+        // @ai-end
+        return true;
+      }
+      back();
+      return false;
+    },
+    [screenBack],
+  );
   // @ai-end
 
   // A hardware keyboard (iPad): the keys that would turn the reader's page
@@ -1262,7 +1279,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       // Reflections are per Hafs verse: the one holding the
                       // verse's first word; the badge is the verse's own label.
                       // @ai: it takes back presses inside itself first.
-                      <SheetBackContext.Provider value={screenBack.register}>
+                      <SheetBackContext.Provider value={screenBack}>
                         <CommunityReflectionsContent
                           surahNumber={readySelection.linkVerse.surah}
                           ayahNumber={readySelection.linkVerse.ayah}

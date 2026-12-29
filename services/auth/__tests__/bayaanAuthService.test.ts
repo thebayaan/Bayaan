@@ -46,6 +46,7 @@ import {
 function savePendingBayaanAuthState(pending: {
   state: string;
   expiresAt: number;
+  keepAccountId?: string;
 }) {
   return saveStoredPending({...pending, deviceVerifier: '01'.repeat(32)});
 }
@@ -379,6 +380,161 @@ describe('Bayaan BFF auth service', () => {
     await expect(getBayaanSession()).resolves.toMatchObject({
       token: 'renewed-session',
     });
+  });
+
+  it('stores the account a renewal must keep with the pending proof', async () => {
+    (global.fetch as jest.Mock).mockResolvedValueOnce(
+      jsonResponse({
+        authorizationUrl: `${apiUrl}/v1/qf/auth/launch?state=state-123`,
+        state: 'state-123',
+        expiresAt: new Date(Date.now() + 300_000).toISOString(),
+      }),
+    );
+    let stored: unknown;
+    mockOpenBrowserAsync.mockImplementationOnce(async () => {
+      stored = await getPendingBayaanAuthState();
+      return {type: 'cancel'};
+    });
+    await expect(
+      createBayaanAuthService({apiUrl}).signIn({
+        keepAccountId: profile.accountId,
+      }),
+    ).rejects.toMatchObject({code: 'access_denied'});
+    expect(stored).toMatchObject({
+      state: 'state-123',
+      keepAccountId: profile.accountId,
+    });
+  });
+
+  it('refuses another account for a renewal finished after a cold start', async () => {
+    // Signed in as the reader; the app was killed while Quran ID was open
+    // for a renewal, and the callback arrives in a fresh process.
+    await saveBayaanSession({
+      token: 'reader-session',
+      expiresAt: Date.now() + 3_600_000,
+      profile,
+    });
+    await savePendingBayaanAuthState({
+      state: 'cold-state',
+      expiresAt: Date.now() + 300_000,
+      keepAccountId: profile.accountId,
+    });
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionToken: 'other-account-session',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          profile: {...profile, accountId: 'other-account-id'},
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse({}, 204));
+    const onSessionRenewed = jest.fn(async () => undefined);
+    const service = createBayaanAuthService({apiUrl, onSessionRenewed});
+    await expect(
+      service.handleCallbackUrl(
+        'bayaan://oauth/callback?handoff=cold-handoff&state=cold-state',
+      ),
+    ).rejects.toMatchObject({code: 'account_mismatch'});
+    // The other account's session was revoked and never saved.
+    expect((global.fetch as jest.Mock).mock.calls[1][1].headers).toMatchObject({
+      Authorization: 'Bearer other-account-session',
+    });
+    expect(onSessionRenewed).not.toHaveBeenCalled();
+    await expect(getBayaanSession()).resolves.toMatchObject({
+      token: 'reader-session',
+    });
+    await expect(service.storedSession()).resolves.toMatchObject({
+      token: 'reader-session',
+      profile,
+    });
+  });
+
+  it('tells a renewal of the same account before saving its session', async () => {
+    await saveBayaanSession({
+      token: 'reader-session',
+      expiresAt: Date.now() + 3_600_000,
+      profile,
+    });
+    await savePendingBayaanAuthState({
+      state: 'cold-state',
+      expiresAt: Date.now() + 300_000,
+      keepAccountId: profile.accountId,
+    });
+    (global.fetch as jest.Mock).mockResolvedValueOnce(
+      jsonResponse({
+        sessionToken: 'renewed-session',
+        expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+        profile,
+      }),
+    );
+    let storedWhenTold: unknown;
+    const onSessionRenewed = jest.fn(async () => {
+      storedWhenTold = await getBayaanSession();
+    });
+    await expect(
+      createBayaanAuthService({apiUrl, onSessionRenewed}).handleCallbackUrl(
+        'bayaan://oauth/callback?handoff=cold-handoff&state=cold-state',
+      ),
+    ).resolves.toMatchObject({token: 'renewed-session'});
+    expect(onSessionRenewed).toHaveBeenCalledWith({
+      accountId: profile.accountId,
+      previousToken: 'reader-session',
+      token: 'renewed-session',
+    });
+    // Told while the old session was still the stored one.
+    expect(storedWhenTold).toMatchObject({token: 'reader-session'});
+    await expect(getBayaanSession()).resolves.toMatchObject({
+      token: 'renewed-session',
+    });
+  });
+
+  it('saves a renewal even when the renewal hook fails, and tells no plain sign-in', async () => {
+    await saveBayaanSession({
+      token: 'reader-session',
+      expiresAt: Date.now() + 3_600_000,
+      profile,
+    });
+    await savePendingBayaanAuthState({
+      state: 'cold-state',
+      expiresAt: Date.now() + 300_000,
+      keepAccountId: profile.accountId,
+    });
+    (global.fetch as jest.Mock)
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionToken: 'renewed-session',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          profile,
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse({
+          sessionToken: 'plain-session',
+          expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          profile,
+        }),
+      );
+    const onSessionRenewed = jest.fn(() => {
+      throw new Error('storage failed');
+    });
+    const service = createBayaanAuthService({apiUrl, onSessionRenewed});
+    await expect(
+      service.handleCallbackUrl(
+        'bayaan://oauth/callback?handoff=cold-handoff&state=cold-state',
+      ),
+    ).resolves.toMatchObject({token: 'renewed-session'});
+    expect(onSessionRenewed).toHaveBeenCalledTimes(1);
+    // A sign-in without keepAccountId is no renewal.
+    await savePendingBayaanAuthState({
+      state: 'plain-state',
+      expiresAt: Date.now() + 300_000,
+    });
+    await expect(
+      createBayaanAuthService({apiUrl, onSessionRenewed}).handleCallbackUrl(
+        'bayaan://oauth/callback?handoff=plain-handoff&state=plain-state',
+      ),
+    ).resolves.toMatchObject({token: 'plain-session'});
+    expect(onSessionRenewed).toHaveBeenCalledTimes(1);
   });
   // @ai-end
 

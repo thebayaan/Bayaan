@@ -15,6 +15,7 @@ import {
   type ListeningDays,
 } from '@/services/library/qfListeningDays';
 import {
+  carryListeningShare,
   claimListeningShare,
   createQfListeningSyncStorage,
   followAuthForListening,
@@ -25,7 +26,12 @@ import {
 } from '@/services/library/qfListeningSync';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
-jest.mock('expo-crypto', () => ({randomUUID: () => 'uuid'}));
+jest.mock('expo-crypto', () => ({
+  randomUUID: () => 'uuid',
+  CryptoDigestAlgorithm: {SHA256: 'SHA-256'},
+  // A sign-in's hash, readable in tests: 'h:<token>'.
+  digestStringAsync: async (_algorithm: string, value: string) => `h:${value}`,
+}));
 /** This device's daily history, by date (see qfListeningAdapters.ts). */
 const mockDaily = new Map<string, Record<string, number>>();
 jest.mock('@/services/analytics/LocalAggregationStore', () => ({
@@ -264,6 +270,7 @@ function device(
   };
   return {
     store,
+    storage: deps.storage,
     published,
     setLocal: (next: ListeningDays) => void (local = next),
     setToday: (next: number) => void (today = next),
@@ -635,6 +642,77 @@ describe('signing in and out', () => {
       since: DAY + 3,
     });
   });
+
+  // @ai-start
+  describe('renewing the same sign-in for new scopes', () => {
+    it("keeps the claim, so the day's unsynced listening still syncs", async () => {
+      const qf = server();
+      // Session t1 claimed the device long ago; the reader listens today,
+      // then signs in again for new scopes before the next round.
+      const a = device(qf.api, days(DAY, [[1, 1]]), DAY, {
+        accountId: 'acct',
+        signIn: 'h:t1',
+        since: 0,
+      });
+      await carryListeningShare(a.storage, {
+        accountId: 'acct',
+        previousToken: 't1',
+        token: 't2',
+      });
+      await a.sync('acct', 'h:t2');
+      expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
+      expect(a.owner()).toEqual({accountId: 'acct', signIn: 'h:t2', since: 0});
+    });
+
+    it('keeps the claim for a round with the old session in between', async () => {
+      const qf = server();
+      const a = device(qf.api, days(DAY, [[1, 1]]), DAY, {
+        accountId: 'acct',
+        signIn: 'h:t1',
+        since: 0,
+      });
+      await carryListeningShare(a.storage, {
+        accountId: 'acct',
+        previousToken: 't1',
+        token: 't2',
+      });
+      await a.sync('acct', 'h:t1');
+      expect(a.owner()).toEqual({
+        accountId: 'acct',
+        signIn: 'h:t1',
+        since: 0,
+        renewedTo: 'h:t2',
+      });
+      await a.sync('acct', 'h:t2');
+      expect(a.owner()).toEqual({accountId: 'acct', signIn: 'h:t2', since: 0});
+      expect(absoluteDays(qf.value)).toEqual([[1, DAY]]);
+    });
+
+    it("leaves another account's or another sign-in's claim alone", async () => {
+      const qf = server();
+      const owner = {accountId: 'acct', signIn: 'h:t1', since: 0};
+      const a = device(qf.api, days(DAY, []), DAY, owner);
+      await carryListeningShare(a.storage, {
+        accountId: 'other',
+        previousToken: 't1',
+        token: 't2',
+      });
+      await carryListeningShare(a.storage, {
+        accountId: 'acct',
+        previousToken: 't9',
+        token: 't2',
+      });
+      expect(a.owner()).toEqual(owner);
+      // Without a renewal, a new session claims the device afresh.
+      await a.sync('acct', 'h:t2');
+      expect(a.owner()).toEqual({
+        accountId: 'acct',
+        signIn: 'h:t2',
+        since: DAY + 1,
+      });
+    });
+  });
+  // @ai-end
 
   it('keeps its share when the same sign-in syncs again', async () => {
     const qf = server();

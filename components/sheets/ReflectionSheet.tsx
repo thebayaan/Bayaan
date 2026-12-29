@@ -4,8 +4,9 @@
  * inline card under an ayah. The popup in VerseActionsSheet shows the same
  * views inside itself instead.
  *
- * Android's back steps out of a comment's report form first, and asks
- * before closing the sheet would throw away a draft.
+ * Android's back steps out of a comment's report form first. Closing the
+ * sheet (back, a swipe or a backdrop tap) asks first when it would throw
+ * away a draft, a comment that may already be posted included.
  */
 import React, {useCallback, useMemo, useRef} from 'react';
 import {Text, View} from 'react-native';
@@ -44,8 +45,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
   closeRef.current = close;
   const handleRequestClose = useCallback(
     (type: SheetCloseRequest) => {
-      if (type !== SHEET_BACK_PRESS) return true;
-      if (back.handle()) return false;
+      if (type === SHEET_BACK_PRESS && back.handle()) return false;
       if (!dirty.current) return true;
       confirmDiscardDraft(() => closeRef.current());
       return false;
@@ -82,7 +82,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
                   {reflection.body}
                 </Text>
               </View>
-              <SheetBackContext.Provider value={back.register}>
+              <SheetBackContext.Provider value={back}>
                 <ReflectionComments
                   postId={reflection.id}
                   onDirtyChange={setDirty}

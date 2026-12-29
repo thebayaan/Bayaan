@@ -11,6 +11,7 @@ import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectLike} from '@/services/analytics/qf/qfReflectEvents';
 import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
+import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
 import {
   reflectionLikes,
   shownLikeCount,
@@ -48,8 +49,10 @@ export function useReflectionLike(
   const generation = useReflectionLikesStore(state => state.generation);
   const {id, type, likesCount} = reflection;
 
+  // A card that leaves drops its lookup if it was not sent yet.
   useEffect(() => {
-    if (available && signedIn) reflectionLikes.request(id);
+    if (available && signedIn) return reflectionLikes.request(id);
+    return undefined;
   }, [available, signedIn, id, generation]);
 
   const toggle = useCallback(() => {
@@ -58,15 +61,28 @@ export function useReflectionLike(
       promptReflectSignIn('signed_out').catch(() => undefined);
       return;
     }
-    const current = useReflectionLikesStore.getState().entries[id]?.liked;
+    const likesState = useReflectionLikesStore.getState();
+    const current = likesState.entries[id]?.liked;
+    const tapGeneration = likesState.generation;
     const next = !(current ?? false);
     reflectionLikes.setLiked(id, next, likesCount).then(
       // Sent once QuranReflect saved the change, as Tadabbur does.
       saved => {
         if (saved) qfReflectLike(next, {id, type}, surface);
       },
-      error =>
-        showReflectActionFailure(error, t('reflectionActions.likeFailed')),
+      error => {
+        // The tap's session ended, and another account is signed in now:
+        // nothing to sign in to.
+        if (
+          error instanceof ReflectActionError &&
+          error.code === 'signed_out' &&
+          isSignedIn() &&
+          useReflectionLikesStore.getState().generation !== tapGeneration
+        ) {
+          return;
+        }
+        showReflectActionFailure(error, t('reflectionActions.likeFailed'));
+      },
     );
   }, [available, id, likesCount, type, surface, t]);
 

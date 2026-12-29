@@ -18,7 +18,7 @@ let mockLike = {
   pending: false,
   toggle: mockToggle,
 };
-let mockOwn = false;
+let mockOwn: boolean | null = false;
 
 jest.mock('@/hooks/useReflectionLike', () => ({
   useReflectionLike: () => mockLike,
@@ -187,6 +187,30 @@ describe('ReflectionActionBar', () => {
     ).toEqual([]);
     expect(button(tree, 'Like')).toBeTruthy();
   });
+
+  // @ai-start
+  it('offers Report but no Block while own-ness is unknown', async () => {
+    mockOwn = null;
+    const {tree} = await renderBar();
+    await act(async () => button(tree, 'More actions').props.onPress());
+    const items = alert.mock.calls.at(-1)?.[2]?.map(item => item.text);
+    expect(items).toContain('Report');
+    expect(items).not.toContain('Block A Siddiqui');
+  });
+
+  it('offers no menu at all where only Block could show and own-ness is unknown', async () => {
+    mockOwn = null;
+    mockLike = {...mockLike, available: false};
+    const {tree} = await renderBar();
+    expect(
+      tree.root.findAll(
+        node =>
+          typeof node.props.onPress === 'function' &&
+          node.props.accessibilityLabel === 'More actions',
+      ),
+    ).toEqual([]);
+  });
+  // @ai-end
 
   it("blocks by the author's key", async () => {
     const {tree} = await renderBar();

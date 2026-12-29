@@ -45,7 +45,11 @@ import {ReflectionReportForm} from '@/components/reflections/ReflectionReportFor
 import {WriteReflectionForm} from '@/components/reflections/WriteReflectionForm';
 import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
 import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
-import {useSheetBack} from '../sheetBack';
+import {
+  useSheetBack,
+  useSheetBackPress,
+  useSheetDraftGuard,
+} from '../sheetBack';
 import {qfReflectCommentsOpened} from '@/services/analytics/qf/qfReflectEvents';
 import {
   isAuthorBlocked,
@@ -113,6 +117,14 @@ export const CommunityReflectionsContent: React.FC<
     leave();
     return true;
   });
+  // The row below goes through the sheet's handlers too, so from a
+  // comment's report form it returns to the comments first.
+  const pressSheetBack = useSheetBackPress();
+  const pressBack = useCallback(() => {
+    if (!pressSheetBack()) leave();
+  }, [pressSheetBack, leave]);
+  // A swipe or a backdrop tap asks before closing over a draft.
+  useSheetDraftGuard(() => screen.kind !== 'list' && dirty.current);
   const canWrite = useReflectionInteractionsAvailable();
   const blocked = useReflectionBlocksStore(s => s.blocked);
   // Authors the reader blocked are hidden on this device.
@@ -171,7 +183,7 @@ export const CommunityReflectionsContent: React.FC<
         {screen.kind !== 'list' && (
           <Pressable
             accessibilityRole="button"
-            onPress={leave}
+            onPress={pressBack}
             hitSlop={moderateScale(8)}
             style={({pressed}) => [
               styles.backRow,

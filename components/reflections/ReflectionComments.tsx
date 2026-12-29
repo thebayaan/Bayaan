@@ -17,7 +17,10 @@
  * locks, and "Send again" sends it with the same key, which can only replay
  * the first attempt. "Reload comments" shows whether it was posted (a
  * reload that finds it clears the draft); "Edit anyway" asks first, then
- * unlocks it, and the same text keeps its key even then.
+ * unlocks it, and the same text keeps its key even then. Once the backend
+ * says the first attempt's outcome can no longer be told
+ * (`outcome_unknown`), sending it again cannot tell more: only "Reload
+ * comments" and "Edit anyway" are offered, and editing gets a new key.
  *
  * A comment the reader posted stays listed when a page loaded meanwhile
  * does not have it yet. Back steps out of a report form first (sheetBack).
@@ -61,6 +64,7 @@ import {
   confirmDiscardDraft,
   confirmEditUnconfirmed,
   writeMayHaveLanded,
+  writeOutcomeUnknown,
 } from './draftGuards';
 import {useSheetBack} from '@/components/sheets/sheetBack';
 import {ReflectionReportForm} from './ReflectionReportForm';
@@ -101,6 +105,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const status = useBayaanAuthStore(state => state.status);
   const signedIn = status === 'authenticated';
   const restoring = status === 'initializing';
+  const accountId = useBayaanAuthStore(state =>
+    state.status === 'authenticated' ? state.profile?.accountId ?? null : null,
+  );
   const blocked = useReflectionBlocksStore(state => state.blocked);
   const [state, setState] = useState<LoadState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
@@ -115,11 +122,31 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const locked = unconfirmed !== null;
   const unconfirmedRef = useRef(unconfirmed);
   unconfirmedRef.current = unconfirmed;
+  /** Its outcome can no longer be told: sending it again cannot help. */
+  const [unknownForGood, setUnknownForGood] = useState(false);
   /**
    * Comments the reader posted here, newest first: a page loaded meanwhile
    * may not have them yet.
    */
   const postedHere = useRef<ReflectionComment[]>([]);
+  // Another account signing in here: what the previous one posted is not
+  // this reader's own, and its unconfirmed comment is not theirs to send.
+  // Signing in again as the same account keeps both.
+  const lastAccount = useRef(accountId);
+  useEffect(() => {
+    if (accountId === null) return;
+    const previous = lastAccount.current;
+    lastAccount.current = accountId;
+    if (previous === null || previous === accountId) return;
+    postedHere.current = [];
+    if (unconfirmedRef.current !== null) {
+      setUnconfirmed(null);
+      setUnknownForGood(false);
+      setDraft('');
+    }
+  }, [accountId]);
+  const stateRef = useRef(state);
+  stateRef.current = state;
   const [reporting, setReporting] = useState<ReflectionComment | null>(null);
   const [reportDirty, setReportDirty] = useState(false);
   const stopReporting = useCallback(() => {
@@ -183,6 +210,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         ) {
           writeKey.posted();
           setUnconfirmed(null);
+          setUnknownForGood(false);
           setDraft('');
         }
       },
@@ -193,7 +221,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     return () => {
       current = false;
     };
-  }, [postId, signedIn, restoring, attempt, failure, writeKey]);
+  }, [postId, signedIn, restoring, accountId, attempt, failure, writeKey]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
 
@@ -228,12 +256,19 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     body.length > 0 &&
     body.length <= MAX_COMMENT_LENGTH &&
     !sending &&
-    !restoring;
+    !restoring &&
+    !(locked && unknownForGood);
 
   const editAnyway = useCallback(() => {
-    // The same text keeps its key: only an edited one is new.
-    confirmEditUnconfirmed(() => setUnconfirmed(null));
-  }, []);
+    // The same text keeps its key: only an edited one is new. Once the
+    // outcome can no longer be told, the key is dropped: the reader chose
+    // to write it again.
+    confirmEditUnconfirmed(() => {
+      if (unknownForGood) writeKey.release();
+      setUnknownForGood(false);
+      setUnconfirmed(null);
+    }, unknownForGood);
+  }, [unknownForGood, writeKey]);
 
   const send = useCallback(async () => {
     if (!canSend || inFlight.current) return;
@@ -247,6 +282,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       );
       writeKey.posted();
       setUnconfirmed(null);
+      setUnknownForGood(false);
       setDraft('');
       if (!comment) {
         reload();
@@ -254,11 +290,21 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       qfReflectCommentCreated(comment.id, postId);
       postedHere.current = mergeComments([comment], postedHere.current);
-      setState(previous =>
-        previous.kind === 'ready'
-          ? {...previous, comments: mergeComments([comment], previous.comments)}
-          : {kind: 'ready', comments: [comment], page: 1, pages: 1},
-      );
+      if (stateRef.current.kind === 'ready') {
+        setState(previous =>
+          previous.kind === 'ready'
+            ? {
+                ...previous,
+                comments: mergeComments([comment], previous.comments),
+              }
+            : previous,
+        );
+      } else if (stateRef.current.kind === 'error') {
+        // The list failed to load: load it again, with this comment on top
+        // (postedHere), instead of a list of just this one.
+        reload();
+      }
+      // While loading, the page on its way adds it (postedHere).
     } catch (error) {
       if (!writeMayHaveLanded(error)) {
         showReflectActionFailure(error, t('reflectionActions.commentFailed'));
@@ -268,7 +314,18 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       // again can only replay the first attempt.
       writeKey.hold();
       setUnconfirmed(body);
-      if (error instanceof ReflectActionError && error.code === 'in_progress') {
+      const forGood = writeOutcomeUnknown(error);
+      setUnknownForGood(forGood);
+      if (forGood) {
+        showToast(
+          t('reflectionActions.commentUnconfirmed'),
+          t('reflectionActions.commentOutcomeUnknown'),
+          'error',
+        );
+      } else if (
+        error instanceof ReflectActionError &&
+        error.code === 'in_progress'
+      ) {
         showToast(
           t('reflectionActions.stillSendingTitle'),
           t('reflectionActions.commentStillChecking'),
@@ -298,28 +355,37 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             text: t('common:actions.delete'),
             style: 'destructive',
             onPress: () => {
-              reflectionInteractions.deleteComment(comment.id).then(
-                () => {
-                  postedHere.current = postedHere.current.filter(
-                    item => item.id !== comment.id,
-                  );
-                  setState(previous =>
-                    previous.kind === 'ready'
-                      ? {
-                          ...previous,
-                          comments: previous.comments.filter(
-                            item => item.id !== comment.id,
-                          ),
-                        }
-                      : previous,
-                  );
-                },
-                error =>
+              const drop = () => {
+                postedHere.current = postedHere.current.filter(
+                  item => item.id !== comment.id,
+                );
+                setState(previous =>
+                  previous.kind === 'ready'
+                    ? {
+                        ...previous,
+                        comments: previous.comments.filter(
+                          item => item.id !== comment.id,
+                        ),
+                      }
+                    : previous,
+                );
+              };
+              reflectionInteractions
+                .deleteComment(comment.id)
+                .then(drop, error => {
+                  // Already deleted (e.g. on QuranReflect's website).
+                  if (
+                    error instanceof ReflectActionError &&
+                    error.code === 'not_found'
+                  ) {
+                    drop();
+                    return;
+                  }
                   showReflectActionFailure(
                     error,
                     t('reflectionActions.deleteFailed'),
-                  ),
-              );
+                  );
+                });
             },
           },
         ],
@@ -405,32 +471,38 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           textAlignVertical="top"
           editable={!sending && !locked}
         />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{disabled: !canSend}}
-          disabled={!canSend}
-          onPress={send}
-          style={({pressed}) => [
-            styles.sendButton,
-            !canSend && styles.sendButtonDisabled,
-            pressed && styles.pressed,
-          ]}>
-          {sending ? (
-            <ActivityIndicator size="small" color={theme.colors.background} />
-          ) : (
-            <Text style={styles.sendText}>
-              {t(
-                locked
-                  ? 'reflectionActions.sendAgain'
-                  : 'reflectionActions.send',
-              )}
-            </Text>
-          )}
-        </Pressable>
+        {!(locked && unknownForGood) && (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{disabled: !canSend}}
+            disabled={!canSend}
+            onPress={send}
+            style={({pressed}) => [
+              styles.sendButton,
+              !canSend && styles.sendButtonDisabled,
+              pressed && styles.pressed,
+            ]}>
+            {sending ? (
+              <ActivityIndicator size="small" color={theme.colors.background} />
+            ) : (
+              <Text style={styles.sendText}>
+                {t(
+                  locked
+                    ? 'reflectionActions.sendAgain'
+                    : 'reflectionActions.send',
+                )}
+              </Text>
+            )}
+          </Pressable>
+        )}
         {locked && (
           <>
             <Text style={styles.muted} accessibilityLiveRegion="polite">
-              {t('reflectionActions.commentMaybeSent')}
+              {t(
+                unknownForGood
+                  ? 'reflectionActions.commentOutcomeUnknown'
+                  : 'reflectionActions.commentMaybeSent',
+              )}
             </Text>
             <View style={styles.lockedActions}>
               <Pressable

@@ -9,9 +9,10 @@
  * session, in memory, by where it is posted (`scope`: a post's comments, an
  * ayah) and its text: editing it and coming back to the same text, or
  * leaving the form and writing the same text again, sends the same key.
- * The backend holds such a key for up to 10 minutes and keeps claims per
- * account, so another account sending it is a new write. A text that went
- * through, or a new text, gets a new key.
+ * The backend holds such a key per account (another account sending it is
+ * a new write) and never writes with it again. A text that went through,
+ * a new text, or a text released after the backend said its outcome can no
+ * longer be told (`release`), gets a new key.
  */
 import {useCallback, useMemo, useRef} from 'react';
 import {newIdempotencyKey} from '@/services/reflections/reflectionInteractions';
@@ -35,6 +36,12 @@ export function useIdempotencyKey(scope: string): {
   hold: () => void;
   /** The last text went through: the next one gets a new key. */
   posted: () => void;
+  /**
+   * The reader chose to write the last text again although it may be
+   * posted (`outcome_unknown`): its key is dropped, and the next send of
+   * any text, the same one included, gets a new key.
+   */
+  release: () => void;
 } {
   const current = useRef<{id: string; key: string} | null>(null);
   const scopeRef = useRef(scope);
@@ -53,5 +60,8 @@ export function useIdempotencyKey(scope: string): {
     if (current.current) heldKeys.delete(current.current.id);
     current.current = null;
   }, []);
-  return useMemo(() => ({keyFor, hold, posted}), [keyFor, hold, posted]);
+  return useMemo(
+    () => ({keyFor, hold, posted, release: posted}),
+    [keyFor, hold, posted],
+  );
 }

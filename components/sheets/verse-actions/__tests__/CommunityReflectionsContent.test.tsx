@@ -294,12 +294,12 @@ describe('likes, comments, reports, writing and blocking', () => {
   describe('back', () => {
     /** Renders inside a sheet's back stack, as VerseActionsSheet does. */
     async function renderInSheet() {
-      const sheet: {handle?: () => boolean} = {};
+      const sheet: {stack?: ReturnType<typeof useSheetBackStack>} = {};
       function Sheet() {
         const stack = useSheetBackStack();
-        sheet.handle = stack.handle;
+        sheet.stack = stack;
         return (
-          <SheetBackContext.Provider value={stack.register}>
+          <SheetBackContext.Provider value={stack}>
             <CommunityReflectionsContent surahNumber={1} ayahNumber={1} />
           </SheetBackContext.Provider>
         );
@@ -308,7 +308,7 @@ describe('likes, comments, reports, writing and blocking', () => {
       await act(async () => {
         tree = TestRenderer.create(<Sheet />);
       });
-      return {tree, back: () => sheet.handle!()};
+      return {tree, back: () => sheet.stack!.handle(), stack: sheet.stack!};
     }
 
     afterEach(() => {
@@ -356,6 +356,37 @@ describe('likes, comments, reports, writing and blocking', () => {
       });
       expect(hosts(tree, 'write')).toHaveLength(0);
     });
+
+    // @ai-start
+    it('the row back asks an inner view first, as every Back does', async () => {
+      mockProvider.mockResolvedValue([reflection]);
+      const {tree, stack} = await renderInSheet();
+      await act(async () => {
+        hosts(tree, 'action-bar')[0].props.onOpenComments();
+      });
+      // The comments' report form takes the back press (ReflectionComments).
+      const reportBack = jest.fn(() => true);
+      const unregister = stack.register(reportBack);
+      await act(async () => pressText(tree, 'Reflections'));
+      expect(reportBack).toHaveBeenCalledTimes(1);
+      expect(hosts(tree, 'comments')).toHaveLength(1);
+      unregister();
+      await act(async () => pressText(tree, 'Reflections'));
+      expect(hosts(tree, 'comments')).toHaveLength(0);
+    });
+
+    it('tells the sheet about a draft, so a swipe can ask first', async () => {
+      mockProvider.mockResolvedValue([]);
+      const {tree, stack} = await renderInSheet();
+      expect(stack.hasDraft()).toBe(false);
+      await act(async () => pressText(tree, 'Write a reflection'));
+      expect(stack.hasDraft()).toBe(false);
+      await act(async () => {
+        hosts(tree, 'write')[0].props.onDirtyChange(true);
+      });
+      expect(stack.hasDraft()).toBe(true);
+    });
+    // @ai-end
 
     it('the row back asks too', async () => {
       const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});

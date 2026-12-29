@@ -1,5 +1,5 @@
 import React, {useEffect, useRef} from 'react';
-import {Text, View} from 'react-native';
+import {Alert, Text, View} from 'react-native';
 import * as Linking from 'expo-linking';
 import {useRouter} from 'expo-router';
 import {useTranslation} from 'react-i18next';
@@ -8,6 +8,7 @@ import {
   bayaanAuthService,
 } from '@/services/auth/bayaanAuthService';
 import {inAppSignInPending} from '@/services/auth/authReturnTarget'; // @ai
+import i18n from '@/i18n'; // @ai
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 const CALLBACK_URL_WAIT_MS = 2_000;
@@ -28,6 +29,34 @@ function reportCallbackFailure(code: string, attempt: number): void {
   // @ai-end
   auth.setError(code, attempt);
 }
+
+// @ai-start
+/**
+ * A renewing sign-in came back as another Quran ID account (handled here
+ * after the app was restarted, e.g. Android killed it during sign-in). That
+ * session was revoked and never saved: the reader stays signed in as the
+ * account they had, and is told why.
+ */
+function keepPreviousAccount(attempt: number): Promise<void> {
+  Alert.alert(
+    i18n.t('sheets:reflectionActions.accountMismatchTitle'),
+    i18n.t('sheets:reflectionActions.accountMismatchMessage'),
+  );
+  return bayaanAuthService.storedSession().then(
+    stored => {
+      const auth = useBayaanAuthStore.getState();
+      if (attempt !== auth.authAttempt) return;
+      if (stored) auth.setAuthenticated(stored.profile, attempt);
+      else if (auth.status !== 'authenticated') auth.setSignedOut(attempt);
+    },
+    () => {
+      const auth = useBayaanAuthStore.getState();
+      if (attempt === auth.authAttempt && auth.status !== 'authenticated')
+        auth.setSignedOut(attempt);
+    },
+  );
+}
+// @ai-end
 
 export default function OAuthCallbackScreen() {
   const router = useRouter();
@@ -91,6 +120,17 @@ export default function OAuthCallbackScreen() {
       })
       .catch(error => {
         if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
+        // @ai-start
+        // The in-app sign-in that started a renewal tells the reader itself.
+        if (
+          !inApp &&
+          error instanceof BayaanAuthError &&
+          error.code === 'account_mismatch'
+        ) {
+          keepPreviousAccount(attempt).finally(finish);
+          return;
+        }
+        // @ai-end
         reportCallbackFailure(
           error instanceof BayaanAuthError ? error.code : 'auth_failed',
           attempt,

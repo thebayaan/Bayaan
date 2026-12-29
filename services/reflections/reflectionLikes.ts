@@ -21,9 +21,15 @@
  *   change while the feed count is the one that change was based on. A
  *   refreshed feed has its own count, which already includes the change.
  *
+ * - A card that leaves the screen drops its queued passive lookup, so the
+ *   posts on screen are not left waiting behind posts scrolled past.
+ *
  * State is kept for the session in memory only. Another account (or
  * signing out) starts over: entries, queued lookups and sends are dropped,
- * and answers that arrive for the previous session are ignored.
+ * and answers that arrive for the previous session are ignored. A tap whose
+ * own request signed the reader out (the backend refused the session) fails
+ * with that error, so the reader is asked to sign in, not left with a heart
+ * that quietly flips back.
  */
 import {create} from 'zustand';
 import {
@@ -93,8 +99,12 @@ export function shownLikeCount(
 }
 
 export interface ReflectionLikes {
-  /** Asks passively for a post's liked state unless it is known or asked. */
-  request(postId: string): void;
+  /**
+   * Asks passively for a post's liked state unless it is known or asked.
+   * Returns a cancel for when the card leaves: a lookup not sent yet is
+   * dropped once no card wants it and no tap waits for it.
+   */
+  request(postId: string): () => void;
   /** Resolves with the post's liked state, asking for it at once if needed. */
   ensure(postId: string): Promise<boolean>;
   /**
@@ -164,6 +174,8 @@ export function createReflectionLikes(
   let passiveSent: Array<{at: number; count: number}> = [];
   let pausedUntil = 0;
   let taps = 0;
+  /** How many cards want each queued passive lookup. */
+  let wanted = new Map<string, number>();
 
   // A reset drops everything of the session that ended.
   store.subscribe((state, previous) => {
@@ -177,12 +189,12 @@ export function createReflectionLikes(
     for (const list of callers.values()) {
       for (const caller of list) caller.reject(new LikesResetError());
     }
-    for (const queue of queues.values()) {
-      queue.dead = true;
-      for (const caller of queue.callers) caller.resolve(false);
-      queue.callers = [];
-    }
+    // A send's callers are settled by drain once its request ends: a
+    // request that itself ended the session (the backend refused it) tells
+    // them so.
+    for (const queue of queues.values()) queue.dead = true;
     queues.clear();
+    wanted = new Map();
     passiveSent = [];
     pausedUntil = 0;
   });
@@ -231,6 +243,7 @@ export function createReflectionLikes(
         return;
       }
       batch = passiveIds.splice(0, Math.min(MAX_LIKED_IDS, left));
+      for (const id of batch) wanted.delete(id);
       passive = true;
       passiveSent.push({at, count: batch.length});
     } else {
@@ -280,14 +293,36 @@ export function createReflectionLikes(
     );
   }
 
-  function request(postId: string) {
+  const noCancel = () => undefined;
+
+  function request(postId: string): () => void {
     const state = store.getState();
-    if (state.entries[postId] || state.passiveStopped || waiting.has(postId)) {
-      return;
+    if (state.entries[postId] || state.passiveStopped) return noCancel;
+    if (waiting.has(postId)) {
+      // Only a queued passive lookup can be dropped again.
+      if (!wanted.has(postId)) return noCancel;
+    } else {
+      waiting.set(postId, []);
+      passiveIds.push(postId);
+      schedule(windowMs);
     }
-    waiting.set(postId, []);
-    passiveIds.push(postId);
-    schedule(windowMs);
+    wanted.set(postId, (wanted.get(postId) ?? 0) + 1);
+    const generation = state.generation;
+    let cancelled = false;
+    return () => {
+      if (cancelled || store.getState().generation !== generation) return;
+      cancelled = true;
+      const count = (wanted.get(postId) ?? 0) - 1;
+      if (count > 0) {
+        wanted.set(postId, count);
+        return;
+      }
+      wanted.delete(postId);
+      const queued = passiveIds.indexOf(postId);
+      if (queued < 0 || (waiting.get(postId)?.length ?? 0) > 0) return;
+      passiveIds.splice(queued, 1);
+      waiting.delete(postId);
+    };
   }
 
   function ensure(postId: string): Promise<boolean> {
@@ -300,6 +335,7 @@ export function createReflectionLikes(
         const queued = passiveIds.indexOf(postId);
         if (queued >= 0) {
           passiveIds.splice(queued, 1);
+          wanted.delete(postId);
           activeIds.push(postId);
           schedule(0);
         }
@@ -365,6 +401,20 @@ export function createReflectionLikes(
     });
   }
 
+  /**
+   * A send whose session ended while its request ran: its callers get the
+   * request's own sign-in error (it signed the reader out), else false.
+   */
+  function endDead(queue: PostQueue, error: unknown): void {
+    const callers = queue.callers;
+    queue.callers = [];
+    const signIn = error instanceof ReflectActionError && error.needsSignIn;
+    for (const caller of callers) {
+      if (signIn) caller.reject(error);
+      else caller.resolve(false);
+    }
+  }
+
   async function drain(postId: string, queue: PostQueue): Promise<void> {
     let failure: unknown = null;
     setSending(postId, true);
@@ -379,11 +429,11 @@ export function createReflectionLikes(
       queue.sentTap = queue.tap;
       try {
         const answer = await api.setLiked(postId, next);
-        if (queue.dead) return;
+        if (queue.dead) return endDead(queue, null);
         queue.confirmed = answer;
         failure = null;
       } catch (error) {
-        if (queue.dead) return;
+        if (queue.dead) return endDead(queue, error);
         failure = error;
         if (error instanceof ReflectActionError) {
           if (error.code === 'rate_limited') pause();
@@ -391,13 +441,13 @@ export function createReflectionLikes(
         if (isTimeout(error)) {
           // It may have been saved: read it back instead of guessing.
           const reread = await api.getLiked([postId]).catch(() => null);
-          if (queue.dead) return;
+          if (queue.dead) return endDead(queue, null);
           const value = reread?.[postId];
           if (typeof value === 'boolean') queue.confirmed = value;
         }
       }
     }
-    if (queue.dead) return;
+    if (queue.dead) return endDead(queue, null);
     if (queues.get(postId) === queue) queues.delete(postId);
     setSending(postId, false);
     show(postId, queue.confirmed);
@@ -456,7 +506,7 @@ export function createReflectionLikes(
       queue.callers.push({tap, resolve, reject}),
     );
     drain(postId, queue).catch(error => {
-      if (queue.dead) return;
+      if (queue.dead) return endDead(queue, error);
       if (queues.get(postId) === queue) queues.delete(postId);
       setSending(postId, false);
       show(postId, queue.confirmed);

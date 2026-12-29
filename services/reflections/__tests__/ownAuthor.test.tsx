@@ -12,8 +12,9 @@ const mockGetOwnKey = jest.fn();
 jest.mock('../reflectionInteractions', () => ({
   reflectionInteractions: {getOwnAuthorKey: () => mockGetOwnKey()},
 }));
+let mockAvailable = true;
 jest.mock('@/hooks/useReflectionInteractionsAvailable', () => ({
-  useReflectionInteractionsAvailable: () => true,
+  useReflectionInteractionsAvailable: () => mockAvailable,
 }));
 
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
@@ -26,6 +27,7 @@ import {
 const mounted: TestRenderer.ReactTestRenderer[] = [];
 
 beforeEach(() => {
+  mockAvailable = true;
   mockGetOwnKey.mockReset();
   useBayaanAuthStore.getState().resetForTesting();
   useOwnAuthorStore.setState({account: null, key: null});
@@ -36,7 +38,7 @@ afterEach(() => {
 });
 
 async function isOwn(author: {key?: string}) {
-  const result: {current?: boolean} = {};
+  const result: {current?: boolean | null} = {};
   function Probe() {
     result.current = useIsOwnReflection(author);
     return null;
@@ -57,6 +59,30 @@ describe('useIsOwnReflection', () => {
     expect(other.current).toBe(false);
     expect(mockGetOwnKey).toHaveBeenCalledTimes(1);
   });
+
+  // @ai-start
+  it('is unknown (null) until the key is known, then decides', async () => {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
+    let answer!: (key: string | null) => void;
+    mockGetOwnKey.mockReturnValue(
+      new Promise<string | null>(resolve => {
+        answer = resolve;
+      }),
+    );
+    const own = await isOwn({key: 'own-key'});
+    expect(own.current).toBeNull();
+    await act(async () => answer(null));
+    // The backend has no key for this reader: nothing is theirs.
+    expect(own.current).toBe(false);
+  });
+
+  it('stays unknown where the backend has the actions off', async () => {
+    mockAvailable = false;
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
+    expect((await isOwn({key: 'own-key'})).current).toBeNull();
+    expect(mockGetOwnKey).not.toHaveBeenCalled();
+  });
+  // @ai-end
 
   it('asks nothing for a reflection without a key, or signed out', async () => {
     useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});

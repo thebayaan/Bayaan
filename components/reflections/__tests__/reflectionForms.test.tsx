@@ -22,6 +22,7 @@ const mockInteractions = {
   reportComment: jest.fn(),
 };
 let mockStatus = 'authenticated';
+let mockAccount = 'account-1';
 let mockKeys = 0;
 
 jest.mock('@react-native-async-storage/async-storage', () =>
@@ -43,8 +44,12 @@ jest.mock('@/services/reflections/reflectSignIn', () => ({
   signInWithQuranId: jest.fn(async () => false),
 }));
 jest.mock('@/store/bayaanAuthStore', () => ({
-  useBayaanAuthStore: (select: (state: {status: string}) => unknown) =>
-    select({status: mockStatus}),
+  useBayaanAuthStore: (
+    select: (state: {
+      status: string;
+      profile: {accountId: string} | null;
+    }) => unknown,
+  ) => select({status: mockStatus, profile: {accountId: mockAccount}}),
 }));
 jest.mock('../ReflectionSignInCard', () => {
   const {Text: MockText} = require('react-native');
@@ -85,6 +90,7 @@ import {
   qfReflectCreated,
 } from '@/services/analytics/qf/qfReflectEvents';
 import {ReflectionComments} from '../ReflectionComments';
+import {writeMayHaveLanded} from '../draftGuards';
 import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
 import {ReflectionReportForm, reportIsComplete} from '../ReflectionReportForm';
 import {WriteReflectionForm} from '../WriteReflectionForm';
@@ -142,10 +148,35 @@ function pressText(tree: TestRenderer.ReactTestRenderer, label: string) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockStatus = 'authenticated';
+  mockAccount = 'account-1';
   mockKeys = 0;
   forgetHeldIdempotencyKeys();
   act(() => useReflectionBlocksStore.setState({blocked: []}));
 });
+
+// @ai-start
+describe('writeMayHaveLanded', () => {
+  it('counts every answer that may hide a saved write, a 409 included', () => {
+    for (const code of [
+      'timeout',
+      'network',
+      'in_progress',
+      'outcome_unknown',
+    ] as const) {
+      expect(writeMayHaveLanded(new ReflectActionError(code, 409))).toBe(true);
+    }
+    expect(writeMayHaveLanded(new ReflectActionError('unavailable', 503))).toBe(
+      true,
+    );
+    expect(writeMayHaveLanded(new ReflectActionError('unavailable', 401))).toBe(
+      false,
+    );
+    expect(writeMayHaveLanded(new ReflectActionError('rejected', 400))).toBe(
+      false,
+    );
+  });
+});
+// @ai-end
 
 describe('ReflectionComments', () => {
   it('hides blocked authors but never the reader own comments', async () => {
@@ -422,6 +453,141 @@ describe('ReflectionComments', () => {
       ['key-1', 'key-1'],
     );
   });
+
+  // @ai-start
+  it('after outcome_unknown offers only reload and Edit anyway; editing gets a new key', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockRejectedValueOnce(new ReflectActionError('outcome_unknown', 409))
+      .mockResolvedValueOnce(comment('9', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    const unknown =
+      'This comment may already be posted. Reload the comments to check before you write it again.';
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Couldn't confirm your comment was posted",
+      unknown,
+      'error',
+    );
+    // Locked, with no resend: the same key can never tell more.
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(texts(tree)).toContain(unknown);
+    expect(texts(tree)).not.toContain('Send again');
+    expect(texts(tree)).toContain('Reload comments');
+    await act(async () => {
+      await pressText(tree, 'Edit anyway');
+    });
+    expect(alert.mock.calls[0][1]).toBe(
+      'If your first try was posted, sending this text again will post it a second time.',
+    );
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    expect(textInput(tree).props.editable).toBe(true);
+    // The same text now goes with a new key: the reader chose to.
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls.map(call => call[2])).toEqual(
+      ['key-1', 'key-1', 'key-2'],
+    );
+  });
+
+  it('keeps the load error and loads again when a comment is sent from it', async () => {
+    mockInteractions.listComments.mockRejectedValueOnce(
+      new ReflectActionError('unavailable', 503),
+    );
+    mockInteractions.addComment.mockResolvedValue(comment('9', 'me', true));
+    const tree = await render(<ReflectionComments postId="10023" />);
+    expect(texts(tree)).toContain('Try again');
+    mockInteractions.listComments.mockResolvedValueOnce({
+      comments: [comment('1', 'friend')],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.listComments).toHaveBeenCalledTimes(2);
+    const shown = texts(tree);
+    expect(shown).toContain('Comment by me');
+    expect(shown).toContain('Comment by friend');
+  });
+
+  it("forgets the previous account's comments and unconfirmed text for another account", async () => {
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [],
+      page: 1,
+      pages: 1,
+      total: 0,
+    });
+    mockInteractions.addComment
+      .mockResolvedValueOnce(comment('9', 'me', true))
+      .mockRejectedValueOnce(new ReflectActionError('timeout'));
+    const tree = await render(<ReflectionComments postId="10023" />);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Second');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    mockAccount = 'account-2';
+    await act(async () => {
+      tree.update(<ReflectionComments postId="10023" />);
+    });
+    expect(texts(tree)).not.toContain('Comment by me');
+    expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
+  });
+
+  it('removes a comment already deleted elsewhere', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('9', 'me', true), comment('1', 'friend')],
+      page: 1,
+      pages: 1,
+      total: 2,
+    });
+    mockInteractions.deleteComment.mockRejectedValue(
+      new ReflectActionError('not_found', 404),
+    );
+    const tree = await render(<ReflectionComments postId="10023" />);
+    const trash = tree.root.find(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessibilityLabel === 'Delete',
+    );
+    await act(async () => trash.props.onPress());
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    expect(texts(tree)).not.toContain('Comment by me');
+    expect(texts(tree)).toContain('Comment by friend');
+    const {showReflectActionFailure} = jest.requireMock(
+      '@/services/reflections/reflectSignIn',
+    );
+    expect(showReflectActionFailure).not.toHaveBeenCalled();
+  });
+  // @ai-end
 
   it('keeps a comment sent while the first page was loading', async () => {
     let loaded!: (value: unknown) => void;
@@ -807,6 +973,42 @@ describe('WriteReflectionForm', () => {
       mockInteractions.createReflection.mock.calls.map(call => call[2]),
     ).toEqual(['key-1', 'key-1']);
   });
+
+  // @ai-start
+  it('after outcome_unknown offers only Edit anyway, which gives a new key', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('outcome_unknown', 409))
+      .mockResolvedValueOnce({id: '77'});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    const unknown =
+      'This reflection may already be posted. Check on QuranReflect before you write it again.';
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Couldn't confirm your reflection was posted",
+      unknown,
+      'error',
+    );
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(texts(tree)).toContain(unknown);
+    expect(texts(tree)).not.toContain('Send again');
+    await act(async () => {
+      await pressText(tree, 'Edit anyway');
+    });
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(
+      mockInteractions.createReflection.mock.calls.map(call => call[2]),
+    ).toEqual(['key-1', 'key-2']);
+  });
+  // @ai-end
 
   it('counts a post saved without an id as posted, with no event', async () => {
     mockInteractions.createReflection.mockResolvedValue({id: null});

@@ -278,12 +278,93 @@ describe('reflectionLikes', () => {
       expect(backend.setLiked).toHaveBeenCalledTimes(2);
     });
 
+    // @ai-start
+    it('fails a tap whose own request ended the session, so the reader is asked to sign in', async () => {
+      const backend = api();
+      const refused = new ReflectActionError('signed_out', 401);
+      backend.setLiked.mockImplementationOnce(async () => {
+        // The backend refused the session: forgetting it resets the likes
+        // before the request fails.
+        useReflectionLikesStore.getState().reset();
+        throw refused;
+      });
+      const likes = createReflectionLikes(backend, {batchWindowMs: 0});
+      await likes.ensure('a');
+      await expect(likes.setLiked('a', true)).rejects.toBe(refused);
+      expect(useReflectionLikesStore.getState()).toMatchObject({
+        entries: {},
+        sending: {},
+      });
+    });
+    // @ai-end
+
     it('counts resets, so cards know to ask again', () => {
       const before = useReflectionLikesStore.getState().generation;
       useReflectionLikesStore.getState().reset();
       expect(useReflectionLikesStore.getState().generation).toBe(before + 1);
     });
   });
+
+  // @ai-start
+  describe('a card that leaves', () => {
+    it('drops its lookup before it is sent', async () => {
+      jest.useFakeTimers();
+      try {
+        const backend = api();
+        const likes = createReflectionLikes(backend, {batchWindowMs: 100});
+        const cancelA = likes.request('a');
+        likes.request('b');
+        cancelA();
+        await jest.advanceTimersByTimeAsync(200);
+        expect(backend.getLiked.mock.calls).toEqual([[['b']]]);
+        // Asked again later, it is a new lookup.
+        likes.request('a');
+        await jest.advanceTimersByTimeAsync(200);
+        expect(backend.getLiked.mock.calls.at(-1)).toEqual([['a']]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('keeps a lookup another card or a tap still waits for', async () => {
+      jest.useFakeTimers();
+      try {
+        const backend = api({b: true});
+        const likes = createReflectionLikes(backend, {batchWindowMs: 100});
+        const first = likes.request('a');
+        likes.request('a');
+        first();
+        const cancelB = likes.request('b');
+        const tap = likes.ensure('b');
+        cancelB();
+        // A cancel twice, or after a reset, changes nothing.
+        first();
+        await jest.advanceTimersByTimeAsync(200);
+        const asked = backend.getLiked.mock.calls.flatMap(call => call[0]);
+        expect(asked.sort()).toEqual(['a', 'b']);
+        await expect(tap).resolves.toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('ignores a cancel from before a reset', async () => {
+      jest.useFakeTimers();
+      try {
+        const backend = api();
+        const likes = createReflectionLikes(backend, {batchWindowMs: 100});
+        const old = likes.request('a');
+        useReflectionLikesStore.getState().reset();
+        likes.request('a');
+        old();
+        await jest.advanceTimersByTimeAsync(200);
+        expect(backend.getLiked.mock.calls).toEqual([[['a']]]);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+  // @ai-end
 
   describe('the passive budget', () => {
     afterEach(() => {

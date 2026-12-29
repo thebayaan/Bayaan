@@ -118,6 +118,36 @@ describe('Bayaan SecureStore session storage', () => {
     await expect(getPendingBayaanAuthState()).resolves.toBeNull();
   });
 
+  // @ai-start
+  it("keeps a renewal's account with the pending state, and drops a malformed one", async () => {
+    await savePendingBayaanAuthState({
+      state: 'state-value',
+      deviceVerifier: '01'.repeat(32),
+      expiresAt: future,
+      keepAccountId: 'bayaan-account-id',
+    });
+    await expect(getPendingBayaanAuthState()).resolves.toEqual({
+      state: 'state-value',
+      deviceVerifier: '01'.repeat(32),
+      expiresAt: future,
+      keepAccountId: 'bayaan-account-id',
+    });
+    mockSecureStore.set(
+      'bayaan_qf_pending_state_v1',
+      JSON.stringify({
+        version: 1,
+        pending: {
+          state: 'state-value',
+          deviceVerifier: '01'.repeat(32),
+          expiresAt: future,
+          keepAccountId: 42,
+        },
+      }),
+    );
+    await expect(getPendingBayaanAuthState()).resolves.toBeNull();
+  });
+  // @ai-end
+
   it('clears the stored session on request', async () => {
     await saveBayaanSession({
       token: 'opaque-bayaan-session',

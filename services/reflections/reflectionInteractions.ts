@@ -20,9 +20,11 @@
  *
  * Posting a reflection or a comment sends an Idempotency-Key. The caller
  * keeps one key per text: a retry of the same text with the same key gets
- * the first attempt's result back, so it can never post twice, and 409
+ * the first attempt's result back, so it can never post twice. 409
  * QF_REFLECT_IN_PROGRESS (`in_progress`) means that attempt is still being
- * saved.
+ * saved; 409 QF_REFLECT_OUTCOME_UNKNOWN (`outcome_unknown`) means its
+ * outcome can no longer be told: it may be posted, and the backend never
+ * sends that key again. No 409 ever means "not posted".
  */
 import * as Crypto from 'expo-crypto';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
@@ -104,6 +106,12 @@ export type ReflectActionErrorCode =
   | 'timeout'
   /** The first attempt with this Idempotency-Key is still being saved. */
   | 'in_progress'
+  /**
+   * The first attempt with this Idempotency-Key may have been saved, and
+   * the backend will never tell or send it again: the same key keeps
+   * getting this answer.
+   */
+  | 'outcome_unknown'
   /** This backend has the actions off, or no such routes: hide them. */
   | 'disabled';
 
@@ -262,14 +270,18 @@ function failureFor(status: number, body: unknown): ReflectActionError {
     return new ReflectActionError('disabled', status);
   }
   if (status === 429) return new ReflectActionError('rate_limited', status);
-  if (status === 409 && code === 'QF_REFLECT_IN_PROGRESS') {
-    return new ReflectActionError('in_progress', status);
+  if (status === 409) {
+    // A write held by its Idempotency-Key: never "not posted", which would
+    // unlock a text that may be on QuranReflect already.
+    return new ReflectActionError(
+      code === 'QF_REFLECT_IN_PROGRESS' ? 'in_progress' : 'outcome_unknown',
+      status,
+    );
   }
   // E.g. a report QuranReflect refused.
   if (
     code === 'QF_REFLECT_REJECTED' ||
     status === 400 ||
-    status === 409 ||
     status === 413 ||
     status === 422
   ) {

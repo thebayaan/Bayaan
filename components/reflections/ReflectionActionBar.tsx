@@ -3,10 +3,11 @@
  * The actions under a QuranReflect reflection, on the inline card and in the
  * popup: like (with its count), comments (with their count) and a menu with
  * Report and "Block this user", neither of which the reader's own
- * reflection offers. Liking, comments and reports need Quran ID;
- * blocking works signed out too, since it only hides the author on this
- * device. Without a backend that offers them, only the counts and Block show.
- * While the session is still being restored, like and comments wait.
+ * reflection offers (Block waits until own-ness is known). Liking,
+ * comments and reports need Quran ID; blocking works signed out too,
+ * since it only hides the author on this device. Without a backend that
+ * offers them, only the counts and Block show. While the session is still
+ * being restored, like and comments wait.
  *
  * Inside a verse row, which VoiceOver reads as one element, the bar also
  * offers its buttons as actions of the row (`rowActionsVerseKey`).
@@ -67,10 +68,12 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
     }),
     [reflection.author.key, reflection.author.handle, reflection.author.name],
   );
-  // QuranReflect refuses a report on one's own reflection.
+  // QuranReflect refuses a report on one's own reflection. While own-ness
+  // is unknown (null), Block waits: blocking oneself would hide one's own
+  // reflections.
   const own = useIsOwnReflection(author);
-  const blockable = !own && canBlockAuthor(author);
-  const reportable = like.available && !own;
+  const blockable = own === false && canBlockAuthor(author);
+  const reportable = like.available && own !== true;
 
   const openMenu = useCallback(() => {
     const buttons: Parameters<typeof Alert.alert>[2] = [];

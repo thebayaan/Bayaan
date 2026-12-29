@@ -6,7 +6,10 @@
  *
  * Asked once per account, the first time a card shows a reflection with an
  * author key; after a failure, not again for a minute. Until it is known,
- * a reflection counts as someone else's. Signing out, or another account,
+ * a signed-in reader's own-ness of a reflection is unknown (null): it may
+ * be their own, so it offers no Block (Report stays: QuranReflect refuses
+ * one on one's own post). Where the backend has the actions off, the key
+ * is never asked, so it stays unknown. Signing out, or another account,
  * forgets it.
  */
 import {useEffect} from 'react';
@@ -80,18 +83,25 @@ useBayaanAuthStore.subscribe(state => {
   }
 });
 
-/** Whether the signed-in reader wrote a reflection by this author. */
-export function useIsOwnReflection(author: {key?: string}): boolean {
+/**
+ * Whether the signed-in reader wrote a reflection by this author: true,
+ * false, or null while the reader's own key is not known (it may be).
+ * Signed out, or for an author without a key, false.
+ */
+export function useIsOwnReflection(author: {key?: string}): boolean | null {
   const available = useReflectionInteractionsAvailable();
   const account = useBayaanAuthStore(state =>
     state.status === 'authenticated' ? state.profile?.accountId ?? null : null,
   );
-  const ownKey = useOwnAuthorStore(state =>
-    account !== null && state.account === account ? state.key : null,
+  const known = useOwnAuthorStore(
+    state => account !== null && state.account === account,
   );
+  const ownKey = useOwnAuthorStore(state => state.key);
   const {key} = author;
   useEffect(() => {
     if (available && account && key) ownAuthor.ensure(account);
   }, [available, account, key]);
-  return Boolean(key && ownKey && key === ownKey);
+  if (!account || !key) return false;
+  if (!known) return null;
+  return ownKey !== null && key === ownKey;
 }

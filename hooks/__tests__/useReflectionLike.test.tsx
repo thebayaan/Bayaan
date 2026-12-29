@@ -43,6 +43,7 @@ jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
 }));
 
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
+import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
 import {useReflectionLikesStore} from '@/services/reflections/reflectionLikes';
 import {useReflectionLike, type ReflectionLike} from '../useReflectionLike';
 
@@ -115,6 +116,42 @@ describe('useReflectionLike', () => {
     });
     expect(mockRequest).toHaveBeenCalledTimes(2);
   });
+
+  // @ai-start
+  it('drops its lookup when the card leaves', async () => {
+    const cancel = jest.fn();
+    mockRequest.mockReturnValue(cancel);
+    await renderLike();
+    expect(cancel).not.toHaveBeenCalled();
+    act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+    expect(cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks to sign in when the tap itself ended the session', async () => {
+    mockSetLiked.mockImplementation(async () => {
+      // The backend refused the session: the reader is signed out.
+      mockStatus = 'signed_out';
+      useReflectionLikesStore.setState({generation: 1});
+      throw new ReflectActionError('signed_out', 401);
+    });
+    const like = await renderLike();
+    await act(async () => like.current!.toggle());
+    expect(showReflectActionFailure).toHaveBeenCalledWith(
+      expect.objectContaining({code: 'signed_out'}),
+      expect.any(String),
+    );
+  });
+
+  it('asks nothing when another account signed in meanwhile', async () => {
+    mockSetLiked.mockImplementation(async () => {
+      useReflectionLikesStore.setState({generation: 1});
+      throw new ReflectActionError('signed_out', 401);
+    });
+    const like = await renderLike();
+    await act(async () => like.current!.toggle());
+    expect(showReflectActionFailure).not.toHaveBeenCalled();
+  });
+  // @ai-end
 
   it('waits while the session is still being restored', async () => {
     mockStatus = 'initializing';

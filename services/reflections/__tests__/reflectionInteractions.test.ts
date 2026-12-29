@@ -188,16 +188,23 @@ describe('reflectionInteractions', () => {
     expect(headers(init)['Idempotency-Key']).toBe('key-2');
   });
 
-  it('maps a write still in progress to in_progress, any other 409 to rejected', async () => {
+  it('maps a write still in progress to in_progress, and never a 409 to rejected', async () => {
     const progress = setup(
       jsonResponse({error: {code: 'QF_REFLECT_IN_PROGRESS'}}, 409),
     );
     expect(
       (await failure(progress.api.addComment('1', 'Salam', 'key-3'))).code,
     ).toBe('in_progress');
+    const unknown = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_OUTCOME_UNKNOWN'}}, 409),
+    );
+    expect(
+      (await failure(unknown.api.createReflection('1:1', 'A text', 'k'))).code,
+    ).toBe('outcome_unknown');
+    // An unknown 409 may hold a saved write too: it never unlocks the text.
     const other = setup(jsonResponse({error: {code: 'OTHER'}}, 409));
     expect((await failure(other.api.addComment('1', 'Salam', 'k'))).code).toBe(
-      'rejected',
+      'outcome_unknown',
     );
   });
 

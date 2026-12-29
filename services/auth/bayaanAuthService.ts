@@ -46,6 +46,13 @@ export class BayaanAuthError extends Error {
   }
 }
 
+/** A sign-in that renewed one account's session (see signIn). */
+export interface BayaanSessionRenewal {
+  accountId: string;
+  previousToken: string;
+  token: string;
+}
+
 interface BayaanAuthServiceOptions {
   apiUrl?: string;
   enabled?: boolean;
@@ -57,6 +64,12 @@ interface BayaanAuthServiceOptions {
   ) => Promise<unknown>;
   now?: () => number;
   urlScheme?: string;
+  /**
+   * Called before a renewed session of the same account replaces the stored
+   * one, so state keyed by the session (the listening claim) can follow it
+   * to the new token first. A failure here never stops the sign-in.
+   */
+  onSessionRenewed?: (renewal: BayaanSessionRenewal) => Promise<void>;
 }
 
 function parseCallback(url: string, scheme: string): URL {
@@ -115,8 +128,6 @@ export function createBayaanAuthService(
     epoch: number;
     promise: Promise<BayaanOpaqueSession>;
   } | null = null;
-  // @ai: the account a sign-in must keep (see signIn's keepAccountId).
-  let accountGuard: {epoch: number; accountId: string} | null = null;
 
   function storage<T>(task: () => Promise<T>): Promise<T> {
     const result = storageQueue.then(task, task);
@@ -163,16 +174,38 @@ export function createBayaanAuthService(
       assertCurrent(owner);
       // @ai-start
       // Renewing one account's session must not switch accounts: the old
-      // account's data would stay on the device under the new one.
+      // account's data would stay on the device under the new one. The
+      // account comes from the stored proof, so this holds for a callback
+      // handled after a cold start too.
       if (
-        accountGuard?.epoch === owner &&
-        session.profile.accountId !== accountGuard.accountId
+        proof.keepAccountId !== undefined &&
+        session.profile.accountId !== proof.keepAccountId
       ) {
         await client.logout(session.token).catch(() => undefined);
         throw new BayaanAuthError(
           'account_mismatch',
           'Signed in with a different account',
         );
+      }
+      if (proof.keepAccountId !== undefined && options.onSessionRenewed) {
+        const previous = await storage(getBayaanSession).catch(() => null);
+        assertCurrent(owner);
+        if (
+          previous &&
+          previous.profile.accountId === session.profile.accountId &&
+          previous.token !== session.token
+        ) {
+          const renewed = options.onSessionRenewed;
+          const renewal = {
+            accountId: session.profile.accountId,
+            previousToken: previous.token,
+            token: session.token,
+          };
+          await Promise.resolve()
+            .then(() => renewed(renewal))
+            .catch(() => undefined);
+          assertCurrent(owner);
+        }
       }
       // @ai-end
       await storage(async () => {
@@ -208,10 +241,7 @@ export function createBayaanAuthService(
       const owner = ++epoch;
       pending = null;
       exchange = null;
-      // @ai
-      accountGuard = signInOptions.keepAccountId
-        ? {epoch: owner, accountId: signInOptions.keepAccountId}
-        : null;
+      const keepAccountId = signInOptions.keepAccountId; // @ai
       const promise = Promise.resolve().then(async () => {
         try {
           if (!enabled)
@@ -231,7 +261,12 @@ export function createBayaanAuthService(
             throw new BayaanAuthError('network_error', 'Invalid auth response');
           await storage(async () => {
             assertCurrent(owner);
-            pending = {state: start.state, deviceVerifier, expiresAt};
+            pending = {
+              state: start.state,
+              deviceVerifier,
+              expiresAt,
+              ...(keepAccountId ? {keepAccountId} : {}), // @ai
+            };
             await savePendingBayaanAuthState(pending);
             assertCurrent(owner);
           });
@@ -359,6 +394,18 @@ export function createBayaanAuthService(
       return session;
     },
 
+    /**
+     * @ai: the stored session, without asking the backend: what a callback
+     * refused as another account (`account_mismatch`) leaves in place, so
+     * the reader stays signed in as before.
+     */
+    async storedSession(): Promise<BayaanOpaqueSession | null> {
+      if (!enabled || logoutPromise) return null;
+      const owner = epoch;
+      const stored = await storage(getBayaanSession).catch(() => null);
+      return owner === epoch && !logoutPromise ? stored : null;
+    },
+
     async restore(
       onStored?: (session: BayaanOpaqueSession) => void,
     ): Promise<BayaanOpaqueSession | null> {
@@ -471,4 +518,16 @@ export function createBayaanAuthService(
 export const bayaanAuthService = createBayaanAuthService({
   apiUrl: bayaanAuthConfig.apiUrl,
   enabled: bayaanAuthConfig.qfSyncEnabled,
+  // @ai-start
+  // A renewal keeps the device's listening claim (qfListeningSync.ts).
+  // Loaded on use: the library modules reach into the player and stores.
+  onSessionRenewed: renewal => {
+    const listening =
+      require('@/services/library/qfListeningSync') as typeof import('@/services/library/qfListeningSync');
+    return listening.carryListeningShare(
+      listening.qfListeningSyncStorage,
+      renewal,
+    );
+  },
+  // @ai-end
 });

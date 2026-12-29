@@ -10,8 +10,11 @@
  * attempt is still being checked), it may already be posted: the text
  * locks, and "Send again" sends it with the same key, which can only replay
  * the first attempt. "Edit anyway" asks first, then unlocks it; the same
- * text keeps its key even then (useIdempotencyKey). While the session is
- * still being restored, the form waits.
+ * text keeps its key even then (useIdempotencyKey). Once the backend says
+ * the first attempt's outcome can no longer be told (`outcome_unknown`),
+ * sending it again cannot tell more: only "Edit anyway" is offered, and the
+ * text then gets a new key. While the session is still being restored, the
+ * form waits.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -31,7 +34,11 @@ import {
   ReflectActionError,
   reflectionInteractions,
 } from '@/services/reflections/reflectionInteractions';
-import {confirmEditUnconfirmed, writeMayHaveLanded} from './draftGuards';
+import {
+  confirmEditUnconfirmed,
+  writeMayHaveLanded,
+  writeOutcomeUnknown,
+} from './draftGuards';
 import {
   showReflectActionFailure,
   type SignInReason,
@@ -76,12 +83,18 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   /** The text whose outcome is unknown: it may be on QuranReflect already. */
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
   const locked = unconfirmed !== null;
+  /** Its outcome can no longer be told: sending it again cannot help. */
+  const [unknownForGood, setUnknownForGood] = useState(false);
   // Blocks a second press before `sending` renders.
   const inFlight = useRef(false);
   const writeKey = useIdempotencyKey(`reflection:${verseKey}`);
   const length = draft.trim().length;
   const tooShort = length < MIN_REFLECTION_LENGTH;
-  const canSend = !tooShort && length <= MAX_REFLECTION_LENGTH && !sending;
+  const canSend =
+    !tooShort &&
+    length <= MAX_REFLECTION_LENGTH &&
+    !sending &&
+    !(locked && unknownForGood);
   const dirty = length > 0 && !sent;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -108,6 +121,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       );
       writeKey.posted();
       setUnconfirmed(null);
+      setUnknownForGood(false);
       setSent(true);
       // Only once QuranReflect accepted the post, and only with its id.
       if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
@@ -124,7 +138,18 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       // again can only replay the first attempt.
       writeKey.hold();
       setUnconfirmed(text);
-      if (error instanceof ReflectActionError && error.code === 'in_progress') {
+      const forGood = writeOutcomeUnknown(error);
+      setUnknownForGood(forGood);
+      if (forGood) {
+        showToast(
+          t('reflectionActions.writeUnconfirmed'),
+          t('reflectionActions.writeOutcomeUnknown'),
+          'error',
+        );
+      } else if (
+        error instanceof ReflectActionError &&
+        error.code === 'in_progress'
+      ) {
         showToast(
           t('reflectionActions.stillSendingTitle'),
           t('reflectionActions.writeStillChecking'),
@@ -144,9 +169,15 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   }, [canSend, draft, surface, t, verseKey, writeKey]);
 
   const editAnyway = useCallback(() => {
-    // The same text keeps its key: only an edited one is new.
-    confirmEditUnconfirmed(() => setUnconfirmed(null));
-  }, []);
+    // The same text keeps its key: only an edited one is new. Once the
+    // outcome can no longer be told, the key is dropped: the reader chose
+    // to write it again.
+    confirmEditUnconfirmed(() => {
+      if (unknownForGood) writeKey.release();
+      setUnknownForGood(false);
+      setUnconfirmed(null);
+    }, unknownForGood);
+  }, [unknownForGood, writeKey]);
 
   if (status === 'initializing') {
     return (
@@ -212,29 +243,37 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       <Text style={styles.notice}>{t('reflectionActions.writeNotice')}</Text>
       {locked && (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
-          {t('reflectionActions.writeMaybeSent')}
+          {t(
+            unknownForGood
+              ? 'reflectionActions.writeOutcomeUnknown'
+              : 'reflectionActions.writeMaybeSent',
+          )}
         </Text>
       )}
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{disabled: !canSend}}
-        disabled={!canSend}
-        onPress={send}
-        style={({pressed}) => [
-          styles.button,
-          !canSend && styles.buttonDisabled,
-          pressed && styles.pressed,
-        ]}>
-        {sending ? (
-          <ActivityIndicator size="small" color={theme.colors.background} />
-        ) : (
-          <Text style={styles.buttonText}>
-            {t(
-              locked ? 'reflectionActions.sendAgain' : 'reflectionActions.post',
-            )}
-          </Text>
-        )}
-      </Pressable>
+      {!(locked && unknownForGood) && (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityState={{disabled: !canSend}}
+          disabled={!canSend}
+          onPress={send}
+          style={({pressed}) => [
+            styles.button,
+            !canSend && styles.buttonDisabled,
+            pressed && styles.pressed,
+          ]}>
+          {sending ? (
+            <ActivityIndicator size="small" color={theme.colors.background} />
+          ) : (
+            <Text style={styles.buttonText}>
+              {t(
+                locked
+                  ? 'reflectionActions.sendAgain'
+                  : 'reflectionActions.post',
+              )}
+            </Text>
+          )}
+        </Pressable>
+      )}
       {locked && (
         <Pressable
           accessibilityRole="button"

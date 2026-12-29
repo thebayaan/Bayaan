@@ -43,7 +43,10 @@ import {
  * claim day itself, may be someone else's (another account, or someone
  * listening while nobody was signed in), so they stay on the device: they
  * still count in "On repeat" here, but never reach the account. Nothing has
- * to be cleaned up on sign-out for this to hold.
+ * to be cleaned up on sign-out for this to hold. A renewal while signed in
+ * (the same account signing in again for new scopes, with no sign-out
+ * between) is not a new sign-in here: it keeps the claim
+ * (carryListeningShare).
  */
 
 const COLLECTION = 'progress' as const;
@@ -57,6 +60,11 @@ export interface ListeningOwner {
   signIn: string;
   /** The first day this sign-in's share of the device history starts. */
   since: number;
+  /**
+   * @ai: the sign-in that renews this one for the same account (a new
+   * session for new scopes): it takes over this claim, `since` included.
+   */
+  renewedTo?: string;
 }
 
 export interface QfListeningSyncStorage {
@@ -187,16 +195,45 @@ export async function claimListeningShare(
   const current = await storage.owner();
   // Accepted: listening while the UI shows signed out but the stored session
   // survives counts for that sign-in, since restoring it is the same sign-in.
-  if (
-    current?.accountId === owner.accountId &&
-    current.signIn === owner.signIn
-  ) {
-    return current.since;
+  if (current?.accountId === owner.accountId) {
+    if (current.signIn === owner.signIn) return current.since;
+    // @ai-start
+    // The same account renewed its session (carryListeningShare): the new
+    // session takes over the claim, so nothing listened to is left behind.
+    if (current.renewedTo === owner.signIn) {
+      await storage.setOwner({...owner, since: current.since});
+      return current.since;
+    }
+    // @ai-end
   }
   const since = today + 1;
   await storage.setOwner({...owner, since});
   return since;
 }
+
+// @ai-start
+/**
+ * Before a renewed session of the same account replaces the stored one
+ * (a new sign-in for new scopes, see bayaanAuthService): the claim of the
+ * session it renews passes to the new one. The old session keeps the claim
+ * until a round runs with the new one, so a round in between, with either
+ * token, keeps `since` too. A claim of another account, or of another
+ * sign-in, is left as it is.
+ */
+export async function carryListeningShare(
+  storage: QfListeningSyncStorage,
+  renewal: {accountId: string; previousToken: string; token: string},
+): Promise<void> {
+  const current = await storage.owner();
+  if (!current || current.accountId !== renewal.accountId) return;
+  const [previous, next] = await Promise.all([
+    listeningSignIn(renewal.previousToken),
+    listeningSignIn(renewal.token),
+  ]);
+  if (current.signIn !== previous) return;
+  await storage.setOwner({...current, renewedTo: next});
+}
+// @ai-end
 
 /**
  * On explicit sign-out: forgets the account's synced copy and stops showing
@@ -223,7 +260,7 @@ export function createQfListeningSyncStorage(
     async load(accountId) {
       try {
         const raw = await store.getItem(`${CACHE_PREFIX}${accountId}`);
-        return raw ? (decodeListeningDays(JSON.parse(raw)) ?? null) : null;
+        return raw ? decodeListeningDays(JSON.parse(raw)) ?? null : null;
       } catch {
         // A corrupt copy only costs showing this device's days until sync.
         return null;
@@ -258,6 +295,10 @@ export function createQfListeningSyncStorage(
             accountId: parsed.accountId,
             signIn: parsed.signIn,
             since: parsed.since as number,
+            // @ai
+            ...(typeof parsed.renewedTo === 'string'
+              ? {renewedTo: parsed.renewedTo}
+              : {}),
           };
         }
       } catch {
@@ -302,9 +343,7 @@ export function followAuthForListening(
   let hydrated: string | null = null;
   const check = (auth: AuthSnapshot) => {
     const account =
-      auth.status === 'authenticated'
-        ? (auth.profile?.accountId ?? null)
-        : null;
+      auth.status === 'authenticated' ? auth.profile?.accountId ?? null : null;
     if (account === hydrated) return;
     hydrated = account;
     if (!account) return;
