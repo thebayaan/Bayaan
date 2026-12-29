@@ -240,6 +240,25 @@ describe('reflectionInteractions', () => {
     });
   });
 
+  it('reports a comment on its own route', async () => {
+    const {api, fetchImpl} = setup(() =>
+      Promise.resolve(jsonResponse({reported: true})),
+    );
+    await api.reportComment('1767000000000123', 'inappropriate', '   ');
+    await api.reportComment('9', 'other', ' Spam link here ');
+    expect(fetchImpl.mock.calls[0][0]).toBe(
+      'https://api.bayaan.test/v1/qf/reflect/comments/1767000000000123/report',
+    );
+    expect(fetchImpl.mock.calls[0][1]?.method).toBe('POST');
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body))).toEqual({
+      reason: 'inappropriate',
+    });
+    expect(JSON.parse(String(fetchImpl.mock.calls[1][1]?.body))).toEqual({
+      reason: 'other',
+      comment: 'Spam link here',
+    });
+  });
+
   it('maps a missing scope to scope_required, which asks to sign in', async () => {
     const {api, onSessionRefused} = setup(
       jsonResponse({error: {code: 'QF_REFLECT_SCOPE_REQUIRED'}}, 403),

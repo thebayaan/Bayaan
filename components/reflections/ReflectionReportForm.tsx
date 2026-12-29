@@ -1,7 +1,7 @@
 // @ai-generated
 /**
- * Reports a reflection to QuranReflect with one of the reasons its API
- * accepts. "Something else" needs a note of at least 6 characters, as
+ * Reports a reflection, or one of its comments, to QuranReflect with one of
+ * the reasons its API accepts. "Something else" needs a note of at least 6 characters, as
  * QuranReflect requires; the other reasons take an optional one. A report
  * is sent once per press (sending one again is harmless: the backend counts
  * an existing report as done). While the session is still being restored,
@@ -44,7 +44,11 @@ const REASON_LABEL_KEYS = {
 
 interface ReflectionReportFormProps {
   postId: string;
+  /** Reports this comment of the reflection instead of the reflection. */
+  commentId?: string;
   onDone: () => void;
+  /** Shows a Cancel button that calls it. */
+  onCancel?: () => void;
 }
 
 /** Whether a report with this reason and note can be sent. */
@@ -59,10 +63,12 @@ export function reportIsComplete(reason: ReportReason | null, note: string) {
 
 export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   postId,
+  commentId,
   onDone,
+  onCancel,
 }) => {
   const {theme} = useTheme();
-  const {t} = useTranslation('sheets');
+  const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
@@ -79,7 +85,11 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
     inFlight.current = true;
     setSending(true);
     try {
-      await reflectionInteractions.reportReflection(postId, reason, note);
+      if (commentId) {
+        await reflectionInteractions.reportComment(commentId, reason, note);
+      } else {
+        await reflectionInteractions.reportReflection(postId, reason, note);
+      }
       showToast(t('reflectionActions.reportSent'));
       onDone();
     } catch (error) {
@@ -88,11 +98,17 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
       inFlight.current = false;
       setSending(false);
     }
-  }, [complete, note, onDone, postId, reason, sending, t]);
+  }, [commentId, complete, note, onDone, postId, reason, sending, t]);
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>{t('reflectionActions.reportTitle')}</Text>
+      <Text style={styles.title}>
+        {t(
+          commentId
+            ? 'reflectionActions.reportCommentTitle'
+            : 'reflectionActions.reportTitle',
+        )}
+      </Text>
       <Text style={styles.intro}>{t('reflectionActions.reportIntro')}</Text>
       <View style={styles.reasons} accessibilityRole="radiogroup">
         {REASONS.map(item => {
@@ -155,6 +171,16 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
           </Text>
         )}
       </Pressable>
+      {onCancel && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={sending}
+          onPress={onCancel}
+          hitSlop={moderateScale(8)}
+          style={({pressed}) => [styles.cancel, pressed && styles.pressed]}>
+          <Text style={styles.cancelText}>{t('common:actions.cancel')}</Text>
+        </Pressable>
+      )}
     </View>
   );
 };
@@ -221,6 +247,15 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.background,
+    },
+    cancel: {
+      alignSelf: 'center',
+      paddingVertical: verticalScale(6),
+    },
+    cancelText: {
+      fontSize: moderateScale(14),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.textSecondary,
     },
     pressed: {
       opacity: 0.7,

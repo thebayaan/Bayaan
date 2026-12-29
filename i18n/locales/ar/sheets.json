@@ -420,6 +420,7 @@
     "deleteCommentTitle": "حذف هذا التعليق؟",
     "deleteFailed": "تعذّر حذف التعليق",
     "reportTitle": "الإبلاغ عن هذا التدبّر",
+    "reportCommentTitle": "الإبلاغ عن هذا التعليق",
     "reportIntro": "أخبر QuranReflect بالمشكلة. يراجعون كل بلاغ.",
     "reasons": {
       "offensive": "لغة مسيئة",

@@ -372,6 +372,7 @@
     "deleteCommentTitle": "Delete this comment?",
     "deleteFailed": "Couldn't delete the comment",
     "reportTitle": "Report this reflection",
+    "reportCommentTitle": "Report this comment",
     "reportIntro": "Tell QuranReflect what's wrong. They review every report.",
     "reasons": {
       "offensive": "Offensive language",

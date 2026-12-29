@@ -9,7 +9,7 @@
  * still being restored, the views wait.
  */
 import React from 'react';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 
 const mockInteractions = {
@@ -18,6 +18,7 @@ const mockInteractions = {
   deleteComment: jest.fn(),
   createReflection: jest.fn(),
   reportReflection: jest.fn(),
+  reportComment: jest.fn(),
 };
 let mockStatus = 'authenticated';
 let mockKeys = 0;
@@ -322,6 +323,54 @@ describe('ReflectionComments', () => {
     );
     expect(mockInteractions.listComments).not.toHaveBeenCalled();
   });
+
+  it("reports someone else's comment from its menu, then shows the list again", async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('1', 'friend'), comment('2', 'me', true)],
+      page: 1,
+      pages: 1,
+      total: 2,
+    });
+    mockInteractions.reportComment.mockResolvedValue(undefined);
+    const tree = await render(<ReflectionComments postId="10023" />);
+    // The reader's own comment offers delete, never report.
+    expect(
+      tree.root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'Comment actions' &&
+          typeof node.props.onPress === 'function',
+      ),
+    ).toHaveLength(1);
+    const menu = tree.root.find(
+      node =>
+        node.props.accessibilityLabel === 'Comment actions' &&
+        typeof node.props.onPress === 'function',
+    );
+    act(() => menu.props.onPress());
+    const buttons = alert.mock.calls[0]?.[2] ?? [];
+    expect(buttons.map(button => button.text)).toEqual([
+      'Report',
+      'Block friend',
+      'Cancel',
+    ]);
+    await act(async () => buttons[0]?.onPress?.());
+    expect(texts(tree)).toContain('Report this comment');
+    expect(texts(tree)).not.toContain('Comment by friend');
+    await act(async () => {
+      await pressText(tree, 'Offensive language');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send report');
+    });
+    expect(mockInteractions.reportComment).toHaveBeenCalledWith(
+      '1',
+      'offensive',
+      '',
+    );
+    expect(texts(tree)).toContain('Comment by friend');
+    alert.mockRestore();
+  });
 });
 
 describe('ReflectionReportForm', () => {
@@ -352,6 +401,38 @@ describe('ReflectionReportForm', () => {
       '',
     );
     expect(showToast).toHaveBeenCalled();
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('reports a comment instead when given one, and can be cancelled', async () => {
+    mockInteractions.reportComment.mockResolvedValue(undefined);
+    const onDone = jest.fn();
+    const onCancel = jest.fn();
+    const tree = await render(
+      <ReflectionReportForm
+        postId="10023"
+        commentId="c9"
+        onDone={onDone}
+        onCancel={onCancel}
+      />,
+    );
+    expect(texts(tree)).toContain('Report this comment');
+    await act(async () => {
+      await pressText(tree, 'Cancel');
+    });
+    expect(onCancel).toHaveBeenCalled();
+    await act(async () => {
+      await pressText(tree, 'Inappropriate content');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send report');
+    });
+    expect(mockInteractions.reportComment).toHaveBeenCalledWith(
+      'c9',
+      'inappropriate',
+      '',
+    );
+    expect(mockInteractions.reportReflection).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
   });
 

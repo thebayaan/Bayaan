@@ -3,9 +3,9 @@
  * A reflection's comments, read and written as the signed-in reader: the
  * reply box on top (clear of the keyboard), then the comments, newest pages
  * on "Show more". Comments by authors blocked on this device are left out.
- * The reader's own comments can be deleted; anyone else's author can be
- * blocked. Comment reports are not offered: Quran Foundation's API gives
- * partner apps no way to send one.
+ * The reader's own comments can be deleted; anyone else's can be reported
+ * (the report form takes the place of the list until it is sent or
+ * cancelled) and its author blocked.
  *
  * Signed out, or with a session that lacks the QuranReflect scopes, it
  * shows the Quran ID sign-in card instead; while the session is still being
@@ -51,6 +51,7 @@ import {
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
+import {ReflectionReportForm} from './ReflectionReportForm';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 
 interface ReflectionCommentsProps {
@@ -94,6 +95,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   // Blocks a second press before `sending` renders.
   const inFlight = useRef(false);
   const writeKey = useIdempotencyKey();
+  const [reporting, setReporting] = useState<ReflectionComment | null>(null);
+  const stopReporting = useCallback(() => setReporting(null), []);
 
   const signInMessages = useMemo(
     () => ({
@@ -252,13 +255,31 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         remove(comment);
         return;
       }
-      confirmBlockAuthor({
+      const author = {
         key: comment.author.key,
         handle: comment.author.handle,
         name: comment.author.name,
-      }).catch(() => undefined);
+      };
+      // At most three buttons, as Android shows no more.
+      const buttons: Parameters<typeof Alert.alert>[2] = [
+        {
+          text: t('reflectionActions.report'),
+          onPress: () => setReporting(comment),
+        },
+      ];
+      if (canBlockAuthor(author)) {
+        buttons.push({
+          text: t('reflectionActions.block', {name: author.name}),
+          style: 'destructive',
+          onPress: () => {
+            confirmBlockAuthor(author).catch(() => undefined);
+          },
+        });
+      }
+      buttons.push({text: t('common:actions.cancel'), style: 'cancel'});
+      Alert.alert(author.name, undefined, buttons, {cancelable: true});
     },
-    [remove],
+    [remove, t],
   );
 
   if (state.kind === 'signIn') {
@@ -267,6 +288,17 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         reason={state.reason}
         messages={signInMessages}
         onSignedIn={reload}
+      />
+    );
+  }
+
+  if (reporting) {
+    return (
+      <ReflectionReportForm
+        postId={postId}
+        commentId={reporting.id}
+        onDone={stopReporting}
+        onCancel={stopReporting}
       />
     );
   }
@@ -350,29 +382,25 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                     color={Color(theme.colors.text).alpha(0.6).toString()}
                   />
                 )}
-                {(comment.isOwn || canBlockAuthor(comment.author)) && (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={
-                      comment.isOwn
-                        ? t('common:actions.delete')
-                        : t('reflectionActions.block', {
-                            name: comment.author.name,
-                          })
-                    }
-                    hitSlop={moderateScale(8)}
-                    onPress={() => openCommentMenu(comment)}
-                    style={({pressed}) => [
-                      styles.commentMenu,
-                      pressed && styles.pressed,
-                    ]}>
-                    <Feather
-                      name={comment.isOwn ? 'trash-2' : 'slash'}
-                      size={moderateScale(13)}
-                      color={Color(theme.colors.text).alpha(0.5).toString()}
-                    />
-                  </Pressable>
-                )}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    comment.isOwn
+                      ? t('common:actions.delete')
+                      : t('reflectionActions.commentActions')
+                  }
+                  hitSlop={moderateScale(8)}
+                  onPress={() => openCommentMenu(comment)}
+                  style={({pressed}) => [
+                    styles.commentMenu,
+                    pressed && styles.pressed,
+                  ]}>
+                  <Feather
+                    name={comment.isOwn ? 'trash-2' : 'more-horizontal'}
+                    size={moderateScale(13)}
+                    color={Color(theme.colors.text).alpha(0.5).toString()}
+                  />
+                </Pressable>
               </View>
               <Text style={styles.commentBody}>{comment.body}</Text>
             </View>

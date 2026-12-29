@@ -157,6 +157,12 @@ export interface ReflectionInteractions {
     reason: ReportReason,
     note?: string,
   ): Promise<void>;
+  /** Reports someone else's comment; reporting it again counts as done. */
+  reportComment(
+    commentId: string,
+    reason: ReportReason,
+    note?: string,
+  ): Promise<void>;
   /**
    * The signed-in reader's own author key (as on `author.key`), or null
    * when the backend has none for them. A passive lookup.
@@ -413,6 +419,14 @@ export function createReflectionInteractions(
     async reportReflection(postId, reason, note) {
       const trimmed = note?.trim();
       await call('POST', `/posts/${encodeURIComponent(postId)}/report`, {
+        reason,
+        ...(trimmed ? {comment: trimmed} : {}),
+      });
+    },
+
+    async reportComment(commentId, reason, note) {
+      const trimmed = note?.trim();
+      await call('POST', `/comments/${encodeURIComponent(commentId)}/report`, {
         reason,
         ...(trimmed ? {comment: trimmed} : {}),
       });
