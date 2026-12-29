@@ -222,7 +222,9 @@ export function useMyReflections() {
     (id: string) => {
       drop();
       setState(previous =>
-        previous.kind === 'ready'
+        // A refresh may have left it out already.
+        previous.kind === 'ready' &&
+        previous.reflections.some(item => item.id === id)
           ? {
               ...previous,
               reflections: previous.reflections.filter(item => item.id !== id),

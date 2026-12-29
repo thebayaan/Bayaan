@@ -510,6 +510,28 @@ describe('My reflections', () => {
       expect(bodies()).toEqual(['Reflection new']);
     });
 
+    it('goes on to the next page when a refresh already left out a deleted one', async () => {
+      mockInteractions.getMyReflections.mockResolvedValueOnce(
+        page([reflection('1'), reflection('2')], 2),
+      );
+      const gone = deferred<void>();
+      mockInteractions.deleteReflection.mockReturnValueOnce(gone.promise);
+      const {bodies, press} = await render();
+      await press('Delete');
+      await confirm();
+      mockInteractions.getMyReflections.mockResolvedValueOnce(
+        page([reflection('2'), reflection('3')], 2),
+      );
+      await comeBack();
+      await act(async () => gone.resolve());
+      expect(bodies()).toEqual(['Reflection 2', 'Reflection 3']);
+      mockInteractions.getMyReflections.mockResolvedValueOnce(
+        page([reflection('4')], 2),
+      );
+      await press('Show more');
+      expect(mockInteractions.getMyReflections).toHaveBeenLastCalledWith(2);
+    });
+
     it('tries again after an error', async () => {
       mockInteractions.getMyReflections
         .mockRejectedValueOnce(new ReflectActionError('network'))
