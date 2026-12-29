@@ -181,6 +181,8 @@ export function showReflectActionFailure(
         ? i18n.t('sheets:reflectionActions.rateLimited')
         : error.code === 'forbidden'
         ? i18n.t('sheets:reflectionActions.notAllowed')
+        : error.code === 'disabled'
+        ? i18n.t('sheets:reflectionActions.actionsOff')
         : undefined
       : undefined;
   showToast(failedTitle, message, 'error');

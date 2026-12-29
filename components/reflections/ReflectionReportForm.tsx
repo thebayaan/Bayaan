@@ -1,13 +1,14 @@
 // @ai-generated
 /**
  * Reports a reflection, or one of its comments, to QuranReflect with one of
- * the reasons its API accepts. "Something else" needs a note of at least 6 characters, as
- * QuranReflect requires; the other reasons take an optional one. A report
- * is sent once per press (sending one again is harmless: the backend counts
- * an existing report as done). While the session is still being restored,
- * it cannot be sent yet.
+ * the reasons its API accepts. "Something else" needs a note of at least 6
+ * characters, as QuranReflect requires; the other reasons take an optional
+ * one, which QuranReflect holds to the same minimum. A note that is too
+ * short says so under the field. A report is sent once per press (sending
+ * one again is harmless: the backend counts an existing report as done).
+ * While the session is still being restored, it cannot be sent yet.
  */
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -49,6 +50,8 @@ interface ReflectionReportFormProps {
   onDone: () => void;
   /** Shows a Cancel button that calls it. */
   onCancel?: () => void;
+  /** Whether it holds a note that leaving would throw away. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** Whether a report with this reason and note can be sent. */
@@ -66,6 +69,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   commentId,
   onDone,
   onCancel,
+  onDirtyChange,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
@@ -79,6 +83,13 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
     state => state.status === 'initializing',
   );
   const complete = reportIsComplete(reason, note) && !restoring;
+  const noteLength = note.trim().length;
+  // A note is optional, but one that is there must be long enough.
+  const noteTooShort = noteLength > 0 && noteLength < MIN_REPORT_NOTE_LENGTH;
+  const dirty = noteLength > 0;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const submit = useCallback(async () => {
     if (!reason || !complete || sending || inFlight.current) return;
@@ -153,6 +164,15 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
         textAlignVertical="top"
         editable={!sending}
       />
+      {noteTooShort && (
+        <Text style={styles.hint} accessibilityLiveRegion="polite">
+          {t(
+            reason === 'other'
+              ? 'reflectionActions.writeTooShort'
+              : 'reflectionActions.reportNoteTooShort',
+          )}
+        </Text>
+      )}
       <Pressable
         accessibilityRole="button"
         accessibilityState={{disabled: !complete || sending}}
@@ -233,6 +253,12 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(14),
       fontFamily: 'Manrope-Regular',
       color: theme.colors.text,
+    },
+    hint: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
+      marginTop: verticalScale(-4),
     },
     submit: {
       alignItems: 'center',

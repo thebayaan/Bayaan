@@ -10,7 +10,7 @@ import {useTranslation} from 'react-i18next';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectLike} from '@/services/analytics/qf/qfReflectEvents';
-import {reflectionInteractionsAvailable} from '@/services/reflections/reflectionInteractions';
+import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
 import {
   reflectionLikes,
   shownLikeCount,
@@ -26,7 +26,7 @@ import {
 export interface ReflectionLike {
   liked: boolean;
   count: number;
-  /** Whether liking is offered at all (a backend and Quran ID sign-in). */
+  /** Whether liking is offered at all (the backend offers it). */
   available: boolean;
   /** The session is still being restored: the actions wait for it. */
   pending: boolean;
@@ -39,7 +39,7 @@ export function useReflectionLike(
   surface: QfReflectSurface,
 ): ReflectionLike {
   const {t} = useTranslation('sheets');
-  const available = reflectionInteractionsAvailable();
+  const available = useReflectionInteractionsAvailable();
   const status = useBayaanAuthStore(state => state.status);
   const signedIn = status === 'authenticated';
   const pending = status === 'initializing';

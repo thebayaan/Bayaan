@@ -11,7 +11,9 @@ const mockGetOwnKey = jest.fn();
 
 jest.mock('../reflectionInteractions', () => ({
   reflectionInteractions: {getOwnAuthorKey: () => mockGetOwnKey()},
-  reflectionInteractionsAvailable: () => true,
+}));
+jest.mock('@/hooks/useReflectionInteractionsAvailable', () => ({
+  useReflectionInteractionsAvailable: () => true,
 }));
 
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';

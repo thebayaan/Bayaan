@@ -30,9 +30,11 @@ jest.mock('@/config/branding', () => ({
 
 import {
   createReflectionInteractions,
+  likedLookupTimeoutMs,
   ReflectActionError,
   reflectionInteractionsAvailable,
 } from '../reflectionInteractions';
+import {useReflectCapabilityStore} from '../reflectionCapability';
 import type {BayaanOpaqueSession} from '@/types/bayaan-auth';
 
 const session = {
@@ -311,13 +313,38 @@ describe('reflectionInteractions', () => {
   });
 
   it.each([
-    [404, 'not_found'],
     [429, 'rate_limited'],
     [400, 'rejected'],
     [503, 'unavailable'],
   ])('maps HTTP %i to %s', async (status, code) => {
     const {api} = setup(jsonResponse({}, status));
     expect((await failure(api.setLiked('1', true))).code).toBe(code);
+  });
+
+  it('maps an item QuranReflect does not know to not_found', async () => {
+    const {api} = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_NOT_FOUND'}}, 404),
+    );
+    expect((await failure(api.setLiked('1', true))).code).toBe('not_found');
+    expect(useReflectCapabilityStore.getState().off).toBe(false);
+  });
+
+  it.each([
+    ['interactions turned off', 503, {error: {code: 'QF_REFLECT_DISABLED'}}],
+    ['a backend without the routes', 404, {error: {code: 'NOT_FOUND'}}],
+  ])('hides the actions for the session after %s', async (_, status, body) => {
+    useReflectCapabilityStore.setState({offered: true, off: false});
+    const {api} = setup(jsonResponse(body, status));
+    expect((await failure(api.getLiked(['1']))).code).toBe('disabled');
+    expect(useReflectCapabilityStore.getState().off).toBe(true);
+    useReflectCapabilityStore.setState({offered: null, off: false});
+  });
+
+  it("waits longer than the backend's worst case for a liked lookup", () => {
+    // A refresh and one round of calls, twice (a 401 retries), plus margin.
+    expect(likedLookupTimeoutMs(1)).toBe(39_000);
+    // Ten posts, three at a time: four rounds.
+    expect(likedLookupTimeoutMs(10)).toBe(87_000);
   });
 
   it('fails as signed_out without a session, sending nothing', async () => {

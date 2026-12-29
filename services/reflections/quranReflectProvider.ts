@@ -49,6 +49,7 @@ import type {
   CommunityReflectionsProvider,
   CommunityReflectionsRequestOptions,
 } from '@/types/CommunityReflection';
+import {recordInteractionsOffered} from './reflectionCapability';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 /** The backend caps a feed page at 2 MiB; so does the app. */
@@ -419,6 +420,9 @@ export function createQuranReflectProvider(
     if (!data || !Array.isArray(data.reflections)) {
       throw new ReflectionsError('malformed');
     }
+    // Whether this backend offers likes, comments and writing; a backend
+    // that does not say so offers none.
+    recordInteractionsOffered(data.interactions === true);
     return data.reflections.filter(isReflection);
   }
 

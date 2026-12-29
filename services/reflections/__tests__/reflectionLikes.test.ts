@@ -18,7 +18,7 @@ import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {MAX_LIKED_IDS, ReflectActionError} from '../reflectionInteractions';
 import {
   createReflectionLikes,
-  PASSIVE_LOOKUPS_PER_MINUTE,
+  PASSIVE_IDS_PER_MINUTE,
   shownLikeCount,
   useReflectionLikesStore,
 } from '../reflectionLikes';
@@ -57,21 +57,37 @@ describe('reflectionLikes', () => {
     likes.request('a');
     likes.request('b');
     likes.request('a');
-    await expect(likes.ensure('b')).resolves.toBe(true);
+    await tick();
     expect(backend.getLiked).toHaveBeenCalledTimes(1);
     expect([...backend.getLiked.mock.calls[0][0]].sort()).toEqual(['a', 'b']);
     expect(entry('a')).toEqual({initial: false, liked: false});
+    await expect(likes.ensure('b')).resolves.toBe(true);
+    expect(backend.getLiked).toHaveBeenCalledTimes(1);
   });
 
   it('splits a large batch into requests of at most 10 posts', async () => {
     const backend = api();
     const likes = createReflectionLikes(backend, {batchWindowMs: 0});
     const ids = Array.from({length: 12}, (_, i) => String(i));
-    await Promise.all(ids.map(id => likes.ensure(id)));
+    ids.forEach(id => likes.request(id));
+    await tick();
+    await tick();
     expect(backend.getLiked.mock.calls.map(call => call[0].length)).toEqual([
       MAX_LIKED_IDS,
       2,
     ]);
+  });
+
+  it('asks for a tapped post on its own, leaving the passive ones queued', async () => {
+    const backend = api({b: true});
+    const likes = createReflectionLikes(backend, {batchWindowMs: 50});
+    likes.request('a');
+    likes.request('c');
+    await expect(likes.ensure('b')).resolves.toBe(true);
+    expect(backend.getLiked.mock.calls[0]).toEqual([['b']]);
+    // The passive posts go in their own request.
+    await new Promise(resolve => setTimeout(resolve, 60));
+    expect(backend.getLiked.mock.calls.slice(1)).toEqual([[['a', 'c']]]);
   });
 
   it('keeps a post whose lookup failed upstream unknown, and fails a tap on it', async () => {
@@ -274,32 +290,33 @@ describe('reflectionLikes', () => {
       jest.useRealTimers();
     });
 
-    it('sends at most the budget of passive lookups a minute, and a tap at once', async () => {
+    it('asks for at most the budget of passive posts a minute, and a tap at once', async () => {
       jest.useFakeTimers();
       const backend = api();
       const likes = createReflectionLikes(backend, {batchWindowMs: 0});
       const ids = Array.from(
-        {length: (PASSIVE_LOOKUPS_PER_MINUTE + 1) * MAX_LIKED_IDS},
+        {length: PASSIVE_IDS_PER_MINUTE + 5},
         (_, i) => `p${i}`,
       );
       ids.forEach(id => likes.request(id));
       await jest.advanceTimersByTimeAsync(1_000);
-      expect(backend.getLiked).toHaveBeenCalledTimes(
-        PASSIVE_LOOKUPS_PER_MINUTE,
-      );
-      // A tap is not held back by the budget.
+      const asked = () =>
+        backend.getLiked.mock.calls.reduce(
+          (sum, call) => sum + call[0].length,
+          0,
+        );
+      // Posts, not requests, count against the budget.
+      expect(asked()).toBe(PASSIVE_IDS_PER_MINUTE);
+      const calls = backend.getLiked.mock.calls.length;
+      // A tap is not held back by the budget, and asks for its post only.
       const tap = likes.ensure('tapped');
       await jest.advanceTimersByTimeAsync(0);
       await expect(tap).resolves.toBe(false);
-      expect(backend.getLiked).toHaveBeenCalledTimes(
-        PASSIVE_LOOKUPS_PER_MINUTE + 1,
-      );
-      expect(backend.getLiked.mock.calls.at(-1)?.[0][0]).toBe('tapped');
+      expect(backend.getLiked.mock.calls.at(-1)?.[0]).toEqual(['tapped']);
+      expect(backend.getLiked).toHaveBeenCalledTimes(calls + 1);
       // The rest goes once the minute is over.
       await jest.advanceTimersByTimeAsync(60_000);
-      expect(backend.getLiked).toHaveBeenCalledTimes(
-        PASSIVE_LOOKUPS_PER_MINUTE + 2,
-      );
+      expect(asked()).toBe(PASSIVE_IDS_PER_MINUTE + 5 + 1);
     });
 
     it('pauses passive lookups for a minute after a 429', async () => {

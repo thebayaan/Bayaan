@@ -5,8 +5,9 @@
  * sign-in card when the session lacks the scopes; the report form needs a
  * note for "Something else"; writing posts the verse and says it awaits
  * review. Every write is sent once per press, with one Idempotency-Key per
- * text, so a retry after a timeout cannot post twice; while the session is
- * still being restored, the views wait.
+ * text; a text whose outcome is unknown locks, so a retry cannot post twice,
+ * and editing it asks first. While the session is still being restored,
+ * the views wait.
  */
 import React from 'react';
 import {Alert, Text} from 'react-native';
@@ -84,6 +85,7 @@ import {
   qfReflectCreated,
 } from '@/services/analytics/qf/qfReflectEvents';
 import {ReflectionComments} from '../ReflectionComments';
+import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
 import {ReflectionReportForm, reportIsComplete} from '../ReflectionReportForm';
 import {WriteReflectionForm} from '../WriteReflectionForm';
 
@@ -141,6 +143,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockStatus = 'authenticated';
   mockKeys = 0;
+  forgetHeldIdempotencyKeys();
   act(() => useReflectionBlocksStore.setState({blocked: []}));
 });
 
@@ -239,7 +242,7 @@ describe('ReflectionComments', () => {
     expect(mockInteractions.addComment).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the draft and its key after a timeout, so sending again cannot post twice', async () => {
+  it('locks the text and its key after a timeout, so sending again cannot post twice', async () => {
     mockInteractions.addComment
       .mockRejectedValueOnce(new ReflectActionError('timeout'))
       .mockResolvedValueOnce(comment('9', 'me', true));
@@ -247,23 +250,118 @@ describe('ReflectionComments', () => {
     await act(async () => {
       await pressText(tree, 'Send');
     });
+    const maybe =
+      "It may already be posted. Sending it again won't post it twice.";
     expect(showToast).toHaveBeenCalledWith(
       "Couldn't confirm your comment was posted",
-      "It may already be posted. Sending it again won't post it twice.",
+      maybe,
       'error',
     );
+    expect(texts(tree)).toContain(maybe);
     expect(textInput(tree).props.value).toBe('Salam');
+    expect(textInput(tree).props.editable).toBe(false);
     await act(async () => {
-      await pressText(tree, 'Send');
+      await pressText(tree, 'Send again');
     });
     expect(mockInteractions.addComment.mock.calls).toEqual([
       ['10023', 'Salam', 'key-1'],
       ['10023', 'Salam', 'key-1'],
     ]);
     expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
   });
 
-  it('gives a changed text a new key', async () => {
+  it('locks the text after the backend failed upstream, as after a timeout', async () => {
+    mockInteractions.addComment.mockRejectedValueOnce(
+      new ReflectActionError('unavailable', 503),
+    );
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your comment was posted",
+      "It may already be posted. Sending it again won't post it twice.",
+      'error',
+    );
+  });
+
+  it('says a resend is still being checked, and keeps the text locked', async () => {
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockRejectedValueOnce(new ReflectActionError('in_progress', 409));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Still checking',
+      "We're still checking whether your comment was posted. Reload the comments to see it, or try again in a few minutes.",
+      'none',
+    );
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(mockInteractions.addComment.mock.calls.map(call => call[2])).toEqual(
+      ['key-1', 'key-1'],
+    );
+  });
+
+  it('sends the same unconfirmed text with its key after the view was left', async () => {
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce(comment('9', 'me', true));
+    const first = await commentsReady();
+    await act(async () => {
+      await pressText(first, 'Send');
+    });
+    act(() => mounted.splice(mounted.indexOf(first), 1)[0].unmount());
+    const again = await commentsReady();
+    await act(async () => {
+      await pressText(again, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls.map(call => call[2])).toEqual(
+      ['key-1', 'key-1'],
+    );
+  });
+
+  it('clears the draft when a reload shows the comment was posted', async () => {
+    mockInteractions.addComment.mockRejectedValueOnce(
+      new ReflectActionError('timeout'),
+    );
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [{...comment('9', 'me', true), body: 'Salam'}],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    await act(async () => {
+      await pressText(tree, 'Reload comments');
+    });
+    expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
+  });
+
+  it('keeps the text editable after a refusal', async () => {
+    mockInteractions.addComment.mockRejectedValueOnce(
+      new ReflectActionError('rejected', 400),
+    );
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(textInput(tree).props.editable).toBe(true);
+    expect(texts(tree)).not.toContain('Edit anyway');
+  });
+
+  it('asks before an unconfirmed text is edited; only a changed text gets a new key', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockInteractions.addComment
       .mockRejectedValueOnce(new ReflectActionError('timeout'))
       .mockResolvedValueOnce(comment('9', 'me', true));
@@ -271,6 +369,16 @@ describe('ReflectionComments', () => {
     await act(async () => {
       await pressText(tree, 'Send');
     });
+    await act(async () => {
+      await pressText(tree, 'Edit anyway');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    const buttons = alert.mock.calls[0][2]!;
+    await act(async () => {
+      buttons.find(button => button.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    expect(textInput(tree).props.editable).toBe(true);
     await act(async () => {
       textInput(tree).props.onChangeText('Salam alaikum');
     });
@@ -282,6 +390,77 @@ describe('ReflectionComments', () => {
       'Salam alaikum',
       'key-2',
     ]);
+  });
+
+  it('never gives the same unconfirmed text a second key', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    mockInteractions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce(comment('9', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    await act(async () => {
+      await pressText(tree, 'Edit anyway');
+    });
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    // Edited, then back to the same text.
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam alaikum');
+    });
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(mockInteractions.addComment.mock.calls.map(call => call[2])).toEqual(
+      ['key-1', 'key-1'],
+    );
+  });
+
+  it('keeps a comment sent while the first page was loading', async () => {
+    let loaded!: (value: unknown) => void;
+    mockInteractions.listComments.mockImplementation(
+      () => new Promise(resolve => (loaded = resolve)),
+    );
+    mockInteractions.addComment.mockResolvedValue(comment('9', 'me', true));
+    const tree = await render(<ReflectionComments postId="10023" />);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    // The page was read before the comment was saved.
+    await act(async () =>
+      loaded({comments: [comment('1', 'friend')], page: 1, pages: 1, total: 1}),
+    );
+    const shown = texts(tree);
+    expect(shown).toContain('Comment by me');
+    expect(shown).toContain('Comment by friend');
+  });
+
+  it('says whether it holds a draft', async () => {
+    const onDirtyChange = jest.fn();
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [],
+      page: 1,
+      pages: 0,
+      total: 0,
+    });
+    const tree = await render(
+      <ReflectionComments postId="10023" onDirtyChange={onDirtyChange} />,
+    );
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
   });
 
   it('offers the next page when blocked authors fill the loaded one', async () => {
@@ -402,6 +581,25 @@ describe('ReflectionReportForm', () => {
     );
     expect(showToast).toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
+  });
+
+  it('says why Send is off while a note is too short', async () => {
+    const tree = await render(
+      <ReflectionReportForm postId="10023" onDone={jest.fn()} />,
+    );
+    await act(async () => {
+      await pressText(tree, 'Offensive language');
+    });
+    const hint = 'Write at least 6 characters, or clear the note';
+    expect(texts(tree)).not.toContain(hint);
+    await act(async () => {
+      textInput(tree).props.onChangeText('abc');
+    });
+    expect(texts(tree)).toContain(hint);
+    await act(async () => {
+      textInput(tree).props.onChangeText('abcdef');
+    });
+    expect(texts(tree)).not.toContain(hint);
   });
 
   it('reports a comment instead when given one, and can be cancelled', async () => {
@@ -575,14 +773,39 @@ describe('WriteReflectionForm', () => {
       'error',
     );
     expect(textInput(tree).props.value).toBe('Long enough text');
+    // Locked: an edit would get a new key and could post it twice.
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(texts(tree)).toContain('Edit anyway');
     await act(async () => {
-      await pressText(tree, 'Post');
+      await pressText(tree, 'Send again');
     });
     expect(mockInteractions.createReflection.mock.calls).toEqual([
       ['2:255', 'Long enough text', 'key-1'],
       ['2:255', 'Long enough text', 'key-1'],
     ]);
     expect(qfReflectCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a resent post is still being checked, without a new key', async () => {
+    mockInteractions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('unavailable', 503))
+      .mockRejectedValueOnce(new ReflectActionError('in_progress', 409));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Still checking',
+      "We're still checking whether your reflection was posted. Try again in a few minutes.",
+      'none',
+    );
+    expect(
+      mockInteractions.createReflection.mock.calls.map(call => call[2]),
+    ).toEqual(['key-1', 'key-1']);
   });
 
   it('counts a post saved without an id as posted, with no event', async () => {

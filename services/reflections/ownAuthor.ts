@@ -11,10 +11,10 @@
  */
 import {useEffect} from 'react';
 import {create} from 'zustand';
+import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {
   reflectionInteractions,
-  reflectionInteractionsAvailable,
   type ReflectionInteractions,
 } from './reflectionInteractions';
 
@@ -82,7 +82,7 @@ useBayaanAuthStore.subscribe(state => {
 
 /** Whether the signed-in reader wrote a reflection by this author. */
 export function useIsOwnReflection(author: {key?: string}): boolean {
-  const available = reflectionInteractionsAvailable();
+  const available = useReflectionInteractionsAvailable();
   const account = useBayaanAuthStore(state =>
     state.status === 'authenticated' ? state.profile?.accountId ?? null : null,
   );

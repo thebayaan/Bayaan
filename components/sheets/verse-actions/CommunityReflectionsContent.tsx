@@ -15,7 +15,7 @@
  * See docs/rfcs/018-community-reflections-provider.md.
  */
 
-import React, {useState, useMemo, useEffect, useCallback} from 'react';
+import React, {useState, useMemo, useEffect, useCallback, useRef} from 'react'; // @ai
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator, Linking} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -43,7 +43,9 @@ import {ReflectionActionBar} from '@/components/reflections/ReflectionActionBar'
 import {ReflectionComments} from '@/components/reflections/ReflectionComments';
 import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
 import {WriteReflectionForm} from '@/components/reflections/WriteReflectionForm';
-import {reflectionInteractionsAvailable} from '@/services/reflections/reflectionInteractions';
+import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
+import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
+import {useSheetBack} from '../sheetBack';
 import {qfReflectCommentsOpened} from '@/services/analytics/qf/qfReflectEvents';
 import {
   isAuthorBlocked,
@@ -91,8 +93,27 @@ export const CommunityReflectionsContent: React.FC<
   const retry = useCallback(() => setAttempt(n => n + 1), []); // @ai
   // @ai-start
   const [screen, setScreen] = useState<Screen>({kind: 'list'});
-  const backToList = useCallback(() => setScreen({kind: 'list'}), []);
-  const canWrite = reflectionInteractionsAvailable();
+  // Whether the open form or comments hold text the reader wrote.
+  const dirty = useRef(false);
+  const setDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  const backToList = useCallback(() => {
+    dirty.current = false;
+    setScreen({kind: 'list'});
+  }, []);
+  // Back (the row below, the sheet's own, Android's) steps back to the list,
+  // and asks first when that would throw away a draft.
+  const leave = useCallback(() => {
+    if (dirty.current) confirmDiscardDraft(backToList);
+    else backToList();
+  }, [backToList]);
+  useSheetBack(() => {
+    if (screen.kind === 'list') return false;
+    leave();
+    return true;
+  });
+  const canWrite = useReflectionInteractionsAvailable();
   const blocked = useReflectionBlocksStore(s => s.blocked);
   // Authors the reader blocked are hidden on this device.
   const shown = useMemo(
@@ -150,7 +171,7 @@ export const CommunityReflectionsContent: React.FC<
         {screen.kind !== 'list' && (
           <Pressable
             accessibilityRole="button"
-            onPress={backToList}
+            onPress={leave}
             hitSlop={moderateScale(8)}
             style={({pressed}) => [
               styles.backRow,
@@ -180,13 +201,17 @@ export const CommunityReflectionsContent: React.FC<
               styles={styles}
               theme={theme}
             />
-            <ReflectionComments postId={screen.reflection.id} />
+            <ReflectionComments
+              postId={screen.reflection.id}
+              onDirtyChange={setDirty}
+            />
           </View>
         ) : screen.kind === 'report' ? (
           <View style={styles.reflectionList}>
             <ReflectionReportForm
               postId={screen.reflection.id}
               onDone={backToList}
+              onDirtyChange={setDirty}
             />
           </View>
         ) : screen.kind === 'write' ? (
@@ -196,6 +221,7 @@ export const CommunityReflectionsContent: React.FC<
               label={label ?? verseKey}
               surface="reflection_community"
               onDone={backToList}
+              onDirtyChange={setDirty}
             />
           </View>
         ) : /* @ai-end */ state.kind === 'loading' ? (

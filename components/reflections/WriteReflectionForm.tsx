@@ -5,13 +5,15 @@
  * (its API takes none) and reviews every new reflection before it appears,
  * so the form ends with that notice instead of showing the post.
  *
- * A reflection is sent once per press, with an Idempotency-Key that stays
- * the same until the text changes or it went through. After a timeout it
- * may have been posted: the draft stays, the form says so, and posting it
- * again replays the first attempt instead of posting it twice. While the
- * session is still being restored, the form waits.
+ * A reflection is sent once per press, with an Idempotency-Key. When its
+ * outcome is unknown (no answer, the backend failed upstream, or the first
+ * attempt is still being checked), it may already be posted: the text
+ * locks, and "Send again" sends it with the same key, which can only replay
+ * the first attempt. "Edit anyway" asks first, then unlocks it; the same
+ * text keeps its key even then (useIdempotencyKey). While the session is
+ * still being restored, the form waits.
  */
-import React, {useCallback, useMemo, useRef, useState} from 'react';
+import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -29,6 +31,7 @@ import {
   ReflectActionError,
   reflectionInteractions,
 } from '@/services/reflections/reflectionInteractions';
+import {confirmEditUnconfirmed, writeMayHaveLanded} from './draftGuards';
 import {
   showReflectActionFailure,
   type SignInReason,
@@ -50,6 +53,8 @@ interface WriteReflectionFormProps {
   /** Where the form is, for the Quran Foundation event. */
   surface: QfReflectSurface;
   onDone: () => void;
+  /** Whether the form holds a draft that leaving would throw away. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
@@ -57,6 +62,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   label,
   surface,
   onDone,
+  onDirtyChange,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
@@ -67,14 +73,19 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
-  /** The text whose post timed out: it may be on QuranReflect already. */
+  /** The text whose outcome is unknown: it may be on QuranReflect already. */
   const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  const locked = unconfirmed !== null;
   // Blocks a second press before `sending` renders.
   const inFlight = useRef(false);
-  const writeKey = useIdempotencyKey();
+  const writeKey = useIdempotencyKey(`reflection:${verseKey}`);
   const length = draft.trim().length;
   const tooShort = length < MIN_REFLECTION_LENGTH;
   const canSend = !tooShort && length <= MAX_REFLECTION_LENGTH && !sending;
+  const dirty = length > 0 && !sent;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const signInMessages = useMemo(
     () => ({
@@ -103,25 +114,39 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     } catch (error) {
       if (error instanceof ReflectActionError && error.needsSignIn) {
         setSignIn(error.code as SignInReason);
-      } else if (
-        error instanceof ReflectActionError &&
-        error.code === 'timeout'
-      ) {
-        // The draft and its key stay: posting it again is safe.
-        setUnconfirmed(text);
+        return;
+      }
+      if (!writeMayHaveLanded(error)) {
+        showReflectActionFailure(error, t('reflectionActions.writeFailed'));
+        return;
+      }
+      // It may be posted: the text keeps its key and locks, so sending it
+      // again can only replay the first attempt.
+      writeKey.hold();
+      setUnconfirmed(text);
+      if (error instanceof ReflectActionError && error.code === 'in_progress') {
+        showToast(
+          t('reflectionActions.stillSendingTitle'),
+          t('reflectionActions.writeStillChecking'),
+          'none',
+        );
+      } else {
         showToast(
           t('reflectionActions.writeUnconfirmed'),
           t('reflectionActions.writeMaybeSent'),
           'error',
         );
-      } else {
-        showReflectActionFailure(error, t('reflectionActions.writeFailed'));
       }
     } finally {
       inFlight.current = false;
       setSending(false);
     }
   }, [canSend, draft, surface, t, verseKey, writeKey]);
+
+  const editAnyway = useCallback(() => {
+    // The same text keeps its key: only an edited one is new.
+    confirmEditUnconfirmed(() => setUnconfirmed(null));
+  }, []);
 
   if (status === 'initializing') {
     return (
@@ -170,7 +195,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         multiline
         maxLength={MAX_REFLECTION_LENGTH}
         textAlignVertical="top"
-        editable={!sending}
+        editable={!sending && !locked}
         autoFocus
       />
       <View style={styles.meta}>
@@ -185,7 +210,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         </Text>
       </View>
       <Text style={styles.notice}>{t('reflectionActions.writeNotice')}</Text>
-      {unconfirmed !== null && unconfirmed === draft.trim() && (
+      {locked && (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
           {t('reflectionActions.writeMaybeSent')}
         </Text>
@@ -203,9 +228,25 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         {sending ? (
           <ActivityIndicator size="small" color={theme.colors.background} />
         ) : (
-          <Text style={styles.buttonText}>{t('reflectionActions.post')}</Text>
+          <Text style={styles.buttonText}>
+            {t(
+              locked ? 'reflectionActions.sendAgain' : 'reflectionActions.post',
+            )}
+          </Text>
         )}
       </Pressable>
+      {locked && (
+        <Pressable
+          accessibilityRole="button"
+          disabled={sending}
+          onPress={editAnyway}
+          hitSlop={moderateScale(8)}
+          style={({pressed}) => [styles.secondary, pressed && styles.pressed]}>
+          <Text style={styles.secondaryText}>
+            {t('reflectionActions.editAnyway')}
+          </Text>
+        </Pressable>
+      )}
     </View>
   );
 };
@@ -270,5 +311,14 @@ const createStyles = (theme: Theme) =>
     },
     pressed: {
       opacity: 0.7,
+    },
+    secondary: {
+      alignSelf: 'center',
+      paddingVertical: verticalScale(6),
+    },
+    secondaryText: {
+      fontSize: moderateScale(14),
+      fontFamily: 'Manrope-Medium',
+      color: theme.colors.textSecondary,
     },
   });

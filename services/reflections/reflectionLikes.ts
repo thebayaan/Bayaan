@@ -3,15 +3,14 @@
  * The signed-in reader's likes on QuranReflect posts, shared by the inline
  * card and the popup so both show the same heart.
  *
- * - Liked state is asked in requests of up to MAX_LIKED_IDS posts. Cards
- *   ask passively: batched over BATCH_WINDOW_MS, at most
- *   PASSIVE_LOOKUPS_PER_MINUTE requests a minute, and none for a minute
- *   after a 429. The backend allows 60 requests a minute per session, so
- *   passive lookups can never use up what a tap needs. A tap asks at once
- *   and takes waiting passive posts along in the same request; a tap that
- *   joined a passive request that failed is asked again on its own. A post
- *   whose state the backend could not look up stays unknown, and a tap on
- *   it fails rather than guess.
+ * - The backend counts every post id of a liked lookup as one of the 60
+ *   units a minute it allows a session. Cards ask passively: batched over
+ *   BATCH_WINDOW_MS in requests of up to MAX_LIKED_IDS posts, at most
+ *   PASSIVE_IDS_PER_MINUTE posts a minute, and none for a minute after a
+ *   429, so passive lookups never use up what taps need. A tap asks at once
+ *   for its own post only; a tap that joined a passive request that failed
+ *   is asked again on its own. A post whose state the backend could not
+ *   look up stays unknown, and a tap on it fails rather than guess.
  * - A tap changes the heart at once (optimistic) and is sent in the
  *   background, one request per post at a time. Only the newest tap is
  *   sent next, and QuranReflect's answer to it is final: a request is
@@ -40,8 +39,8 @@ import {
 
 const BATCH_WINDOW_MS = 120;
 const RATE_WINDOW_MS = 60_000;
-/** A third of the backend's 60 requests a minute per session. */
-export const PASSIVE_LOOKUPS_PER_MINUTE = 20;
+/** A third of the backend's 60 units (post ids) a minute per session. */
+export const PASSIVE_IDS_PER_MINUTE = 20;
 
 export interface LikeEntry {
   /** What QuranReflect had when `baseCount` was counted. */
@@ -161,8 +160,8 @@ export function createReflectionLikes(
   /** Posts asked for and not answered yet, with who waits for them. */
   let waiting = new Map<string, Caller[]>();
   const queues = new Map<string, PostQueue>();
-  /** When the passive lookups of the last minute were sent. */
-  let passiveSent: number[] = [];
+  /** The passive lookups of the last minute: when, and how many posts. */
+  let passiveSent: Array<{at: number; count: number}> = [];
   let pausedUntil = 0;
   let taps = 0;
 
@@ -213,27 +212,27 @@ export function createReflectionLikes(
     timer = null;
     const generation = store.getState().generation;
     const at = now();
-    passiveSent = passiveSent.filter(sent => at - sent < RATE_WINDOW_MS);
+    passiveSent = passiveSent.filter(sent => at - sent.at < RATE_WINDOW_MS);
     let batch: string[];
     let passive = false;
     if (activeIds.length > 0) {
-      batch = activeIds.splice(0, MAX_LIKED_IDS);
-      // Waiting passive posts ride along at no extra cost.
-      batch.push(...passiveIds.splice(0, MAX_LIKED_IDS - batch.length));
+      // A tap asks for its own post only: every id costs the session a unit.
+      batch = activeIds.splice(0, 1);
     } else if (passiveIds.length > 0) {
+      const left =
+        PASSIVE_IDS_PER_MINUTE -
+        passiveSent.reduce((sum, sent) => sum + sent.count, 0);
       const freeAt = Math.max(
         pausedUntil,
-        passiveSent.length >= PASSIVE_LOOKUPS_PER_MINUTE
-          ? passiveSent[0] + RATE_WINDOW_MS
-          : 0,
+        left > 0 ? 0 : passiveSent[0].at + RATE_WINDOW_MS,
       );
       if (freeAt > at) {
         schedule(freeAt - at);
         return;
       }
-      batch = passiveIds.splice(0, MAX_LIKED_IDS);
+      batch = passiveIds.splice(0, Math.min(MAX_LIKED_IDS, left));
       passive = true;
-      passiveSent.push(at);
+      passiveSent.push({at, count: batch.length});
     } else {
       return;
     }

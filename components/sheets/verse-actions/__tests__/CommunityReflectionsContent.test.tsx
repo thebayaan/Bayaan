@@ -5,7 +5,7 @@
  * text with a separate labelled link.
  */
 import React from 'react';
-import {Linking, StyleSheet, Text} from 'react-native';
+import {Alert, Linking, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {
   CommunityReflection,
@@ -44,8 +44,8 @@ let mockAvailable = false;
 jest.mock('@react-native-async-storage/async-storage', () =>
   require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
 );
-jest.mock('@/services/reflections/reflectionInteractions', () => ({
-  reflectionInteractionsAvailable: () => mockAvailable,
+jest.mock('@/hooks/useReflectionInteractionsAvailable', () => ({
+  useReflectionInteractionsAvailable: () => mockAvailable,
 }));
 const mockCommentsOpened = jest.fn();
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
@@ -88,6 +88,7 @@ jest.mock('@/components/reflections/WriteReflectionForm', () => {
 // @ai-end
 
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
+import {SheetBackContext, useSheetBackStack} from '../../sheetBack'; // @ai
 import {CommunityReflectionsContent} from '../CommunityReflectionsContent';
 
 const reflection: CommunityReflection = {
@@ -288,6 +289,88 @@ describe('likes, comments, reports, writing and blocking', () => {
     await act(async () => pressText(tree, 'Reflections'));
     expect(hosts(tree, 'comments')).toHaveLength(0);
     expect(hosts(tree, 'action-bar')).toHaveLength(1);
+  });
+
+  describe('back', () => {
+    /** Renders inside a sheet's back stack, as VerseActionsSheet does. */
+    async function renderInSheet() {
+      const sheet: {handle?: () => boolean} = {};
+      function Sheet() {
+        const stack = useSheetBackStack();
+        sheet.handle = stack.handle;
+        return (
+          <SheetBackContext.Provider value={stack.register}>
+            <CommunityReflectionsContent surahNumber={1} ayahNumber={1} />
+          </SheetBackContext.Provider>
+        );
+      }
+      let tree!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        tree = TestRenderer.create(<Sheet />);
+      });
+      return {tree, back: () => sheet.handle!()};
+    }
+
+    afterEach(() => {
+      jest.mocked(Alert.alert).mockRestore?.();
+    });
+
+    it('steps back to the list, and leaves the list to the sheet', async () => {
+      mockProvider.mockResolvedValue([reflection]);
+      const {tree, back} = await renderInSheet();
+      await act(async () => {
+        hosts(tree, 'action-bar')[0].props.onOpenComments();
+      });
+      let handled = false;
+      await act(async () => {
+        handled = back();
+      });
+      expect(handled).toBe(true);
+      expect(hosts(tree, 'comments')).toHaveLength(0);
+      expect(hosts(tree, 'action-bar')).toHaveLength(1);
+      // On the list, the sheet itself steps back.
+      expect(back()).toBe(false);
+    });
+
+    it('asks before a back press throws a draft away', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      mockProvider.mockResolvedValue([]);
+      const {tree, back} = await renderInSheet();
+      await act(async () => pressText(tree, 'Write a reflection'));
+      await act(async () => {
+        hosts(tree, 'write')[0].props.onDirtyChange(true);
+      });
+      await act(async () => {
+        expect(back()).toBe(true);
+      });
+      // Still writing until the reader confirms.
+      expect(hosts(tree, 'write')).toHaveLength(1);
+      expect(alert).toHaveBeenCalledTimes(1);
+      const buttons = alert.mock.calls[0][2]!;
+      expect(buttons.map(button => button.text)).toEqual([
+        'Keep editing',
+        'Discard',
+      ]);
+      await act(async () => {
+        buttons[1].onPress!();
+      });
+      expect(hosts(tree, 'write')).toHaveLength(0);
+    });
+
+    it('the row back asks too', async () => {
+      const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      mockProvider.mockResolvedValue([reflection]);
+      const tree = await render();
+      await act(async () => {
+        hosts(tree, 'action-bar')[0].props.onOpenComments();
+      });
+      await act(async () => {
+        hosts(tree, 'comments')[0].props.onDirtyChange(true);
+      });
+      await act(async () => pressText(tree, 'Reflections'));
+      expect(alert).toHaveBeenCalledTimes(1);
+      expect(hosts(tree, 'comments')).toHaveLength(1);
+    });
   });
 
   it('opens the report form from the bar', async () => {

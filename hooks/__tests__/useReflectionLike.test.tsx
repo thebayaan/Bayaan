@@ -14,8 +14,8 @@ const mockRequest = jest.fn();
 const mockPrompt = jest.fn(async () => false);
 let mockStatus = 'authenticated';
 
-jest.mock('@/services/reflections/reflectionInteractions', () => ({
-  reflectionInteractionsAvailable: () => true,
+jest.mock('@/hooks/useReflectionInteractionsAvailable', () => ({
+  useReflectionInteractionsAvailable: () => true,
 }));
 jest.mock('@/services/reflections/reflectionLikes', () => {
   const {create} = jest.requireActual('zustand');

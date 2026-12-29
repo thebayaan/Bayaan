@@ -138,6 +138,7 @@ import {
   type KeyId,
 } from '@/services/keyboard/keyCommands';
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
+import {SheetBackContext, useSheetBackStack} from './sheetBack'; // @ai
 import {SheetScrollView} from './verse-actions/sheetGestures';
 
 const surahData = require('@/data/surahData.json');
@@ -957,7 +958,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // search returns to Word Study, and Word Study opened by a long-press in
   // Word by Word to Word by Word; any other screen to the verse menu, or,
   // in Word Study only mode (no verse, so no menu), closes the sheet.
+  const screenBack = useSheetBackStack(); // @ai
   const handleBack = useCallback(() => {
+    // @ai: a screen's own step back first (Community Reflections, from a
+    // post's comments or a form back to its list)
+    if (screenBack.handle()) return;
     backingRef.current = true; // @ai
     if (activeScreen === 'root') {
       setActiveScreen('words');
@@ -976,6 +981,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     wordStudyOnly,
     setActiveScreen,
     hideCurrentSheet,
+    screenBack, // @ai
   ]);
   // Back closes the sheet from the verse menu, and from Word Study in Word
   // Study only mode; anywhere else it steps back a screen.
@@ -1255,15 +1261,18 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     readySelection && (
                       // Reflections are per Hafs verse: the one holding the
                       // verse's first word; the badge is the verse's own label.
-                      <CommunityReflectionsContent
-                        surahNumber={readySelection.linkVerse.surah}
-                        ayahNumber={readySelection.linkVerse.ayah}
-                        label={
-                          readySelection.units
-                            ? readySelection.label
-                            : undefined
-                        }
-                      />
+                      // @ai: it takes back presses inside itself first.
+                      <SheetBackContext.Provider value={screenBack.register}>
+                        <CommunityReflectionsContent
+                          surahNumber={readySelection.linkVerse.surah}
+                          ayahNumber={readySelection.linkVerse.ayah}
+                          label={
+                            readySelection.units
+                              ? readySelection.label
+                              : undefined
+                          }
+                        />
+                      </SheetBackContext.Provider>
                     )}
                 </View>
               ) : readySelection ? (

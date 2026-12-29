@@ -14,6 +14,10 @@
  * Only an action the reader took forgets the session on the device; a
  * passive lookup (liked state) never does.
  *
+ * A backend with these routes off (503 QF_REFLECT_DISABLED), or without
+ * them (a 404 that is not QuranReflect's "not found"), fails with
+ * `disabled` and hides the actions for the session (reflectionCapability.ts).
+ *
  * Posting a reflection or a comment sends an Idempotency-Key. The caller
  * keeps one key per text: a retry of the same text with the same key gets
  * the first attempt's result back, so it can never post twice, and 409
@@ -32,15 +36,33 @@ import {
 } from '@/services/network/boundedHttp';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {BayaanOpaqueSession} from '@/types/bayaan-auth';
+import {turnInteractionsOff} from './reflectionCapability';
 
+/** What the backend gives every call it makes (a token refresh included). */
+const UPSTREAM_TIMEOUT_MS = 8_000;
+/** How many liked states the backend asks QuranReflect for at once. */
+const BACKEND_LIKED_CONCURRENCY = 3;
+const TIMEOUT_MARGIN_MS = 7_000;
 /**
- * Longer than the backend's worst case, so a timeout here means the answer
- * was lost, not that the backend was still working. The backend gives every
- * upstream call 8 s: a token refresh, then up to two calls (a like reads,
- * then toggles), and on a 401 a forced refresh and the same calls again:
- * 8 + 16 + 8 + 16 = 48 s.
+ * For every call but a liked lookup. A write ends at the backend's 25 s
+ * deadline plus up to two token refreshes (8 s each): 41 s. A comments page
+ * is one call: a refresh, the call, and on a 401 both again: 32 s. A like
+ * reads and toggles (and on a race with another device, both once more), so
+ * a slow upstream can outlast this; a like's timeout is followed by reading
+ * the liked state back (reflectionLikes.ts), so it is never guessed.
  */
 export const REQUEST_TIMEOUT_MS = 55_000;
+
+/**
+ * Longer than the backend's worst case for `count` liked states, so a
+ * timeout means the answer was lost: a token refresh, then one call per
+ * post, BACKEND_LIKED_CONCURRENCY at a time; on a 401, a forced refresh and
+ * all the calls again. One post: 39 s; ten: 87 s.
+ */
+export function likedLookupTimeoutMs(count: number): number {
+  const rounds = Math.ceil(Math.max(1, count) / BACKEND_LIKED_CONCURRENCY);
+  return 2 * (1 + rounds) * UPSTREAM_TIMEOUT_MS + TIMEOUT_MARGIN_MS;
+}
 /** A page of 20 comments of at most 8,000 characters. */
 const MAX_RESPONSE_BYTES = 512 * 1024;
 /** QuranReflect's bounds, which the backend checks too. */
@@ -81,7 +103,9 @@ export type ReflectActionErrorCode =
    */
   | 'timeout'
   /** The first attempt with this Idempotency-Key is still being saved. */
-  | 'in_progress';
+  | 'in_progress'
+  /** This backend has the actions off, or no such routes: hide them. */
+  | 'disabled';
 
 export class ReflectActionError extends Error {
   constructor(
@@ -204,6 +228,10 @@ function forgetSession(session: BayaanOpaqueSession): Promise<void> {
 
 /** The backend's 401 for a Bayaan session it no longer accepts. */
 const SESSION_INVALID = 'QF_REFLECT_SESSION_INVALID';
+/** The backend's 503 when QuranReflect interactions are off. */
+const DISABLED = 'QF_REFLECT_DISABLED';
+/** QuranReflect does not know the post or comment. */
+const NOT_FOUND = 'QF_REFLECT_NOT_FOUND';
 
 function failureFor(status: number, body: unknown): ReflectActionError {
   const code =
@@ -223,7 +251,16 @@ function failureFor(status: number, body: unknown): ReflectActionError {
       status,
     );
   }
-  if (status === 404) return new ReflectActionError('not_found', status);
+  if (status === 404) {
+    // Any other 404 is a backend without these routes.
+    return new ReflectActionError(
+      code === NOT_FOUND ? 'not_found' : 'disabled',
+      status,
+    );
+  }
+  if (status === 503 && code === DISABLED) {
+    return new ReflectActionError('disabled', status);
+  }
   if (status === 429) return new ReflectActionError('rate_limited', status);
   if (status === 409 && code === 'QF_REFLECT_IN_PROGRESS') {
     return new ReflectActionError('in_progress', status);
@@ -265,6 +302,9 @@ export function createReflectionInteractions(
   const getSession = options.getSession ?? getBayaanSession;
   const onSessionRefused = options.onSessionRefused ?? forgetSession;
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
+  // A test's own timeout applies to liked lookups too.
+  const likedTimeoutMs = (count: number) =>
+    options.timeoutMs ?? likedLookupTimeoutMs(count);
 
   async function call(
     method: 'GET' | 'PUT' | 'POST' | 'DELETE',
@@ -274,6 +314,8 @@ export function createReflectionInteractions(
       /** A lookup the reader did not ask for: it never forgets the session. */
       passive?: boolean;
       idempotencyKey?: string;
+      /** Default `timeoutMs`. */
+      timeoutMs?: number;
     } = {},
   ): Promise<Record<string, unknown>> {
     const base = resolveBase();
@@ -299,11 +341,12 @@ export function createReflectionInteractions(
           ...(body !== undefined ? {body: JSON.stringify(body)} : {}),
         },
         {
-          timeoutMs,
+          timeoutMs: options.timeoutMs ?? timeoutMs,
           maxResponseBytes: MAX_RESPONSE_BYTES,
           // Their codes tell an invalid session, a missing scope, a write
-          // still in progress and a refused request apart.
-          readErrorBodyStatus: [400, 401, 403, 409, 422],
+          // still in progress, a refused request, a missing item and
+          // interactions turned off apart.
+          readErrorBodyStatus: [400, 401, 403, 404, 409, 422, 503],
         },
       );
     } catch (cause) {
@@ -321,6 +364,7 @@ export function createReflectionInteractions(
     const {response} = result;
     if (!response.ok) {
       const error = failureFor(response.status, result.body);
+      if (error.code === 'disabled') turnInteractionsOff();
       if (error.code === 'signed_out' && !options.passive) {
         await Promise.resolve(onSessionRefused(session)).catch(() => undefined);
       }
@@ -341,7 +385,7 @@ export function createReflectionInteractions(
         'GET',
         `/posts/liked?ids=${postIds.map(encodeURIComponent).join(',')}`,
         undefined,
-        {passive: true},
+        {passive: true, timeoutMs: likedTimeoutMs(postIds.length)},
       );
       if (!isRecord(body.liked)) malformed();
       const liked: Record<string, boolean> = {};
@@ -442,10 +486,11 @@ export function createReflectionInteractions(
 }
 
 /**
- * Whether the app can offer likes, comments and writing at all: Quran ID
+ * Whether this build can offer likes, comments and writing at all: Quran ID
  * sync and a backend, and reflections from Bayaan's QuranReflect provider.
  * A fork's provider serves posts from elsewhere, whose ids QuranReflect
- * does not know, so it gets none of these actions.
+ * does not know, so it gets none of these actions. The backend must offer
+ * them too: useReflectionInteractionsAvailable() asks both.
  */
 export function reflectionInteractionsAvailable(): boolean {
   return (

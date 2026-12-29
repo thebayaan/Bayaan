@@ -11,10 +11,16 @@
  * shows the Quran ID sign-in card instead; while the session is still being
  * restored, it waits.
  *
- * A comment is sent once per press, with an Idempotency-Key that stays the
- * same until the text changes or it went through. After a timeout the
- * comment may have been saved: the draft stays, and sending it again
- * replays the first attempt instead of posting a second comment.
+ * A comment is sent once per press, with an Idempotency-Key. When its
+ * outcome is unknown (no answer, the backend failed upstream, or the first
+ * attempt is still being checked), it may already be posted: the text
+ * locks, and "Send again" sends it with the same key, which can only replay
+ * the first attempt. "Reload comments" shows whether it was posted (a
+ * reload that finds it clears the draft); "Edit anyway" asks first, then
+ * unlocks it, and the same text keeps its key even then.
+ *
+ * A comment the reader posted stays listed when a page loaded meanwhile
+ * does not have it yet. Back steps out of a report form first (sheetBack).
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -51,11 +57,19 @@ import {
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
+import {
+  confirmDiscardDraft,
+  confirmEditUnconfirmed,
+  writeMayHaveLanded,
+} from './draftGuards';
+import {useSheetBack} from '@/components/sheets/sheetBack';
 import {ReflectionReportForm} from './ReflectionReportForm';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 
 interface ReflectionCommentsProps {
   postId: string;
+  /** Whether it holds a draft (a comment or a report) leaving would lose. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 type LoadState =
@@ -79,6 +93,7 @@ function mergeComments(
 
 export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   postId,
+  onDirtyChange,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
@@ -94,9 +109,35 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const [sending, setSending] = useState(false);
   // Blocks a second press before `sending` renders.
   const inFlight = useRef(false);
-  const writeKey = useIdempotencyKey();
+  const writeKey = useIdempotencyKey(`comment:${postId}`);
+  /** The text whose outcome is unknown: it may be posted already. */
+  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  const locked = unconfirmed !== null;
+  const unconfirmedRef = useRef(unconfirmed);
+  unconfirmedRef.current = unconfirmed;
+  /**
+   * Comments the reader posted here, newest first: a page loaded meanwhile
+   * may not have them yet.
+   */
+  const postedHere = useRef<ReflectionComment[]>([]);
   const [reporting, setReporting] = useState<ReflectionComment | null>(null);
-  const stopReporting = useCallback(() => setReporting(null), []);
+  const [reportDirty, setReportDirty] = useState(false);
+  const stopReporting = useCallback(() => {
+    setReporting(null);
+    setReportDirty(false);
+  }, []);
+  // Back from a report form returns to the comments, asking first when it
+  // would throw away the note.
+  useSheetBack(() => {
+    if (!reporting) return false;
+    if (reportDirty) confirmDiscardDraft(stopReporting);
+    else stopReporting();
+    return true;
+  });
+  const dirty = draft.trim().length > 0 || (reporting !== null && reportDirty);
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
 
   const signInMessages = useMemo(
     () => ({
@@ -126,7 +167,24 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     setState({kind: 'loading'});
     reflectionInteractions.listComments(postId, 1).then(
       result => {
-        if (current) setState({kind: 'ready', ...result});
+        if (!current) return;
+        setState({
+          kind: 'ready',
+          ...result,
+          comments: mergeComments(postedHere.current, result.comments),
+        });
+        // The comment whose outcome was unknown is there: it was posted.
+        const pending = unconfirmedRef.current;
+        if (
+          pending !== null &&
+          result.comments.some(
+            item => item.isOwn && item.body.trim() === pending,
+          )
+        ) {
+          writeKey.posted();
+          setUnconfirmed(null);
+          setDraft('');
+        }
       },
       error => {
         if (current) setState(failure(error));
@@ -135,7 +193,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     return () => {
       current = false;
     };
-  }, [postId, signedIn, restoring, attempt, failure]);
+  }, [postId, signedIn, restoring, attempt, failure, writeKey]);
 
   const reload = useCallback(() => setAttempt(value => value + 1), []);
 
@@ -172,6 +230,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     !sending &&
     !restoring;
 
+  const editAnyway = useCallback(() => {
+    // The same text keeps its key: only an edited one is new.
+    confirmEditUnconfirmed(() => setUnconfirmed(null));
+  }, []);
+
   const send = useCallback(async () => {
     if (!canSend || inFlight.current) return;
     inFlight.current = true;
@@ -183,27 +246,40 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         writeKey.keyFor(body),
       );
       writeKey.posted();
+      setUnconfirmed(null);
       setDraft('');
       if (!comment) {
         reload();
         return;
       }
       qfReflectCommentCreated(comment.id, postId);
+      postedHere.current = mergeComments([comment], postedHere.current);
       setState(previous =>
         previous.kind === 'ready'
           ? {...previous, comments: mergeComments([comment], previous.comments)}
           : {kind: 'ready', comments: [comment], page: 1, pages: 1},
       );
     } catch (error) {
-      // The draft and its key stay: sending it again is safe.
-      if (error instanceof ReflectActionError && error.code === 'timeout') {
+      if (!writeMayHaveLanded(error)) {
+        showReflectActionFailure(error, t('reflectionActions.commentFailed'));
+        return;
+      }
+      // It may be posted: the text keeps its key and locks, so sending it
+      // again can only replay the first attempt.
+      writeKey.hold();
+      setUnconfirmed(body);
+      if (error instanceof ReflectActionError && error.code === 'in_progress') {
+        showToast(
+          t('reflectionActions.stillSendingTitle'),
+          t('reflectionActions.commentStillChecking'),
+          'none',
+        );
+      } else {
         showToast(
           t('reflectionActions.commentUnconfirmed'),
           t('reflectionActions.commentMaybeSent'),
           'error',
         );
-      } else {
-        showReflectActionFailure(error, t('reflectionActions.commentFailed'));
       }
     } finally {
       inFlight.current = false;
@@ -223,7 +299,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             style: 'destructive',
             onPress: () => {
               reflectionInteractions.deleteComment(comment.id).then(
-                () =>
+                () => {
+                  postedHere.current = postedHere.current.filter(
+                    item => item.id !== comment.id,
+                  );
                   setState(previous =>
                     previous.kind === 'ready'
                       ? {
@@ -233,7 +312,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                           ),
                         }
                       : previous,
-                  ),
+                  );
+                },
                 error =>
                   showReflectActionFailure(
                     error,
@@ -299,6 +379,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         commentId={reporting.id}
         onDone={stopReporting}
         onCancel={stopReporting}
+        onDirtyChange={setReportDirty}
       />
     );
   }
@@ -322,7 +403,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           multiline
           maxLength={MAX_COMMENT_LENGTH}
           textAlignVertical="top"
-          editable={!sending}
+          editable={!sending && !locked}
         />
         <Pressable
           accessibilityRole="button"
@@ -337,9 +418,44 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           {sending ? (
             <ActivityIndicator size="small" color={theme.colors.background} />
           ) : (
-            <Text style={styles.sendText}>{t('reflectionActions.send')}</Text>
+            <Text style={styles.sendText}>
+              {t(
+                locked
+                  ? 'reflectionActions.sendAgain'
+                  : 'reflectionActions.send',
+              )}
+            </Text>
           )}
         </Pressable>
+        {locked && (
+          <>
+            <Text style={styles.muted} accessibilityLiveRegion="polite">
+              {t('reflectionActions.commentMaybeSent')}
+            </Text>
+            <View style={styles.lockedActions}>
+              <Pressable
+                accessibilityRole="button"
+                disabled={sending}
+                onPress={reload}
+                hitSlop={moderateScale(8)}
+                style={({pressed}) => pressed && styles.pressed}>
+                <Text style={styles.retryText}>
+                  {t('reflectionActions.reloadComments')}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                disabled={sending}
+                onPress={editAnyway}
+                hitSlop={moderateScale(8)}
+                style={({pressed}) => pressed && styles.pressed}>
+                <Text style={styles.retryText}>
+                  {t('reflectionActions.editAnyway')}
+                </Text>
+              </Pressable>
+            </View>
+          </>
+        )}
       </View>
 
       {state.kind === 'loading' ? (
@@ -514,6 +630,12 @@ const createStyles = (theme: Theme) =>
     },
     commentMenu: {
       marginStart: 'auto',
+    },
+    lockedActions: {
+      flexDirection: 'row',
+      justifyContent: 'flex-end',
+      gap: moderateScale(18),
+      paddingVertical: verticalScale(4),
     },
     commentBody: {
       fontSize: moderateScale(13.5),

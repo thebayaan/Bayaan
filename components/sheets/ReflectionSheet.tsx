@@ -3,18 +3,28 @@
  * A QuranReflect reflection's comments, or its report form, opened from the
  * inline card under an ayah. The popup in VerseActionsSheet shows the same
  * views inside itself instead.
+ *
+ * Android's back steps out of a comment's report form first, and asks
+ * before closing the sheet would throw away a draft.
  */
-import React, {useCallback, useMemo} from 'react';
+import React, {useCallback, useMemo, useRef} from 'react';
 import {Text, View} from 'react-native';
 import {SheetManager, type SheetProps} from 'react-native-actions-sheet';
 import Color from 'color';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {ReflectionComments} from '@/components/reflections/ReflectionComments';
 import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
+import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {SheetScrollView} from './SheetGestures';
+import {
+  SHEET_BACK_PRESS,
+  SheetBackContext,
+  useSheetBackStack,
+  type SheetCloseRequest,
+} from './sheetBack';
 
 export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
   const {theme} = useTheme();
@@ -24,13 +34,32 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
   const close = useCallback(() => {
     SheetManager.hide(props.sheetId).catch(() => undefined);
   }, [props.sheetId]);
+  const back = useSheetBackStack();
+  const dirty = useRef(false);
+  const setDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  // The library can call an older onRequestClose: this one reads refs only.
+  const closeRef = useRef(close);
+  closeRef.current = close;
+  const handleRequestClose = useCallback(
+    (type: SheetCloseRequest) => {
+      if (type !== SHEET_BACK_PRESS) return true;
+      if (back.handle()) return false;
+      if (!dirty.current) return true;
+      confirmDiscardDraft(() => closeRef.current());
+      return false;
+    },
+    [back],
+  );
 
   return (
     <ActionSheet
       id={props.sheetId}
       containerStyle={styles.sheetContainer}
       indicatorStyle={styles.indicator}
-      gestureEnabled={true}>
+      gestureEnabled={true}
+      onRequestClose={handleRequestClose}>
       {reflection ? (
         <SheetScrollView
           style={styles.container}
@@ -38,7 +67,11 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {mode === 'report' ? (
-            <ReflectionReportForm postId={reflection.id} onDone={close} />
+            <ReflectionReportForm
+              postId={reflection.id}
+              onDone={close}
+              onDirtyChange={setDirty}
+            />
           ) : (
             <>
               <View style={styles.excerpt}>
@@ -49,7 +82,12 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
                   {reflection.body}
                 </Text>
               </View>
-              <ReflectionComments postId={reflection.id} />
+              <SheetBackContext.Provider value={back.register}>
+                <ReflectionComments
+                  postId={reflection.id}
+                  onDirtyChange={setDirty}
+                />
+              </SheetBackContext.Provider>
             </>
           )}
         </SheetScrollView>
