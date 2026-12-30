@@ -1,5 +1,10 @@
 // @ai-generated
-import React, {useCallback, useMemo, useState} from 'react';
+import React, {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -50,7 +55,7 @@ const PhraseCard = React.memo(function PhraseCard({
   verseKey,
   expanded,
   rewayah,
-  textReady,
+  wordsReady,
   width,
   styles,
   onPress,
@@ -59,7 +64,7 @@ const PhraseCard = React.memo(function PhraseCard({
   verseKey: string;
   expanded: boolean;
   rewayah: RewayahId;
-  textReady: boolean;
+  wordsReady: boolean;
   width: number;
   styles: VerseListStyles;
   onPress: (key: string) => void;
@@ -68,11 +73,10 @@ const PhraseCard = React.memo(function PhraseCard({
   const {t} = useTranslation('sheets');
   const {hovered, hoverProps} = useHover();
   const words = useMemo(() => {
-    const verse = textReady
-      ? digitalKhattDataService.tryGetVerseWords(verseKey, rewayah)
-      : null;
-    return verse ? phraseWords(verse, verseKey, phrase.ranges[0]) : '';
-  }, [textReady, verseKey, rewayah, phrase]);
+    if (!wordsReady) return '';
+    const verse = digitalKhattDataService.getVerseWords(verseKey, rewayah);
+    return phraseWords(verse, verseKey, phrase.ranges[0]);
+  }, [wordsReady, verseKey, rewayah, phrase]);
   const found = t('sharedPhrases.foundIn', {count: phrase.verseCount});
   return (
     <Pressable
@@ -109,6 +113,7 @@ const PhraseCard = React.memo(function PhraseCard({
 const PhraseVerseCard = React.memo(function PhraseVerseCard({
   verse: {verseKey, ranges},
   rewayah,
+  wordsReady,
   textReady,
   width,
   styles,
@@ -116,23 +121,24 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
 }: {
   verse: VersePhrase['verses'][number];
   rewayah: RewayahId;
+  wordsReady: boolean;
   textReady: boolean;
   width: number;
   styles: VerseListStyles;
   onPress: (verseKey: string) => void;
 }) {
   const {text, highlights} = useMemo(() => {
-    const words = textReady
-      ? digitalKhattDataService.tryGetVerseWords(verseKey, rewayah)
-      : null;
-    if (words) return highlightedVerse(words, verseKey, ranges);
+    if (wordsReady) {
+      const words = digitalKhattDataService.getVerseWords(verseKey, rewayah);
+      return highlightedVerse(words, verseKey, ranges);
+    }
     // Ready without words only for Hafs, whose words could not be loaded. Its
     // bundled text then serves, untinted: it can split words differently.
     return {
       text: textReady && rewayah === 'hafs' ? getHafsVerseText(verseKey) : '',
       highlights: undefined,
     };
-  }, [textReady, verseKey, rewayah, ranges]);
+  }, [wordsReady, textReady, verseKey, rewayah, ranges]);
   const [surah, ayah] = verseKey.split(':').map(Number);
   return (
     <View style={styles.nested}>
@@ -175,6 +181,20 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
   const readinessKeys = useMemo(() => [verseKey], [verseKey]);
   const text = useRewayahVerseTexts(readinessKeys, rewayah);
   const textReady = text.status === 'ready';
+  // The text is ready without the words when those of Hafs could not be
+  // loaded. A phrase is found by its words, so the list says so.
+  const wordsReady = useSyncExternalStore(
+    digitalKhattDataService.subscribeCacheChanges,
+    () => digitalKhattDataService.isRewayahReady(rewayah),
+  );
+  const retryText = text.retry;
+  const handleRetry = useCallback(() => {
+    if (!textReady) retryText();
+    else
+      digitalKhattDataService
+        .ensureRewayahLoaded(rewayah, {retry: true})
+        .catch(() => undefined); // the notice stays
+  }, [textReady, retryText, rewayah]);
 
   const listed = !!shared && shared.phrases.length > 0;
   useQfContentTime(
@@ -219,7 +239,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
               verseKey={verseKey}
               expanded={item.expanded}
               rewayah={rewayah}
-              textReady={textReady}
+              wordsReady={wordsReady}
               width={width}
               styles={styles}
               onPress={togglePhrase}
@@ -230,6 +250,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
             <PhraseVerseCard
               verse={item.verse}
               rewayah={rewayah}
+              wordsReady={wordsReady}
               textReady={textReady}
               width={width}
               styles={styles}
@@ -247,6 +268,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
     [
       verseKey,
       rewayah,
+      wordsReady,
       textReady,
       width,
       styles,
@@ -278,11 +300,11 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
         renderScrollComponent={SheetScrollView}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
-          textReady ? null : (
+          wordsReady ? null : (
             <TextNotice
               rewayah={rewayah}
               loading={text.status === 'loading'}
-              onRetry={text.retry}
+              onRetry={handleRetry}
               styles={styles}
             />
           )

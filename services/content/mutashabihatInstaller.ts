@@ -82,16 +82,11 @@ export interface SharedPhrases {
   sources: string[];
 }
 
-interface PhraseRow {
-  resource_key: string;
-  id: number;
-  verse_count: number;
-  source: string;
-}
-
-interface VerseRow {
+interface PhraseVerseRow {
   resource_key: string;
   phrase_id: number;
+  verse_count: number;
+  source: string;
   surah: number;
   ayah: number;
   ranges: string;
@@ -128,35 +123,28 @@ export async function getSharedPhrases(
   const verse = parseVerseKey(verseKey);
   const keys = verse ? await installedKeys(registry, 'mutashabihat') : [];
   if (!verse || !keys.length) return {phrases: [], sources: []};
-  const db = await database();
-  const ofVerse = `SELECT resource_key, phrase_id FROM shared_phrase_verses
-    WHERE surah = ? AND ayah = ? AND resource_key IN (${slots(keys)})`;
-  const params = [verse.surah, verse.ayah, ...keys];
-  const rows = await db.getAllAsync<PhraseRow>(
-    `SELECT resource_key, id, verse_count, source FROM shared_phrases
-     WHERE (resource_key, id) IN (${ofVerse})
-     ORDER BY verse_count, resource_key, id`,
-    params,
-  );
-  const verses = await db.getAllAsync<VerseRow>(
-    `SELECT resource_key, phrase_id, surah, ayah, ranges
-     FROM shared_phrase_verses WHERE (resource_key, phrase_id) IN (${ofVerse})
-     ORDER BY surah, ayah`,
-    params,
+  // One statement: an update between two would mix the old copy and the new.
+  const rows = await (
+    await database()
+  ).getAllAsync<PhraseVerseRow>(
+    `SELECT resource_key, phrase_id, verse_count, source, surah, ayah, ranges
+     FROM shared_phrases JOIN shared_phrase_verses USING (resource_key)
+     WHERE phrase_id = id AND (resource_key, id) IN (
+       SELECT resource_key, phrase_id FROM shared_phrase_verses
+       WHERE surah = ? AND ayah = ? AND resource_key IN (${slots(keys)}))
+     ORDER BY verse_count, resource_key, id, surah, ayah`,
+    [verse.surah, verse.ayah, ...keys],
   );
   const phrases = new Map<string, VersePhrase>();
   for (const row of rows) {
-    const key = `${row.resource_key}:${row.id}`;
-    phrases.set(key, {
+    const key = `${row.resource_key}:${row.phrase_id}`;
+    const phrase = phrases.get(key) ?? {
       key,
       ranges: [],
       verseCount: row.verse_count,
       verses: [],
-    });
-  }
-  for (const row of verses) {
-    const phrase = phrases.get(`${row.resource_key}:${row.phrase_id}`);
-    if (!phrase) continue;
+    };
+    phrases.set(key, phrase);
     const ranges = JSON.parse(row.ranges) as WordRange[];
     if (row.surah === verse.surah && row.ayah === verse.ayah)
       phrase.ranges = ranges;

@@ -77,17 +77,23 @@ jest.mock('@/components/share/useRewayahVerseTexts', () => ({
 }));
 let mockPage: number | null = 42;
 let mockWordsLoaded = true;
+let mockCacheChanged = () => undefined as void;
+const mockLoad = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     // Six words a verse: "2:3-1" to "2:3-6".
-    tryGetVerseWords: (key: string, rewayah: string) =>
-      mockWordsLoaded
-        ? [1, 2, 3, 4, 5, 6].map(word => ({
-            text: `${rewayah === 'hafs' ? '' : rewayah}${key}-${word}`,
-            wordPositionInVerse: word,
-          }))
-        : null,
+    getVerseWords: (key: string, rewayah: string) =>
+      [1, 2, 3, 4, 5, 6].map(word => ({
+        text: `${rewayah === 'hafs' ? '' : rewayah}${key}-${word}`,
+        wordPositionInVerse: word,
+      })),
     getPageForVerse: () => mockPage,
+    isRewayahReady: () => mockWordsLoaded,
+    subscribeCacheChanges: (listener: () => void) => {
+      mockCacheChanged = listener;
+      return () => undefined;
+    },
+    ensureRewayahLoaded: (...args: unknown[]) => mockLoad(...args),
   },
 }));
 jest.mock('@/services/quran/quranText', () => ({
@@ -242,6 +248,7 @@ it('names Hafs references and draws the rewayah in another rewayah', () => {
 });
 
 it('says so while the text loads, and offers a retry when it cannot', () => {
+  mockWordsLoaded = false;
   mockText = {status: 'loading', retry: mockRetry};
   render('warsh');
   expect(mockSkia).toHaveLength(0);
@@ -254,11 +261,21 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   expect(mockRetry).toHaveBeenCalledTimes(1);
 });
 
-it('draws the bundled Hafs text without a tint when the words are missing', () => {
+it('says so when the Hafs words could not be loaded, and shows the phrases once they are', () => {
   mockWordsLoaded = false;
   render();
+  expect(texts()[0]).toContain('Hafs');
+  // The bundled text of the verses serves, without a tint.
   expect(mockSkia.map(props => props.text)).toContain('bundled-8:3');
   for (const props of mockSkia) expect(props.highlightRanges).toBeUndefined();
+  press('Try again');
+  expect(mockLoad).toHaveBeenCalledWith('hafs', {retry: true});
+  expect(mockRetry).not.toHaveBeenCalled();
+  mockSkia = [];
+  mockWordsLoaded = true;
+  act(() => mockCacheChanged());
+  expect(texts()[0]).toBe('Found in 2 verses');
+  expect(mockSkia.map(props => props.text)).toContain('2:3-4 2:3-5 2:3-6');
 });
 
 it('counts reading time only while phrases are listed', () => {
