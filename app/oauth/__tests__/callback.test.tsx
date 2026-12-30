@@ -37,6 +37,8 @@ jest.mock('@/services/auth/bayaanAuthService', () => ({
   },
 }));
 
+jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
+
 import React from 'react';
 import {Alert} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
@@ -44,6 +46,7 @@ import OAuthCallbackScreen from '../callback';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
 import {beginInAppSignIn} from '@/services/auth/authReturnTarget';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {showToast} from '@/utils/toastUtils';
 
 const mockAlert = jest.spyOn(Alert, 'alert');
 
@@ -51,6 +54,7 @@ beforeEach(() => {
   mockRestore.mockReset();
   mockStoredSession.mockReset();
   mockStoredSession.mockResolvedValue(null);
+  jest.mocked(showToast).mockReset();
   mockAlert.mockReset();
   mockAlert.mockImplementation(() => undefined);
   mockHandleCallbackUrl.mockReset();
@@ -217,42 +221,84 @@ describe('OAuth callback route', () => {
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
   });
 
-  it.each([
-    'access_denied',
-    'expired_state',
-    'network_error',
-    'oauth_failed',
-    'handoff_invalid',
-  ])(
-    'puts the stored session back when a cold-start renewal ends in %s',
-    async code => {
-      mockUseLinkingURL.mockReturnValue(
-        'bayaan://oauth/callback?handoff=handoff&state=state-A',
-      );
-      const {BayaanAuthError} = jest.requireMock(
-        '@/services/auth/bayaanAuthService',
-      );
-      mockHandleCallbackUrl.mockRejectedValueOnce(
-        new BayaanAuthError(code, 'Sign-in failed'),
-      );
-      mockStoredSession.mockResolvedValueOnce({
-        token: 'reader-session',
-        expiresAt: Date.now() + 60_000,
-        profile: {accountId: 'account-A'},
-      });
+  /** A callback that fails with `code` while a session is stored. */
+  async function failWithStoredSession(code: string, accepted = true) {
+    mockUseLinkingURL.mockReturnValue(
+      'bayaan://oauth/callback?handoff=handoff&state=state-A',
+    );
+    const {BayaanAuthError} = jest.requireMock(
+      '@/services/auth/bayaanAuthService',
+    );
+    mockHandleCallbackUrl.mockImplementationOnce(
+      async (_url: string, onAccepted: () => void) => {
+        if (accepted) onAccepted();
+        throw new BayaanAuthError(code, 'Sign-in failed');
+      },
+    );
+    mockStoredSession.mockResolvedValue({
+      token: 'reader-session',
+      expiresAt: Date.now() + 60_000,
+      profile: {accountId: 'account-A'},
+    });
+    const changes: string[] = [];
+    const stop = useBayaanAuthStore.subscribe((state, previous) => {
+      if (state.status !== previous.status)
+        changes.push(`${previous.status} > ${state.status}`);
+    });
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+      await Promise.resolve();
+    });
+    stop();
+    return changes;
+  }
 
-      await act(async () => {
-        renderer.create(<OAuthCallbackScreen />);
-        await Promise.resolve();
-      });
+  it.each([
+    ['access_denied', true, 0],
+    ['expired_state', true, 1],
+    ['network_error', true, 1],
+    ['oauth_failed', true, 1],
+    ['handoff_invalid', true, 1],
+    // A used or forged link: no sign-in of this reader failed.
+    ['missing_state', false, 0],
+    ['state_mismatch', false, 0],
+  ])(
+    'puts the stored session back when a cold-start callback ends in %s',
+    async (code, accepted, toasts) => {
+      const changes = await failWithStoredSession(code, accepted);
 
       expect(useBayaanAuthStore.getState()).toMatchObject({
         status: 'authenticated',
         profile: {accountId: 'account-A'},
         errorCode: null,
       });
+      expect(showToast).toHaveBeenCalledTimes(toasts);
       expect(mockAlert).not.toHaveBeenCalled();
+      // This change is counted as a sign-in, and nobody signed in.
+      expect(changes).not.toContain('signing_in > authenticated');
       expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+    },
+  );
+
+  it('puts back a session restored before the callback was accepted', async () => {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-A'});
+    await failWithStoredSession('network_error');
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      profile: {accountId: 'account-A'},
+    });
+  });
+
+  it.each([true, false])(
+    'never signs a signed-out reader in to a session left on the device (accepted: %s)',
+    async accepted => {
+      useBayaanAuthStore.getState().setSignedOut();
+      await failWithStoredSession('missing_state', accepted);
+      expect(useBayaanAuthStore.getState()).toMatchObject({
+        status: 'error',
+        profile: null,
+        errorCode: 'missing_state',
+      });
     },
   );
   // @ai-end
