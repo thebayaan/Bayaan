@@ -30,6 +30,7 @@ import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
 import {useHasRelatedVerses} from '@/hooks/useRelatedVerses'; // @ai
+import {useHasSharedPhrases} from '@/hooks/useSharedPhrases'; // @ai
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {lightHaptics} from '@/utils/haptics';
@@ -39,6 +40,7 @@ import {
   StackedVolumesIcon,
   PageQuillIcon,
   MirrorWavesIcon,
+  ChainLinksIcon, // @ai
   HighlightIcon,
   BreakdownIcon,
   CopyIcon,
@@ -106,6 +108,7 @@ import {HighlightContent} from './verse-actions/HighlightContent';
 import {NoteContent} from './verse-actions/NoteContent';
 import {ShareContent} from './verse-actions/ShareContent';
 import {RelatedVersesContent} from './verse-actions/RelatedVersesContent'; // @ai
+import {SharedPhrasesContent} from './verse-actions/SharedPhrasesContent'; // @ai
 import {TranslationContent} from './verse-actions/TranslationContent';
 import {TranslationsDialog} from './verse-actions/TranslationsDialog'; // @ai
 import {TafseerContent} from './verse-actions/TafseerContent';
@@ -144,6 +147,7 @@ type ActiveScreen =
   | 'note'
   | 'share'
   | 'related' // @ai
+  | 'phrases' // @ai
   | 'translation'
   | 'tafseer'
   | 'wbw'
@@ -158,6 +162,7 @@ const SCREEN_TITLE_KEYS = {
   note: 'verseActions.addNote',
   share: 'common:actions.share',
   related: 'verseActions.relatedVerses',
+  phrases: 'verseActions.sharedPhrases',
   translation: 'verseActions.translation',
   tafseer: 'verseActions.tafseer',
   wbw: 'verseActions.wordByWord',
@@ -273,6 +278,7 @@ const QF_SCREENS: Partial<
   wbw: 'wbw',
   words: 'word_study',
   related: 'related_verses',
+  phrases: 'shared_phrases',
   root: 'root_search',
 };
 
@@ -672,16 +678,22 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, []);
 
   // @ai-start
-  // Related verses are per Hafs verse: offered for a single verse that is
-  // exactly one whole Hafs verse (Hafs: the payload's verse) and has some in
-  // the installed copy. Word Study only has no verse, so nothing to look up.
+  // Related verses and shared phrases are per Hafs verse: offered for a
+  // single verse that is exactly one whole Hafs verse (Hafs: the payload's
+  // verse) and has some in the installed copy. Word Study only has no verse,
+  // so nothing to look up.
   const relatedKey = wordStudyOnly
     ? null
     : hafsLookupKey(selection, {surahNumber, ayahNumber});
   const hasRelatedVerses = useHasRelatedVerses(relatedKey);
+  const hasSharedPhrases = useHasSharedPhrases(relatedKey);
 
   const handleRelatedVerses = useCallback(() => {
     setActiveScreen('related');
+  }, [setActiveScreen]);
+
+  const handleSharedPhrases = useCallback(() => {
+    setActiveScreen('phrases');
   }, [setActiveScreen]);
   // @ai-end
 
@@ -994,7 +1006,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, [hideCurrentSheet]);
 
   // @ai-start
-  // A verse tapped in Related Verses opens in the mushaf.
+  // A verse tapped in Related Verses or Shared Phrases opens in the mushaf.
   const handleOpenVerseInReader = useCallback(
     async (targetVerseKey: string, page: number) => {
       // Close first and wait for it. Closing clears the mushaf selection
@@ -1037,6 +1049,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     activeScreen === 'translation' ||
     activeScreen === 'tafseer' ||
     activeScreen === 'related' || // @ai
+    activeScreen === 'phrases' || // @ai
     activeScreen === 'wbw' ||
     activeScreen === 'words' || // @ai
     activeScreen === 'root' || // @ai
@@ -1201,6 +1214,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                   )}
                   {activeScreen === 'related' && relatedKey && (
                     <RelatedVersesContent
+                      verseKey={relatedKey}
+                      rewayah={resolvedRewayah}
+                      onOpenVerse={handleOpenVerseInReader}
+                    />
+                  )}
+                  {activeScreen === 'phrases' && relatedKey && (
+                    <SharedPhrasesContent
                       verseKey={relatedKey}
                       rewayah={resolvedRewayah}
                       onOpenVerse={handleOpenVerseInReader}
@@ -1501,6 +1521,28 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     </Pressable>
                   </>
                 ) : null}
+                {/* @ai-start */}
+                {hasSharedPhrases && !isRange ? (
+                  <>
+                    <View style={styles.divider} />
+                    <Pressable
+                      accessibilityRole="button"
+                      style={({pressed}) => [
+                        styles.option,
+                        pressed && styles.optionPressed,
+                      ]}
+                      onPress={handleSharedPhrases}>
+                      <ChainLinksIcon
+                        size={moderateScale(18)}
+                        color={theme.colors.text}
+                      />
+                      <Text style={styles.optionText}>
+                        {t('verseActions.sharedPhrases')}
+                      </Text>
+                    </Pressable>
+                  </>
+                ) : null}
+                {/* @ai-end */}
               </View>
 
               {/* SHARE */}

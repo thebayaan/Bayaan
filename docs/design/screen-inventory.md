@@ -177,7 +177,7 @@ opened with `SheetManager.show('<id>')`.
 
 `verse-actions` opens sub-screens in place of its action list (translation,
 tafseer, word by word, Word Study, highlight, note, share, related
-verses, community reflections), each with a back row titled after it.
+verses, shared phrases, community reflections), each with a back row titled after it.
 **Word Study** (`verse-actions/WordStudyContent.tsx`, the `words` screen)
 replaced the I'rab screen and the word sheet (`word-detail`,
 `WordDetailSheet`). It steps through every word of the selected verses,

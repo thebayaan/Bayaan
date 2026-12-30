@@ -29,6 +29,9 @@ jest.mock('@/hooks/useResponsive', () => ({
 jest.mock('../verse-actions/RelatedVersesContent', () => ({
   RelatedVersesContent: () => null,
 }));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
+}));
 // The iPad translations picker is not under test. @ai
 jest.mock('../verse-actions/TranslationsDialog', () => ({
   TranslationsDialog: () => null,
@@ -94,6 +97,7 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
@@ -157,6 +161,9 @@ jest.mock('@/store/timestampStore', () => ({
 }));
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: () => true,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {

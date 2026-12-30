@@ -46,6 +46,9 @@ jest.mock('../verse-actions/ShareContent', () => ({ShareContent: () => null}));
 jest.mock('../verse-actions/RelatedVersesContent', () => ({
   RelatedVersesContent: () => null,
 }));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
+}));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: () => null,
 }));
@@ -92,6 +95,7 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
@@ -149,6 +153,9 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
 });
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: () => false,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 
 // The main player: its current track, and where Play from here seeks.

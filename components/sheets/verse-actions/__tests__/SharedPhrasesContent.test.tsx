@@ -1,0 +1,280 @@
+// @ai-generated
+/**
+ * The Shared Phrases screen of the verse actions sheet: the verse's phrases,
+ * the rarest first and open, each with the other verses that have it and its
+ * words tinted there. Placeholder texts, not Quran text.
+ */
+import React, {act} from 'react';
+import {ActivityIndicator, Text} from 'react-native';
+import TestRenderer from 'react-test-renderer';
+import type {SharedPhrases} from '@/services/content/mutashabihatInstaller';
+
+interface SkiaProps {
+  text?: string;
+  width: number;
+  highlightRanges?: {start: number; end: number}[];
+  highlightColor?: string;
+}
+let mockSkia: SkiaProps[] = [];
+jest.mock(
+  '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText',
+  () => ({
+    __esModule: true,
+    default: (props: SkiaProps) => {
+      mockSkia.push(props);
+      return null;
+    },
+  }),
+);
+jest.mock('@shopify/flash-list', () => {
+  const ReactActual = jest.requireActual('react');
+  return {
+    FlashList: (props: {
+      data: {key: string}[];
+      renderItem: (info: {item: unknown; index: number}) => unknown;
+      ListHeaderComponent?: React.ReactNode;
+    }) =>
+      ReactActual.createElement(
+        ReactActual.Fragment,
+        null,
+        props.ListHeaderComponent,
+        props.data.map((item, index) =>
+          ReactActual.createElement(
+            ReactActual.Fragment,
+            {key: item.key},
+            props.renderItem({item, index}),
+          ),
+        ),
+      ),
+  };
+});
+jest.mock('../sheetGestures');
+jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+jest.mock('@/hooks/useTheme', () => ({
+  useTheme: () => ({
+    theme: {
+      isDarkMode: false,
+      colors: {text: '#111111', textSecondary: '#666666'},
+    },
+  }),
+}));
+jest.mock('@/hooks/useMushafFontMgr', () => ({
+  useMushafFontMgr: () => ({fake: 'fontMgr'}),
+}));
+const mockContentTime = jest.fn();
+jest.mock('@/hooks/useQfContentTime', () => ({
+  useQfContentTime: (content: unknown) => mockContentTime(content),
+  useSheetFront: () => () => true,
+}));
+let mockShared: SharedPhrases | undefined;
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useSharedPhrases: () => mockShared,
+}));
+const mockRetry = jest.fn();
+let mockText: {status: string; retry: () => void};
+jest.mock('@/components/share/useRewayahVerseTexts', () => ({
+  useRewayahVerseTexts: () => mockText,
+}));
+let mockPage: number | null = 42;
+let mockWordsLoaded = true;
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
+  digitalKhattDataService: {
+    // Six words a verse: "2:3-1" to "2:3-6".
+    tryGetVerseWords: (key: string, rewayah: string) =>
+      mockWordsLoaded
+        ? [1, 2, 3, 4, 5, 6].map(word => ({
+            text: `${rewayah === 'hafs' ? '' : rewayah}${key}-${word}`,
+            wordPositionInVerse: word,
+          }))
+        : null,
+    getPageForVerse: () => mockPage,
+  },
+}));
+jest.mock('@/services/quran/quranText', () => ({
+  hafsText: (key: string) => `bundled-${key}`,
+}));
+
+import {SharedPhrasesContent} from '../SharedPhrasesContent';
+
+declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+const SHARED: SharedPhrases = {
+  phrases: [
+    {
+      key: 'p1',
+      ranges: [{from: 4, to: 6}],
+      verseCount: 2,
+      verses: [{verseKey: '8:3', ranges: [{from: 2, to: 4}]}],
+    },
+    {
+      key: 'p2',
+      ranges: [{from: 5, to: 6}],
+      verseCount: 3,
+      verses: [
+        {verseKey: '8:3', ranges: [{from: 3, to: 4}]},
+        {
+          verseKey: '22:35',
+          ranges: [
+            {from: 1, to: 2},
+            {from: 5, to: 6},
+          ],
+        },
+      ],
+    },
+  ],
+  sources: ['Quran Foundation'],
+};
+
+let renderer: TestRenderer.ReactTestRenderer;
+const onOpenVerse = jest.fn();
+
+function render(rewayah: 'hafs' | 'warsh' = 'hafs') {
+  act(() => {
+    renderer = TestRenderer.create(
+      <SharedPhrasesContent
+        verseKey="2:3"
+        rewayah={rewayah}
+        onOpenVerse={onOpenVerse}
+      />,
+    );
+  });
+  const list = renderer.root.findAll(
+    n => typeof n.type === 'string' && !!n.props.onLayout,
+  )[0];
+  if (list) {
+    act(() => {
+      list.props.onLayout({nativeEvent: {layout: {width: 300.4}}});
+    });
+  }
+}
+
+const all = (type: unknown) =>
+  renderer.root.findAll(node => (node.type as unknown) === type);
+
+const texts = () =>
+  all(Text).map(node => [node.props.children].flat().join(''));
+
+const pressable = (label: string) => {
+  const target = renderer.root
+    .findAll(
+      n =>
+        typeof n.props.onPress === 'function' &&
+        n.findAll(child => child.props.children === label).length > 0,
+    )
+    .pop();
+  if (!target) throw new Error(`nothing to press for ${label}`);
+  return target;
+};
+const press = (label: string) => act(() => pressable(label).props.onPress());
+
+/** The tinted parts of a drawn text. */
+const tinted = ({text = '', highlightRanges = []}: SkiaProps) =>
+  highlightRanges.map(({start, end}) => text.slice(start, end + 1));
+
+beforeEach(() => {
+  mockSkia = [];
+  mockShared = SHARED;
+  mockText = {status: 'ready', retry: mockRetry};
+  mockPage = 42;
+  mockWordsLoaded = true;
+  jest.clearAllMocks();
+});
+afterEach(() => act(() => renderer.unmount()));
+
+it('lists the phrases with the first one open, and credits the source', () => {
+  render();
+  expect(texts()).toEqual([
+    'Found in 2 verses',
+    '8:3 · Al-Anfal',
+    'Found in 3 verses',
+    'Source: Quran Foundation',
+  ]);
+  // The phrases as this verse writes them.
+  const drawn = mockSkia.map(props => props.text);
+  expect(drawn).toContain('2:3-4 2:3-5 2:3-6');
+  expect(drawn).toContain('2:3-5 2:3-6');
+  for (const {width} of mockSkia) expect(width).toBeLessThan(300);
+});
+
+it('opens a tapped phrase with its verses, and closes it', () => {
+  render();
+  expect(pressable('Found in 3 verses').props.accessibilityState).toEqual({
+    expanded: false,
+  });
+  mockSkia = [];
+  press('Found in 3 verses');
+  expect(texts()).toContain('22:35 · Al-Hajj');
+  const verse = mockSkia.find(props => props.text?.startsWith('22:35-1'));
+  expect(verse && tinted(verse)).toEqual([
+    '22:35-1 22:35-2',
+    '22:35-5 22:35-6',
+  ]);
+  expect(verse?.highlightColor).toBeTruthy();
+  press('Found in 3 verses');
+  expect(texts()).not.toContain('22:35 · Al-Hajj');
+  press('Found in 2 verses');
+  expect(texts()).not.toContain('8:3 · Al-Anfal');
+});
+
+it('tells a screen reader the words of a phrase, which are drawn', () => {
+  render();
+  expect(pressable('Found in 2 verses').props).toMatchObject({
+    accessibilityLabel: '2:3-4 2:3-5 2:3-6\nFound in 2 verses',
+    accessibilityState: {expanded: true},
+  });
+});
+
+it('opens a tapped verse', () => {
+  render();
+  press('8:3 · Al-Anfal');
+  expect(onOpenVerse).toHaveBeenCalledWith('8:3', 42);
+  mockPage = null;
+  onOpenVerse.mockClear();
+  press('8:3 · Al-Anfal');
+  expect(onOpenVerse).not.toHaveBeenCalled();
+});
+
+it('names Hafs references and draws the rewayah in another rewayah', () => {
+  render('warsh');
+  expect(texts()).toContain('Hafs 8:3 · Al-Anfal');
+  expect(mockSkia.every(props => props.text?.startsWith('warsh'))).toBe(true);
+});
+
+it('says so while the text loads, and offers a retry when it cannot', () => {
+  mockText = {status: 'loading', retry: mockRetry};
+  render('warsh');
+  expect(mockSkia).toHaveLength(0);
+  expect(texts()[0]).toContain('Warsh');
+  expect(texts()).toContain('Found in 2 verses');
+  act(() => renderer.unmount());
+  mockText = {status: 'unavailable', retry: mockRetry};
+  render('warsh');
+  press('Try again');
+  expect(mockRetry).toHaveBeenCalledTimes(1);
+});
+
+it('draws the bundled Hafs text without a tint when the words are missing', () => {
+  mockWordsLoaded = false;
+  render();
+  expect(mockSkia.map(props => props.text)).toContain('bundled-8:3');
+  for (const props of mockSkia) expect(props.highlightRanges).toBeUndefined();
+});
+
+it('counts reading time only while phrases are listed', () => {
+  render();
+  expect(mockContentTime).toHaveBeenLastCalledWith({
+    name: 'shared_phrases_reading_time',
+    props: {ayah_key: '2:3'},
+  });
+  act(() => renderer.unmount());
+  mockShared = undefined;
+  render();
+  expect(all(ActivityIndicator)).toHaveLength(1);
+  expect(mockContentTime).toHaveBeenLastCalledWith(null);
+  act(() => renderer.unmount());
+  mockShared = {phrases: [], sources: []};
+  render();
+  expect(texts()).toEqual(['No similar verses found for this ayah.']);
+  expect(mockContentTime).toHaveBeenLastCalledWith(null);
+});
