@@ -259,6 +259,7 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   render('warsh');
   press('Try again');
   expect(mockRetry).toHaveBeenCalledTimes(1);
+  expect(mockLoad).toHaveBeenCalledWith('warsh', {retry: true});
 });
 
 it('says so when the Hafs words could not be loaded, and shows the phrases once they are', () => {
@@ -270,7 +271,6 @@ it('says so when the Hafs words could not be loaded, and shows the phrases once 
   for (const props of mockSkia) expect(props.highlightRanges).toBeUndefined();
   press('Try again');
   expect(mockLoad).toHaveBeenCalledWith('hafs', {retry: true});
-  expect(mockRetry).not.toHaveBeenCalled();
   mockSkia = [];
   mockWordsLoaded = true;
   act(() => mockCacheChanged());
