@@ -1,0 +1,339 @@
+{
+  "envelope": 1,
+  "key": "qf:mutashabihat:1",
+  "version": 1,
+  "source": "qf",
+  "fetched_at": "2026-01-01T00:00:00.000Z",
+  "snapshot": {
+    "resource_group": "mutashabihat",
+    "resource_id": 1,
+    "resource_content_id": null,
+    "schema_version": 1,
+    "sync_sequence": 1,
+    "records": [
+      {
+        "record_type": "mutashabihat_group",
+        "id": 12,
+        "kind": "same_wording",
+        "level": 1,
+        "members": [
+          {
+            "verse_key": "2:3",
+            "phrase_ranges": [{"word_from": 5, "word_to": 8}]
+          },
+          {
+            "verse_key": "8:3",
+            "phrase_ranges": [{"word_from": 3, "word_to": 6}]
+          },
+          {
+            "verse_key": "22:35",
+            "phrase_ranges": [{"word_from": 12, "word_to": 15}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 13,
+        "kind": "same_wording",
+        "level": 2,
+        "members": [
+          {
+            "verse_key": "2:3",
+            "phrase_ranges": [{"word_from": 6, "word_to": 8}]
+          },
+          {
+            "verse_key": "8:3",
+            "phrase_ranges": [{"word_from": 4, "word_to": 6}]
+          },
+          {
+            "verse_key": "22:35",
+            "phrase_ranges": [{"word_from": 13, "word_to": 15}]
+          },
+          {
+            "verse_key": "28:54",
+            "phrase_ranges": [{"word_from": 10, "word_to": 12}]
+          },
+          {
+            "verse_key": "32:16",
+            "phrase_ranges": [{"word_from": 9, "word_to": 11}]
+          },
+          {
+            "verse_key": "42:38",
+            "phrase_ranges": [{"word_from": 9, "word_to": 11}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 412,
+        "kind": "same_wording",
+        "level": 2,
+        "members": [
+          {
+            "verse_key": "2:109",
+            "phrase_ranges": [{"word_from": 17, "word_to": 19}]
+          },
+          {
+            "verse_key": "4:115",
+            "phrase_ranges": [{"word_from": 5, "word_to": 7}]
+          },
+          {
+            "verse_key": "8:6",
+            "phrase_ranges": [{"word_from": 4, "word_to": 5}]
+          },
+          {
+            "verse_key": "9:113",
+            "phrase_ranges": [{"word_from": 14, "word_to": 16}]
+          },
+          {
+            "verse_key": "47:25",
+            "phrase_ranges": [{"word_from": 7, "word_to": 9}]
+          },
+          {
+            "verse_key": "47:32",
+            "phrase_ranges": [{"word_from": 11, "word_to": 13}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 555,
+        "kind": "same_wording",
+        "level": 1,
+        "members": [
+          {
+            "verse_key": "2:145",
+            "phrase_ranges": [{"word_from": 24, "word_to": 28}]
+          },
+          {
+            "verse_key": "3:61",
+            "phrase_ranges": [{"word_from": 5, "word_to": 9}]
+          },
+          {
+            "verse_key": "13:37",
+            "phrase_ranges": [{"word_from": 8, "word_to": 11}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 645,
+        "kind": "same_wording",
+        "level": 1,
+        "members": [
+          {
+            "verse_key": "2:173",
+            "phrase_ranges": [{"word_from": 19, "word_to": 21}]
+          },
+          {
+            "verse_key": "2:182",
+            "phrase_ranges": [{"word_from": 10, "word_to": 12}]
+          },
+          {
+            "verse_key": "2:203",
+            "phrase_ranges": [
+              {"word_from": 10, "word_to": 12},
+              {"word_from": 15, "word_to": 17}
+            ]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 674,
+        "kind": "same_wording",
+        "level": 1,
+        "members": [
+          {
+            "verse_key": "2:181",
+            "phrase_ranges": [{"word_from": 10, "word_to": 13}]
+          },
+          {
+            "verse_key": "2:227",
+            "phrase_ranges": [{"word_from": 4, "word_to": 7}]
+          },
+          {
+            "verse_key": "8:17",
+            "phrase_ranges": [{"word_from": 18, "word_to": 21}]
+          },
+          {
+            "verse_key": "49:1",
+            "phrase_ranges": [{"word_from": 12, "word_to": 15}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 1009,
+        "kind": "same_wording",
+        "level": 3,
+        "members": [
+          {
+            "verse_key": "2:281",
+            "phrase_ranges": [{"word_from": 9, "word_to": 10}]
+          },
+          {
+            "verse_key": "3:25",
+            "phrase_ranges": [{"word_from": 9, "word_to": 10}]
+          },
+          {
+            "verse_key": "3:30",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}]
+          },
+          {
+            "verse_key": "3:161",
+            "phrase_ranges": [{"word_from": 15, "word_to": 16}]
+          },
+          {
+            "verse_key": "3:185",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "6:164",
+            "phrase_ranges": [{"word_from": 12, "word_to": 13}]
+          },
+          {
+            "verse_key": "10:30",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}]
+          },
+          {
+            "verse_key": "13:33",
+            "phrase_ranges": [{"word_from": 5, "word_to": 6}]
+          },
+          {
+            "verse_key": "13:42",
+            "phrase_ranges": [{"word_from": 12, "word_to": 13}]
+          },
+          {
+            "verse_key": "14:51",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}]
+          },
+          {
+            "verse_key": "16:111",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}, {"word_from": 9, "word_to": 10}]
+          },
+          {
+            "verse_key": "20:15",
+            "phrase_ranges": [{"word_from": 7, "word_to": 8}]
+          },
+          {
+            "verse_key": "21:35",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "29:57",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "32:13",
+            "phrase_ranges": [{"word_from": 4, "word_to": 5}]
+          },
+          {
+            "verse_key": "39:70",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          },
+          {
+            "verse_key": "40:17",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}]
+          },
+          {
+            "verse_key": "45:22",
+            "phrase_ranges": [{"word_from": 7, "word_to": 8}]
+          },
+          {
+            "verse_key": "50:21",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          },
+          {
+            "verse_key": "74:38",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "86:4",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 1920,
+        "kind": "same_wording",
+        "level": 2,
+        "members": [
+          {
+            "verse_key": "2:3",
+            "phrase_ranges": [{"word_from": 4, "word_to": 5}]
+          },
+          {
+            "verse_key": "5:55",
+            "phrase_ranges": [{"word_from": 8, "word_to": 9}]
+          },
+          {
+            "verse_key": "8:3",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          },
+          {
+            "verse_key": "9:71",
+            "phrase_ranges": [{"word_from": 11, "word_to": 12}]
+          },
+          {
+            "verse_key": "27:3",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          },
+          {
+            "verse_key": "31:4",
+            "phrase_ranges": [{"word_from": 2, "word_to": 3}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 2883,
+        "kind": "same_wording",
+        "level": 1,
+        "members": [
+          {
+            "verse_key": "2:3",
+            "phrase_ranges": [{"word_from": 4, "word_to": 8}]
+          },
+          {
+            "verse_key": "8:3",
+            "phrase_ranges": [{"word_from": 2, "word_to": 6}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 5013,
+        "kind": "same_wording",
+        "level": 2,
+        "members": [
+          {
+            "verse_key": "27:59",
+            "phrase_ranges": [{"word_from": 4, "word_to": 5}]
+          },
+          {
+            "verse_key": "37:79",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "37:109",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "37:120",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "37:130",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          },
+          {
+            "verse_key": "37:181",
+            "phrase_ranges": [{"word_from": 1, "word_to": 2}]
+          }
+        ]
+      }
+    ]
+  }
+}

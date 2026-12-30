@@ -4,6 +4,7 @@ export type ContentKind =
   | 'hafs_text' // @ai
   | 'chapter_info'
   | 'related_verses' // @ai
+  | 'mutashabihat' // @ai
   | 'tafsir'
   | 'translation'
   | 'wbw_translation' // @ai
