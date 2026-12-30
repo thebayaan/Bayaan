@@ -26,8 +26,8 @@ jest.mock('../verse-actions/sheetGestures', () => {
 jest.mock('@/hooks/useResponsive', () => ({
   useResponsive: () => ({isTablet: false, isPhone: true}),
 }));
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: () => null,
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: () => null,
 }));
 // The iPad translations picker is not under test. @ai
 jest.mock('../verse-actions/TranslationsDialog', () => ({
@@ -44,7 +44,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: () => null,
 }));
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 jest.mock('../verse-actions/WordStudyContent', () => ({
   WordStudyContent: () => null,
@@ -96,8 +95,6 @@ jest.mock('@/components/Icons', () => {
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -158,11 +155,8 @@ jest.mock('@/services/player/store/playerStore', () => ({
 jest.mock('@/store/timestampStore', () => ({
   useTimestampStore: {getState: () => ({supportedRewayatIds: new Set()})},
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: jest.fn(async () => true),
-    hasSharedPhrases: jest.fn(async () => true),
-  },
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => true,
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
@@ -205,7 +199,7 @@ async function openSheet() {
   await act(async () => {
     renderer = TestRenderer.create(<VerseActionsSheet {...props} />);
   });
-  // The QUL availability lookups resolve on the next microtasks.
+  // Let the sheet's own lookups resolve.
   await act(async () => {
     await Promise.resolve();
   });

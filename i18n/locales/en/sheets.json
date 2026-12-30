@@ -20,11 +20,6 @@
   "mushafLayout": {
     "readingTheme": "Reading Theme"
   },
-  "themeContent": {
-    "empty": "No thematic data for this verse.",
-    "passage": "Passage",
-    "verses": "Verses"
-  },
   "note": {
     "title": "Note for {{ref}}",
     "editTitle": "Edit Note for {{ref}}",
@@ -205,12 +200,9 @@
     "highlight": "Highlight",
     "addNote": "Add Note",
     "relatedVerses": "Related Verses",
-    "similarVerses": "Similar Verses",
-    "sharedPhrases": "Shared Phrases",
     "translation": "Translation",
     "tafseer": "Tafseer",
     "contentSettings": "Translation and tafseer settings",
-    "theme": "Theme",
     "wordByWord": "Word by Word",
     "playSelection": "Play Selection",
     "playFromHere": "Play from Here",
@@ -314,18 +306,6 @@
     "more_other": "+{{count}} more",
     "empty": "No related verses found for this ayah.",
     "source": "Source: {{source}}"
-  },
-  "similar": {
-    "sharedPhrases": "SHARED PHRASES",
-    "sharedPhrasesTitle": "Shared Phrases",
-    "similarWording": "SIMILAR WORDING",
-    "similarWordingTitle": "Similar Wording",
-    "foundIn_one": "Found in {{count}} verse",
-    "foundIn_other": "Found in {{count}} verses",
-    "goToVerse": "Go to verse",
-    "more_one": "+{{count}} more",
-    "more_other": "+{{count}} more",
-    "empty": "No similar verses found for this ayah."
   },
   "tafseerContent": {
     "emptyTitle": "No Tafaseer Downloaded",

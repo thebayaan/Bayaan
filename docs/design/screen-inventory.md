@@ -176,7 +176,7 @@ opened with `SheetManager.show('<id>')`.
 | `adhkar-copy-options` | `AdhkarCopyOptionsSheet` | Dhikr reader | Reading |
 
 `verse-actions` opens sub-screens in place of its action list (translation,
-tafseer, theme, word by word, Word Study, highlight, note, share, similar
+tafseer, word by word, Word Study, highlight, note, share, related
 verses, community reflections), each with a back row titled after it.
 **Word Study** (`verse-actions/WordStudyContent.tsx`, the `words` screen)
 replaced the I'rab screen and the word sheet (`word-detail`,

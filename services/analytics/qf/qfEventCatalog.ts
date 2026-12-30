@@ -38,8 +38,7 @@ export const QF_EVENT_VERSIONS = {
   word_study_reading_time: 1,
   irab_books_reading_time: 1,
   root_search_reading_time: 1,
-  similar_verses_reading_time: 1,
-  themes_reading_time: 1,
+  related_verses_reading_time: 1, // @ai
   surah_info_reading_time: 1,
   recitation_practice_time: 1,
   adhkar_reading_time: 1,
@@ -279,13 +278,7 @@ export interface QfEventProps {
     read_more: boolean;
   };
   root_search_reading_time: QfVerseReadingProps & {root: string};
-  similar_verses_reading_time: QfVerseReadingProps & {
-    list: 'shared_phrases' | 'similar_wording';
-  };
-  themes_reading_time: QfVerseReadingProps & {
-    /** The theme's verses, e.g. `2:1-2:5`. */
-    passage: string;
-  };
+  related_verses_reading_time: QfVerseReadingProps; // @ai
   surah_info_reading_time: {
     duration_seconds: number;
     surah_number: number;
@@ -345,8 +338,7 @@ export interface QfEventProps {
       | 'reflections'
       | 'wbw'
       | 'word_study'
-      | 'similar_verses'
-      | 'themes'
+      | 'related_verses' // @ai
       | 'root_search';
   };
   tafsir_selected: {tafsir_resource_id: number};
