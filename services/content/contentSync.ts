@@ -22,6 +22,10 @@ import {
 } from './autoInstall';
 import {chapterLanguages} from './chapterLanguage';
 import {chapterInfoInstaller} from './chapterInfoInstaller';
+import {
+  RELATED_VERSES_KEY,
+  relatedVersesInstaller,
+} from './relatedVersesInstaller'; // @ai
 import {idFromKey, kindForKey} from './contentKeys';
 import {createContentApi, resolveContentApiBase} from './contentApi';
 import {
@@ -106,6 +110,7 @@ const WANTED: Partial<
   >
 > = {
   hafs_text: () => [require('./hafsText').HAFS_KEY],
+  related_verses: () => [RELATED_VERSES_KEY], // @ai
 };
 
 const INSTALLER_FACTORIES: Record<
@@ -114,6 +119,7 @@ const INSTALLER_FACTORIES: Record<
 > = {
   hafs_text: () => require('./hafsText').hafsInstaller, // @ai
   chapter_info: () => chapterInfoInstaller,
+  related_verses: () => relatedVersesInstaller, // @ai
   tafsir: () => createTafsirInstaller(),
   translation: host => createTranslationInstaller({host}),
   wbw_translation: host => createWbwInstaller({kind: 'wbw_translation', host}), // @ai

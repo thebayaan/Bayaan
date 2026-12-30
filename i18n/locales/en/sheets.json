@@ -204,6 +204,7 @@
   "verseActions": {
     "highlight": "Highlight",
     "addNote": "Add Note",
+    "relatedVerses": "Related Verses",
     "similarVerses": "Similar Verses",
     "sharedPhrases": "Shared Phrases",
     "translation": "Translation",
@@ -307,6 +308,12 @@
       "fireplace": "Fireplace",
       "wind": "Wind"
     }
+  },
+  "relatedVerses": {
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more",
+    "empty": "No related verses found for this ayah.",
+    "source": "Source: {{source}}"
   },
   "similar": {
     "sharedPhrases": "SHARED PHRASES",

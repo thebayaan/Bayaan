@@ -228,6 +228,7 @@
   "verseActions": {
     "highlight": "تظليل",
     "addNote": "إضافة ملاحظة",
+    "relatedVerses": "آيات ذات صلة",
     "similarVerses": "آيات متشابهة",
     "sharedPhrases": "عبارات مشتركة",
     "translation": "الترجمة",
@@ -343,6 +344,16 @@
       "fireplace": "موقد",
       "wind": "رياح"
     }
+  },
+  "relatedVerses": {
+    "more_zero": "+{{count}} أخرى",
+    "more_one": "+{{count}} أخرى",
+    "more_two": "+{{count}} أخرى",
+    "more_few": "+{{count}} أخرى",
+    "more_many": "+{{count}} أخرى",
+    "more_other": "+{{count}} أخرى",
+    "empty": "لم يُعثر على آيات ذات صلة بهذه الآية.",
+    "source": "المصدر: {{source}}"
   },
   "similar": {
     "sharedPhrases": "عبارات مشتركة",
