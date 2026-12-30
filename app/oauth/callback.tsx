@@ -32,29 +32,28 @@ function reportCallbackFailure(code: string, attempt: number): void {
 
 // @ai-start
 /**
- * A renewing sign-in came back as another Quran ID account (handled here
- * after the app was restarted, e.g. Android killed it during sign-in). That
- * session was revoked and never saved: the reader stays signed in as the
- * account they had, and is told why.
+ * A sign-in failed here, not started from a screen of this run: often a
+ * renewal the app was restarted during (Android can kill it while the browser
+ * is open). It took over the restore of the session the reader still has, so
+ * that session is put back; without one, the failure is reported.
+ *
+ * A renewal that came back as another Quran ID account was revoked and never
+ * saved: the reader is told why they stay signed in as the account they had.
  */
-function keepPreviousAccount(attempt: number): Promise<void> {
-  Alert.alert(
-    i18n.t('sheets:reflectionActions.accountMismatchTitle'),
-    i18n.t('sheets:reflectionActions.accountMismatchMessage'),
-  );
-  return bayaanAuthService.storedSession().then(
-    stored => {
-      const auth = useBayaanAuthStore.getState();
-      if (attempt !== auth.authAttempt) return;
-      if (stored) auth.setAuthenticated(stored.profile, attempt);
-      else if (auth.status !== 'authenticated') auth.setSignedOut(attempt);
-    },
-    () => {
-      const auth = useBayaanAuthStore.getState();
-      if (attempt === auth.authAttempt && auth.status !== 'authenticated')
-        auth.setSignedOut(attempt);
-    },
-  );
+async function keepStoredSession(code: string, attempt: number) {
+  const mismatch = code === 'account_mismatch';
+  if (mismatch) {
+    Alert.alert(
+      i18n.t('sheets:reflectionActions.accountMismatchTitle'),
+      i18n.t('sheets:reflectionActions.accountMismatchMessage'),
+    );
+  }
+  const stored = await bayaanAuthService.storedSession().catch(() => null);
+  const auth = useBayaanAuthStore.getState();
+  if (attempt !== auth.authAttempt) return;
+  if (stored) auth.setAuthenticated(stored.profile, attempt);
+  // Told already: signed out, with no error on top.
+  else reportCallbackFailure(mismatch ? 'access_denied' : code, attempt);
 }
 // @ai-end
 
@@ -121,21 +120,16 @@ export default function OAuthCallbackScreen() {
       .catch(error => {
         if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
         // @ai-start
+        const code =
+          error instanceof BayaanAuthError ? error.code : 'auth_failed';
         // The in-app sign-in that started a renewal tells the reader itself.
-        if (
-          !inApp &&
-          error instanceof BayaanAuthError &&
-          error.code === 'account_mismatch'
-        ) {
-          keepPreviousAccount(attempt).finally(finish);
+        if (!inApp) {
+          keepStoredSession(code, attempt).finally(finish);
           return;
         }
+        reportCallbackFailure(code, attempt);
+        finish();
         // @ai-end
-        reportCallbackFailure(
-          error instanceof BayaanAuthError ? error.code : 'auth_failed',
-          attempt,
-        );
-        finish(); // @ai
       });
   }, [currentUrl, router]);
 

@@ -408,9 +408,9 @@ export function createBayaanAuthService(
     },
 
     /**
-     * @ai: the stored session, without asking the backend: what a callback
-     * refused as another account (`account_mismatch`) leaves in place, so
-     * the reader stays signed in as before.
+     * @ai: the stored session, without asking the backend: what a sign-in
+     * that failed (cancelled, expired, another account, ...) leaves in place,
+     * so the reader stays signed in as before.
      */
     async storedSession(): Promise<BayaanOpaqueSession | null> {
       if (!enabled || logoutPromise) return null;

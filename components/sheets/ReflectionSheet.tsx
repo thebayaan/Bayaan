@@ -68,6 +68,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
           showsVerticalScrollIndicator={false}>
           {mode === 'report' ? (
             <ReflectionReportForm
+              key={reflection.id}
               postId={reflection.id}
               onDone={close}
               onDirtyChange={setDirty}
@@ -84,6 +85,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
               </View>
               <SheetBackContext.Provider value={back}>
                 <ReflectionComments
+                  key={reflection.id}
                   postId={reflection.id}
                   onDirtyChange={setDirty}
                 />

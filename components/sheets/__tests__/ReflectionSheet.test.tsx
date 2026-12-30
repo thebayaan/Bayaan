@@ -36,22 +36,26 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 let mockReportBack = false;
+/** Which mount of the view a test sees: a new post must get a new one. */
+let mockMounts = 0;
 jest.mock('@/components/reflections/ReflectionComments', () => {
   const {View: MockView} = jest.requireActual('react-native');
   const {useSheetBack} = jest.requireActual('@/components/sheets/sheetBack');
   return {
     ReflectionComments: (props: Record<string, unknown>) => {
       useSheetBack(() => mockReportBack);
-      return <MockView testID="comments" {...props} />;
+      const [mount] = jest.requireActual('react').useState(() => ++mockMounts);
+      return <MockView testID="comments" mount={mount} {...props} />;
     },
   };
 });
 jest.mock('@/components/reflections/ReflectionReportForm', () => {
   const {View: MockView} = jest.requireActual('react-native');
   return {
-    ReflectionReportForm: (props: Record<string, unknown>) => (
-      <MockView testID="report" {...props} />
-    ),
+    ReflectionReportForm: (props: Record<string, unknown>) => {
+      const [mount] = jest.requireActual('react').useState(() => ++mockMounts);
+      return <MockView testID="report" mount={mount} {...props} />;
+    },
   };
 });
 
@@ -67,17 +71,21 @@ const reflection = {
   author: {name: 'Author', handle: 'author', verified: false},
 };
 
+function sheetFor(post: typeof reflection, mode = 'comments') {
+  return (
+    <ReflectionSheet
+      {...({
+        sheetId: 'reflection',
+        payload: {reflection: post, mode},
+      } as unknown as SheetProps<'reflection'>)}
+    />
+  );
+}
+
 async function render() {
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    tree = TestRenderer.create(
-      <ReflectionSheet
-        {...({
-          sheetId: 'reflection',
-          payload: {reflection, mode: 'comments'},
-        } as unknown as SheetProps<'reflection'>)}
-      />,
-    );
+    tree = TestRenderer.create(sheetFor(reflection));
   });
   const sheet = tree.root.findByProps({testID: 'sheet'});
   const request = (type: number): boolean => sheet.props.onRequestClose(type);
@@ -117,6 +125,23 @@ describe('ReflectionSheet', () => {
     });
     expect(mockHideSheet).toHaveBeenCalledWith('reflection');
   });
+
+  it.each(['comments', 'report'])(
+    'starts the %s over for another post, not for the same one',
+    async mode => {
+      const {tree} = await render();
+      const show = async (post: typeof reflection) => {
+        await act(async () => tree.update(sheetFor(post, mode)));
+        return tree.root.findByProps({testID: mode}).props;
+      };
+      const first = await show(reflection);
+      const same = await show({...reflection, body: 'Edited'});
+      expect(same.mount).toBe(first.mount);
+      const other = await show({...reflection, id: 'post-2'});
+      expect(other.postId).toBe('post-2');
+      expect(other.mount).not.toBe(first.mount);
+    },
+  );
 
   it("lets a comment's report form take back first", async () => {
     const {request} = await render();

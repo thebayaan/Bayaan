@@ -50,6 +50,7 @@ const mockAlert = jest.spyOn(Alert, 'alert');
 beforeEach(() => {
   mockRestore.mockReset();
   mockStoredSession.mockReset();
+  mockStoredSession.mockResolvedValue(null);
   mockAlert.mockReset();
   mockAlert.mockImplementation(() => undefined);
   mockHandleCallbackUrl.mockReset();
@@ -215,6 +216,45 @@ describe('OAuth callback route', () => {
     });
     expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
   });
+
+  it.each([
+    'access_denied',
+    'expired_state',
+    'network_error',
+    'oauth_failed',
+    'handoff_invalid',
+  ])(
+    'puts the stored session back when a cold-start renewal ends in %s',
+    async code => {
+      mockUseLinkingURL.mockReturnValue(
+        'bayaan://oauth/callback?handoff=handoff&state=state-A',
+      );
+      const {BayaanAuthError} = jest.requireMock(
+        '@/services/auth/bayaanAuthService',
+      );
+      mockHandleCallbackUrl.mockRejectedValueOnce(
+        new BayaanAuthError(code, 'Sign-in failed'),
+      );
+      mockStoredSession.mockResolvedValueOnce({
+        token: 'reader-session',
+        expiresAt: Date.now() + 60_000,
+        profile: {accountId: 'account-A'},
+      });
+
+      await act(async () => {
+        renderer.create(<OAuthCallbackScreen />);
+        await Promise.resolve();
+      });
+
+      expect(useBayaanAuthStore.getState()).toMatchObject({
+        status: 'authenticated',
+        profile: {accountId: 'account-A'},
+        errorCode: null,
+      });
+      expect(mockAlert).not.toHaveBeenCalled();
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+    },
+  );
   // @ai-end
 
   it('returns a cancelled sign-in to Settings signed out, with no error', async () => {

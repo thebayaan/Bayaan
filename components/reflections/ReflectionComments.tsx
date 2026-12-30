@@ -170,6 +170,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     setDraft('');
     stopReporting();
   });
+  // The sign-in card replaces the report form, and its note with it.
+  const needsSignIn = state.kind === 'signIn';
+  useEffect(() => {
+    if (needsSignIn) stopReporting();
+  }, [needsSignIn, stopReporting]);
   // Back from a report form returns to the comments, asking first when it
   // would throw away the note.
   useSheetBack(() => {
@@ -199,6 +204,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   }, []);
 
   useEffect(() => {
+    setLoadingMore(false); // The cleanup below dropped its request.
     if (restoring) {
       setState({kind: 'loading'});
       return;
@@ -235,6 +241,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           setUnconfirmed(null);
           setUnknownForGood(false);
           setDraft('');
+          // A "Send again" still running no longer owns the box.
+          inFlight.current = null;
+          setSending(false);
         }
       },
       error => {
@@ -243,6 +252,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     );
     return () => {
       current = false;
+      // A page asked for before this reload is not the next one of the list
+      // it loads, and one that fails after the view closed tells nobody.
+      moreRequest.current = null;
     };
   }, [postId, signedIn, restoring, accountId, attempt, failure, writeKey]);
 
@@ -252,13 +264,12 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     if (state.kind !== 'ready' || loadingMore) return;
     const request = {};
     moreRequest.current = request;
-    const sameAccount = sameAccountSince();
     setLoadingMore(true);
     reflectionInteractions
       .listComments(postId, state.page + 1)
       .then(
         result => {
-          if (!sameAccount()) return;
+          if (moreRequest.current !== request) return;
           setState(previous =>
             previous.kind === 'ready'
               ? {
@@ -271,7 +282,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           );
         },
         error => {
-          if (!sameAccount()) return;
+          if (moreRequest.current !== request) return;
           showReflectActionFailure(
             error,
             t('reflectionActions.commentsLoadFailed'),
@@ -291,7 +302,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     body.length <= MAX_COMMENT_LENGTH &&
     !sending &&
     !restoring &&
-    !(locked && unknownForGood);
+    // A reload may be about to show that the text was posted.
+    !(locked && (unknownForGood || state.kind === 'loading'));
 
   const editAnyway = useCallback(() => {
     // The same text keeps its key: only an edited one is new. Once the
@@ -324,10 +336,14 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         writeKey.keyFor(body),
       );
       if (!sameAccount()) return;
-      writeKey.posted();
-      setUnconfirmed(null);
-      setUnknownForGood(false);
-      setDraft('');
+      // Not when a reload found it posted meanwhile: that cleared the box,
+      // and what is in it now is a new text.
+      if (inFlight.current === request) {
+        writeKey.posted();
+        setUnconfirmed(null);
+        setUnknownForGood(false);
+        setDraft('');
+      }
       if (!comment) {
         reload();
         return;
@@ -350,7 +366,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       // While loading, the page on its way adds it (postedHere).
     } catch (error) {
-      if (!sameAccount()) return;
+      // Dropped too when a reload found it posted meanwhile.
+      if (!sameAccount() || inFlight.current !== request) return;
       if (!writeMayHaveLanded(error)) {
         showReflectActionFailure(error, t('reflectionActions.commentFailed'));
         return;
