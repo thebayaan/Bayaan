@@ -343,7 +343,6 @@ function paint(
       shown: mushafVerseMapService.getShownVerseUnits(),
       segments: mushafVerseMapService,
       diffHighlights: new Map(),
-      themes: null,
       sources: {...NO_SOURCES, ...sources},
       bookmarkColor: COLORS.bookmark,
       highlightColors: {},

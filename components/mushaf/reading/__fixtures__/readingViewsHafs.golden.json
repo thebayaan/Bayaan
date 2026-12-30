@@ -315,68 +315,317 @@
   ]
  },
  "reading 371 idle": {
-  "count": 59,
-  "sha256": "dd1bbe454b7b2f76e0103f1c1620ce041e86ca60ce94a4bae27318638aa96bdf",
+  "count": 31,
+  "sha256": "2ef9a25073c5caf312c87c3ff19197946c0a27ea694e4c526bc25e315a608299",
   "head": [
    [
-    "getThemeForVerse",
-    "71:1"
+    "SurahDivider",
+    {
+     "width": 358,
+     "surahNumber": 71,
+     "textColor": "#666666",
+     "nameColor": "#111111"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:2"
+    "BasmalaHeader",
+    {
+     "visible": true,
+     "surahNumber": 71,
+     "width": 358,
+     "textColor": "#111111",
+     "showTajweed": false,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "arabicTextWeight": "normal",
+     "showAllahNameHighlight": false,
+     "allahNameHighlightColor": "#A86A00"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:3"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5420,
+      "surah_number": 71,
+      "ayah_number": 1,
+      "verse_key": "71:1",
+      "text": "إِنَّآ أَرۡسَلۡنَا نُوحًا إِلَىٰ قَوۡمِهِۦٓ أَنۡ أَنذِرۡ قَوۡمَكَ مِن قَبۡلِ أَن يَأۡتِيَهُمۡ عَذَابٌ أَلِيمٞ ١",
+      "translation": "Indeed, We sent Noah to his people ˹saying to him˺, “Warn your people before a painful punishment comes to them.”",
+      "transliteration": "Inn<u>a</u> arsaln<u>a</u> noo<u>h</u>an il<u>a</u> qawmihi an an<u>th</u>ir qawmaka min qabli an yatiyahum AAa<u>tha</u>bun aleem<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": false,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:4"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5421,
+      "surah_number": 71,
+      "ayah_number": 2,
+      "verse_key": "71:2",
+      "text": "قَالَ يَٰقَوۡمِ إِنِّي لَكُمۡ نَذِيرٞ مُّبِينٌ ٢",
+      "translation": "Noah proclaimed, “O my people! I am truly sent to you with a clear warning:",
+      "transliteration": "Q<u>a</u>la y<u>a</u> qawmi innee lakum na<u>th</u>eerun mubeen<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": false,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ]
   ]
  },
  "reading 371 playing": {
-  "count": 58,
-  "sha256": "1e0588e232326837ffaf18a8cc4ab1b36714b71b086c708feb4900c57390692c",
+  "count": 30,
+  "sha256": "2bc5975824045e7b83511f62f451167faafe3e09eaee18123a838a12c581355b",
   "head": [
    [
-    "getThemeForVerse",
-    "71:1"
+    "SurahDivider",
+    {
+     "width": 358,
+     "surahNumber": 71,
+     "textColor": "#666666",
+     "nameColor": "#111111"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:2"
+    "BasmalaHeader",
+    {
+     "visible": true,
+     "surahNumber": 71,
+     "width": 358,
+     "textColor": "#111111",
+     "showTajweed": false,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "arabicTextWeight": "normal",
+     "showAllahNameHighlight": false,
+     "allahNameHighlightColor": "#A86A00"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:3"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5420,
+      "surah_number": 71,
+      "ayah_number": 1,
+      "verse_key": "71:1",
+      "text": "إِنَّآ أَرۡسَلۡنَا نُوحًا إِلَىٰ قَوۡمِهِۦٓ أَنۡ أَنذِرۡ قَوۡمَكَ مِن قَبۡلِ أَن يَأۡتِيَهُمۡ عَذَابٌ أَلِيمٞ ١",
+      "translation": "Indeed, We sent Noah to his people ˹saying to him˺, “Warn your people before a painful punishment comes to them.”",
+      "transliteration": "Inn<u>a</u> arsaln<u>a</u> noo<u>h</u>an il<u>a</u> qawmihi an an<u>th</u>ir qawmaka min qabli an yatiyahum AAa<u>tha</u>bun aleem<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": false,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:4"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5421,
+      "surah_number": 71,
+      "ayah_number": 2,
+      "verse_key": "71:2",
+      "text": "قَالَ يَٰقَوۡمِ إِنِّي لَكُمۡ نَذِيرٞ مُّبِينٌ ٢",
+      "translation": "Noah proclaimed, “O my people! I am truly sent to you with a clear warning:",
+      "transliteration": "Q<u>a</u>la y<u>a</u> qawmi innee lakum na<u>th</u>eerun mubeen<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": true,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ]
   ]
  },
  "reading 371 paused": {
-  "count": 58,
-  "sha256": "317dd833a5620dceaeaa8408006151d37d623f41090c4d5f6dd861f140af91c5",
+  "count": 30,
+  "sha256": "80c23ba2ad21f4169ab2f4f47b1be612e5803632e6643be44e2abf5071d205c1",
   "head": [
    [
-    "getThemeForVerse",
-    "71:1"
+    "SurahDivider",
+    {
+     "width": 358,
+     "surahNumber": 71,
+     "textColor": "#666666",
+     "nameColor": "#111111"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:2"
+    "BasmalaHeader",
+    {
+     "visible": true,
+     "surahNumber": 71,
+     "width": 358,
+     "textColor": "#111111",
+     "showTajweed": false,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "arabicTextWeight": "normal",
+     "showAllahNameHighlight": false,
+     "allahNameHighlightColor": "#A86A00"
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:3"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5420,
+      "surah_number": 71,
+      "ayah_number": 1,
+      "verse_key": "71:1",
+      "text": "إِنَّآ أَرۡسَلۡنَا نُوحًا إِلَىٰ قَوۡمِهِۦٓ أَنۡ أَنذِرۡ قَوۡمَكَ مِن قَبۡلِ أَن يَأۡتِيَهُمۡ عَذَابٌ أَلِيمٞ ١",
+      "translation": "Indeed, We sent Noah to his people ˹saying to him˺, “Warn your people before a painful punishment comes to them.”",
+      "transliteration": "Inn<u>a</u> arsaln<u>a</u> noo<u>h</u>an il<u>a</u> qawmihi an an<u>th</u>ir qawmaka min qabli an yatiyahum AAa<u>tha</u>bun aleem<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": false,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ],
    [
-    "getThemeForVerse",
-    "71:4"
+    "VerseItem",
+    {
+     "verse": {
+      "id": 5421,
+      "surah_number": 71,
+      "ayah_number": 2,
+      "verse_key": "71:2",
+      "text": "قَالَ يَٰقَوۡمِ إِنِّي لَكُمۡ نَذِيرٞ مُّبِينٌ ٢",
+      "translation": "Noah proclaimed, “O my people! I am truly sent to you with a clear warning:",
+      "transliteration": "Q<u>a</u>la y<u>a</u> qawmi innee lakum na<u>th</u>eerun mubeen<b>un</b>"
+     },
+     "onVersePress": "[function]",
+     "textColor": "#111111",
+     "borderColor": "#cccccc",
+     "showTranslation": true,
+     "showTransliteration": true,
+     "showTajweed": false,
+     "arabicFontFamily": "Uthmani",
+     "transliterationFontSize": 18,
+     "translationFontSize": 18,
+     "arabicFontSize": 26,
+     "fontMgr": {
+      "fake": "fontMgr"
+     },
+     "dkFontFamily": "DigitalKhattV2",
+     "indexedTajweedData": null,
+     "isActive": false,
+     "source": "mushaf",
+     "translationName": "Translation",
+     "translationId": "clear-quran",
+     "showWBW": false,
+     "wbwShowTranslation": true,
+     "wbwShowTransliteration": false
+    }
    ]
   ]
  },

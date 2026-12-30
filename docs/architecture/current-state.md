@@ -82,7 +82,6 @@ These run simultaneously. A failure logs a warning but does not block startup:
 | 6        | `Uploads Service`   | Loads user-uploaded recitations, runs orphan cleanup            |
 | 7        | `Verse Annotations` | Opens verse annotations DB, warms bookmark cache                |
 | 9        | `Timestamps`        | Opens timestamp cache DB, loads follow-along registry           |
-| 10       | `Theme Data`        | Builds verse→theme lookup map for thematic highlighting         |
 | 10       | `Arabic Fonts`      | Loads Scheherazade, Uthmani, DigitalKhatt fonts via `expo-font` |
 | 10       | `Translation DB`    | Opens downloaded translations database                          |
 | 10       | `Tafseer DB`        | Opens downloaded tafaseer database, imports bundled Ibn Kathir  |

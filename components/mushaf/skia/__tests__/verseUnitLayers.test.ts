@@ -61,7 +61,6 @@ import {
   NO_PLAYBACK_BAND,
   playbackBandUnitKeys,
   unitKeyedVerseLayers,
-  unitThemeIndex,
   type LineHighlight,
   type PageVerseLayerSources,
   type PlaybackBand,
@@ -529,42 +528,22 @@ describe('unitKeyedVerseLayers', () => {
   });
 });
 
-describe('unitThemeIndex', () => {
-  it('a unit takes the theme of the Hafs verse it starts in', () => {
-    const themes: Record<string, number> = {'103:1': 4, '103:2': 5, '1:7': 2};
-    const of = (k: string) => themes[k];
-    expect(unitThemeIndex(warsh(), '103:1', of)).toBe(4);
-    expect(unitThemeIndex(warsh(), '1:7', of)).toBe(2);
-    expect(unitThemeIndex(HAFS_SHOWN_UNITS, '103:2', of)).toBe(5);
-    expect(unitThemeIndex(warsh(), '1:99', of)).toBeUndefined();
-    expect(unitThemeIndex(null, '1:7', of)).toBeUndefined();
-  });
-});
-
 // ── Painting a page, as the renderers compose it ──────────────────────────
 
 const COLORS = {
   bookmark: 'BOOKMARK',
   play: 'PLAY',
   select: 'SELECT',
-  theme: 'THEME',
   highlight: {yellow: 'Y', green: 'G'} as Record<string, string>,
 };
 
 /** SkiaPage's verse layers, composed exactly as SkiaPage composes them. */
-function paintUnits(
-  page: number,
-  src: Partial<PageVerseLayerSources>,
-  themeIndexOfHafs?: (hafsKey: string) => number | undefined,
-) {
+function paintUnits(page: number, src: Partial<PageVerseLayerSources>) {
   return computeUnitPageHighlightLayers({
     pageNumber: page,
     shown: mushafVerseMapService.getShownVerseUnits(),
     segments: mushafVerseMapService,
     diffHighlights: new Map(),
-    themes: themeIndexOfHafs
-      ? {color: COLORS.theme, themeIndexOfHafsVerse: themeIndexOfHafs}
-      : null,
     sources: sources(src),
     bookmarkColor: COLORS.bookmark,
     highlightColors: COLORS.highlight,
@@ -582,18 +561,11 @@ function paintHafsBefore(
     playbackVerseKeys: readonly string[];
     selectedVerseKeys: readonly string[] | null;
   },
-  themeIndexOfHafs?: (hafsKey: string) => number | undefined,
 ) {
   return baseComputePageHighlightLayers({
     getVerseSegments: vk => baseVerseSegmentsForPage(dk, page, vk),
     diffHighlights: new Map(),
-    themes: themeIndexOfHafs
-      ? {
-          verseKeys: baseOrderedVerseKeysForPage(dk, page),
-          color: COLORS.theme,
-          themeIndexOf: vk => themeIndexOfHafs(vk),
-        }
-      : null,
+    themes: null, // the base's thematic highlighting, switched off
     bookmarkedVerseKeys: input.bookmarkedVerseKeys,
     bookmarkColor: COLORS.bookmark,
     persistentHighlights: input.persistentHighlights,
@@ -702,8 +674,6 @@ describe('Warsh page 1: every overlay paints exactly its verse units', () => {
 describe('Hafs: the unit pipeline paints exactly what the Hafs pipeline painted', () => {
   it('every fixture page, every layer', () => {
     show('hafs');
-    const themeIndexOfHafs = (k: string) =>
-      Number(k.split(':')[1]) % 3 === 0 ? undefined : Number(k.split(':')[1]);
     let compared = 0;
     for (const page of fixturePages()) {
       const keys = baseOrderedVerseKeysForPage(dk, page);
@@ -718,23 +688,19 @@ describe('Hafs: the unit pipeline paints exactly what the Hafs pipeline painted'
           playbackVerseKeys: window.slice(0, (i % 3) + 1),
           selectedVerseKeys: i % 2 === 0 ? window : null,
         };
-        const before = paintHafsBefore(page, input, themeIndexOfHafs);
-        const after = paintUnits(
-          page,
-          {
-            bookmarkedVerseKeys: input.bookmarkedVerseKeys,
-            persistentHighlights: input.persistentHighlights,
-            playback: band({
-              mode: 'hafs',
-              hafsKeys: input.playbackVerseKeys,
-              entryKey: input.playbackVerseKeys[0],
-            }),
-            selection: input.selectedVerseKeys
-              ? {rewayah: 'hafs', verseKeys: input.selectedVerseKeys}
-              : null,
-          },
-          themeIndexOfHafs,
-        );
+        const before = paintHafsBefore(page, input);
+        const after = paintUnits(page, {
+          bookmarkedVerseKeys: input.bookmarkedVerseKeys,
+          persistentHighlights: input.persistentHighlights,
+          playback: band({
+            mode: 'hafs',
+            hafsKeys: input.playbackVerseKeys,
+            entryKey: input.playbackVerseKeys[0],
+          }),
+          selection: input.selectedVerseKeys
+            ? {rewayah: 'hafs', verseKeys: input.selectedVerseKeys}
+            : null,
+        });
         expect(after).toEqual(before);
         compared++;
       }

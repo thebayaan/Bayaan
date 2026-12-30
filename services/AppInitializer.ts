@@ -13,7 +13,6 @@ import {useTafseerStore} from '@/store/tafseerStore';
 import {startWbwEditionController} from '@/services/wbw/wbwEditionController'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
-import {themeDataService} from '@/services/mushaf/ThemeDataService';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {usePlaylistsStore} from '@/store/playlistsStore';
@@ -356,20 +355,6 @@ appInitializer.registerService({
       useTimestampStore.getState().loadFollowAlongRegistry();
     }
     // @ai-end
-  },
-});
-
-/**
- * Theme Data (Priority 10)
- * Pre-builds verse→theme lookup map for thematic highlighting.
- * Non-critical - lazy init on first access if this fails.
- */
-appInitializer.registerService({
-  name: 'Theme Data',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    themeDataService.init();
   },
 });
 

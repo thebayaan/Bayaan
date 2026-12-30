@@ -231,6 +231,10 @@ Do these in the same change as the feature.
    (`services/settings/qfSettingsNewFields.ts`); older baselines and account
    snapshots lack it. Switching accounts restores it to that default, so only
    the account that made a choice before its first sync keeps it.
+   To **retire** a field, take it out of `qfSettingsSnapshot.ts` and the store
+   and leave it in the BFF allowlist: other versions still send it, and the
+   account's value stays in the document (`isRetiredField`), as for
+   `showThemes`.
 6. **Merge, sign-out and accounts.** Decide how two devices' edits merge (per
    field, per item, union) and write it here. Remove synced copies on explicit
    sign-out and keep unsynced ones. Make sure another account's data on the

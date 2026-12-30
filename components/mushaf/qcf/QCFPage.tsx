@@ -88,7 +88,6 @@ import {
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {rewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService';
-import {themeDataService} from '@/services/mushaf/ThemeDataService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {useTheme} from '@/hooks/useTheme';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -222,7 +221,6 @@ const QCFPage: React.FC<QCFPageProps> = ({
   const fontMgr = useMushafFontMgr();
 
   const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-  const showThemes = useMushafSettingsStore(s => s.showThemes);
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
   const showAllahNameHighlight = useMushafSettingsStore(
     s => s.showAllahNameHighlight,
@@ -467,13 +465,6 @@ const QCFPage: React.FC<QCFPageProps> = ({
         segments: mushafVerseMapService,
         // Mushaf 1440 draws Hafs: there are no differences to paint.
         diffHighlights: computePageDiffBackgrounds(pageNumber, false),
-        themes: showThemes
-          ? {
-              color: Color(textColor).alpha(0.12).toString(),
-              themeIndexOfHafsVerse: hafsKey =>
-                themeDataService.getThemeForVerse(hafsKey)?.themeIndex,
-            }
-          : null,
         playbackBasmalaLines: basmalaPlaybackLines(
           dkLines,
           basmalaSurah,
@@ -503,8 +494,6 @@ const QCFPage: React.FC<QCFPageProps> = ({
     [
       pageNumber,
       dkLines,
-      showThemes,
-      textColor,
       basmalaSurah,
       bookmarkedVerseKeys,
       persistentHighlights,

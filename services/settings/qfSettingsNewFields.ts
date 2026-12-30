@@ -57,6 +57,16 @@ export function isUntouchedNewField(
 }
 
 /**
+ * A whole field the baseline has and this version doesn't capture: one an
+ * earlier version synced and this one retired (showThemes, the thematic
+ * highlighting switch). It is not a change. The account's value stays in the
+ * document for the devices that still use it.
+ */
+export function isRetiredField(change: SettingsChange): boolean {
+  return change.remove === true && change.path.length === 1;
+}
+
+/**
  * A baseline after a pull or upload, leaving out a newly synced field the
  * document lacks while the device holds a non-default value, so that value
  * is still a change and uploads.

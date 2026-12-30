@@ -30,7 +30,6 @@ import {
   buildUnitListModel,
   pageRowKeys,
   readingPageUnitItems,
-  themeHafsKeyOfRow,
   unitRowByKey,
   unitRowsOfSurah,
   type PageLinesSource,
@@ -238,14 +237,6 @@ describe('rows and their Hafs-aligned content', () => {
         enhancedVersesBySurah[Number(key)] = saved[Number(key)];
       }
     }
-  });
-
-  it('a row takes the theme of the Hafs verse its first word is in', () => {
-    const u = units('warsh');
-    expect(themeHafsKeyOfRow(unitRowByKey(u, '1:6')!)).toBe('1:7');
-    expect(themeHafsKeyOfRow(unitRowByKey(u, '1:7')!)).toBe('1:7');
-    expect(themeHafsKeyOfRow(unitRowByKey(u, '103:1')!)).toBe('103:1');
-    expect(themeHafsKeyOfRow(unitRowByKey(u, BASMALA)!)).toBe('1:1');
   });
 
   it('unknown row keys find nothing', () => {

@@ -120,6 +120,19 @@ describe('QF settings snapshot mapping', () => {
     ).toBe(false);
   });
 
+  // @ai-start
+  test('ignores a thematic highlighting value saved by an older version', async () => {
+    const mushaf = {showThemes: true, showWBW: true};
+    expect(sanitizeRemoteDocument('mushaf', mushaf)).toEqual({showWBW: true});
+
+    const applied = await applySettingsDocuments({mushaf});
+    expect(useMushafSettingsStore.getState()).not.toHaveProperty('showThemes');
+    expect(useMushafSettingsStore.getState().showWBW).toBe(true);
+    expect(applied.mushaf).not.toHaveProperty('showThemes');
+    useMushafSettingsStore.setState({showWBW: false});
+  });
+  // @ai-end
+
   test('syncs the Community reflections toggle', async () => {
     useMushafSettingsStore.setState({showCommunityReflections: true});
     expect(captureSettingsDocuments().mushaf.showCommunityReflections).toBe(

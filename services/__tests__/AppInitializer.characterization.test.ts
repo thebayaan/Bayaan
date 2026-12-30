@@ -93,9 +93,6 @@ jest.mock('@/components/mushaf/BookmarkChips', () => ({
 jest.mock('@/services/timestamps/TimestampService', () => ({
   timestampService: {initialize: mockStep('timestamps.initialize')},
 }));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {init: mockSyncStep('themeData.init')},
-}));
 jest.mock('@/store/timestampStore', () => ({
   useTimestampStore: mockStore({
     loadFollowAlongRegistry: mockSyncStep(
@@ -185,7 +182,6 @@ const REGISTRATIONS = [
   // Added by QF user sync (#320): opens the sync tables after annotations.
   {name: 'QF Sync Storage', priority: 8, critical: false},
   {name: 'Timestamps', priority: 9, critical: false},
-  {name: 'Theme Data', priority: 10, critical: false},
   {name: 'Arabic Fonts', priority: 10, critical: false},
   {name: 'Translation DB', priority: 10, critical: false},
   {name: 'Tafseer DB', priority: 10, critical: false},
@@ -201,7 +197,6 @@ const NON_CRITICAL_FIRST_STEPS = [
   'uploads.initialize',
   'annotations.initialize',
   'timestamps.initialize',
-  'themeData.init',
   'fonts.loadAsync',
   'translationDb.initialize',
   'tafseerDb.initialize',
