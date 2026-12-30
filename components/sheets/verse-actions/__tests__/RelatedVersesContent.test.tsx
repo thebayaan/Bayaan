@@ -74,11 +74,17 @@ jest.mock('@/components/share/useRewayahVerseTexts', () => ({
   useRewayahVerseTexts: () => mockText,
 }));
 let mockPage: number | null = 42;
+let mockWordsLoaded = true;
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     getVerseText: (key: string, rewayah: string) => `${rewayah}-${key}`,
     getPageForVerse: () => mockPage,
+    isRewayahReady: () => mockWordsLoaded,
   },
+}));
+
+jest.mock('@/services/quran/quranText', () => ({
+  hafsText: (key: string) => `bundled-${key}`,
 }));
 
 import {RelatedVersesContent} from '../RelatedVersesContent';
@@ -165,6 +171,7 @@ beforeEach(() => {
   mockRelated = RELATED;
   mockText = {status: 'ready', retry: mockRetry};
   mockPage = 42;
+  mockWordsLoaded = true;
   jest.clearAllMocks();
 });
 afterEach(() => act(() => renderer.unmount()));
@@ -230,6 +237,12 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   render('warsh');
   press('Try again');
   expect(mockRetry).toHaveBeenCalledTimes(1);
+});
+
+it('draws the bundled Hafs text when the Hafs words could not be loaded', () => {
+  mockWordsLoaded = false;
+  render();
+  expect(mockSkia.map(props => props.text)).toContain('bundled-3:2');
 });
 
 it('counts reading time only while verses are listed', () => {

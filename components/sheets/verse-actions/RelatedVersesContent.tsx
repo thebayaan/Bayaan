@@ -11,7 +11,10 @@ import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import SkiaVerseText from '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText';
-import {joinVerseTexts} from '@/components/share/rewayahVerseText';
+import {
+  getHafsVerseText,
+  readLoadedVerseTexts,
+} from '@/components/share/rewayahVerseText';
 import {useRewayahVerseTexts} from '@/components/share/useRewayahVerseTexts';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
 import {SURAHS} from '@/data/surahData';
@@ -89,13 +92,14 @@ const RelatedVerseCard = React.memo(function RelatedVerseCard({
   const last = Math.min(to, from + PREVIEW_VERSES - 1);
   const preview = useMemo(() => {
     if (!textReady) return '';
-    const texts: string[] = [];
-    for (let ayah = from; ayah <= last; ayah++) {
-      texts.push(
-        digitalKhattDataService.getVerseText(`${surah}:${ayah}`, rewayah),
-      );
-    }
-    return joinVerseTexts(texts);
+    const keys: string[] = [];
+    for (let ayah = from; ayah <= last; ayah++) keys.push(`${surah}:${ayah}`);
+    // Ready without the rewayah's words only for Hafs, whose words could not
+    // be loaded: its bundled text then serves.
+    const texts =
+      readLoadedVerseTexts(keys, rewayah) ??
+      (rewayah === 'hafs' ? keys.map(getHafsVerseText) : []);
+    return texts.filter(Boolean).join(' ');
   }, [textReady, surah, from, last, rewayah]);
 
   return (
