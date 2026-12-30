@@ -263,6 +263,28 @@ describe('reflectionLikes', () => {
     expect(backend.getLiked).toHaveBeenCalledTimes(1);
   });
 
+  it('drops the passive lookups still queued when the session lacks the scopes', async () => {
+    const backend = api({a: true});
+    backend.getLiked.mockRejectedValueOnce(
+      new ReflectActionError('scope_required', 403),
+    );
+    const likes = createReflectionLikes(backend, {batchWindowMs: 10});
+    likes.request('a');
+    likes.request('b');
+    // A tap on another post is refused while those two wait.
+    await expect(likes.ensure('c')).rejects.toMatchObject({
+      code: 'scope_required',
+    });
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(backend.getLiked.mock.calls).toEqual([[['c']]]);
+    // A new session asks for them again.
+    useReflectionLikesStore.getState().reset();
+    likes.request('a');
+    await new Promise(resolve => setTimeout(resolve, 30));
+    expect(backend.getLiked.mock.calls.slice(1)).toEqual([[['a']]]);
+    expect(entry('a')?.liked).toBe(true);
+  });
+
   it('asks again for a tap that joined a passive lookup that failed', async () => {
     const backend = api({a: true});
     backend.getLiked.mockRejectedValueOnce(

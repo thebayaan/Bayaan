@@ -90,6 +90,10 @@ import {
   qfReflectCreated,
   qfReflectUpdated,
 } from '@/services/analytics/qf/qfReflectEvents';
+import {
+  SheetBackContext,
+  useSheetBackStack,
+} from '@/components/sheets/sheetBack';
 import {ReflectionComments} from '../ReflectionComments';
 import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
 import {ReflectionReportForm, reportIsComplete} from '../ReflectionReportForm';
@@ -399,6 +403,112 @@ describe('ReflectionComments', () => {
     expect(textInput(tree).props.value).toBe('');
     expect(textInput(tree).props.editable).toBe(true);
   });
+
+  // @ai-start
+  describe('when a reload and another request overlap', () => {
+    const listed = (...comments: unknown[]) => ({
+      comments,
+      page: 1,
+      pages: 2,
+      total: comments.length,
+    });
+    const posted = {...comment('9', 'me', true), body: 'Salam'};
+
+    /** A send timed out: the text is locked, two pages of comments. */
+    async function lockedText() {
+      mockInteractions.addComment
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('timeout'));
+      const tree = await commentsReady(2);
+      await act(async () => {
+        await pressText(tree, 'Send');
+      });
+      return tree;
+    }
+
+    it('does not send again while the comments reload', async () => {
+      const tree = await lockedText();
+      const reloaded = deferred<unknown>();
+      mockInteractions.listComments.mockImplementationOnce(
+        () => reloaded.promise,
+      );
+      await act(async () => {
+        pressText(tree, 'Reload comments');
+      });
+      await act(async () => {
+        pressText(tree, 'Send again');
+      });
+      expect(mockInteractions.addComment).toHaveBeenCalledTimes(1);
+      // Not listed: it can be sent again.
+      await act(async () => reloaded.resolve(listed(comment('1', 'friend'))));
+      mockInteractions.addComment.mockResolvedValueOnce(posted);
+      await act(async () => {
+        await pressText(tree, 'Send again');
+      });
+      expect(mockInteractions.addComment).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['fails', 'succeeds'])(
+      'leaves the box alone when a send %s after a reload found the comment',
+      async result => {
+        const tree = await lockedText();
+        const again = deferred<unknown>();
+        mockInteractions.addComment.mockImplementationOnce(() => again.promise);
+        await act(async () => {
+          pressText(tree, 'Send again');
+        });
+        // The session is renewed meanwhile, which loads the comments anew.
+        mockInteractions.listComments.mockResolvedValue(listed(posted));
+        await act(async () => setStatus('signed_out'));
+        await act(async () => signIn('account-1'));
+        expect(textInput(tree).props.value).toBe('');
+        await act(async () => {
+          textInput(tree).props.onChangeText('Another');
+        });
+        jest.mocked(showToast).mockClear();
+        await act(async () => {
+          if (result === 'fails') {
+            again.reject(new ReflectActionError('timeout'));
+          } else again.resolve(posted);
+        });
+        expect(textInput(tree).props.value).toBe('Another');
+        expect(textInput(tree).props.editable).toBe(true);
+        expect(showToast).not.toHaveBeenCalled();
+        expect(texts(tree).filter(text => text === 'Salam')).toHaveLength(1);
+      },
+    );
+
+    it('merges no older page into the comments a reload lists', async () => {
+      const tree = await lockedText();
+      const more = deferred<unknown>();
+      mockInteractions.listComments.mockImplementationOnce(() => more.promise);
+      await act(async () => {
+        pressText(tree, 'Show more comments');
+      });
+      await act(async () => {
+        pressText(tree, 'Reload comments');
+      });
+      await act(async () =>
+        more.resolve({...listed(comment('5', 'stale')), page: 2}),
+      );
+      expect(texts(tree)).toContain('Comment by friend');
+      expect(texts(tree)).not.toContain('Comment by stale');
+      expect(texts(tree)).toContain('Show more comments');
+    });
+
+    it('says nothing when a page fails after the view closed', async () => {
+      const tree = await commentsReady(2);
+      const more = deferred<unknown>();
+      mockInteractions.listComments.mockImplementationOnce(() => more.promise);
+      await act(async () => {
+        pressText(tree, 'Show more comments');
+      });
+      act(() => tree.unmount());
+      await act(async () => more.reject(new ReflectActionError('timeout')));
+      expect(showReflectActionFailure).not.toHaveBeenCalled();
+    });
+  });
+  // @ai-end
 
   it('keeps the text editable after a refusal', async () => {
     mockInteractions.addComment.mockRejectedValueOnce(
@@ -1110,6 +1220,57 @@ describe('ReflectionComments', () => {
     expect(texts(tree)).toContain('Comment by friend');
     alert.mockRestore();
   });
+
+  // @ai-start
+  it('drops a report being written when the reader signs out', async () => {
+    let back!: ReturnType<typeof useSheetBackStack>;
+    const Sheet = ({children}: {children: React.ReactNode}) => {
+      back = useSheetBackStack();
+      return (
+        <SheetBackContext.Provider value={back}>
+          {children}
+        </SheetBackContext.Provider>
+      );
+    };
+    const onDirtyChange = jest.fn();
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    mockInteractions.listComments.mockResolvedValue({
+      comments: [comment('1', 'friend')],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    const tree = await render(
+      <Sheet>
+        <ReflectionComments postId="10023" onDirtyChange={onDirtyChange} />
+      </Sheet>,
+    );
+    const menu = tree.root.find(
+      node =>
+        node.props.accessibilityLabel === 'Comment actions' &&
+        typeof node.props.onPress === 'function',
+    );
+    act(() => menu.props.onPress());
+    await act(async () => alert.mock.calls[0]?.[2]?.[0]?.onPress?.());
+    await act(async () => {
+      textInput(tree).props.onChangeText('A note about it');
+    });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    alert.mockClear();
+    await act(async () => setStatus('signed_out'));
+    // The sign-in card is all there is: back closes the sheet, unasked.
+    expect(tree.root.findByProps({testID: 'sign-in-signed_out'})).toBeTruthy();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(back.handle()).toBe(false);
+    expect(alert).not.toHaveBeenCalled();
+    await act(async () => signIn('account-1'));
+    expect(texts(tree)).toContain('Comment by friend');
+    expect(texts(tree)).not.toContain('Report this comment');
+    alert.mockRestore();
+  });
+  // @ai-end
 });
 
 describe("editing one's own comment", () => {
@@ -1185,6 +1346,15 @@ describe("editing one's own comment", () => {
     await act(async () => signIn('account-2'));
     await act(async () => editButtons(tree)[0].props.onPress());
     expect(textInput(tree).props.value).toBe('Comment by me');
+  });
+
+  it('closes an edit without changes when the reader signs out', async () => {
+    listed(plain);
+    const tree = await openEdit();
+    await act(async () => setStatus('signed_out'));
+    await act(async () => signIn('account-1'));
+    expect(editButtons(tree)).toHaveLength(1);
+    expect(texts(tree)).toContain('Comment by me');
   });
 
   it('starts from the comment as it is, saves the new text and shows it in place', async () => {

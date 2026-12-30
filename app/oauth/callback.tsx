@@ -10,6 +10,7 @@ import {
 import {inAppSignInPending} from '@/services/auth/authReturnTarget'; // @ai
 import i18n from '@/i18n'; // @ai
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {showToast} from '@/utils/toastUtils'; // @ai
 
 const CALLBACK_URL_WAIT_MS = 2_000;
 
@@ -32,29 +33,24 @@ function reportCallbackFailure(code: string, attempt: number): void {
 
 // @ai-start
 /**
- * A renewing sign-in came back as another Quran ID account (handled here
- * after the app was restarted, e.g. Android killed it during sign-in). That
- * session was revoked and never saved: the reader stays signed in as the
- * account they had, and is told why.
+ * A sign-in that took over the reader's session, or its restore at startup,
+ * failed: often a renewal the app was restarted during (Android can kill it
+ * while the browser is open). The session they still have is put back, and
+ * they are told unless they cancelled; without one, the failure is reported.
  */
-function keepPreviousAccount(attempt: number): Promise<void> {
-  Alert.alert(
-    i18n.t('sheets:reflectionActions.accountMismatchTitle'),
-    i18n.t('sheets:reflectionActions.accountMismatchMessage'),
-  );
-  return bayaanAuthService.storedSession().then(
-    stored => {
-      const auth = useBayaanAuthStore.getState();
-      if (attempt !== auth.authAttempt) return;
-      if (stored) auth.setAuthenticated(stored.profile, attempt);
-      else if (auth.status !== 'authenticated') auth.setSignedOut(attempt);
-    },
-    () => {
-      const auth = useBayaanAuthStore.getState();
-      if (attempt === auth.authAttempt && auth.status !== 'authenticated')
-        auth.setSignedOut(attempt);
-    },
-  );
+async function putSessionBack(code: string, attempt: number) {
+  const stored = await bayaanAuthService.storedSession().catch(() => null);
+  const auth = useBayaanAuthStore.getState();
+  if (attempt !== auth.authAttempt) return;
+  if (!stored) {
+    reportCallbackFailure(code, attempt);
+    return;
+  }
+  // Restored, not signed in: `signing_in` to `authenticated` is counted as a
+  // sign-in (qfAnalytics).
+  auth.setAuthenticated(stored.profile, auth.setInitializing());
+  if (code !== 'access_denied' && code !== 'superseded')
+    showToast(i18n.t('settings:qfAccount.signInFailed'), undefined, 'error');
 }
 // @ai-end
 
@@ -70,10 +66,12 @@ export default function OAuthCallbackScreen() {
     }
 
     const auth = useBayaanAuthStore.getState();
-    let attempt =
-      currentUrl && auth.status === 'initializing'
-        ? auth.setSigningIn() // Cold-start callback supersedes startup restore.
-        : auth.authAttempt;
+    // @ai: whether this callback superseded a session or its restore. Never
+    // after a sign-out: what is still stored then is not to be signed in.
+    let tookOver = Boolean(currentUrl) && auth.status === 'initializing';
+    let attempt = tookOver
+      ? auth.setSigningIn() // Cold-start callback supersedes startup restore.
+      : auth.authAttempt;
 
     if (!currentUrl) {
       const timeout = setTimeout(() => {
@@ -107,6 +105,7 @@ export default function OAuthCallbackScreen() {
           attempt === current.authAttempt &&
           current.status !== 'signing_in'
         ) {
+          tookOver = current.status === 'authenticated'; // @ai
           // Only a verified pending state may supersede optimistic restore.
           attempt = current.setSigningIn();
         }
@@ -121,21 +120,25 @@ export default function OAuthCallbackScreen() {
       .catch(error => {
         if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
         // @ai-start
+        let code =
+          error instanceof BayaanAuthError ? error.code : 'auth_failed';
         // The in-app sign-in that started a renewal tells the reader itself.
-        if (
-          !inApp &&
-          error instanceof BayaanAuthError &&
-          error.code === 'account_mismatch'
-        ) {
-          keepPreviousAccount(attempt).finally(finish);
+        if (!inApp && code === 'account_mismatch') {
+          // That session was revoked and never saved. Told here, it needs no
+          // error on top.
+          Alert.alert(
+            i18n.t('sheets:reflectionActions.accountMismatchTitle'),
+            i18n.t('sheets:reflectionActions.accountMismatchMessage'),
+          );
+          code = 'access_denied';
+        }
+        if (tookOver) {
+          putSessionBack(code, attempt).finally(finish);
           return;
         }
+        reportCallbackFailure(code, attempt);
+        finish();
         // @ai-end
-        reportCallbackFailure(
-          error instanceof BayaanAuthError ? error.code : 'auth_failed',
-          attempt,
-        );
-        finish(); // @ai
       });
   }, [currentUrl, router]);
 

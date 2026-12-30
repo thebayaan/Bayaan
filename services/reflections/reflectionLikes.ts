@@ -214,6 +214,14 @@ export function createReflectionLikes(
     }
   }
 
+  /** Drops the queued passive lookups: they would only be refused too. */
+  function dropPassive() {
+    // No tap waits for them: a tap moves its post to the active ones.
+    for (const id of passiveIds) waiting.delete(id);
+    passiveIds = [];
+    wanted.clear();
+  }
+
   function pause() {
     pausedUntil = now() + RATE_WINDOW_MS;
   }
@@ -275,7 +283,10 @@ export function createReflectionLikes(
       error => {
         if (store.getState().generation !== generation) return;
         if (error instanceof ReflectActionError) {
-          if (error.needsSignIn) store.setState({passiveStopped: true});
+          if (error.needsSignIn) {
+            store.setState({passiveStopped: true});
+            dropPassive();
+          }
           if (error.code === 'rate_limited') pause();
         }
         for (const id of batch) {

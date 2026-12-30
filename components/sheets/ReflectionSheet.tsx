@@ -69,6 +69,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
           showsVerticalScrollIndicator={false}>
           {payload.mode === 'edit' ? (
             <WriteReflectionForm
+              key={payload.reflection.id}
               editing={payload.reflection}
               surface="reflections_mine"
               onSaved={payload.onSaved}
@@ -77,6 +78,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
             />
           ) : payload.mode === 'report' ? (
             <ReflectionReportForm
+              key={payload.reflection.id}
               postId={payload.reflection.id}
               onDone={close}
               onDirtyChange={setDirty}
@@ -93,6 +95,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
               </View>
               <SheetBackContext.Provider value={back}>
                 <ReflectionComments
+                  key={payload.reflection.id}
                   postId={payload.reflection.id}
                   onDirtyChange={setDirty}
                 />
