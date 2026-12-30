@@ -84,7 +84,6 @@ These run simultaneously. A failure logs a warning but does not block startup:
 | 9        | `Timestamps`        | Opens timestamp cache DB, loads follow-along registry           |
 | 10       | `Theme Data`        | Builds verse→theme lookup map for thematic highlighting         |
 | 10       | `Arabic Fonts`      | Loads Scheherazade, Uthmani, DigitalKhatt fonts via `expo-font` |
-| 10       | `QUL Data`          | Opens ayah-themes, similar-ayah, mutashabihat databases         |
 | 10       | `Translation DB`    | Opens downloaded translations database                          |
 | 10       | `Tafseer DB`        | Opens downloaded tafaseer database, imports bundled Ibn Kathir  |
 | 10       | `WBW Data`          | Opens word-by-word translation database                         |
@@ -235,7 +234,7 @@ All persistent structured data beyond simple key-value uses **SQLite via expo-sq
 | Translations      | `translations.db` | `TranslationDbService`           | Downloaded translation texts              |
 | Tafaseer          | `tafaseer.db`     | `TafseerDbService`               | Downloaded tafseer texts                  |
 | Word-by-word      | `wbw-en.db`       | `WBWDataService`                 | English WBW translations                  |
-| QUL themes        | (bundled assets)  | `QulDataService`                 | Verse themes, similar ayahs, mutashabihat |
+| Related verses    | `related-verses.db` | `relatedVersesInstaller`       | Verses related by topic, from Content Sync |
 | Mushaf uploads    | `uploads.db`      | `UploadsDatabaseService`         | User-uploaded recitation metadata         |
 
 
