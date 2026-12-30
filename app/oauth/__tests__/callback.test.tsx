@@ -222,7 +222,7 @@ describe('OAuth callback route', () => {
   });
 
   /** A callback that fails with `code` while a session is stored. */
-  async function failWithStoredSession(code: string, accepted = false) {
+  async function failWithStoredSession(code: string, accepted = true) {
     mockUseLinkingURL.mockReturnValue(
       'bayaan://oauth/callback?handoff=handoff&state=state-A',
     );
@@ -254,22 +254,24 @@ describe('OAuth callback route', () => {
   }
 
   it.each([
-    ['access_denied', 0],
-    ['expired_state', 1],
-    ['network_error', 1],
-    ['oauth_failed', 1],
-    ['handoff_invalid', 1],
+    ['access_denied', true, 0],
+    ['expired_state', true, 1],
+    ['network_error', true, 1],
+    ['oauth_failed', true, 1],
+    ['handoff_invalid', true, 1],
+    // A used or forged link: no sign-in of this reader failed.
+    ['missing_state', false, 0],
+    ['state_mismatch', false, 0],
   ])(
-    'puts the stored session back when a cold-start renewal ends in %s',
-    async (code, toasts) => {
-      const changes = await failWithStoredSession(code);
+    'puts the stored session back when a cold-start callback ends in %s',
+    async (code, accepted, toasts) => {
+      const changes = await failWithStoredSession(code, accepted);
 
       expect(useBayaanAuthStore.getState()).toMatchObject({
         status: 'authenticated',
         profile: {accountId: 'account-A'},
         errorCode: null,
       });
-      // Only a cancel says nothing.
       expect(showToast).toHaveBeenCalledTimes(toasts);
       expect(mockAlert).not.toHaveBeenCalled();
       // This change is counted as a sign-in, and nobody signed in.
@@ -280,7 +282,7 @@ describe('OAuth callback route', () => {
 
   it('puts back a session restored before the callback was accepted', async () => {
     useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-A'});
-    await failWithStoredSession('network_error', true);
+    await failWithStoredSession('network_error');
     expect(useBayaanAuthStore.getState()).toMatchObject({
       status: 'authenticated',
       profile: {accountId: 'account-A'},
