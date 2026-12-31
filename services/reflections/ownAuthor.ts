@@ -87,8 +87,9 @@ useBayaanAuthStore.subscribe(state => {
 });
 
 /**
- * Someone else can have blocked the reader on this phone while signed out,
- * and those blocks move to the account that signs in. Their own reflections
+ * Someone else can have blocked the reader on this phone before blocks
+ * belonged to an account, and that list moves to the first one that signs in.
+ * Their own reflections
  * are not hidden from them, here or, once it synced, on their other devices.
  */
 function unblockSelf(): void {
