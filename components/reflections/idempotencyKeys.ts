@@ -21,12 +21,32 @@
  * saw it, and sending it again shows that result. So the same text is not
  * posted a second time there even when the reader means to; telling the two
  * apart is not worth the risk of posting twice by accident.
+ *
+ * A key is held with the time it was first sent: the backend forgets it after
+ * a while, and would then write with it again (isKeyRemembered).
  */
 import {lastSignedInAccount} from '@/services/reflections/accountSwitch';
 import {newIdempotencyKey} from '@/services/reflections/reflectionInteractions';
 
+/**
+ * The backend remembers an Idempotency-Key for 7 days, and a text sent again
+ * later would be posted again. A day's margin for a phone's clock.
+ */
+const KEY_REMEMBERED_MS = 6 * 24 * 60 * 60 * 1000;
+
+/** Whether a key first sent at `sentAt` (epoch ms) still replays. */
+export function isKeyRemembered(sentAt: number): boolean {
+  return Date.now() - sentAt <= KEY_REMEMBERED_MS;
+}
+
+interface HeldKey {
+  key: string;
+  /** When it was first sent, epoch ms. */
+  at: number;
+}
+
 /** Keys of texts sent and not settled, by account, scope and text. */
-const heldKeys = new Map<string, string>();
+const heldKeys = new Map<string, HeldKey>();
 
 function heldId(scope: string, text: string): string {
   return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
@@ -35,9 +55,17 @@ function heldId(scope: string, text: string): string {
 /** The key to send `text` with; it is held from now on. */
 export function idempotencyKeyFor(scope: string, text: string): string {
   const id = heldId(scope, text);
-  const key = heldKeys.get(id) ?? newIdempotencyKey();
-  heldKeys.set(id, key);
+  const held = heldKeys.get(id);
+  if (held && isKeyRemembered(held.at)) return held.key;
+  const key = newIdempotencyKey();
+  heldKeys.set(id, {key, at: Date.now()});
   return key;
+}
+
+/** Whether `text` was sent with a key the backend has forgotten since. */
+export function isHeldKeyForgotten(scope: string, text: string): boolean {
+  const held = heldKeys.get(heldId(scope, text));
+  return held !== undefined && !isKeyRemembered(held.at);
 }
 
 /** Holds the key `text` was sent with before the app was restarted. */
@@ -45,9 +73,10 @@ export function holdIdempotencyKey(
   scope: string,
   text: string,
   key: string,
+  sentAt: number,
 ): void {
   const id = heldId(scope, text);
-  if (!heldKeys.has(id)) heldKeys.set(id, key);
+  if (!heldKeys.has(id)) heldKeys.set(id, {key, at: sentAt});
 }
 
 /** The next send of `text` gets a new key. */

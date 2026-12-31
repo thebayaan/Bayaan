@@ -582,6 +582,27 @@ describe('WriteReflectionForm', () => {
       expect(texts(await openForm())).toContain('Send again');
     });
 
+    it('counts the age of a key from its first send, also when it is sent again', async () => {
+      const DAY = 24 * 60 * 60 * 1000;
+      const now = jest.spyOn(Date, 'now').mockReturnValue(100 * DAY);
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValue(new ReflectActionError('timeout'));
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      now.mockReturnValue(105 * DAY);
+      await act(async () => {
+        await pressText(tree, 'Send again');
+      });
+      expect(draft()?.sent).toMatchObject({key: 'key-1', at: 100 * DAY});
+      killApp(tree);
+      now.mockReturnValue(107 * DAY);
+      expect(texts(await openForm())).not.toContain('Send again');
+      now.mockRestore();
+    });
+
     it('stays, on the screen and on the device, when an hourly limit refuses it', async () => {
       const limit = new ReflectActionError('rate_limited', 429, 3_541_000);
       interactions.createReflection

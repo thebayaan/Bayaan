@@ -117,9 +117,9 @@ final class M8M9BridgeTests: XCTestCase {
         // i18n parity & locale switch.
         let parity = try engine.auditBundledEnArParity()
         XCTAssertEqual(parity.count, 8)
-        XCTAssertEqual(parity.reduce(0) { $0 + $1.baseKeyCount }, 1823)
-        XCTAssertEqual(parity.reduce(0) { $0 + $1.enKeyCount }, 1874)
-        XCTAssertEqual(parity.reduce(0) { $0 + $1.arKeyCount }, 2078)
+        XCTAssertEqual(parity.reduce(0) { $0 + $1.baseKeyCount }, 1913)
+        XCTAssertEqual(parity.reduce(0) { $0 + $1.enKeyCount }, 1965)
+        XCTAssertEqual(parity.reduce(0) { $0 + $1.arKeyCount }, 2173)
         XCTAssertTrue(parity.allSatisfy(\.isClean))
 
         XCTAssertEqual(engine.shippedIosLanguages(), [.en, .ar])

@@ -338,3 +338,59 @@ describe('useGuardedWrite', () => {
     });
   });
 });
+
+describe('a key the backend has forgotten', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  let now: jest.SpyInstance;
+  beforeEach(() => {
+    now = jest.spyOn(Date, 'now').mockReturnValue(100 * DAY);
+  });
+  afterEach(() => now.mockRestore());
+
+  it('is not sent again: the form left open says the outcome is unknown', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    now.mockReturnValue(106.5 * DAY);
+    await form.send('Salam');
+    expect(answers).toHaveLength(1);
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+    expect(showToast).toHaveBeenLastCalledWith(
+      messages.title,
+      messages.outcomeUnknown,
+      'error',
+    );
+  });
+
+  it('is replaced when the reader writes the text again', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    await settle(0, refused());
+    now.mockReturnValue(106.5 * DAY);
+    await open().send('Salam');
+    expect(answers[1].key).not.toBe(answers[0].key);
+  });
+});
+
+describe('forgetPosted', () => {
+  it('lets the text of a removed post be posted anew', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    closed.close();
+    await settle(0, 'saved');
+    const form = open();
+    act(() => form.write.forgetPosted('Salam'));
+    await form.send('Salam');
+    expect(answers[1].key).not.toBe(answers[0].key);
+  });
+
+  it('keeps the key of the text being sent, or whose outcome is unknown', async () => {
+    const form = open();
+    await form.send('Salam');
+    act(() => form.write.forgetPosted('Salam'));
+    await settle(0, timeout());
+    act(() => form.write.forgetPosted('Salam'));
+    await form.send('Salam');
+    expect(answers[1].key).toBe(answers[0].key);
+  });
+});
