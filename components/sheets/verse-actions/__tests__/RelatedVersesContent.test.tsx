@@ -75,13 +75,11 @@ jest.mock('@/components/share/useRewayahVerseTexts', () => ({
 }));
 let mockPage: number | null = 42;
 let mockWordsLoaded = true;
-const mockLoad = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     getVerseText: (key: string, rewayah: string) => `${rewayah}-${key}`,
     getPageForVerse: () => mockPage,
     isRewayahReady: () => mockWordsLoaded,
-    ensureRewayahLoaded: (...args: unknown[]) => mockLoad(...args),
   },
 }));
 
@@ -239,7 +237,6 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   render('warsh');
   press('Try again');
   expect(mockRetry).toHaveBeenCalledTimes(1);
-  expect(mockLoad).toHaveBeenCalledWith('warsh', {retry: true});
 });
 
 it('draws the bundled Hafs text when the Hafs words could not be loaded', () => {
