@@ -32,6 +32,7 @@
  */
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
+import {rehydrateUnhydratedStore} from '@/services/rehydrateOnForeground';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {persistStorage} from '@/utils/storage';
 
@@ -282,9 +283,8 @@ useReflectionBlocksStore.persist.onFinishHydration(followAccount);
  * made without them would belong to nobody in particular.
  */
 export async function blocksRead(): Promise<boolean> {
-  const {persist} = useReflectionBlocksStore;
-  if (!persist.hasHydrated()) await persist.rehydrate();
-  return persist.hasHydrated();
+  await rehydrateUnhydratedStore(useReflectionBlocksStore);
+  return useReflectionBlocksStore.persist.hasHydrated();
 }
 
 /** The blocks of one account, in force or not. */

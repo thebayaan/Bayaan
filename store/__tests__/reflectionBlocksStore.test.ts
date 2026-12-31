@@ -9,6 +9,7 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {rehydrateUnhydratedStores} from '@/services/rehydrateOnForeground';
 import {useBayaanAuthStore} from '../bayaanAuthStore';
 import {
   blocksOfAccount,
@@ -203,7 +204,11 @@ describe('reflectionBlocksStore', () => {
       fail();
       expect(await blocksRead()).toBe(false);
       await save(3, {owner: 'a', blocked: [saved], kept: {}, synced: {}});
+      // At the same moment as the app's own retry: one read for both.
+      const reads = jest.mocked(AsyncStorage.getItem).mock.calls.length;
+      rehydrateUnhydratedStores([useReflectionBlocksStore]);
       expect(await blocksRead()).toBe(true);
+      expect(AsyncStorage.getItem).toHaveBeenCalledTimes(reads + 1);
       expect(names()).toEqual(['Saved']);
       log.mockRestore();
     });

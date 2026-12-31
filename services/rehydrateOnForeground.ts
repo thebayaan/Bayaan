@@ -20,23 +20,29 @@ export interface PersistedStore {
   };
 }
 
-// Stores with a retry in flight, so a quick second foreground does not start
-// another read of the same key.
-const rehydrating = new Set<PersistedStore>();
+// Stores with a retry in flight, so a quick second one does not start another
+// read of the same key: its answer would replace what was saved in between.
+const rehydrating = new Map<PersistedStore, Promise<void>>();
+
+/** Reads the store's key again, unless it has hydrated. */
+export function rehydrateUnhydratedStore(store: PersistedStore): Promise<void> {
+  if (store.persist.hasHydrated()) return Promise.resolve();
+  const running = rehydrating.get(store);
+  if (running) return running;
+  const done = () => {
+    rehydrating.delete(store);
+  };
+  // persist catches a failed read itself; `done` runs either way.
+  const read = Promise.resolve(store.persist.rehydrate()).then(done, done);
+  rehydrating.set(store, read);
+  return read;
+}
 
 /** Reads the key again for each store that has not hydrated. */
 export function rehydrateUnhydratedStores(
   stores: readonly PersistedStore[],
 ): void {
-  for (const store of stores) {
-    if (store.persist.hasHydrated() || rehydrating.has(store)) {
-      continue;
-    }
-    rehydrating.add(store);
-    const done = () => rehydrating.delete(store);
-    // persist catches a failed read itself; `done` runs either way.
-    Promise.resolve(store.persist.rehydrate()).then(done, done);
-  }
+  for (const store of stores) void rehydrateUnhydratedStore(store);
 }
 
 let stateSubscription: {remove: () => void} | null = null;
