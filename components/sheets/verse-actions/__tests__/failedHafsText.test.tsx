@@ -9,6 +9,7 @@
 import React, {act} from 'react';
 import {Text} from 'react-native';
 import TestRenderer from 'react-test-renderer';
+import type {SharedPhrases} from '@/services/content/mutashabihatInstaller';
 import type {RelatedVerses} from '@/services/content/relatedVersesInstaller';
 
 const mockDrawn: string[] = [];
@@ -45,6 +46,7 @@ jest.mock('@shopify/flash-list', () => {
   };
 });
 jest.mock('../sheetGestures');
+jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 jest.mock('@/hooks/useTheme', () => ({
   useTheme: () => ({
     theme: {
@@ -81,6 +83,29 @@ const mockRelated: RelatedVerses = {
 };
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useRelatedVerses: () => mockRelated,
+}));
+const mockShared: SharedPhrases = {
+  phrases: [
+    {
+      key: 'p1',
+      ranges: [{from: 1, to: 2}],
+      verseCount: 2,
+      verses: [{verseKey: '8:3', ranges: [{from: 2, to: 3}]}],
+    },
+    {
+      key: 'p2',
+      ranges: [{from: 2, to: 3}],
+      verseCount: 3,
+      verses: [
+        {verseKey: '8:3', ranges: [{from: 1, to: 2}]},
+        {verseKey: '22:35', ranges: [{from: 1, to: 2}]},
+      ],
+    },
+  ],
+  sources: ['The Index'],
+};
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useSharedPhrases: () => mockShared,
 }));
 jest.mock('@/services/quran/quranText', () => ({
   hafsText: (key: string) => `bundled-${key}`,
@@ -124,12 +149,19 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
         return loading;
       },
       getVerseText: (key: string) => (mockState === 'ready' ? key : ''),
+      // Three words a verse: "2:3-1" to "2:3-3".
+      getVerseWords: (key: string) =>
+        (mockState === 'ready' ? [1, 2, 3] : []).map(word => ({
+          text: `${key}-${word}`,
+          wordPositionInVerse: word,
+        })),
       getPageForVerse: () => (mockState === 'ready' ? 42 : undefined),
     },
   };
 });
 
 import {RelatedVersesContent} from '../RelatedVersesContent';
+import {SharedPhrasesContent} from '../SharedPhrasesContent';
 
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -217,5 +249,41 @@ describe('Related Verses', () => {
     await render(screen);
     await press("26:100-103 · Ash-Shu'ara");
     expect(onOpenVerse).toHaveBeenCalledWith('26:100', 371);
+  });
+});
+
+describe('Shared Phrases', () => {
+  const screen = (
+    <SharedPhrasesContent
+      verseKey="2:3"
+      rewayah="hafs"
+      onOpenVerse={onOpenVerse}
+    />
+  );
+
+  it('shows references only until a retry has loaded the words', async () => {
+    await render(screen);
+    expect(texts().slice(2)).toEqual([
+      '8:3 · Al-Anfal',
+      'Found in 2 verses',
+      '8:3 · Al-Anfal',
+      '8:3 · Al-Anfal, 22:35 · Al-Hajj',
+      'Found in 3 verses',
+      'Source: The Index',
+    ]);
+    expect(button('Found in 3 verses').props.accessibilityLabel).toBe(
+      '8:3 · Al-Anfal, 22:35 · Al-Hajj\nFound in 3 verses',
+    );
+    await expectNoTextUntilLoaded('8:3-1 8:3-2 8:3-3');
+    // The phrase as the verse itself writes it, in place of its references.
+    expect(mockDrawn).toContain('2:3-1 2:3-2');
+    expect(texts()).not.toContain('8:3 · Al-Anfal, 22:35 · Al-Hajj');
+  });
+
+  it('still opens a phrase, and a tapped verse on its page', async () => {
+    await render(screen);
+    await press('Found in 3 verses');
+    await press('22:35 · Al-Hajj');
+    expect(onOpenVerse).toHaveBeenCalledWith('22:35', 336);
   });
 });
