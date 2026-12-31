@@ -1,69 +1,54 @@
 // @ai-generated
-import * as SQLite from 'expo-sqlite';
 import i18n from '@/i18n';
-import {
-  withQfSyncTransaction,
-  type QfSyncSqliteExecutor,
-} from '@/services/sync/qfSyncTransaction';
-import type {ContentInstaller} from '@/types/content';
 import {keyFor} from './contentKeys';
-import {createSqliteContentRegistry} from './contentRegistry';
-import {installedKeys} from './installedKeys';
+import {slots} from './contentTables';
 import {parseMutashabihat, type WordRange} from './mutashabihatSnapshot';
 import {parseVerseKey} from './qfSnapshot';
+import {createTableInstaller} from './tableInstaller';
 
 /** The one source today; every device installs it by itself. */
 export const MUTASHABIHAT_KEY = keyFor('mutashabihat', '1');
 
-// 5 bind values a row at most: 500 a statement, under SQLite's 999 limit.
-const BATCH_SIZE = 100;
-
-const registry = createSqliteContentRegistry();
-let opening: Promise<SQLite.SQLiteDatabase> | undefined;
-
-async function open(): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync('mutashabihat.db');
-  try {
-    const version = await db.getFirstAsync<{user_version: number}>(
-      'PRAGMA user_version',
-    );
-    if (version?.user_version === 0) {
-      await withQfSyncTransaction(db, async txn => {
-        await txn.runAsync(`CREATE TABLE IF NOT EXISTS shared_phrases (
-          resource_key TEXT NOT NULL, id INTEGER NOT NULL,
-          verse_count INTEGER NOT NULL, source TEXT NOT NULL,
-          PRIMARY KEY (resource_key, id))`);
-        await txn.runAsync(`CREATE TABLE IF NOT EXISTS shared_phrase_verses (
-          resource_key TEXT NOT NULL, phrase_id INTEGER NOT NULL,
-          surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
-          ranges TEXT NOT NULL,
-          PRIMARY KEY (resource_key, phrase_id, surah, ayah))`);
-        await txn.runAsync(`CREATE INDEX IF NOT EXISTS shared_phrase_verses_verse
-          ON shared_phrase_verses (surah, ayah)`);
-        await txn.runAsync('PRAGMA user_version = 1');
-      });
-    }
-    return db;
-  } catch (error) {
-    await db.closeAsync();
-    throw error;
-  }
-}
-
-function database(): Promise<SQLite.SQLiteDatabase> {
-  return (opening ??= open().catch(error => {
-    opening = undefined;
-    throw error;
-  }));
-}
-
-const listeners = new Set<() => void>();
-export function onMutashabihatChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+const mutashabihat = createTableInstaller({
+  kind: 'mutashabihat',
+  file: 'mutashabihat.db',
+  schema: [
+    `CREATE TABLE IF NOT EXISTS shared_phrases (
+      resource_key TEXT NOT NULL, id INTEGER NOT NULL,
+      verse_count INTEGER NOT NULL, source TEXT NOT NULL,
+      PRIMARY KEY (resource_key, id))`,
+    `CREATE TABLE IF NOT EXISTS shared_phrase_verses (
+      resource_key TEXT NOT NULL, phrase_id INTEGER NOT NULL,
+      surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
+      ranges TEXT NOT NULL,
+      PRIMARY KEY (resource_key, phrase_id, surah, ayah))`,
+    `CREATE INDEX IF NOT EXISTS shared_phrase_verses_verse
+      ON shared_phrase_verses (surah, ayah)`,
+  ],
+  tables: ['shared_phrases', 'shared_phrase_verses'],
+  name: () => i18n.t('sheets:verseActions.sharedPhrases'),
+  parse: parseMutashabihat,
+  rows: (phrases, key, source) => [
+    [
+      'shared_phrases (resource_key, id, verse_count, source)',
+      phrases.map(({id, verses}) => [key, id, verses.length, source]),
+    ],
+    [
+      'shared_phrase_verses (resource_key, phrase_id, surah, ayah, ranges)',
+      phrases.flatMap(({id, verses}) =>
+        verses.map(({surah, ayah, ranges}) => [
+          key,
+          id,
+          surah,
+          ayah,
+          JSON.stringify(ranges),
+        ]),
+      ),
+    ],
+  ],
+});
+export const mutashabihatInstaller = mutashabihat.installer;
+export const onMutashabihatChange = mutashabihat.onChange;
 
 /** A phrase of the verse that was asked for. */
 export interface VersePhrase {
@@ -92,19 +77,14 @@ interface PhraseVerseRow {
   ranges: string;
 }
 
-// `?` for each key, to list them in a statement.
-function slots(keys: readonly string[]): string {
-  return keys.map(() => '?').join(', ');
-}
-
 /** Whether the verse (a Hafs key) has an installed phrase to show. */
 export async function hasSharedPhrases(verseKey: string): Promise<boolean> {
   const verse = parseVerseKey(verseKey);
   if (!verse) return false;
-  const keys = await installedKeys(registry, 'mutashabihat');
+  const keys = await mutashabihat.keys();
   if (!keys.length) return false;
   const row = await (
-    await database()
+    await mutashabihat.database()
   ).getFirstAsync(
     `SELECT 1 FROM shared_phrase_verses
      WHERE surah = ? AND ayah = ? AND resource_key IN (${slots(keys)}) LIMIT 1`,
@@ -121,11 +101,11 @@ export async function getSharedPhrases(
   verseKey: string,
 ): Promise<SharedPhrases> {
   const verse = parseVerseKey(verseKey);
-  const keys = verse ? await installedKeys(registry, 'mutashabihat') : [];
+  const keys = verse ? await mutashabihat.keys() : [];
   if (!verse || !keys.length) return {phrases: [], sources: []};
   // One statement: an update between two would mix the old copy and the new.
   const rows = await (
-    await database()
+    await mutashabihat.database()
   ).getAllAsync<PhraseVerseRow>(
     `SELECT resource_key, phrase_id, verse_count, source, surah, ayah, ranges
      FROM shared_phrases JOIN shared_phrase_verses USING (resource_key)
@@ -155,85 +135,3 @@ export async function getSharedPhrases(
     sources: [...new Set(rows.map(row => row.source))],
   };
 }
-
-async function insertRows(
-  txn: QfSyncSqliteExecutor,
-  into: string,
-  rows: (string | number)[][],
-): Promise<void> {
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    await txn.runAsync(
-      `INSERT INTO ${into} VALUES ${batch
-        .map(row => `(${row.map(() => '?').join(', ')})`)
-        .join(', ')}`,
-      batch.flat(),
-    );
-  }
-}
-
-async function deleteRows(
-  txn: QfSyncSqliteExecutor,
-  key: string,
-): Promise<void> {
-  await txn.runAsync('DELETE FROM shared_phrases WHERE resource_key = ?', [
-    key,
-  ]);
-  await txn.runAsync(
-    'DELETE FROM shared_phrase_verses WHERE resource_key = ?',
-    [key],
-  );
-}
-
-export const mutashabihatInstaller: ContentInstaller = {
-  kind: 'mutashabihat',
-  fallbackName: () => i18n.t('sheets:verseActions.sharedPhrases'),
-  // A server from before shared phrases lists none: it says nothing about
-  // the installed copy.
-  async retainIfAbsent(_key, manifest) {
-    return !manifest.kinds?.includes('mutashabihat');
-  },
-  supportsSchemaVersion: version => version === 1,
-  async install(key, {snapshot}, meta) {
-    if (
-      snapshot.resource_group !== 'mutashabihat' ||
-      key !== keyFor('mutashabihat', String(snapshot.resource_id))
-    )
-      throw new Error('mutashabihat_mismatch');
-    const source = meta?.attribution?.trim();
-    if (!source) throw new Error('invalid_mutashabihat_metadata');
-    const phrases = parseMutashabihat(snapshot);
-    await withQfSyncTransaction(await database(), async txn => {
-      await deleteRows(txn, key);
-      await insertRows(
-        txn,
-        'shared_phrases (resource_key, id, verse_count, source)',
-        phrases.map(({id, verses}) => [key, id, verses.length, source]),
-      );
-      await insertRows(
-        txn,
-        'shared_phrase_verses (resource_key, phrase_id, surah, ayah, ranges)',
-        phrases.flatMap(({id, verses}) =>
-          verses.map(({surah, ayah, ranges}) => [
-            key,
-            id,
-            surah,
-            ayah,
-            JSON.stringify(ranges),
-          ]),
-        ),
-      );
-    });
-    return {name: i18n.t('sheets:verseActions.sharedPhrases')};
-  },
-  onInstalled() {
-    listeners.forEach(listener => listener());
-  },
-  async remove(key) {
-    await withQfSyncTransaction(await database(), txn => deleteRows(txn, key));
-    listeners.forEach(listener => listener());
-  },
-  async onWithdrawn() {
-    // Removal already refreshes the open sheet. There is no user selection.
-  },
-};

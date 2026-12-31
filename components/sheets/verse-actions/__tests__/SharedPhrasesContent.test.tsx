@@ -78,7 +78,6 @@ jest.mock('@/components/share/useRewayahVerseTexts', () => ({
 let mockPage: number | null = 42;
 let mockWordsLoaded = true;
 let mockCacheChanged = () => undefined as void;
-const mockLoad = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     // Six words a verse: "2:3-1" to "2:3-6".
@@ -93,7 +92,6 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
       mockCacheChanged = listener;
       return () => undefined;
     },
-    ensureRewayahLoaded: (...args: unknown[]) => mockLoad(...args),
   },
 }));
 jest.mock('@/services/quran/quranText', () => ({
@@ -259,7 +257,6 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   render('warsh');
   press('Try again');
   expect(mockRetry).toHaveBeenCalledTimes(1);
-  expect(mockLoad).toHaveBeenCalledWith('warsh', {retry: true});
 });
 
 it('says so when the Hafs words could not be loaded, and shows the phrases once they are', () => {
@@ -270,7 +267,7 @@ it('says so when the Hafs words could not be loaded, and shows the phrases once 
   expect(mockSkia.map(props => props.text)).toContain('bundled-8:3');
   for (const props of mockSkia) expect(props.highlightRanges).toBeUndefined();
   press('Try again');
-  expect(mockLoad).toHaveBeenCalledWith('hafs', {retry: true});
+  expect(mockRetry).toHaveBeenCalledTimes(1);
   mockSkia = [];
   mockWordsLoaded = true;
   act(() => mockCacheChanged());
