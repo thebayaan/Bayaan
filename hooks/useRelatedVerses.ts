@@ -8,14 +8,14 @@ import {
 import {useInstalledContent, type InstalledReader} from './useInstalledContent';
 
 const HAS_RELATED: InstalledReader<boolean> = {
-  kind: 'related_verses',
+  kinds: ['related_verses'],
   onChange: onRelatedVersesChange,
   read: hasRelatedVerses,
   none: false,
 };
 
 const RELATED: InstalledReader<RelatedVerses> = {
-  kind: 'related_verses',
+  kinds: ['related_verses'],
   onChange: onRelatedVersesChange,
   read: verseKey => getRelatedVerses(verseKey),
   none: {topics: [], sources: []},

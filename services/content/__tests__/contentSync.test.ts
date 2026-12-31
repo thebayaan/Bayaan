@@ -754,6 +754,7 @@ it('auto-installs the Italian introductions and English fallback only when offer
 it.each([
   ['related verses', 'qf:related_verses'],
   ['shared phrases', 'qf:mutashabihat'],
+  ['similar wording', 'qf:similar_wording'],
 ])('auto-installs %s when the server offers them', async (_what, group) => {
   const key = `${group}:1`;
   const sync = load();
@@ -962,6 +963,7 @@ describe('translations', () => {
       'chapter_info',
       'related_verses', // @ai
       'mutashabihat', // @ai
+      'similar_wording', // @ai
     ]);
     sync.teardownContentSync();
 
@@ -978,6 +980,7 @@ describe('translations', () => {
       'chapter_info',
       'related_verses', // @ai
       'mutashabihat', // @ai
+      'similar_wording', // @ai
     ]);
   });
 

@@ -58,6 +58,7 @@ function setup(manifest: Manifest) {
     chapter_info: fakeInstaller('chapter_info'),
     related_verses: fakeInstaller('related_verses'), // @ai
     mutashabihat: fakeInstaller('mutashabihat'), // @ai
+    similar_wording: fakeInstaller('similar_wording'), // @ai
     translation: fakeInstaller('translation'),
     wbw_translation: fakeInstaller('wbw_translation'), // @ai
     wbw_transliteration: fakeInstaller('wbw_transliteration'), // @ai

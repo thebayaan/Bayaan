@@ -8,19 +8,32 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import {Feather} from '@expo/vector-icons';
-import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
+import {
+  FlashList,
+  type ListRenderItemInfo,
+  type ViewToken,
+} from '@shopify/flash-list';
 import {useTranslation} from 'react-i18next';
 import {useHover} from '@/hooks/useHover';
 import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
 import {useSharedPhrases} from '@/hooks/useSharedPhrases';
 import {useTheme} from '@/hooks/useTheme';
 import type {VersePhrase} from '@/services/content/mutashabihatInstaller';
+import type {SimilarVerse} from '@/services/content/similarWordingInstaller';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {moderateScale} from '@/utils/scale';
 import {relatedVerseRef} from './relatedVerseRows';
-import {sharedPhraseRows, type SharedPhraseRow} from './sharedPhraseRows';
-import {highlightedVerse, phraseWords} from './sharedPhraseText';
+import {
+  listOnScreen,
+  sharedPhraseRows,
+  type SharedPhraseRow,
+} from './sharedPhraseRows';
+import {
+  differingWords,
+  highlightedVerse,
+  phraseWords,
+} from './sharedPhraseText';
 import {SheetScrollView} from './sheetGestures';
 import {
   CARD_INSET,
@@ -131,36 +144,59 @@ const PhraseCard = React.memo(function PhraseCard({
   );
 });
 
-/** Another verse with the phrase, its words tinted. */
-const PhraseVerseCard = React.memo(function PhraseVerseCard({
-  verse: {verseKey, ranges},
+/**
+ * Another verse with the words of the phrase tinted, set in under the phrase;
+ * or a similar verse with its similar part tinted and the words in it that
+ * differ marked.
+ */
+const OtherVerseCard = React.memo(function OtherVerseCard({
+  type,
+  verse,
+  askedKey,
   rewayah,
   wordsReady,
   width,
   styles,
   onPress,
-}: {
-  verse: VersePhrase['verses'][number];
+}: (
+  | {type: 'verse'; verse: VersePhrase['verses'][number]}
+  | {type: 'similar'; verse: SimilarVerse}
+) & {
+  /** The verse whose screen this is. */
+  askedKey: string;
   rewayah: RewayahId;
   wordsReady: boolean;
   width: number;
   styles: VerseListStyles;
   onPress: (verseKey: string) => void;
 }) {
-  const {text, highlights} = useMemo(() => {
-    if (!wordsReady) return {text: '', highlights: undefined};
-    const words = digitalKhattDataService.getVerseWords(verseKey, rewayah);
-    return highlightedVerse(words, verseKey, ranges);
-  }, [wordsReady, verseKey, rewayah, ranges]);
+  const {verseKey} = verse;
+  const {text, highlights, marked} = useMemo(() => {
+    if (!wordsReady) {
+      return {text: '', highlights: undefined, marked: undefined};
+    }
+    const wordsOf = (key: string) =>
+      digitalKhattDataService.getVerseWords(key, rewayah);
+    const words = wordsOf(verseKey);
+    return highlightedVerse(
+      words,
+      verseKey,
+      verse.ranges,
+      type === 'similar'
+        ? differingWords(verse, words, askedKey, wordsOf(askedKey))
+        : undefined,
+    );
+  }, [wordsReady, type, verse, verseKey, askedKey, rewayah]);
   return (
-    <View style={styles.nested}>
+    <View style={type === 'verse' && styles.nested}>
       <VerseCard
         // The data is per Hafs verse: named so in another rewayah's sheet.
         label={hafsVerseLabel(verseKey, rewayah !== 'hafs')}
         text={text}
         rewayah={rewayah}
-        width={width - NESTED_INSET}
+        width={type === 'verse' ? width - NESTED_INSET : width}
         highlights={highlights}
+        marked={marked}
         styles={styles}
         onPress={() => onPress(verseKey)}
       />
@@ -171,9 +207,10 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
 /**
  * The phrases of a verse that other verses have word for word (Quran
  * Foundation's mutashabihat), the rarest first; a phrase opens the list of
- * those verses. Read from the installed copy, so it works offline. A FlashList
- * on the verse sheet's list, as Related Verses is: every verse is drawn with
- * Skia.
+ * those verses. Under them, the verses that are almost the same, with the words
+ * that differ marked. Read from the installed copies, so it works offline. A
+ * FlashList on the verse sheet's list, as Related Verses is: every verse is
+ * drawn with Skia.
  */
 export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
   verseKey,
@@ -189,17 +226,27 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
   const text = useVerseListText(verseKey, rewayah);
   const wordsReady = text.status === 'ready';
 
-  const listed = !!shared && shared.phrases.length > 0;
-  useQfContentTime(
-    listed
-      ? {name: 'shared_phrases_reading_time', props: {ayah_key: verseKey}}
-      : null,
-    useSheetFront(),
-  );
-
   const rows = useMemo(
     () => (shared ? sharedPhraseRows(shared, toggled) : []),
     [shared, toggled],
+  );
+
+  // Indexes, not rows: opening a phrase changes the rows at the same places.
+  const [visible, setVisible] = useState<readonly number[]>([]);
+  const handleViewable = useCallback(
+    ({viewableItems}: {viewableItems: ViewToken<SharedPhraseRow>[]}) =>
+      setVisible(viewableItems.flatMap(({index}) => index ?? [])),
+    [],
+  );
+  const listed = !!shared && shared.phrases.length + shared.pairs.length > 0;
+  useQfContentTime(
+    listed
+      ? {
+          name: 'shared_phrases_reading_time',
+          props: {ayah_key: verseKey, list: listOnScreen(rows, visible)},
+        }
+      : null,
+    useSheetFront(),
   );
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -224,6 +271,14 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
 
   const renderItem = useCallback(
     ({item}: ListRenderItemInfo<SharedPhraseRow>) => {
+      const card = {
+        askedKey: verseKey,
+        rewayah,
+        wordsReady,
+        width,
+        styles,
+        onPress: handleVersePress,
+      };
       switch (item.type) {
         case 'phrase':
           return (
@@ -239,15 +294,14 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
             />
           );
         case 'verse':
+          return <OtherVerseCard type="verse" verse={item.verse} {...card} />;
+        case 'similar':
+          return <OtherVerseCard type="similar" verse={item.verse} {...card} />;
+        case 'similarHeading':
           return (
-            <PhraseVerseCard
-              verse={item.verse}
-              rewayah={rewayah}
-              wordsReady={wordsReady}
-              width={width}
-              styles={styles}
-              onPress={handleVersePress}
-            />
+            <Text style={styles.topic} accessibilityRole="header">
+              {t('sharedPhrases.similarWording')}
+            </Text>
           );
         case 'source':
           return (
@@ -288,6 +342,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
         renderItem={renderItem}
         keyExtractor={item => item.key}
         getItemType={item => item.type}
+        onViewableItemsChanged={handleViewable}
         renderScrollComponent={SheetScrollView}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={

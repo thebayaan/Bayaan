@@ -280,7 +280,12 @@ export interface QfEventProps {
   };
   root_search_reading_time: QfVerseReadingProps & {root: string};
   related_verses_reading_time: QfVerseReadingProps; // @ai
-  shared_phrases_reading_time: QfVerseReadingProps; // @ai
+  // @ai-start
+  shared_phrases_reading_time: QfVerseReadingProps & {
+    /** The list whose rows are on the screen, or `both` when it shows rows of each. */
+    list: 'shared_phrases' | 'similar_wording' | 'both';
+  };
+  // @ai-end
   surah_info_reading_time: {
     duration_seconds: number;
     surah_number: number;

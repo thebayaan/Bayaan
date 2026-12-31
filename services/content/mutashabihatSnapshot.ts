@@ -31,7 +31,7 @@ export interface SharedPhrase {
   verses: PhraseVerse[];
 }
 
-function isPosition(value: unknown): value is number {
+export function isPosition(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
 }
 
@@ -50,7 +50,7 @@ function readRanges(value: unknown): WordRange[] {
   });
 }
 
-function readVerses(value: unknown): PhraseVerse[] {
+export function readVerses(value: unknown): PhraseVerse[] {
   if (!Array.isArray(value) || value.length < 2)
     throw new Error('invalid_mutashabihat');
   const seen = new Set<unknown>();

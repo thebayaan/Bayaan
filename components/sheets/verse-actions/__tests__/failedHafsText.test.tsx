@@ -9,7 +9,7 @@
 import React, {act} from 'react';
 import {Text} from 'react-native';
 import TestRenderer from 'react-test-renderer';
-import type {SharedPhrases} from '@/services/content/mutashabihatInstaller';
+import type {SharedWording} from '@/hooks/useSharedPhrases';
 import type {RelatedVerses} from '@/services/content/relatedVersesInstaller';
 
 const mockDrawn: string[] = [];
@@ -84,7 +84,7 @@ const mockRelated: RelatedVerses = {
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useRelatedVerses: () => mockRelated,
 }));
-const mockShared: SharedPhrases = {
+const mockPhrases: SharedWording = {
   phrases: [
     {
       key: 'p1',
@@ -102,8 +102,10 @@ const mockShared: SharedPhrases = {
       ],
     },
   ],
+  pairs: [],
   sources: ['The Index'],
 };
+let mockShared: SharedWording;
 jest.mock('@/hooks/useSharedPhrases', () => ({
   useSharedPhrases: () => mockShared,
 }));
@@ -220,6 +222,7 @@ async function expectNoTextUntilLoaded(loaded: string) {
 beforeEach(() => {
   mockDrawn.length = 0;
   mockState = 'error';
+  mockShared = mockPhrases;
   jest.clearAllMocks();
   jest.spyOn(console, 'warn').mockImplementation(() => undefined);
 });
@@ -285,5 +288,46 @@ describe('Shared Phrases', () => {
     await press('Found in 3 verses');
     await press('22:35 · Al-Hajj');
     expect(onOpenVerse).toHaveBeenCalledWith('22:35', 336);
+  });
+});
+
+describe('Similar Wording', () => {
+  const screen = (
+    <SharedPhrasesContent
+      verseKey="7:120"
+      rewayah="hafs"
+      onOpenVerse={onOpenVerse}
+    />
+  );
+  beforeEach(() => {
+    mockShared = {
+      phrases: [],
+      pairs: [
+        {
+          key: 's1',
+          verseKey: '20:70',
+          ranges: [{from: 1, to: 3}],
+          differences: [{kind: 'replaced', positions: [2]}],
+          askedDifferences: [{kind: 'replaced', positions: [2]}],
+        },
+      ],
+      sources: ['The Index'],
+    };
+  });
+
+  it('shows references only until a retry has loaded the words', async () => {
+    await render(screen);
+    expect(texts().slice(2)).toEqual([
+      'Similar Wording',
+      '20:70 · Taha',
+      'Source: The Index',
+    ]);
+    await expectNoTextUntilLoaded('20:70-1 20:70-2 20:70-3');
+  });
+
+  it('still opens a tapped verse, on its page of the mushaf', async () => {
+    await render(screen);
+    await press('20:70 · Taha');
+    expect(onOpenVerse).toHaveBeenCalledWith('20:70', 316);
   });
 });

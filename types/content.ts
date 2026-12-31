@@ -5,6 +5,7 @@ export type ContentKind =
   | 'chapter_info'
   | 'related_verses' // @ai
   | 'mutashabihat' // @ai
+  | 'similar_wording' // @ai
   | 'tafsir'
   | 'translation'
   | 'wbw_translation' // @ai
