@@ -260,20 +260,23 @@ export async function syncBlockedAuthors(
 export function purgeSyncedBlocks(accountId: string): void {
   const {list, synced, sending} = blocksOfAccount(accountId);
   const own = encodeList(list);
-  const changed = (copy: SyncedBlocks): SyncedBlocks =>
+  // The list loses these, so no copy may still have them: that would read
+  // as the reader unblocking them.
+  const purged = new Set(
+    Object.keys(synced).filter(key => synced[key] === own[key]),
+  );
+  if (purged.size === 0) return;
+  const rest = (copy: SyncedBlocks): SyncedBlocks =>
     Object.fromEntries(
-      Object.entries(copy).filter(([key, entry]) => own[key] !== entry),
+      Object.entries(copy).filter(([key]) => !purged.has(key)),
     );
-  const unsent = changed(synced);
-  // Purged before, with nothing synced since.
-  if (sameEntries(unsent, synced)) return;
   setBlocksOfAccount(
     accountId,
     list.filter(author => {
       const key = entryKey(author);
-      return key === null || synced[key] !== own[key];
+      return key === null || !purged.has(key);
     }),
-    unsent,
-    sending && changed(sending),
+    rest(synced),
+    sending && rest(sending),
   );
 }

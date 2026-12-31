@@ -429,6 +429,28 @@ describe('leaving the account', () => {
     expect(names()).toEqual(['stays']);
   });
 
+  it('keeps an unblock made after a sign-out, of a block whose answer was lost', async () => {
+    const {api, names} = server();
+    const one = phone({blocked: [author('stays')]});
+    await one.use(() => sync(api));
+    const put = api.putDocument.getMockImplementation()!;
+    api.putDocument.mockImplementationOnce(async (token, input) => {
+      await put(token, input);
+      throw new TypeError('timeout');
+    });
+    await one.use(async () => {
+      store().block(author('mistake'));
+      await expect(sync(api)).rejects.toThrow('timeout');
+      purgeSyncedBlocks(ACCOUNT);
+      expect(store().blocked.map(entry => entry.handle)).toEqual(['mistake']);
+      // Signed in again, before the first round.
+      store().unblock(store().blocked[0]);
+      await sync(api);
+    });
+    expect(one.names()).toEqual(['stays']);
+    expect(names()).toEqual(['stays']);
+  });
+
   it("never sends one account's blocks to another, and drops its synced ones", async () => {
     const {api, names} = server();
     const first = server();
