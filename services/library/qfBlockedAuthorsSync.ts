@@ -27,8 +27,8 @@ import type {QfLibraryRoundInput} from './qfLibrarySync';
 /**
  * The `settings/reflections` App State document: the QuranReflect authors an
  * account blocked, `{blockedAuthors: {"k:<author key>": [name, blockedAt]}}`.
- * The name is for the Settings list only, and the username stays on the
- * device that blocked.
+ * The name is for the Settings list only, and empty when it would be the
+ * username, which never leaves the device that blocked.
  *
  * Each round merges it per author against the copy last synced, as the
  * library does (qfLibraryMerge.ts): a block on one phone and an unblock on
@@ -66,15 +66,25 @@ export interface QfBlockedAuthorsApi {
 }
 
 /**
+ * The name to sync. The backend names an author without one by the username,
+ * so that counts as no name.
+ */
+function syncedName({handle, name}: BlockedAuthor): string {
+  if (!handle) return name;
+  const shown = name.trim().toLowerCase();
+  return shown === handle.trim().toLowerCase() || shown === '' ? '' : name;
+}
+
+/**
  * The author's entry as JSON, its name cut to what the document takes. An
  * entry read from the document encodes to itself, or it would read as a
  * change made on this device.
  */
-function encodeEntry({handle, name, blockedAt}: BlockedAuthor): string {
-  const letters = Array.from(name.trim() || !handle ? name : handle);
+function encodeEntry(author: BlockedAuthor): string {
+  const letters = Array.from(syncedName(author));
   const bytes = () => utf8Length(JSON.stringify(letters.join(''))) - 2;
   while (bytes() > MAX_NAME_BYTES) letters.pop();
-  const time = Math.max(0, Math.round(blockedAt)) || 0;
+  const time = Math.max(0, Math.round(author.blockedAt)) || 0;
   return JSON.stringify([letters.join(''), time]);
 }
 

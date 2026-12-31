@@ -309,16 +309,33 @@ describe('syncBlockedAuthors', () => {
     expect(two.names()).toEqual([]);
   });
 
-  it('sends the username for an author without a name, and shows a synced one by name only', async () => {
-    const {api, names} = server();
-    const one = phone({blocked: [{...author('nameless'), name: ' '}]});
+  it('never sends a username, also when it stands in for the name', async () => {
+    const {api, value} = server();
+    const one = phone({
+      blocked: [
+        {...author('named'), handle: 'secret_1'},
+        {...author('blank'), handle: 'secret_2', name: ' '},
+        {...author('fallback'), handle: 'secret_3', name: 'Secret_3'},
+      ],
+    });
     const two = phone();
     await one.use(() => sync(api));
     await two.use(() => sync(api));
-    expect(names()).toEqual(['nameless']);
-    expect(two.data().blocked).toEqual([
-      {...author('nameless'), handle: '', name: 'nameless'},
-    ]);
+    expect(value()!.blockedAuthors).toEqual({
+      [`k:${authorKey('named')}`]: ['Name of named', 1],
+      [`k:${authorKey('blank')}`]: ['', 1],
+      [`k:${authorKey('fallback')}`]: ['', 1],
+    });
+    for (const [, {body}] of api.putDocument.mock.calls) {
+      expect(body).not.toMatch(/secret/i);
+    }
+    expect(JSON.stringify(two.data())).not.toMatch(/secret/i);
+    // The phone that blocked keeps it, and nothing is left to send.
+    expect(JSON.stringify(one.data().blocked)).toMatch(/secret_2/);
+    api.putDocument.mockClear();
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    expect(api.putDocument).not.toHaveBeenCalled();
   });
 
   it('stays under the size of a document with the longest entries', async () => {
@@ -389,16 +406,16 @@ describe('syncBlockedAuthors', () => {
 
   it('keeps a block without a usable key on the phone until it has one', async () => {
     const {api, names} = server();
-    const keyless = {handle: 'old', name: 'old', blockedAt: 1};
+    const keyless = {handle: 'old', name: 'Old name', blockedAt: 1};
     const one = phone({blocked: [author('one'), keyless]});
     await one.use(() => sync(api));
     expect(names()).toEqual(['one']);
-    expect(one.names()).toEqual(['old', 'one']);
+    expect(one.names()).toEqual(['Old name', 'one']);
     await one.use(() => {
-      store().block({...author('old'), name: 'old'});
+      store().block({...author('old'), name: 'Old name'});
     });
     await one.use(() => sync(api));
-    expect(names()).toEqual(['old', 'one']);
+    expect(names()).toEqual(['Old name', 'one']);
   });
 
   it('keeps the 100 newest when two phones together have more', async () => {
