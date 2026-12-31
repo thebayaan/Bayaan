@@ -32,13 +32,13 @@ pub const CORE_NAMESPACES: [&str; 8] = [
 pub const NATIVE_NAMESPACE: &str = "native";
 
 /// Authoritative M8 total base key count across all 8 core namespaces (`en`/`ar`).
-pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_913;
+pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_943;
 
 /// Authoritative M8 total English leaf key count across all 8 core namespaces.
-pub const EXPECTED_EN_LEAF_KEYS: usize = 1_965;
+pub const EXPECTED_EN_LEAF_KEYS: usize = 1_996;
 
 /// Authoritative M8 total Arabic leaf key count across all 8 core namespaces.
-pub const EXPECTED_AR_LEAF_KEYS: usize = 2_173;
+pub const EXPECTED_AR_LEAF_KEYS: usize = 2_208;
 
 /// Expected `(namespace, base_keys, en_leaf_keys, ar_leaf_keys)` counts pinned by
 /// `settings_i18n_contract_reference.json`.
@@ -46,8 +46,8 @@ pub const EXPECTED_NAMESPACE_COUNTS: [(&str, usize, usize, usize); 8] = [
     ("common", 122, 128, 152),
     ("home", 206, 215, 251),
     ("collection", 103, 111, 143),
-    ("settings", 366, 370, 386),
-    ("sheets", 472, 485, 537),
+    ("settings", 381, 385, 401),
+    ("sheets", 487, 501, 557),
     ("player", 113, 118, 138),
     ("content", 426, 428, 436),
     ("reader", 105, 110, 130),
@@ -74,12 +74,12 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "settings",
-        "db2c5846f91703855e1b7ac9f8fa256f05f5d62df1e4d85b6f833d1b22b41f45",
+        "e9667123d4ade71994997ed505b75ccaa10b7fe73975a3f4684f0af7e36459a1",
     ),
     (
         LanguageCode::En,
         "sheets",
-        "389aced726671e1a4f995b5d5909447d3c6d60a99ce5af858435c9ea9b641b0b",
+        "1383a71990fda45e3dcefdd271623b79f6b7f81b1c18d7f49a184766afc6ab4b",
     ),
     (
         LanguageCode::En,
@@ -114,12 +114,12 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::Ar,
         "settings",
-        "02f5cc4350185dd5887ec515a29e7aeabf58937be85ed98c5002b8f95363922f",
+        "eefe021ac0e225eb79d0d32311a1ebcc53fd8569efa50d92fed6152507a0e547",
     ),
     (
         LanguageCode::Ar,
         "sheets",
-        "31e059b41ceab9919a2e924e6c071653ced1c09f8789a2e9bc36e379da3dfbf9",
+        "d0d16425f29da5504cad19404d6f9da99d065ccac56b03519a412424bdd1e7c8",
     ),
     (
         LanguageCode::Ar,

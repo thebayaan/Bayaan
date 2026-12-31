@@ -336,7 +336,17 @@
     "open": "Open reflection",
     "lesson": "Lesson",
     "openLessonLabel": "Open {{author}}'s lesson",
-    "unavailable": "Reflections aren't available right now."
+    "unavailable": "Reflections aren't available right now.",
+    "reflectionsTab": "Reflections",
+    "lessonsTab": "Lessons",
+    "seeReflections": "See reflections",
+    "seeLessons": "See lessons",
+    "lessonCount_one": "{{count}} lesson",
+    "lessonCount_other": "{{count}} lessons",
+    "lessonsEmpty": "No lessons yet",
+    "lessonsLoadFailed": "Couldn't load lessons.",
+    "lessonsUnavailable": "Lessons aren't available right now.",
+    "openLesson": "Open lesson"
   },
   "reflectionActions": {
     "like": "Like",
@@ -422,7 +432,13 @@
     "editAnyway": "Edit anyway",
     "commentStillChecking": "We're still checking whether your comment was posted. Reload the comments to see it, or try again in a few minutes.",
     "writeStillChecking": "We're still checking whether your reflection was posted. Try again in a few minutes.",
-    "reloadComments": "Reload comments"
+    "reloadComments": "Reload comments",
+    "editTitle": "Edit your reflection",
+    "editNotice": "Once you save, QuranReflect reviews your reflection again. Until then, it isn't shown in community reflections.",
+    "editCommentTitle": "Edit your comment",
+    "saveFailed": "Couldn't save your changes",
+    "saveUnconfirmed": "Couldn't confirm your changes were saved",
+    "saveMaybeDone": "They may already be saved. It's safe to save them again."
   },
   "selectionFailure": {
     "unnumbered": "Not a numbered verse in {{rewayah}}",
