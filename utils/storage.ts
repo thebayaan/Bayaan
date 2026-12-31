@@ -3,6 +3,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Sentry from '@sentry/react-native';
 import {createJSONStorage, type StateStorage} from 'zustand/middleware';
 import {remapMergedReciterJson} from '@/utils/reciterMerges';
+import {
+  loadRemovedReciterIds,
+  pruneRemovedReciterJson,
+} from '@/utils/removedReciters'; // @ai
 // @ai-end
 
 export const storage = AsyncStorage;
@@ -60,13 +64,18 @@ export function resetStorageForTests(): void {
  * the in-memory state stays correct, and the next successful write persists
  * it. Reads are not caught, because `persist` already handles a failed
  * hydration. A read moves anything saved under a merged reciter over to the
- * reciter it was merged into (see utils/reciterMerges), so every store
- * hydrates with the kept id; the next write saves it that way.
+ * reciter it was merged into (see utils/reciterMerges), and drops anything
+ * saved under a removed reciter (see utils/removedReciters), so every store
+ * hydrates with the kept ids; the next write saves it that way.
  */
 export const safeAsyncStorage: StateStorage = {
   getItem: async name => {
     const value = await AsyncStorage.getItem(name);
-    return value === null ? null : remapMergedReciterJson(value);
+    if (value === null) return null;
+    // @ai-start
+    const ids = await loadRemovedReciterIds();
+    return pruneRemovedReciterJson(remapMergedReciterJson(value), ids);
+    // @ai-end
   },
   setItem: async (name, value) => {
     try {

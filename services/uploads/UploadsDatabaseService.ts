@@ -310,6 +310,23 @@ class UploadsDatabaseService {
   }
   // @ai-end
 
+  // @ai-start
+  /**
+   * Untags uploads tagged with a removed reciter (see utils/removedReciters).
+   * The uploads themselves are the user's own files and stay.
+   */
+  async clearReciterTag(reciterIds: readonly string[]): Promise<void> {
+    if (!this.db) throw new Error('Database not initialized');
+    if (reciterIds.length === 0) return;
+
+    const marks = reciterIds.map(() => '?').join(', ');
+    await this.db.runAsync(
+      `UPDATE uploaded_recitations SET reciter_id = NULL WHERE reciter_id IN (${marks})`,
+      [...reciterIds],
+    );
+  }
+  // @ai-end
+
   async deleteRecitation(id: string): Promise<void> {
     if (!this.db) throw new Error('Database not initialized');
 

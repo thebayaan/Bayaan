@@ -175,7 +175,6 @@ const AUDIO_FILE_VERSIONS: Record<string, number | Record<number, number>> = {
   '7817c401-043c-4341-934d-88ab778b6dcf': {49: 2}, // abdulrahman-mosad
   'f94a83c3-5b0f-4ddf-9cf7-cfb92d052d6e': {89: 2}, // abdulrasheed-soufi (shubah)
   '9d0dd776-d36a-47ec-9ee6-8c3bc6461948': {35: 2, 64: 2, 65: 2}, // ahmad-talib-bin-humaid alt-1
-  '30253aae-29d1-405e-9c5d-8c67d9d2d3b6': {2: 2}, // fatih-seferagic
   'b1fba2c8-3d11-4c42-b87d-78970a310264': {32: 2, 41: 2}, // hazza-al-balushi
   '3d53658a-3968-4459-8596-29cf88f86449': {11: 2}, // ibrahem-assadan
   '5cee1ad1-533f-49e0-8b91-b9527144bcf2': {23: 2}, // ibrahim-al-jebreen

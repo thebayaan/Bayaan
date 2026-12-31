@@ -21,6 +21,7 @@ import {
   canonicalReciterSlug,
   foldMergedReciters,
 } from '../utils/reciterMerges'; // @ai
+import {dropRemovedReciters} from '../utils/removedReciters'; // @ai
 // @ai-start
 import {rankSurahs} from '@/utils/search/catalog';
 // @ai-end
@@ -109,9 +110,10 @@ async function setStoredData<T>(key: string, data: T): Promise<void> {
 // without needing import changes anywhere.
 
 // @ai-start
-// Returns the list as the app shows it, with merged reciters folded in.
+// Returns the list as the app shows it, with merged reciters folded in and
+// removed reciters left out.
 function populateReciters(data: Reciter[]): Reciter[] {
-  const reciters = foldMergedReciters(data);
+  const reciters = dropRemovedReciters(foldMergedReciters(data));
   RECITERS.splice(0, RECITERS.length, ...reciters);
   markRecitersUpdated();
   useReciterStore.getState().catalogLoaded();
