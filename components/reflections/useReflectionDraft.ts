@@ -42,15 +42,31 @@ export function discardReflectionDraft(verseKey: string): void {
 }
 
 /**
- * The reader deleted or rewrote the reflection they posted with this text.
- * No key replays it any more, a saved draft's included: the same text can be
- * posted anew.
+ * The reader deleted or rewrote their reflection `posted` on this verse: its
+ * text can be posted anew. When it is the one a saved draft was sent as, the
+ * draft was posted, so it goes too. An older one with the same text says
+ * nothing about the one sent since: that keeps its key and stays locked, or
+ * it could be posted twice.
  */
-export function forgetPostedReflection(verseKey: string, text: string): void {
-  forgetIdempotencyKey(reflectionScope(verseKey), text);
+export function forgetPostedReflection(
+  verseKey: string,
+  posted: {body: string; createdAt: string},
+): void {
+  const text = posted.body.trim();
   const accountId = currentAccount();
-  if (accountId === null) return;
-  useReflectionDraftsStore.getState().forgetPosted(accountId, verseKey, text);
+  const draft = accountId === null ? undefined : draftOf(accountId, verseKey);
+  const isDraft = draft?.sent !== undefined && draft.text.trim() === text;
+  const sent = isDraft
+    ? draft.sent
+    : draft?.earlier?.text === text
+      ? draft.earlier
+      : undefined;
+  if (sent && !(Date.parse(posted.createdAt) >= sent.at)) return;
+  forgetIdempotencyKey(reflectionScope(verseKey), text);
+  if (accountId === null || !sent) return;
+  const {remove, forgetEarlier} = useReflectionDraftsStore.getState();
+  if (isDraft) remove(accountId, verseKey);
+  else forgetEarlier(accountId, verseKey);
 }
 
 /**

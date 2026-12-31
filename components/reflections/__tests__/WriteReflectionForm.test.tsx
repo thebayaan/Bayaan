@@ -32,7 +32,10 @@ import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
 import {useReflectionDraftsStore} from '@/store/reflectionDraftsStore';
 import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
-import {discardReflectionDraft} from '../useReflectionDraft';
+import {
+  discardReflectionDraft,
+  forgetPostedReflection,
+} from '../useReflectionDraft';
 import {WriteReflectionForm} from '../WriteReflectionForm';
 
 const {
@@ -580,6 +583,49 @@ describe('WriteReflectionForm', () => {
       // The new attempt can be sent again, also after a restart.
       killApp(tree);
       expect(texts(await openForm())).toContain('Send again');
+    });
+
+    describe('when a reflection with its text is deleted or rewritten in My reflections', () => {
+      const posted = (createdAt: number) => ({
+        body: 'Long enough text',
+        createdAt: new Date(createdAt).toISOString(),
+      });
+      const lost = async () => {
+        interactions.createReflection
+          .mockReset()
+          .mockRejectedValue(new ReflectActionError('timeout'));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        killApp(tree);
+        return draft()!.sent!.at;
+      };
+
+      it('goes when it was that one', async () => {
+        const sentAt = await lost();
+        forgetPostedReflection('2:255', posted(sentAt + 1000));
+        expect(draft()).toBeUndefined();
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(
+          interactions.createReflection.mock.calls.map(call => call[2]),
+        ).toEqual(['key-1', 'key-2']);
+      });
+
+      it('stays locked with its key when that one is older', async () => {
+        const sentAt = await lost();
+        forgetPostedReflection('2:255', posted(sentAt - 1000));
+        const tree = await openForm();
+        await act(async () => {
+          await pressText(tree, 'Send again');
+        });
+        expect(
+          interactions.createReflection.mock.calls.map(call => call[2]),
+        ).toEqual(['key-1', 'key-1']);
+      });
     });
 
     it('counts the age of a key from its first send, also when it is sent again', async () => {

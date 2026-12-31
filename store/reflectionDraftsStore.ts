@@ -66,8 +66,8 @@ interface ReflectionDraftsState {
     sent: SentDraft | null,
   ) => void;
   remove: (accountId: string, verseKey: string) => void;
-  /** This text was posted there and is not any more: it is a new one again. */
-  forgetPosted: (accountId: string, verseKey: string, text: string) => void;
+  /** The text sent before the draft was edited is a new one again. */
+  forgetEarlier: (accountId: string, verseKey: string) => void;
 }
 
 function without(drafts: DraftsByVerse, verseKey: string): DraftsByVerse {
@@ -140,19 +140,12 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
             const {sent: _replaced, ...unsent} = draft;
             return {...drafts, [verseKey]: sent ? {...unsent, sent} : unsent};
           }),
-        forgetPosted: (accountId, verseKey, text) =>
+        forgetEarlier: (accountId, verseKey) =>
           update(accountId, drafts => {
             const draft = drafts[verseKey];
-            if (!draft) return drafts;
-            const {sent, earlier, ...rest} = draft;
-            return {
-              ...drafts,
-              [verseKey]: {
-                ...rest,
-                ...(sent && draft.text.trim() !== text ? {sent} : {}),
-                ...(earlier && earlier.text !== text ? {earlier} : {}),
-              },
-            };
+            if (!draft?.earlier) return drafts;
+            const {earlier: _forgotten, ...rest} = draft;
+            return {...drafts, [verseKey]: rest};
           }),
         remove: (accountId, verseKey) =>
           update(accountId, drafts =>

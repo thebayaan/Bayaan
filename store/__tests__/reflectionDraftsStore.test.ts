@@ -73,22 +73,16 @@ describe('reflectionDraftsStore', () => {
     expect(store().drafts['account-1']['2:255']).not.toHaveProperty('earlier');
   });
 
-  it('makes the text of a reflection deleted since a new one again', () => {
-    const draft = () => store().drafts['account-1']['2:255'];
+  it('forgets the text sent before an edit, and keeps the edited one', () => {
     store().write('account-1', '2:255', 'Throne');
     store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
-    store().forgetPosted('account-1', '2:255', 'Another one');
-    expect(draft().sent?.key).toBe('key-1');
-    store().forgetPosted('account-1', '2:255', 'Throne');
-    expect(draft()).not.toHaveProperty('sent');
-    expect(draft().text).toBe('Throne');
-
-    store().markSent('account-1', '2:255', {key: 'key-2', at: 5});
     store().unlock('account-1', '2:255', {text: 'Throne', final: false});
     store().write('account-1', '2:255', 'Throne verse');
-    store().forgetPosted('account-1', '2:255', 'Throne');
-    expect(draft()).not.toHaveProperty('earlier');
-    store().forgetPosted('account-1', '1:1', 'Throne');
+    store().forgetEarlier('account-1', '2:255');
+    const draft = store().drafts['account-1']['2:255'];
+    expect(draft.text).toBe('Throne verse');
+    expect(draft).not.toHaveProperty('earlier');
+    store().forgetEarlier('account-1', '1:1');
     expect(store().drafts['account-1']).not.toHaveProperty('1:1');
   });
 

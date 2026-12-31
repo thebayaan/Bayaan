@@ -444,13 +444,13 @@ describe('My reflections', () => {
     );
     expect(forgetPostedReflection).toHaveBeenLastCalledWith(
       '2:255',
-      'Reflection 1',
+      expect.objectContaining({body: 'Reflection 1'}),
     );
     await press('Delete');
     await confirm();
     expect(forgetPostedReflection).toHaveBeenLastCalledWith(
       '2:255',
-      'Reflection new',
+      expect.objectContaining({body: 'Reflection new'}),
     );
   });
 

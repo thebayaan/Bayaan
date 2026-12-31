@@ -26,9 +26,9 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 
 /** This text is no longer posted there: writing it again posts it anew. */
-function forgetPosted({ranges, body}: MyReflection): void {
-  for (const {surah, from} of ranges) {
-    forgetPostedReflection(`${surah}:${from}`, body.trim());
+function forgetPosted(reflection: MyReflection): void {
+  for (const {surah, from} of reflection.ranges) {
+    forgetPostedReflection(`${surah}:${from}`, reflection);
   }
 }
 
