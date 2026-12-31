@@ -97,6 +97,7 @@ import {
 import {ReflectionComments} from '../ReflectionComments';
 import {forgetHeldIdempotencyKeys} from '../useIdempotencyKey';
 import {ReflectionReportForm, reportIsComplete} from '../ReflectionReportForm';
+import {EditReflectionForm} from '../EditReflectionForm';
 import {WriteReflectionForm} from '../WriteReflectionForm';
 
 function signIn(accountId: string) {
@@ -1947,7 +1948,7 @@ describe('WriteReflectionForm', () => {
   });
 });
 
-describe('WriteReflectionForm, editing', () => {
+describe('EditReflectionForm', () => {
   const reflection: MyReflection = {
     id: '41234',
     body: 'What I wrote before',
@@ -1971,8 +1972,8 @@ describe('WriteReflectionForm, editing', () => {
     const onDone = jest.fn();
     const onDirtyChange = jest.fn();
     const tree = await render(
-      <WriteReflectionForm
-        editing={reflection}
+      <EditReflectionForm
+        reflection={reflection}
         surface="reflections_mine"
         onSaved={onSaved}
         onDone={onDone}

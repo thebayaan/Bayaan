@@ -14,9 +14,9 @@ import {Text, View} from 'react-native';
 import {SheetManager, type SheetProps} from 'react-native-actions-sheet';
 import Color from 'color';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
+import {EditReflectionForm} from '@/components/reflections/EditReflectionForm';
 import {ReflectionComments} from '@/components/reflections/ReflectionComments';
 import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
-import {WriteReflectionForm} from '@/components/reflections/WriteReflectionForm';
 import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
 import {useTheme} from '@/hooks/useTheme';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -68,9 +68,9 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {payload.mode === 'edit' ? (
-            <WriteReflectionForm
+            <EditReflectionForm
               key={payload.reflection.id}
-              editing={payload.reflection}
+              reflection={payload.reflection}
               surface="reflections_mine"
               onSaved={payload.onSaved}
               onDone={close}

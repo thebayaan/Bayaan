@@ -16,13 +16,6 @@
  * text then gets a new key. While the session is still being restored, the
  * form waits. When another account signs in, the form starts empty for it,
  * and the answer to a post the previous account sent is dropped.
- *
- * With `editing`, it edits one of the reader's own reflections instead,
- * starting from its text as QuranReflect has it. QuranReflect reviews an
- * edited reflection again, which the form says before Save. An edit sets
- * the whole new text, so nothing locks and it needs no key: after any
- * failure the text stays and Save can be pressed again (editFailure).
- * Another account signing in closes it.
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -42,10 +35,8 @@ import {
   ReflectActionError,
   reflectionInteractions,
   writeMayHaveLanded,
-  type MyReflection,
 } from '@/services/reflections/reflectionInteractions';
 import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
-import {showEditFailure} from './editFailure';
 import {
   showReflectActionFailure,
   type SignInReason,
@@ -55,56 +46,39 @@ import {
   useAccountSwitch,
 } from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
-import type {
-  QfReflectEditSurface,
-  QfReflectSurface,
-} from '@/services/analytics/qf/qfEventCatalog';
-import {
-  qfReflectCreated,
-  qfReflectUpdated,
-} from '@/services/analytics/qf/qfReflectEvents';
+import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
+import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {showToast} from '@/utils/toastUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
-import {reflectionScope, useIdempotencyKey} from './useIdempotencyKey';
+import {useIdempotencyKey} from './useIdempotencyKey';
 
-interface CommonProps {
-  onDone: () => void;
-  /** Whether the form holds a draft that leaving would throw away. */
-  onDirtyChange?: (dirty: boolean) => void;
-}
-
-interface NewReflectionProps extends CommonProps {
-  editing?: undefined;
+interface WriteReflectionFormProps {
   /** The Hafs verse the reflection is about, e.g. "2:255". */
   verseKey: string;
   /** The verse as the reader sees it named. */
   label: string;
   /** Where the form is, for the Quran Foundation event. */
   surface: QfReflectSurface;
+  onDone: () => void;
+  /** Whether the form holds a draft that leaving would throw away. */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
-interface EditReflectionProps extends CommonProps {
-  /** The reader's own reflection to edit. */
-  editing: MyReflection;
-  surface: QfReflectEditSurface;
-  /** The saved reflection, or null when it must be reloaded. */
-  onSaved: (saved: MyReflection | null) => void;
-}
-
-type WriteReflectionFormProps = NewReflectionProps | EditReflectionProps;
-
-export const WriteReflectionForm: React.FC<
-  WriteReflectionFormProps
-> = props => {
-  const {editing, onDone, onDirtyChange} = props;
+export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
+  verseKey,
+  label,
+  surface,
+  onDone,
+  onDirtyChange,
+}) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme), [theme]);
   const status = useBayaanAuthStore(state => state.status);
   const signedIn = status === 'authenticated';
-  const [draft, setDraft] = useState(editing?.body ?? '');
+  const [draft, setDraft] = useState('');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
@@ -115,17 +89,7 @@ export const WriteReflectionForm: React.FC<
   const [unknownForGood, setUnknownForGood] = useState(false);
   // The send running: blocks a second press before `sending` renders.
   const inFlight = useRef<object | null>(null);
-  // Leaving an edit ends it for this view: its answer must not close
-  // whatever opened since.
-  useEffect(
-    () => () => {
-      inFlight.current = null;
-    },
-    [],
-  );
-  const writeKey = useIdempotencyKey(
-    reflectionScope(props.editing ? props.editing.id : props.verseKey),
-  );
+  const writeKey = useIdempotencyKey(`reflection:${verseKey}`);
   // Another account signing in here: the previous one's text is not theirs
   // to send, least of all one that may already be posted.
   useAccountSwitch(() => {
@@ -136,18 +100,15 @@ export const WriteReflectionForm: React.FC<
     setUnconfirmed(null);
     setUnknownForGood(false);
     setDraft('');
-    if (editing) onDone();
   });
   const length = draft.trim().length;
-  const changed = draft.trim() !== (editing?.body.trim() ?? '');
   const tooShort = length < MIN_REFLECTION_LENGTH;
   const canSend =
-    changed &&
     !tooShort &&
     length <= MAX_REFLECTION_LENGTH &&
     !sending &&
     !(locked && unknownForGood);
-  const dirty = changed && !sent;
+  const dirty = length > 0 && !sent;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -160,38 +121,7 @@ export const WriteReflectionForm: React.FC<
     [t],
   );
 
-  const save = async (edit: EditReflectionProps) => {
-    if (!canSend || inFlight.current) return;
-    const request = {};
-    inFlight.current = request;
-    const sameAccount = sameAccountSince();
-    setSending(true);
-    try {
-      const saved = await reflectionInteractions.updateReflection(
-        edit.editing.id,
-        draft.trim(),
-      );
-      if (!sameAccount()) return;
-      // Saved is saved, even when the form was left meanwhile.
-      qfReflectUpdated(saved ?? edit.editing, edit.surface);
-      edit.onSaved(saved);
-      if (inFlight.current === request) onDone();
-    } catch (error) {
-      if (!sameAccount() || inFlight.current !== request) return;
-      if (error instanceof ReflectActionError && error.needsSignIn) {
-        setSignIn(error.code as SignInReason);
-        return;
-      }
-      showEditFailure(error);
-    } finally {
-      if (inFlight.current === request) {
-        inFlight.current = null;
-        setSending(false);
-      }
-    }
-  };
-
-  const post = async ({verseKey, surface}: NewReflectionProps) => {
+  const send = useCallback(async () => {
     if (!canSend || inFlight.current) return;
     const request = {};
     inFlight.current = request;
@@ -199,7 +129,7 @@ export const WriteReflectionForm: React.FC<
     setSending(true);
     const text = draft.trim();
     try {
-      const created = await reflectionInteractions.createReflection(
+      const post = await reflectionInteractions.createReflection(
         verseKey,
         text,
         writeKey.keyFor(text),
@@ -210,7 +140,7 @@ export const WriteReflectionForm: React.FC<
       setUnknownForGood(false);
       setSent(true);
       // Only once QuranReflect accepted the post, and only with its id.
-      if (created.id) qfReflectCreated(created.id, verseKey, text, surface);
+      if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
     } catch (error) {
       if (!sameAccount()) return;
       if (error instanceof ReflectActionError && error.needsSignIn) {
@@ -254,7 +184,7 @@ export const WriteReflectionForm: React.FC<
         setSending(false);
       }
     }
-  };
+  }, [canSend, draft, surface, t, verseKey, writeKey]);
 
   const editAnyway = useCallback(() => {
     // The same text keeps its key: only an edited one is new. Once the
@@ -303,9 +233,7 @@ export const WriteReflectionForm: React.FC<
   return (
     <View style={styles.container}>
       <Text style={styles.title}>
-        {props.editing
-          ? t('reflectionActions.editTitle')
-          : t('reflectionActions.writeTitle', {verse: props.label})}
+        {t('reflectionActions.writeTitle', {verse: label})}
       </Text>
       <TextInput
         style={styles.input}
@@ -314,11 +242,10 @@ export const WriteReflectionForm: React.FC<
         placeholder={t('reflectionActions.writePlaceholder')}
         placeholderTextColor={theme.colors.textSecondary}
         multiline
-        // Not for an edit: it would cut a longer reflection short.
-        maxLength={editing ? undefined : MAX_REFLECTION_LENGTH}
+        maxLength={MAX_REFLECTION_LENGTH}
         textAlignVertical="top"
         editable={!sending && !locked}
-        autoFocus={!editing}
+        autoFocus
       />
       <View style={styles.meta}>
         <Text style={styles.hint}>
@@ -331,13 +258,7 @@ export const WriteReflectionForm: React.FC<
           })}
         </Text>
       </View>
-      <Text style={styles.notice}>
-        {t(
-          editing
-            ? 'reflectionActions.editNotice'
-            : 'reflectionActions.writeNotice',
-        )}
-      </Text>
+      <Text style={styles.notice}>{t('reflectionActions.writeNotice')}</Text>
       {locked && (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
           {t(
@@ -352,7 +273,7 @@ export const WriteReflectionForm: React.FC<
           accessibilityRole="button"
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
-          onPress={() => (props.editing ? save(props) : post(props))}
+          onPress={send}
           style={({pressed}) => [
             styles.button,
             !canSend && styles.buttonDisabled,
@@ -362,13 +283,11 @@ export const WriteReflectionForm: React.FC<
             <ActivityIndicator size="small" color={theme.colors.background} />
           ) : (
             <Text style={styles.buttonText}>
-              {editing
-                ? t('common:actions.save')
-                : t(
-                    locked
-                      ? 'reflectionActions.sendAgain'
-                      : 'reflectionActions.post',
-                  )}
+              {t(
+                locked
+                  ? 'reflectionActions.sendAgain'
+                  : 'reflectionActions.post',
+              )}
             </Text>
           )}
         </Pressable>

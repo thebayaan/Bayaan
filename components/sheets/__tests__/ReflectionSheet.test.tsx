@@ -59,10 +59,10 @@ jest.mock('@/components/reflections/ReflectionReportForm', () => {
   };
 });
 
-jest.mock('@/components/reflections/WriteReflectionForm', () => {
+jest.mock('@/components/reflections/EditReflectionForm', () => {
   const {View: MockView} = jest.requireActual('react-native');
   return {
-    WriteReflectionForm: (props: Record<string, unknown>) => {
+    EditReflectionForm: (props: Record<string, unknown>) => {
       const [mount] = jest.requireActual('react').useState(() => ++mockMounts);
       return <MockView testID="edit" mount={mount} {...props} />;
     },
@@ -146,7 +146,7 @@ describe('ReflectionSheet', () => {
     });
     const form = tree.root.findByProps({testID: 'edit'});
     expect(form.props).toMatchObject({
-      editing: own,
+      reflection: own,
       surface: 'reflections_mine',
       onSaved,
     });
@@ -171,7 +171,7 @@ describe('ReflectionSheet', () => {
       const same = await show({...reflection, body: 'Edited'});
       expect(same.mount).toBe(first.mount);
       const other = await show({...reflection, id: 'post-2'});
-      expect(other.postId ?? other.editing.id).toBe('post-2');
+      expect(other.postId ?? other.reflection.id).toBe('post-2');
       expect(other.mount).not.toBe(first.mount);
     },
   );
