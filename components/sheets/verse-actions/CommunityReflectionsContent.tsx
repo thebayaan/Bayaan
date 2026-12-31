@@ -141,7 +141,7 @@ export const CommunityReflectionsContent: React.FC<
   );
   const canWrite = useReflectionInteractionsAvailable();
   const blocked = useReflectionBlocksStore(s => s.blocked);
-  // Authors the reader blocked are hidden on this device.
+  // Authors the reader blocked are hidden.
   const shown = useMemo(
     () =>
       state.kind === 'loaded'

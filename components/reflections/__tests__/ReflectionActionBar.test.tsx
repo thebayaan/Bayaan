@@ -6,7 +6,7 @@
  * neither Report nor Block.
  */
 import React from 'react';
-import {Alert} from 'react-native';
+import {Alert, type AlertButton} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {CommunityReflection} from '@/types/CommunityReflection';
 
@@ -48,7 +48,10 @@ import {
   ReflectionLinkContext,
   type ReflectionLink,
 } from '@/components/mushaf/reflectionLinkAction';
-import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore';
+import {
+  MAX_BLOCKED_AUTHORS,
+  useReflectionBlocksStore,
+} from '@/store/reflectionBlocksStore';
 import {ReflectionActionBar} from '../ReflectionActionBar';
 
 const reflection: CommunityReflection = {
@@ -227,5 +230,26 @@ describe('ReflectionActionBar', () => {
     expect(useReflectionBlocksStore.getState().blocked).toEqual([
       expect.objectContaining({key: 'author-key', handle: 'asidd'}),
     ]);
+  });
+
+  it('says so when the block list is full, and blocks nobody', async () => {
+    const full = Array.from({length: MAX_BLOCKED_AUTHORS}, (_, index) => ({
+      key: `key-${index}`,
+      handle: `user${index}`,
+      name: `User ${index}`,
+      blockedAt: index,
+    }));
+    act(() => useReflectionBlocksStore.setState({blocked: full}));
+    const {tree} = await renderBar();
+    await act(async () => button(tree, 'More actions').props.onPress());
+    const press = (match: (item: AlertButton) => boolean) =>
+      act(() => alert.mock.calls.at(-1)?.[2]?.find(match)?.onPress?.());
+    press(item => item.text === 'Block A Siddiqui');
+    press(item => item.style === 'destructive');
+    expect(alert).toHaveBeenLastCalledWith(
+      'Your block list is full',
+      'You can block up to 100 people. Unblock someone in Settings first, then try again.',
+    );
+    expect(useReflectionBlocksStore.getState().blocked).toBe(full);
   });
 });

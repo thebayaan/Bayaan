@@ -114,7 +114,7 @@ export const getSettingsSections = (
           iconType: 'custom',
         },
         // @ai-start
-        // QuranReflect authors blocked on this device. Shown where Quran ID
+        // QuranReflect authors the reader blocked. Shown where Quran ID
         // sync is on, and wherever a block list exists, so it can be emptied.
         ...(bayaanAuthConfig.qfSyncEnabled || options.hasBlockedAuthors
           ? [

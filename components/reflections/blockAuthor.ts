@@ -1,8 +1,9 @@
 // @ai-generated
-/** "Block this user": a confirm, then a block on this device only. */
+/** "Block this user": a confirm, then a block in the reader's own list. */
 import {Alert} from 'react-native';
 import i18n from '@/i18n';
 import {
+  MAX_BLOCKED_AUTHORS,
   useReflectionBlocksStore,
   type ReflectionAuthorRef,
 } from '@/store/reflectionBlocksStore';
@@ -26,7 +27,16 @@ export function confirmBlockAuthor(
           text: i18n.t('sheets:reflectionActions.blockConfirm'),
           style: 'destructive',
           onPress: () => {
-            useReflectionBlocksStore.getState().block(author);
+            if (!useReflectionBlocksStore.getState().block(author)) {
+              Alert.alert(
+                i18n.t('sheets:reflectionActions.blockListFullTitle'),
+                i18n.t('sheets:reflectionActions.blockListFullMessage', {
+                  max: MAX_BLOCKED_AUTHORS,
+                }),
+              );
+              resolve(false);
+              return;
+            }
             showToast(
               i18n.t('sheets:reflectionActions.blocked', {name: author.name}),
             );

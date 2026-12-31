@@ -2,7 +2,7 @@
 /**
  * A reflection's comments, read and written as the signed-in reader: the
  * reply box on top (clear of the keyboard), then the comments, newest pages
- * on "Show more". Comments by authors blocked on this device are left out.
+ * on "Show more". Comments by authors the reader blocked are left out.
  * The reader's own comments can be deleted; anyone else's can be reported
  * (the report form takes the place of the list until it is sent or
  * cancelled) and its author blocked.
