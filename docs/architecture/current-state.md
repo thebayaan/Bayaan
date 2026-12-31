@@ -235,6 +235,7 @@ All persistent structured data beyond simple key-value uses **SQLite via expo-sq
 | Word-by-word      | `wbw-en.db`       | `WBWDataService`                 | English WBW translations                  |
 | Related verses    | `related-verses.db` | `relatedVersesInstaller`       | Verses related by topic, from Content Sync |
 | Shared phrases    | `mutashabihat.db` | `mutashabihatInstaller`          | Phrases found word for word in several verses, from Content Sync |
+| Similar wording   | `similar-wording.db` | `similarWordingInstaller`     | Pairs of verses with almost the same wording, from Content Sync |
 | Mushaf uploads    | `uploads.db`      | `UploadsDatabaseService`         | User-uploaded recitation metadata         |
 
 

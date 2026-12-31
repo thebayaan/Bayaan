@@ -8,6 +8,7 @@ export const KEY_PREFIX: Readonly<Record<ContentKind, string>> = {
   chapter_info: 'qf:chapter_infos:',
   related_verses: 'qf:related_verses:', // @ai
   mutashabihat: 'qf:mutashabihat:', // @ai
+  similar_wording: 'qf:similar_wording:', // @ai
   translation: 'qf:translations:',
   wbw_translation: 'qf:word_by_word_translations:', // @ai
   wbw_transliteration: 'qf:word_by_word_transliterations:', // @ai

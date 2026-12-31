@@ -1,5 +1,4 @@
 // @ai-generated
-import * as SQLite from 'expo-sqlite';
 import i18n from '@/i18n';
 import {
   withQfSyncTransaction,
@@ -8,6 +7,7 @@ import {
 import type {ContentInstaller} from '@/types/content';
 import {keyFor} from './contentKeys';
 import {createSqliteContentRegistry} from './contentRegistry';
+import {contentDatabase, insertRows, slots} from './contentTables';
 import {installedKeys} from './installedKeys';
 import {parseMutashabihat, type WordRange} from './mutashabihatSnapshot';
 import {parseVerseKey} from './qfSnapshot';
@@ -15,47 +15,21 @@ import {parseVerseKey} from './qfSnapshot';
 /** The one source today; every device installs it by itself. */
 export const MUTASHABIHAT_KEY = keyFor('mutashabihat', '1');
 
-// 5 bind values a row at most: 500 a statement, under SQLite's 999 limit.
-const BATCH_SIZE = 100;
-
 const registry = createSqliteContentRegistry();
-let opening: Promise<SQLite.SQLiteDatabase> | undefined;
 
-async function open(): Promise<SQLite.SQLiteDatabase> {
-  const db = await SQLite.openDatabaseAsync('mutashabihat.db');
-  try {
-    const version = await db.getFirstAsync<{user_version: number}>(
-      'PRAGMA user_version',
-    );
-    if (version?.user_version === 0) {
-      await withQfSyncTransaction(db, async txn => {
-        await txn.runAsync(`CREATE TABLE IF NOT EXISTS shared_phrases (
-          resource_key TEXT NOT NULL, id INTEGER NOT NULL,
-          verse_count INTEGER NOT NULL, source TEXT NOT NULL,
-          PRIMARY KEY (resource_key, id))`);
-        await txn.runAsync(`CREATE TABLE IF NOT EXISTS shared_phrase_verses (
-          resource_key TEXT NOT NULL, phrase_id INTEGER NOT NULL,
-          surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
-          ranges TEXT NOT NULL,
-          PRIMARY KEY (resource_key, phrase_id, surah, ayah))`);
-        await txn.runAsync(`CREATE INDEX IF NOT EXISTS shared_phrase_verses_verse
-          ON shared_phrase_verses (surah, ayah)`);
-        await txn.runAsync('PRAGMA user_version = 1');
-      });
-    }
-    return db;
-  } catch (error) {
-    await db.closeAsync();
-    throw error;
-  }
-}
-
-function database(): Promise<SQLite.SQLiteDatabase> {
-  return (opening ??= open().catch(error => {
-    opening = undefined;
-    throw error;
-  }));
-}
+const database = contentDatabase('mutashabihat.db', [
+  `CREATE TABLE IF NOT EXISTS shared_phrases (
+    resource_key TEXT NOT NULL, id INTEGER NOT NULL,
+    verse_count INTEGER NOT NULL, source TEXT NOT NULL,
+    PRIMARY KEY (resource_key, id))`,
+  `CREATE TABLE IF NOT EXISTS shared_phrase_verses (
+    resource_key TEXT NOT NULL, phrase_id INTEGER NOT NULL,
+    surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
+    ranges TEXT NOT NULL,
+    PRIMARY KEY (resource_key, phrase_id, surah, ayah))`,
+  `CREATE INDEX IF NOT EXISTS shared_phrase_verses_verse
+    ON shared_phrase_verses (surah, ayah)`,
+]);
 
 const listeners = new Set<() => void>();
 export function onMutashabihatChange(listener: () => void): () => void {
@@ -90,11 +64,6 @@ interface PhraseVerseRow {
   surah: number;
   ayah: number;
   ranges: string;
-}
-
-// `?` for each key, to list them in a statement.
-function slots(keys: readonly string[]): string {
-  return keys.map(() => '?').join(', ');
 }
 
 /** Whether the verse (a Hafs key) has an installed phrase to show. */
@@ -154,22 +123,6 @@ export async function getSharedPhrases(
     phrases: [...phrases.values()],
     sources: [...new Set(rows.map(row => row.source))],
   };
-}
-
-async function insertRows(
-  txn: QfSyncSqliteExecutor,
-  into: string,
-  rows: (string | number)[][],
-): Promise<void> {
-  for (let i = 0; i < rows.length; i += BATCH_SIZE) {
-    const batch = rows.slice(i, i + BATCH_SIZE);
-    await txn.runAsync(
-      `INSERT INTO ${into} VALUES ${batch
-        .map(row => `(${row.map(() => '?').join(', ')})`)
-        .join(', ')}`,
-      batch.flat(),
-    );
-  }
 }
 
 async function deleteRows(

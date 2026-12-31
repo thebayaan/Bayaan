@@ -1,0 +1,354 @@
+{
+  "envelope": 1,
+  "key": "qf:similar_wording:1",
+  "version": 1,
+  "source": "qf",
+  "fetched_at": "2026-01-01T00:00:00.000Z",
+  "snapshot": {
+    "resource_group": "similar_wording",
+    "resource_id": 1,
+    "resource_content_id": null,
+    "schema_version": 1,
+    "sync_sequence": 1,
+    "records": [
+      {
+        "record_type": "mutashabihat_group",
+        "id": 20003,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "2:1", "positions": [1]},
+              {"verse_key": "7:1", "positions": [1]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "2:1",
+            "phrase_ranges": [{"word_from": 1, "word_to": 1}]
+          },
+          {
+            "verse_key": "7:1",
+            "phrase_ranges": [{"word_from": 1, "word_to": 1}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 20222,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "added_or_missing",
+            "words": [
+              {"verse_key": "2:160", "positions": []},
+              {"verse_key": "16:119", "positions": [10, 11, 12]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "2:160",
+            "phrase_ranges": [{"word_from": 3, "word_to": 4}]
+          },
+          {
+            "verse_key": "16:119",
+            "phrase_ranges": [{"word_from": 9, "word_to": 13}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 20257,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "2:181", "positions": [10]},
+              {"verse_key": "22:61", "positions": [12]}
+            ]
+          },
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "2:181", "positions": [13]},
+              {"verse_key": "22:61", "positions": [15]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "2:181",
+            "phrase_ranges": [{"word_from": 10, "word_to": 13}]
+          },
+          {
+            "verse_key": "22:61",
+            "phrase_ranges": [{"word_from": 12, "word_to": 15}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 20439,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "order",
+            "words": [
+              {"verse_key": "3:17", "positions": [1]},
+              {"verse_key": "33:35", "positions": [10]}
+            ]
+          },
+          {
+            "kind": "order",
+            "words": [
+              {"verse_key": "3:17", "positions": [2]},
+              {"verse_key": "33:35", "positions": [8]}
+            ]
+          },
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "3:17", "positions": [4]},
+              {"verse_key": "33:35", "positions": [7, 9, 11]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "3:17",
+            "phrase_ranges": [{"word_from": 1, "word_to": 4}]
+          },
+          {
+            "verse_key": "33:35",
+            "phrase_ranges": [{"word_from": 6, "word_to": 11}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 20479,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "added_or_missing",
+            "words": [
+              {"verse_key": "3:52", "positions": [17]},
+              {"verse_key": "5:111", "positions": []}
+            ]
+          },
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "3:52", "positions": [19]},
+              {"verse_key": "5:111", "positions": [12]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "3:52",
+            "phrase_ranges": [{"word_from": 16, "word_to": 20}]
+          },
+          {
+            "verse_key": "5:111",
+            "phrase_ranges": [{"word_from": 10, "word_to": 13}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 21191,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "7:122", "positions": [1]},
+              {"verse_key": "20:70", "positions": [6]}
+            ]
+          },
+          {
+            "kind": "order",
+            "words": [
+              {"verse_key": "7:122", "positions": [2]},
+              {"verse_key": "20:70", "positions": [8]}
+            ]
+          },
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "7:122", "positions": [3]},
+              {"verse_key": "20:70", "positions": [7]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "7:122",
+            "phrase_ranges": [{"word_from": 1, "word_to": 3}]
+          },
+          {
+            "verse_key": "20:70",
+            "phrase_ranges": [{"word_from": 6, "word_to": 8}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 21682,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "13:11", "positions": [30]},
+              {"verse_key": "13:37", "positions": [12]}
+            ]
+          },
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "13:11", "positions": [31]},
+              {"verse_key": "13:37", "positions": [13]}
+            ]
+          },
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "13:11", "positions": [33]},
+              {"verse_key": "13:37", "positions": [15]}
+            ]
+          },
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "13:11", "positions": [35]},
+              {"verse_key": "13:37", "positions": [17]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "13:11",
+            "phrase_ranges": [{"word_from": 30, "word_to": 35}]
+          },
+          {
+            "verse_key": "13:37",
+            "phrase_ranges": [{"word_from": 12, "word_to": 17}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 21904,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "replaced",
+            "words": [
+              {"verse_key": "17:34", "positions": [17]},
+              {"verse_key": "73:18", "positions": [5, 6]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "17:34",
+            "phrase_ranges": [{"word_from": 16, "word_to": 17}]
+          },
+          {
+            "verse_key": "73:18",
+            "phrase_ranges": [{"word_from": 4, "word_to": 6}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 21994,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "19:66", "positions": [1]},
+              {"verse_key": "56:47", "positions": [2]}
+            ]
+          },
+          {
+            "kind": "added_or_missing",
+            "words": [
+              {"verse_key": "19:66", "positions": [2]},
+              {"verse_key": "56:47", "positions": []}
+            ]
+          },
+          {
+            "kind": "added_or_missing",
+            "words": [
+              {"verse_key": "19:66", "positions": [4]},
+              {"verse_key": "56:47", "positions": []}
+            ]
+          },
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "19:66", "positions": [5]},
+              {"verse_key": "56:47", "positions": [4]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "19:66",
+            "phrase_ranges": [{"word_from": 1, "word_to": 5}]
+          },
+          {
+            "verse_key": "56:47",
+            "phrase_ranges": [{"word_from": 2, "word_to": 4}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
+        "id": 22017,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "20:70", "positions": [6]},
+              {"verse_key": "26:48", "positions": [1]}
+            ]
+          },
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "20:70", "positions": [7]},
+              {"verse_key": "26:48", "positions": [3]}
+            ]
+          },
+          {
+            "kind": "order",
+            "words": [
+              {"verse_key": "20:70", "positions": [8]},
+              {"verse_key": "26:48", "positions": [2]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "20:70",
+            "phrase_ranges": [{"word_from": 6, "word_to": 8}]
+          },
+          {
+            "verse_key": "26:48",
+            "phrase_ranges": [{"word_from": 1, "word_to": 3}]
+          }
+        ]
+      }
+    ]
+  }
+}
