@@ -11,16 +11,10 @@
  * shows the Quran ID sign-in card instead; while the session is still being
  * restored, it waits.
  *
- * A comment is sent once per press, with an Idempotency-Key. When its
- * outcome is unknown (no answer, the backend failed upstream, or the first
- * attempt is still being checked), it may already be posted: the text
- * locks, and "Send again" sends it with the same key, which can only replay
- * the first attempt. "Reload comments" shows whether it was posted (a
- * reload that newly lists it clears the draft); "Edit anyway" asks first, then
- * unlocks it, and the same text keeps its key even then. Once the backend
- * says the first attempt's outcome can no longer be told
- * (`outcome_unknown`), sending it again cannot tell more: only "Reload
- * comments" and "Edit anyway" are offered, and editing gets a new key.
+ * A comment is sent through useGuardedWrite: one whose outcome is unknown
+ * locks, with "Send again" and "Edit anyway". "Reload comments" shows
+ * whether it was posted, and a reload that newly lists it clears the draft.
+ * Once its outcome can no longer be told, only the last two are offered.
  *
  * A comment the reader posted stays listed when a page loaded meanwhile
  * does not have it yet. Back steps out of a report form first (sheetBack).
@@ -60,9 +54,8 @@ import {
   useAccountSwitch,
 } from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
-import {showToast} from '@/utils/toastUtils';
+import {useLatestRequest} from '@/hooks/useLatestRequest';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
-import {useIdempotencyKey} from './useIdempotencyKey';
 import {
   canBlockAuthor,
   isAuthorBlocked,
@@ -71,11 +64,9 @@ import {
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
-import {
-  confirmDiscardDraft,
-  confirmEditUnconfirmed,
-  writeOutcomeUnknown,
-} from './draftGuards';
+import {confirmDiscardDraft} from './draftGuards';
+import {forgetIdempotencyKey} from './idempotencyKeys';
+import {useGuardedWrite} from './useGuardedWrite';
 import {useSheetBack} from '@/components/sheets/sheetBack';
 import {ReflectionReportForm} from './ReflectionReportForm';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
@@ -96,6 +87,11 @@ type LoadState =
       page: number;
       pages: number;
     };
+
+/** Where a comment on `postId` is posted, for its Idempotency-Key. */
+function commentScope(postId: string): string {
+  return `comment:${postId}`;
+}
 
 function mergeComments(
   current: ReflectionComment[],
@@ -124,25 +120,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const [state, setState] = useState<LoadState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
-  /** The "Show more" request running. */
-  const moreRequest = useRef<object | null>(null);
+  const moreRequest = useLatestRequest();
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  // The send running: blocks a second press before `sending` renders.
-  const inFlight = useRef<object | null>(null);
-  const writeKey = useIdempotencyKey(`comment:${postId}`);
-  /** The text whose outcome is unknown: it may be posted already. */
-  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
-  const locked = unconfirmed !== null;
-  const unconfirmedRef = useRef(unconfirmed);
-  unconfirmedRef.current = unconfirmed;
   // The comments listed when the text was sent; null when the list had not
   // loaded. Then, or when the sent one was listed by a later send, a reload
   // cannot tell it from an older one with the same text, and the text stays
   // locked on purpose: unlocking it wrongly could post it twice.
   const listedBefore = useRef<ReadonlySet<string> | null>(null);
-  /** Its outcome can no longer be told: sending it again cannot help. */
-  const [unknownForGood, setUnknownForGood] = useState(false);
   /**
    * Comments the reader posted here, newest first: a page loaded meanwhile
    * may not have them yet.
@@ -150,6 +134,50 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const postedHere = useRef<ReflectionComment[]>([]);
   const stateRef = useRef(state);
   stateRef.current = state;
+  const reload = useCallback(() => setAttempt(value => value + 1), []);
+  const scope = commentScope(postId);
+  const write = useGuardedWrite<ReflectionComment | null>({
+    scope,
+    messages: {
+      title: t('reflectionActions.commentUnconfirmed'),
+      maybeSent: t('reflectionActions.commentMaybeSent'),
+      stillChecking: t('reflectionActions.commentStillChecking'),
+      outcomeUnknown: t('reflectionActions.commentOutcomeUnknown'),
+    },
+    send: (text, key) => reflectionInteractions.addComment(postId, text, key),
+    onSent: (comment, {open}) => {
+      // Not when a reload found it posted meanwhile: that cleared the box,
+      // and what is in it now is a new text.
+      if (open) setDraft('');
+      if (!comment) {
+        reload();
+        return;
+      }
+      qfReflectCommentCreated(comment.id, postId);
+      postedHere.current = mergeComments([comment], postedHere.current);
+      if (stateRef.current.kind === 'ready') {
+        setState(previous =>
+          previous.kind === 'ready'
+            ? {
+                ...previous,
+                comments: mergeComments([comment], previous.comments),
+              }
+            : previous,
+        );
+      } else if (stateRef.current.kind === 'error') {
+        // The list failed to load: load it again, with this comment on top
+        // (postedHere), instead of a list of just this one.
+        reload();
+      }
+      // While loading, the page on its way adds it (postedHere).
+    },
+    onFailed: error =>
+      showReflectActionFailure(error, t('reflectionActions.commentFailed')),
+  });
+  const {sending, unconfirmed, confirmPosted} = write;
+  const locked = unconfirmed !== null;
+  const unconfirmedText = useRef<string | null>(null);
+  unconfirmedText.current = unconfirmed?.text ?? null;
   const [reporting, setReporting] = useState<ReflectionComment | null>(null);
   const [reportDirty, setReportDirty] = useState(false);
   const stopReporting = useCallback(() => {
@@ -160,13 +188,9 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   // this reader's own, and what it wrote is not theirs to send. Signing in
   // again as the same account keeps both.
   useAccountSwitch(() => {
-    inFlight.current = null;
-    setSending(false);
-    moreRequest.current = null;
+    moreRequest.drop();
     setLoadingMore(false);
     postedHere.current = [];
-    setUnconfirmed(null);
-    setUnknownForGood(false);
     setDraft('');
     stopReporting();
   });
@@ -225,7 +249,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         });
         // The comment whose outcome was unknown is there, and was not when it
         // was sent: it was posted.
-        const pending = unconfirmedRef.current;
+        const pending = unconfirmedText.current;
         const before = listedBefore.current;
         if (
           pending !== null &&
@@ -237,13 +261,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
               !before.has(item.id),
           )
         ) {
-          writeKey.posted();
-          setUnconfirmed(null);
-          setUnknownForGood(false);
+          confirmPosted();
           setDraft('');
-          // A "Send again" still running no longer owns the box.
-          inFlight.current = null;
-          setSending(false);
         }
       },
       error => {
@@ -254,22 +273,28 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       current = false;
       // A page asked for before this reload is not the next one of the list
       // it loads, and one that fails after the view closed tells nobody.
-      moreRequest.current = null;
+      moreRequest.drop();
     };
-  }, [postId, signedIn, restoring, accountId, attempt, failure, writeKey]);
-
-  const reload = useCallback(() => setAttempt(value => value + 1), []);
+  }, [
+    postId,
+    signedIn,
+    restoring,
+    accountId,
+    attempt,
+    failure,
+    confirmPosted,
+    moreRequest,
+  ]);
 
   const loadMore = useCallback(() => {
     if (state.kind !== 'ready' || loadingMore) return;
-    const request = {};
-    moreRequest.current = request;
+    const isLatest = moreRequest.start();
     setLoadingMore(true);
     reflectionInteractions
       .listComments(postId, state.page + 1)
       .then(
         result => {
-          if (moreRequest.current !== request) return;
+          if (!isLatest()) return;
           setState(previous =>
             previous.kind === 'ready'
               ? {
@@ -282,7 +307,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           );
         },
         error => {
-          if (moreRequest.current !== request) return;
+          if (!isLatest()) return;
           showReflectActionFailure(
             error,
             t('reflectionActions.commentsLoadFailed'),
@@ -290,11 +315,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         },
       )
       .finally(() => {
-        if (moreRequest.current !== request) return;
-        moreRequest.current = null;
+        if (!isLatest()) return;
+        moreRequest.drop();
         setLoadingMore(false);
       });
-  }, [loadingMore, postId, state, t]);
+  }, [loadingMore, moreRequest, postId, state, t]);
 
   const body = draft.trim();
   const canSend =
@@ -303,109 +328,18 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     !sending &&
     !restoring &&
     // A reload may be about to show that the text was posted.
-    !(locked && (unknownForGood || state.kind === 'loading'));
+    !(unconfirmed && (unconfirmed.final || state.kind === 'loading'));
 
-  const editAnyway = useCallback(() => {
-    // The same text keeps its key: only an edited one is new. Once the
-    // outcome can no longer be told, the key is dropped: the reader chose
-    // to write it again.
-    confirmEditUnconfirmed(() => {
-      if (unknownForGood) writeKey.release();
-      setUnknownForGood(false);
-      setUnconfirmed(null);
-    }, unknownForGood);
-  }, [unknownForGood, writeKey]);
-
-  const send = useCallback(async () => {
-    if (!canSend || inFlight.current) return;
-    const request = {};
-    inFlight.current = request;
-    const sameAccount = sameAccountSince();
-    setSending(true);
+  const send = () => {
+    if (!canSend) return undefined;
     if (!locked) {
-      const list = stateRef.current;
       listedBefore.current =
-        list.kind === 'ready'
-          ? new Set(list.comments.map(item => item.id))
+        state.kind === 'ready'
+          ? new Set(state.comments.map(item => item.id))
           : null;
     }
-    try {
-      const comment = await reflectionInteractions.addComment(
-        postId,
-        body,
-        writeKey.keyFor(body),
-      );
-      if (!sameAccount()) return;
-      // Not when a reload found it posted meanwhile: that cleared the box,
-      // and what is in it now is a new text.
-      if (inFlight.current === request) {
-        writeKey.posted();
-        setUnconfirmed(null);
-        setUnknownForGood(false);
-        setDraft('');
-      }
-      if (!comment) {
-        reload();
-        return;
-      }
-      qfReflectCommentCreated(comment.id, postId);
-      postedHere.current = mergeComments([comment], postedHere.current);
-      if (stateRef.current.kind === 'ready') {
-        setState(previous =>
-          previous.kind === 'ready'
-            ? {
-                ...previous,
-                comments: mergeComments([comment], previous.comments),
-              }
-            : previous,
-        );
-      } else if (stateRef.current.kind === 'error') {
-        // The list failed to load: load it again, with this comment on top
-        // (postedHere), instead of a list of just this one.
-        reload();
-      }
-      // While loading, the page on its way adds it (postedHere).
-    } catch (error) {
-      // Dropped too when a reload found it posted meanwhile.
-      if (!sameAccount() || inFlight.current !== request) return;
-      if (!writeMayHaveLanded(error)) {
-        showReflectActionFailure(error, t('reflectionActions.commentFailed'));
-        return;
-      }
-      // It may be posted: the text locks, and sending it again keeps its
-      // key, so it can only replay the first attempt.
-      setUnconfirmed(body);
-      const forGood = writeOutcomeUnknown(error);
-      setUnknownForGood(forGood);
-      if (forGood) {
-        showToast(
-          t('reflectionActions.commentUnconfirmed'),
-          t('reflectionActions.commentOutcomeUnknown'),
-          'error',
-        );
-      } else if (
-        error instanceof ReflectActionError &&
-        error.code === 'in_progress'
-      ) {
-        showToast(
-          t('reflectionActions.stillSendingTitle'),
-          t('reflectionActions.commentStillChecking'),
-          'none',
-        );
-      } else {
-        showToast(
-          t('reflectionActions.commentUnconfirmed'),
-          t('reflectionActions.commentMaybeSent'),
-          'error',
-        );
-      }
-    } finally {
-      if (inFlight.current === request) {
-        inFlight.current = null;
-        setSending(false);
-      }
-    }
-  }, [body, canSend, locked, postId, reload, t, writeKey]);
+    return write.send(body);
+  };
 
   const remove = useCallback(
     (comment: ReflectionComment) => {
@@ -419,7 +353,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             style: 'destructive',
             onPress: () => {
               const drop = () => {
-                if (sameAccount()) writeKey.forget(comment.body.trim());
+                if (sameAccount()) {
+                  // The reader deleted it: the same text can be posted anew.
+                  forgetIdempotencyKey(scope, comment.body.trim());
+                }
                 postedHere.current = postedHere.current.filter(
                   item => item.id !== comment.id,
                 );
@@ -480,7 +417,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         {cancelable: true},
       );
     },
-    [t, writeKey],
+    [scope, t],
   );
 
   const openCommentMenu = useCallback(
@@ -559,7 +496,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           textAlignVertical="top"
           editable={!sending && !locked}
         />
-        {!(locked && unknownForGood) && (
+        {!unconfirmed?.final && (
           <Pressable
             accessibilityRole="button"
             accessibilityState={{disabled: !canSend}}
@@ -583,11 +520,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             )}
           </Pressable>
         )}
-        {locked && (
+        {unconfirmed && (
           <>
             <Text style={styles.muted} accessibilityLiveRegion="polite">
               {t(
-                unknownForGood
+                unconfirmed.final
                   ? 'reflectionActions.commentOutcomeUnknown'
                   : 'reflectionActions.commentMaybeSent',
               )}
@@ -606,7 +543,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
               <Pressable
                 accessibilityRole="button"
                 disabled={sending}
-                onPress={editAnyway}
+                onPress={write.editAnyway}
                 hitSlop={moderateScale(8)}
                 style={({pressed}) => pressed && styles.pressed}>
                 <Text style={styles.retryText}>

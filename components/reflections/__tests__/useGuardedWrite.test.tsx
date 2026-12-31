@@ -1,0 +1,333 @@
+// @ai-generated
+/**
+ * The one write machine behind every reflection form: what each answer does
+ * to it, whose answer counts, and which Idempotency-Key a text goes with.
+ */
+import React from 'react';
+import {Alert} from 'react-native';
+import TestRenderer, {act} from 'react-test-renderer';
+
+let mockKeys = 0;
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/services/reflections/reflectionInteractions', () => ({
+  ...jest.requireActual('@/services/reflections/reflectionInteractions'),
+  newIdempotencyKey: () => `key-${++mockKeys}`,
+}));
+jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
+
+import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
+import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {showToast} from '@/utils/toastUtils';
+import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
+import {
+  IDLE_WRITE,
+  useGuardedWrite,
+  writeReducer,
+  type GuardedWrite,
+  type WriteEvent,
+} from '../useGuardedWrite';
+
+const messages = {
+  title: 'Not confirmed',
+  maybeSent: 'Maybe sent',
+  stillChecking: 'Checking',
+  outcomeUnknown: 'Unknown',
+};
+const timeout = () => new ReflectActionError('timeout');
+const unknownForGood = () => new ReflectActionError('outcome_unknown', 409);
+const refused = () => new ReflectActionError('rejected', 400);
+
+/** Sends the test answers itself, oldest first. */
+const answers: Array<{
+  text: string;
+  key: string;
+  resolve: (value: string) => void;
+  reject: (error: unknown) => void;
+}> = [];
+const onSent = jest.fn();
+const onFailed = jest.fn();
+const mounted: TestRenderer.ReactTestRenderer[] = [];
+
+/** `scope`: null for a write that is harmless to repeat. */
+function open(scope: string | null = 'comment:1') {
+  const result: {current?: GuardedWrite} = {};
+  const Form = () => {
+    const options = {
+      send: (text: string, key: string) =>
+        new Promise<string>((resolve, reject) => {
+          answers.push({text, key, resolve, reject});
+        }),
+      onSent,
+      onFailed,
+    };
+    result.current = useGuardedWrite<string>(
+      scope === null ? options : {...options, scope, messages},
+    );
+    return null;
+  };
+  let tree!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    tree = TestRenderer.create(<Form />);
+  });
+  mounted.push(tree);
+  return {
+    get write() {
+      return result.current!;
+    },
+    send: (text: string) =>
+      act(async () => {
+        result.current!.send(text).catch(() => undefined);
+      }),
+    close: () => act(() => tree.unmount()),
+  };
+}
+
+const settle = (index: number, outcome: string | Error) =>
+  act(async () => {
+    if (typeof outcome === 'string') answers[index].resolve(outcome);
+    else answers[index].reject(outcome);
+  });
+
+function signIn(accountId: string) {
+  act(() =>
+    useBayaanAuthStore.setState({
+      status: 'authenticated',
+      profile: {accountId} as never,
+    }),
+  );
+}
+
+/** Opens "Edit anyway"; the result presses its Edit button. */
+function askToEdit(write: GuardedWrite): () => Promise<void> {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
+  act(() => write.editAnyway());
+  const buttons = alert.mock.calls[0]?.[2] ?? [];
+  alert.mockRestore();
+  return () =>
+    act(async () =>
+      buttons.find(button => button.style === 'destructive')?.onPress?.(),
+    );
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockKeys = 0;
+  answers.length = 0;
+  signIn('account-1');
+  forgetHeldIdempotencyKeys();
+});
+
+afterEach(() => {
+  act(() => mounted.splice(0).forEach(tree => tree.unmount()));
+});
+
+describe('writeReducer', () => {
+  const after = (...events: WriteEvent[]) =>
+    events.reduce(writeReducer, IDLE_WRITE);
+  const unknown = {type: 'unknown', text: 'Salam', final: false} as const;
+
+  it('goes from sending to sent, failed or unconfirmed', () => {
+    expect(after({type: 'send'}).phase).toBe('sending');
+    expect(after({type: 'send'}, {type: 'sent'}).phase).toBe('sent');
+    expect(after({type: 'send'}, {type: 'refused'}).phase).toBe('failed');
+    expect(after({type: 'send'}, unknown)).toEqual({
+      phase: 'unconfirmed',
+      unconfirmed: {text: 'Salam', final: false},
+    });
+  });
+
+  it('holds an unconfirmed text while it is sent again, and when that is refused', () => {
+    const resending = after({type: 'send'}, unknown, {type: 'send'});
+    expect(resending).toEqual({
+      phase: 'sending',
+      unconfirmed: {text: 'Salam', final: false},
+    });
+    expect(writeReducer(resending, {type: 'refused'}).phase).toBe(
+      'unconfirmed',
+    );
+    expect(writeReducer(resending, {type: 'sent'}).unconfirmed).toBeNull();
+  });
+});
+
+describe('useGuardedWrite', () => {
+  it('sends once however fast it is pressed', async () => {
+    const form = open();
+    await act(async () => {
+      form.write.send('Salam').catch(() => undefined);
+      form.write.send('Salam').catch(() => undefined);
+    });
+    expect(answers).toHaveLength(1);
+    expect(form.write.sending).toBe(true);
+    await settle(0, 'posted');
+    expect(form.write.phase).toBe('sent');
+    expect(onSent).toHaveBeenCalledWith('posted', {text: 'Salam', open: true});
+  });
+
+  it('gives a text a new key once it went through, and keeps it otherwise', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, refused());
+    expect(form.write.phase).toBe('failed');
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    await form.send('Salam');
+    await settle(1, 'posted');
+    await form.send('Salam');
+    expect(answers.map(answer => answer.key)).toEqual([
+      'key-1',
+      'key-1',
+      'key-2',
+    ]);
+  });
+
+  it('holds a text whose outcome is unknown, and says why', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: false});
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Not confirmed',
+      'Maybe sent',
+      'error',
+    );
+    await form.send('Salam');
+    await settle(1, new ReflectActionError('in_progress', 409));
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Still checking',
+      'Checking',
+      'none',
+    );
+    // Refused now, but the first attempt may still have gone through.
+    await form.send('Salam');
+    await settle(2, refused());
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: false});
+    expect(onFailed).toHaveBeenCalledTimes(1);
+    expect(new Set(answers.map(answer => answer.key))).toEqual(
+      new Set(['key-1']),
+    );
+  });
+
+  it('does not send again once the outcome can no longer be told', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, unknownForGood());
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Not confirmed',
+      'Unknown',
+      'error',
+    );
+    await form.send('Salam');
+    expect(answers).toHaveLength(1);
+    await askToEdit(form.write)();
+    expect(form.write.unconfirmed).toBeNull();
+    await form.send('Salam');
+    expect(answers[1].key).toBe('key-2');
+  });
+
+  it('keeps the key of an unconfirmed text the reader edits and changes back', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    await askToEdit(form.write)();
+    await form.send('Salam');
+    expect(answers[1].key).toBe('key-1');
+  });
+
+  it('unlocks nothing when the text was sent again while Edit anyway asked', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    const edit = askToEdit(form.write);
+    await form.send('Salam');
+    await edit();
+    expect(form.write.phase).toBe('sending');
+    await settle(1, timeout());
+    expect(form.write.phase).toBe('unconfirmed');
+  });
+
+  it.each([
+    ['fails', timeout()],
+    ['succeeds', 'posted'],
+  ])(
+    'leaves the form alone when a send %s after a reload found the text',
+    async (_name, outcome) => {
+      const form = open();
+      await form.send('Salam');
+      await settle(0, timeout());
+      await form.send('Salam');
+      act(() => form.write.confirmPosted());
+      expect(form.write.phase).toBe('idle');
+      // The next text is on its way when the answer comes.
+      await form.send('Another');
+      jest.mocked(showToast).mockClear();
+      await settle(1, outcome);
+      expect(form.write.phase).toBe('sending');
+      expect(showToast).not.toHaveBeenCalled();
+      expect(onFailed).not.toHaveBeenCalled();
+      expect(onSent.mock.calls).toEqual(
+        outcome === 'posted' ? [['posted', {text: 'Salam', open: false}]] : [],
+      );
+      expect(answers[2].key).toBe('key-2');
+    },
+  );
+
+  it('starts over for another account and drops the answer meant for the last', async () => {
+    const form = open();
+    await form.send('Salam');
+    signIn('account-2');
+    expect(form.write.phase).toBe('idle');
+    await form.send('Mine');
+    await settle(0, 'posted');
+    expect(onSent).not.toHaveBeenCalled();
+    expect(form.write.phase).toBe('sending');
+    // Back again, the first account's text still has its key.
+    signIn('account-1');
+    await form.send('Salam');
+    expect(answers.map(answer => answer.key)).toEqual([
+      'key-1',
+      'key-2',
+      'key-1',
+    ]);
+  });
+
+  it('keeps an unconfirmed text while the same account signs in again', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    act(() =>
+      useBayaanAuthStore.setState({status: 'signed_out', profile: null}),
+    );
+    signIn('account-1');
+    expect(form.write.unconfirmed?.text).toBe('Salam');
+  });
+
+  it('answers a closed form as closed, and keeps the key it never saw settled', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    closed.close();
+    await settle(0, 'posted');
+    expect(onSent).toHaveBeenCalledWith('posted', {text: 'Salam', open: false});
+    const again = open();
+    await again.send('Salam');
+    expect(answers[1].key).toBe('key-1');
+  });
+
+  it('locks nothing without a scope: sending twice is harmless', async () => {
+    const form = open(null);
+    await form.send('A note');
+    await settle(0, timeout());
+    expect(form.write.phase).toBe('failed');
+    expect(onFailed).toHaveBeenCalledWith(expect.any(ReflectActionError), {
+      open: true,
+    });
+    expect(showToast).not.toHaveBeenCalled();
+    expect(answers[0].key).toBe('');
+    await form.send('A note');
+    form.close();
+    await settle(1, timeout());
+    expect(onFailed).toHaveBeenLastCalledWith(expect.any(ReflectActionError), {
+      open: false,
+    });
+  });
+});

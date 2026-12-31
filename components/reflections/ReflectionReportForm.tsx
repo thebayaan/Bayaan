@@ -4,13 +4,14 @@
  * the reasons its API accepts. "Something else" needs a note of at least 6
  * characters, as QuranReflect requires; the other reasons take an optional
  * one, which QuranReflect holds to the same minimum. A note that is too
- * short says so under the field. A report is sent once per press (sending
- * one again is harmless: the backend counts an existing report as done).
+ * short says so under the field. A report is sent once per press, through
+ * useGuardedWrite (sending one again is harmless: the backend counts an
+ * existing report as done).
  * While the session is still being restored, it cannot be sent yet. When
  * another account signs in, the form starts empty for it, and the answer to
  * a report the previous account sent is dropped.
  */
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -25,12 +26,12 @@ import {useTheme} from '@/hooks/useTheme';
 import {
   MAX_REPORT_NOTE_LENGTH,
   MIN_REPORT_NOTE_LENGTH,
+  ReflectActionError,
   reflectionInteractions,
   type ReportReason,
 } from '@/services/reflections/reflectionInteractions';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
 import {
-  sameAccountSince,
   useAccountSwitch,
   useCurrentAccount,
 } from '@/services/reflections/accountSwitch';
@@ -38,6 +39,7 @@ import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
+import {useGuardedWrite} from './useGuardedWrite';
 
 const REASONS: readonly ReportReason[] = [
   'offensive',
@@ -83,17 +85,25 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const [reason, setReason] = useState<ReportReason | null>(null);
   const [note, setNote] = useState('');
-  const [sending, setSending] = useState(false);
-  // The send running: blocks a second press before `sending` renders.
-  const inFlight = useRef<object | null>(null);
-  // Leaving the form ends it for this view: its answer must not close
-  // whatever opened since.
-  useEffect(
-    () => () => {
-      inFlight.current = null;
+  const write = useGuardedWrite<void>({
+    send: async text => {
+      // Send is off without one.
+      if (!reason) throw new ReflectActionError('rejected');
+      if (commentId) {
+        await reflectionInteractions.reportComment(commentId, reason, text);
+      } else {
+        await reflectionInteractions.reportReflection(postId, reason, text);
+      }
     },
-    [],
-  );
+    onSent: (_result, {open}) => {
+      showToast(t('reflectionActions.reportSent'));
+      // Late, it must not close whatever opened since.
+      if (open) onDone();
+    },
+    onFailed: error =>
+      showReflectActionFailure(error, t('reflectionActions.reportFailed')),
+  });
+  const {sending} = write;
   const account = useCurrentAccount();
   const empty = reason === null && note === '';
   // Whose the filled-in form is: the account signed in while it had content,
@@ -104,8 +114,6 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
     else if (account !== null) filledInBy.current = account;
   }, [account, empty]);
   useAccountSwitch(() => {
-    inFlight.current = null;
-    setSending(false);
     // Filled in while signed out, to be sent once signed in: it stays, and
     // is this account's from now on.
     if (filledInBy.current === null) return;
@@ -124,32 +132,6 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
-
-  const submit = useCallback(async () => {
-    if (!reason || !complete || sending || inFlight.current) return;
-    const request = {};
-    inFlight.current = request;
-    const sameAccount = sameAccountSince();
-    setSending(true);
-    try {
-      if (commentId) {
-        await reflectionInteractions.reportComment(commentId, reason, note);
-      } else {
-        await reflectionInteractions.reportReflection(postId, reason, note);
-      }
-      if (!sameAccount()) return;
-      showToast(t('reflectionActions.reportSent'));
-      if (inFlight.current === request) onDone();
-    } catch (error) {
-      if (!sameAccount()) return;
-      showReflectActionFailure(error, t('reflectionActions.reportFailed'));
-    } finally {
-      if (inFlight.current === request) {
-        inFlight.current = null;
-        setSending(false);
-      }
-    }
-  }, [commentId, complete, note, onDone, postId, reason, sending, t]);
 
   return (
     <View style={styles.container}>
@@ -217,7 +199,7 @@ export const ReflectionReportForm: React.FC<ReflectionReportFormProps> = ({
         accessibilityRole="button"
         accessibilityState={{disabled: !complete || sending}}
         disabled={!complete || sending}
-        onPress={submit}
+        onPress={() => write.send(note)}
         style={({pressed}) => [
           styles.submit,
           (!complete || sending) && styles.submitDisabled,

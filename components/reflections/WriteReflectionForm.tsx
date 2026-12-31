@@ -5,19 +5,13 @@
  * (its API takes none) and reviews every new reflection before it appears,
  * so the form ends with that notice instead of showing the post.
  *
- * A reflection is sent once per press, with an Idempotency-Key. When its
- * outcome is unknown (no answer, the backend failed upstream, or the first
- * attempt is still being checked), it may already be posted: the text
- * locks, and "Send again" sends it with the same key, which can only replay
- * the first attempt. "Edit anyway" asks first, then unlocks it; the same
- * text keeps its key even then (useIdempotencyKey). Once the backend says
- * the first attempt's outcome can no longer be told (`outcome_unknown`),
- * sending it again cannot tell more: only "Edit anyway" is offered, and the
- * text then gets a new key. While the session is still being restored, the
- * form waits. When another account signs in, the form starts empty for it,
- * and the answer to a post the previous account sent is dropped.
+ * It is sent through useGuardedWrite: a reflection whose outcome is unknown
+ * locks, with "Send again" and "Edit anyway", or only the latter once its
+ * outcome can no longer be told. While the session is still being restored,
+ * the form waits. When another account signs in, the form starts empty for
+ * it, and the answer to a post the previous account sent is dropped.
  */
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -34,25 +28,19 @@ import {
   MIN_REFLECTION_LENGTH,
   ReflectActionError,
   reflectionInteractions,
-  writeMayHaveLanded,
 } from '@/services/reflections/reflectionInteractions';
-import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
 import {
   showReflectActionFailure,
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
-import {
-  sameAccountSince,
-  useAccountSwitch,
-} from '@/services/reflections/accountSwitch';
+import {useAccountSwitch} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import type {QfReflectSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
-import {showToast} from '@/utils/toastUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
-import {useIdempotencyKey} from './useIdempotencyKey';
+import {useGuardedWrite} from './useGuardedWrite';
 
 interface WriteReflectionFormProps {
   /** The Hafs verse the reflection is about, e.g. "2:255". */
@@ -79,26 +67,35 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const status = useBayaanAuthStore(state => state.status);
   const signedIn = status === 'authenticated';
   const [draft, setDraft] = useState('');
-  const [sending, setSending] = useState(false);
-  const [sent, setSent] = useState(false);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
-  /** The text whose outcome is unknown: it may be on QuranReflect already. */
-  const [unconfirmed, setUnconfirmed] = useState<string | null>(null);
+  const write = useGuardedWrite<{id: string | null}>({
+    scope: `reflection:${verseKey}`,
+    messages: {
+      title: t('reflectionActions.writeUnconfirmed'),
+      maybeSent: t('reflectionActions.writeMaybeSent'),
+      stillChecking: t('reflectionActions.writeStillChecking'),
+      outcomeUnknown: t('reflectionActions.writeOutcomeUnknown'),
+    },
+    send: (text, key) =>
+      reflectionInteractions.createReflection(verseKey, text, key),
+    onSent: (post, {text}) => {
+      // Only once QuranReflect accepted the post, and only with its id.
+      if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
+    },
+    onFailed: error => {
+      if (error instanceof ReflectActionError && error.needsSignIn) {
+        setSignIn(error.code as SignInReason);
+        return;
+      }
+      showReflectActionFailure(error, t('reflectionActions.writeFailed'));
+    },
+  });
+  const {sending, unconfirmed} = write;
   const locked = unconfirmed !== null;
-  /** Its outcome can no longer be told: sending it again cannot help. */
-  const [unknownForGood, setUnknownForGood] = useState(false);
-  // The send running: blocks a second press before `sending` renders.
-  const inFlight = useRef<object | null>(null);
-  const writeKey = useIdempotencyKey(`reflection:${verseKey}`);
-  // Another account signing in here: the previous one's text is not theirs
-  // to send, least of all one that may already be posted.
+  const sent = write.phase === 'sent';
+  // Another account signing in here: the previous one's text is not theirs.
   useAccountSwitch(() => {
-    inFlight.current = null;
-    setSending(false);
-    setSent(false);
     setSignIn(null);
-    setUnconfirmed(null);
-    setUnknownForGood(false);
     setDraft('');
   });
   const length = draft.trim().length;
@@ -107,7 +104,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     !tooShort &&
     length <= MAX_REFLECTION_LENGTH &&
     !sending &&
-    !(locked && unknownForGood);
+    !unconfirmed?.final;
   const dirty = length > 0 && !sent;
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -120,82 +117,6 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     }),
     [t],
   );
-
-  const send = useCallback(async () => {
-    if (!canSend || inFlight.current) return;
-    const request = {};
-    inFlight.current = request;
-    const sameAccount = sameAccountSince();
-    setSending(true);
-    const text = draft.trim();
-    try {
-      const post = await reflectionInteractions.createReflection(
-        verseKey,
-        text,
-        writeKey.keyFor(text),
-      );
-      if (!sameAccount()) return;
-      writeKey.posted();
-      setUnconfirmed(null);
-      setUnknownForGood(false);
-      setSent(true);
-      // Only once QuranReflect accepted the post, and only with its id.
-      if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
-    } catch (error) {
-      if (!sameAccount()) return;
-      if (error instanceof ReflectActionError && error.needsSignIn) {
-        setSignIn(error.code as SignInReason);
-        return;
-      }
-      if (!writeMayHaveLanded(error)) {
-        showReflectActionFailure(error, t('reflectionActions.writeFailed'));
-        return;
-      }
-      // It may be posted: the text locks, and sending it again keeps its
-      // key, so it can only replay the first attempt.
-      setUnconfirmed(text);
-      const forGood = writeOutcomeUnknown(error);
-      setUnknownForGood(forGood);
-      if (forGood) {
-        showToast(
-          t('reflectionActions.writeUnconfirmed'),
-          t('reflectionActions.writeOutcomeUnknown'),
-          'error',
-        );
-      } else if (
-        error instanceof ReflectActionError &&
-        error.code === 'in_progress'
-      ) {
-        showToast(
-          t('reflectionActions.stillSendingTitle'),
-          t('reflectionActions.writeStillChecking'),
-          'none',
-        );
-      } else {
-        showToast(
-          t('reflectionActions.writeUnconfirmed'),
-          t('reflectionActions.writeMaybeSent'),
-          'error',
-        );
-      }
-    } finally {
-      if (inFlight.current === request) {
-        inFlight.current = null;
-        setSending(false);
-      }
-    }
-  }, [canSend, draft, surface, t, verseKey, writeKey]);
-
-  const editAnyway = useCallback(() => {
-    // The same text keeps its key: only an edited one is new. Once the
-    // outcome can no longer be told, the key is dropped: the reader chose
-    // to write it again.
-    confirmEditUnconfirmed(() => {
-      if (unknownForGood) writeKey.release();
-      setUnknownForGood(false);
-      setUnconfirmed(null);
-    }, unknownForGood);
-  }, [unknownForGood, writeKey]);
 
   if (status === 'initializing') {
     return (
@@ -259,21 +180,21 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         </Text>
       </View>
       <Text style={styles.notice}>{t('reflectionActions.writeNotice')}</Text>
-      {locked && (
+      {unconfirmed && (
         <Text style={styles.notice} accessibilityLiveRegion="polite">
           {t(
-            unknownForGood
+            unconfirmed.final
               ? 'reflectionActions.writeOutcomeUnknown'
               : 'reflectionActions.writeMaybeSent',
           )}
         </Text>
       )}
-      {!(locked && unknownForGood) && (
+      {!unconfirmed?.final && (
         <Pressable
           accessibilityRole="button"
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
-          onPress={send}
+          onPress={() => (canSend ? write.send(draft.trim()) : undefined)}
           style={({pressed}) => [
             styles.button,
             !canSend && styles.buttonDisabled,
@@ -296,7 +217,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
         <Pressable
           accessibilityRole="button"
           disabled={sending}
-          onPress={editAnyway}
+          onPress={write.editAnyway}
           hitSlop={moderateScale(8)}
           style={({pressed}) => [styles.secondary, pressed && styles.pressed]}>
           <Text style={styles.secondaryText}>
