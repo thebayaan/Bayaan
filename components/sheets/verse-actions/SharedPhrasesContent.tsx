@@ -120,6 +120,7 @@ const PhraseCard = React.memo(function PhraseCard({
  * differ marked.
  */
 const OtherVerseCard = React.memo(function OtherVerseCard({
+  type,
   verse,
   askedKey,
   rewayah,
@@ -128,8 +129,10 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
   width,
   styles,
   onPress,
-}: {
-  verse: VersePhrase['verses'][number] | SimilarVerse;
+}: (
+  | {type: 'verse'; verse: VersePhrase['verses'][number]}
+  | {type: 'similar'; verse: SimilarVerse}
+) & {
   /** The verse whose screen this is. */
   askedKey: string;
   rewayah: RewayahId;
@@ -140,7 +143,6 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
   onPress: (verseKey: string) => void;
 }) {
   const {verseKey} = verse;
-  const similar = 'differences' in verse;
   const {text, highlights, marked} = useMemo(() => {
     if (wordsReady) {
       const wordsOf = (key: string) =>
@@ -150,7 +152,7 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
         words,
         verseKey,
         verse.ranges,
-        'differences' in verse
+        type === 'similar'
           ? differingWords(verse, words, askedKey, wordsOf(askedKey))
           : undefined,
       );
@@ -162,10 +164,10 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
       highlights: undefined,
       marked: undefined,
     };
-  }, [wordsReady, textReady, verse, verseKey, askedKey, rewayah]);
+  }, [wordsReady, textReady, type, verse, verseKey, askedKey, rewayah]);
   const [surah, ayah] = verseKey.split(':').map(Number);
   return (
-    <View style={!similar && styles.nested}>
+    <View style={type === 'verse' && styles.nested}>
       <VerseCard
         // The data is per Hafs verse: named so in another rewayah's sheet.
         label={verseLabel(
@@ -174,7 +176,7 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
         )}
         text={text}
         rewayah={rewayah}
-        width={similar ? width : width - NESTED_INSET}
+        width={type === 'verse' ? width - NESTED_INSET : width}
         highlights={highlights}
         marked={marked}
         styles={styles}
@@ -249,6 +251,15 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
 
   const renderItem = useCallback(
     ({item}: ListRenderItemInfo<SharedPhraseRow>) => {
+      const card = {
+        askedKey: verseKey,
+        rewayah,
+        wordsReady,
+        textReady,
+        width,
+        styles,
+        onPress: handleVersePress,
+      };
       switch (item.type) {
         case 'phrase':
           return (
@@ -264,19 +275,9 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
             />
           );
         case 'verse':
+          return <OtherVerseCard type="verse" verse={item.verse} {...card} />;
         case 'similar':
-          return (
-            <OtherVerseCard
-              verse={item.verse}
-              askedKey={verseKey}
-              rewayah={rewayah}
-              wordsReady={wordsReady}
-              textReady={textReady}
-              width={width}
-              styles={styles}
-              onPress={handleVersePress}
-            />
-          );
+          return <OtherVerseCard type="similar" verse={item.verse} {...card} />;
         case 'similarHeading':
           return (
             <Text style={styles.topic} accessibilityRole="header">
