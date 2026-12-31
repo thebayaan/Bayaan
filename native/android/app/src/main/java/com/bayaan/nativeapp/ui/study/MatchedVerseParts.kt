@@ -25,7 +25,7 @@ internal fun moreOrLessLabel(expanded: Boolean, remaining: Int, strings: BayaanS
         strings.get("common:actions.showLess", "Show less")
     } else {
         strings.plural(
-            "sheets:similar.more",
+            "native:similar.more",
             count = remaining.toLong(),
             params = mapOf("count" to strings.formatNumber(remaining)),
             fallback = "+$remaining more",

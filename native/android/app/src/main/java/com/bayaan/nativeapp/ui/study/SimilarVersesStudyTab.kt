@@ -71,8 +71,8 @@ fun SimilarVersesStudyTab(
 
     if (filteredMatches.isEmpty()) {
         EmptyStudyState(
-            title = strings.get("sheets:verseActions.similarVerses", "Similar Verses"),
-            message = strings.get("sheets:similar.empty", "No similar verses found for this ayah."),
+            title = strings.get("native:verseActions.similarVerses", "Similar Verses"),
+            message = strings.get("native:similar.empty", "No similar verses found for this ayah."),
             palette = palette,
             modifier = modifier,
         )
@@ -88,7 +88,7 @@ fun SimilarVersesStudyTab(
         }
 
         Text(
-            text = strings.get("sheets:similar.similarWording", "SIMILAR WORDING"),
+            text = strings.get("native:similar.similarWording", "SIMILAR WORDING"),
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,

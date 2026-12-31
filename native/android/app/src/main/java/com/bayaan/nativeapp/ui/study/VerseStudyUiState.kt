@@ -39,9 +39,9 @@ enum class VerseSheetScreen(
     GHARIB("sheets:wordStudy.gharib.title", "Arabic meaning"),
     RASM("sheets:wordStudy.rasm.title", "Rasm"),
     READINGS("sheets:wordReadings.title", "Readings"),
-    SIMILAR_VERSES("sheets:verseActions.similarVerses", "Similar Verses"),
-    SHARED_PHRASES("sheets:verseActions.sharedPhrases", "Shared Phrases"),
-    AYAH_THEMES("sheets:verseActions.theme", "Theme"),
+    SIMILAR_VERSES("native:verseActions.similarVerses", "Similar Verses"),
+    SHARED_PHRASES("native:verseActions.sharedPhrases", "Shared Phrases"),
+    AYAH_THEMES("native:verseActions.theme", "Theme"),
     ROOT_SEARCH("sheets:verseActions.rootSearch", "Root search");
 
     val title: String get() = fallbackTitle
