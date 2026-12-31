@@ -1,6 +1,7 @@
 // @ai-generated
 /**
- * The SQLite side that installers of Content Sync tables have in common.
+ * The SQLite side that installers of Content Sync tables have in common (see
+ * tableInstaller.ts).
  */
 import * as SQLite from 'expo-sqlite';
 import {
@@ -11,23 +12,29 @@ import {
 // SQLite allows 999 bind values a statement: up to 9 a row.
 const BATCH_SIZE = 100;
 
+/** Where rows go, as `table (columns)`, and their values. */
+export type TableRows = readonly [
+  into: string,
+  rows: readonly (string | number | null)[][],
+];
+
 /**
  * Opens a database once, when it is first asked for, and makes its tables
- * with `statements` (CREATE ... IF NOT EXISTS) if they are not there yet.
+ * with `schema` (CREATE ... IF NOT EXISTS) if they are not there yet.
  */
 export function contentDatabase(
-  name: string,
-  statements: readonly string[],
+  file: string,
+  schema: readonly string[],
 ): () => Promise<SQLite.SQLiteDatabase> {
   async function open(): Promise<SQLite.SQLiteDatabase> {
-    const db = await SQLite.openDatabaseAsync(name);
+    const db = await SQLite.openDatabaseAsync(file);
     try {
       const version = await db.getFirstAsync<{user_version: number}>(
         'PRAGMA user_version',
       );
       if (version?.user_version === 0) {
         await withQfSyncTransaction(db, async txn => {
-          for (const statement of statements) await txn.runAsync(statement);
+          for (const statement of schema) await txn.runAsync(statement);
           await txn.runAsync('PRAGMA user_version = 1');
         });
       }
@@ -52,8 +59,7 @@ export function slots(values: readonly unknown[]): string {
 
 export async function insertRows(
   txn: QfSyncSqliteExecutor,
-  into: string,
-  rows: readonly (string | number)[][],
+  [into, rows]: TableRows,
 ): Promise<void> {
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const batch = rows.slice(i, i + BATCH_SIZE);

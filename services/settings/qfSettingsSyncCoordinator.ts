@@ -622,7 +622,8 @@ export class QfSettingsSyncCoordinator {
     const baseline = state.syncedLocalDocuments[key] ?? {}; // @ai
     const changes = settingsChanges(baseline, local).filter(
       change =>
-        !isUntouchedNewField(key, baseline, change) && !isRetiredField(change), // @ai
+        !isUntouchedNewField(key, baseline, change) &&
+        !isRetiredField(key, change), // @ai
     );
     if (!changes.length) {
       delete state.pending[key];

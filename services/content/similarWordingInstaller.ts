@@ -1,41 +1,53 @@
 // @ai-generated
 import i18n from '@/i18n';
-import {withQfSyncTransaction} from '@/services/sync/qfSyncTransaction';
-import type {ContentInstaller} from '@/types/content';
 import {keyFor} from './contentKeys';
-import {createSqliteContentRegistry} from './contentRegistry';
-import {contentDatabase, insertRows, slots} from './contentTables';
-import {installedKeys} from './installedKeys';
+import {slots} from './contentTables';
 import type {WordRange} from './mutashabihatSnapshot';
 import {parseVerseKey} from './qfSnapshot';
 import {
   parseSimilarWording,
   type VerseDifference,
 } from './similarWordingSnapshot';
+import {createTableInstaller} from './tableInstaller';
 
 /** The one source today; every device installs it by itself. */
 export const SIMILAR_WORDING_KEY = keyFor('similar_wording', '1');
 
-const registry = createSqliteContentRegistry();
-
-// Two rows a pair, one for each verse.
-const database = contentDatabase('similar-wording.db', [
-  `CREATE TABLE IF NOT EXISTS similar_wording (
-    resource_key TEXT NOT NULL, pair_id INTEGER NOT NULL,
-    surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
-    ranges TEXT NOT NULL, differences TEXT NOT NULL, source TEXT NOT NULL,
-    PRIMARY KEY (resource_key, pair_id, surah, ayah))`,
-  `CREATE INDEX IF NOT EXISTS similar_wording_verse
-    ON similar_wording (surah, ayah)`,
-]);
-
-const listeners = new Set<() => void>();
-export function onSimilarWordingChange(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+const similarWording = createTableInstaller({
+  kind: 'similar_wording',
+  file: 'similar-wording.db',
+  // Two rows a pair, one for each verse.
+  schema: [
+    `CREATE TABLE IF NOT EXISTS similar_wording (
+      resource_key TEXT NOT NULL, pair_id INTEGER NOT NULL,
+      surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
+      ranges TEXT NOT NULL, differences TEXT NOT NULL, source TEXT NOT NULL,
+      PRIMARY KEY (resource_key, pair_id, surah, ayah))`,
+    `CREATE INDEX IF NOT EXISTS similar_wording_verse
+      ON similar_wording (surah, ayah)`,
+  ],
+  tables: ['similar_wording'],
+  name: () => i18n.t('sheets:sharedPhrases.similarWording'),
+  parse: parseSimilarWording,
+  rows: (pairs, key, source) => [
+    [
+      'similar_wording (resource_key, pair_id, surah, ayah, ranges, differences, source)',
+      pairs.flatMap(({id, verses}) =>
+        verses.map(({surah, ayah, ranges, differences}) => [
+          key,
+          id,
+          surah,
+          ayah,
+          JSON.stringify(ranges),
+          JSON.stringify(differences),
+          source,
+        ]),
+      ),
+    ],
+  ],
+});
+export const similarWordingInstaller = similarWording.installer;
+export const onSimilarWordingChange = similarWording.onChange;
 
 /** A verse with almost the same wording as the verse that was asked for. */
 export interface SimilarVerse {
@@ -70,10 +82,10 @@ interface PairRow {
 export async function hasSimilarWording(verseKey: string): Promise<boolean> {
   const verse = parseVerseKey(verseKey);
   if (!verse) return false;
-  const keys = await installedKeys(registry, 'similar_wording');
+  const keys = await similarWording.keys();
   if (!keys.length) return false;
   const row = await (
-    await database()
+    await similarWording.database()
   ).getFirstAsync(
     `SELECT 1 FROM similar_wording
      WHERE surah = ? AND ayah = ? AND resource_key IN (${slots(keys)}) LIMIT 1`,
@@ -90,12 +102,12 @@ export async function getSimilarWording(
   verseKey: string,
 ): Promise<SimilarWording> {
   const verse = parseVerseKey(verseKey);
-  const keys = verse ? await installedKeys(registry, 'similar_wording') : [];
+  const keys = verse ? await similarWording.keys() : [];
   if (!verse || !keys.length) return {pairs: [], sources: []};
   // CROSS JOIN makes SQLite look up the verse first, and not go through all
   // the pairs.
   const rows = await (
-    await database()
+    await similarWording.database()
   ).getAllAsync<PairRow>(
     `SELECT other.*, asked.differences AS asked
      FROM similar_wording asked CROSS JOIN similar_wording other
@@ -118,57 +130,3 @@ export async function getSimilarWording(
     sources: [...new Set(rows.map(row => row.source))],
   };
 }
-
-const DELETE_ROWS = 'DELETE FROM similar_wording WHERE resource_key = ?';
-
-export const similarWordingInstaller: ContentInstaller = {
-  kind: 'similar_wording',
-  fallbackName: () => i18n.t('sheets:sharedPhrases.similarWording'),
-  // A server from before similar wording lists none: it says nothing about
-  // the installed copy.
-  async retainIfAbsent(_key, manifest) {
-    return !manifest.kinds?.includes('similar_wording');
-  },
-  supportsSchemaVersion: version => version === 1,
-  async install(key, {snapshot}, meta) {
-    if (
-      snapshot.resource_group !== 'similar_wording' ||
-      key !== keyFor('similar_wording', String(snapshot.resource_id))
-    )
-      throw new Error('similar_wording_mismatch');
-    const source = meta?.attribution?.trim();
-    if (!source) throw new Error('invalid_similar_wording_metadata');
-    const pairs = parseSimilarWording(snapshot);
-    await withQfSyncTransaction(await database(), async txn => {
-      await txn.runAsync(DELETE_ROWS, [key]);
-      await insertRows(
-        txn,
-        'similar_wording (resource_key, pair_id, surah, ayah, ranges, differences, source)',
-        pairs.flatMap(({id, verses}) =>
-          verses.map(({surah, ayah, ranges, differences}) => [
-            key,
-            id,
-            surah,
-            ayah,
-            JSON.stringify(ranges),
-            JSON.stringify(differences),
-            source,
-          ]),
-        ),
-      );
-    });
-    return {name: i18n.t('sheets:sharedPhrases.similarWording')};
-  },
-  onInstalled() {
-    listeners.forEach(listener => listener());
-  },
-  async remove(key) {
-    await withQfSyncTransaction(await database(), async txn => {
-      await txn.runAsync(DELETE_ROWS, [key]);
-    });
-    listeners.forEach(listener => listener());
-  },
-  async onWithdrawn() {
-    // Removal already refreshes the open sheet. There is no user selection.
-  },
-};

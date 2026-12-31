@@ -6,7 +6,12 @@
  */
 import fs from 'fs';
 import path from 'path';
-import {openDatabaseAsync, resetDatabases} from '@/test-utils/mockExpoSqlite';
+import {
+  databaseDir,
+  deleteDatabaseAsync,
+  openDatabaseAsync,
+  resetDatabases,
+} from '@/test-utils/mockExpoSqlite';
 import type {ContentEnvelope, Manifest} from '@/types/content';
 
 const KEY = 'qf:related_verses:1';
@@ -66,7 +71,10 @@ async function read(verseKey: string, language = 'en'): Promise<Read> {
 
 beforeEach(() => {
   jest.resetModules();
-  jest.doMock('expo-sqlite', () => ({openDatabaseAsync}));
+  jest.doMock('expo-sqlite', () => ({
+    openDatabaseAsync,
+    deleteDatabaseAsync,
+  }));
 });
 afterEach(resetDatabases);
 
@@ -266,4 +274,41 @@ it('keeps the copy only when the server does not know related verses', async () 
   expect(await keeps(['tafsir', 'related_verses'])).toBe(false);
   expect(relatedVersesInstaller.supportsSchemaVersion(1)).toBe(true);
   expect(relatedVersesInstaller.supportsSchemaVersion(2)).toBe(false);
+});
+
+describe('the databases of older app versions', () => {
+  const OLD = ['qul_similar.db', 'qul_themes.db', 'qul_mutashabihat.db'];
+  const files = () =>
+    fs.readdirSync(databaseDir()).filter(name => name.startsWith('qul_'));
+  const put = (...names: string[]) =>
+    names.forEach(name =>
+      fs.writeFileSync(path.join(databaseDir(), name), 'old'),
+    );
+  const settled = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  it('are deleted once the related verses are installed, and nothing else is', async () => {
+    put(...OLD, 'qul_other.db');
+    const {relatedVersesInstaller} = load();
+    await expect(
+      relatedVersesInstaller.install(KEY, envelope(), {name: 'x'}),
+    ).rejects.toThrow();
+    // Installed, but the registry does not confirm it yet.
+    await relatedVersesInstaller.install(KEY, envelope(), META);
+    await settled();
+    expect(files()).toHaveLength(4);
+    await install();
+    await settled();
+    expect(files()).toEqual(['qul_other.db']);
+    expect(await load().hasRelatedVerses('2:255')).toBe(true);
+  });
+
+  it('may be missing or refuse to go', async () => {
+    put('qul_themes.db');
+    // Still open, which refuses the deletion.
+    await openDatabaseAsync('qul_similar.db');
+    await install();
+    await settled();
+    expect(files()).toEqual(['qul_similar.db']);
+    expect(await load().hasRelatedVerses('2:255')).toBe(true);
+  });
 });

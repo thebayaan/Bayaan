@@ -213,15 +213,6 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
     digitalKhattDataService.subscribeCacheChanges,
     () => digitalKhattDataService.isRewayahReady(rewayah),
   );
-  const retryText = text.retry;
-  const handleRetry = useCallback(() => {
-    // `retry` forgets the last failure; without it the mushaf's own rewayah
-    // would only report that failure again.
-    digitalKhattDataService
-      .ensureRewayahLoaded(rewayah, {retry: true})
-      .catch(() => undefined); // the notice stays
-    retryText();
-  }, [retryText, rewayah]);
 
   const listed = !!shared && shared.phrases.length + shared.pairs.length > 0;
   useQfContentTime(
@@ -339,7 +330,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
             <TextNotice
               rewayah={rewayah}
               loading={text.status === 'loading'}
-              onRetry={handleRetry}
+              onRetry={text.retry}
               styles={styles}
             />
           )

@@ -25,8 +25,8 @@ not approved for production launch.
 - `qfSettingsMerge.ts` applies only changed local leaves to raw server values.
   Nested maps merge recursively (including explicit leaf removals); arrays are
   atomic. Unknown fields are retained, not applied to the UI.
-  So is a field an earlier version synced and this one retired: its absence
-  from the capture is not a removal.
+  So is a retired field (`RETIRED_FIELDS` in `qfSettingsNewFields.ts`): its
+  absence from the capture is not a removal.
 - `qfSettingsSyncLifecycle.ts` follows authentication, network, and foreground
   state and retries transient failures with bounded backoff.
 - `bayaanSettingsApiClient.ts` talks only to the narrow Bayaan BFF routes using
