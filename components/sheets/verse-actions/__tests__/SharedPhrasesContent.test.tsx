@@ -7,12 +7,14 @@
 import React, {act} from 'react';
 import {ActivityIndicator, Text} from 'react-native';
 import TestRenderer from 'react-test-renderer';
-import type {SharedPhrases} from '@/services/content/mutashabihatInstaller';
+import Color from 'color';
+import type {SharedWording} from '@/hooks/useSharedPhrases';
 
 interface SkiaProps {
   text?: string;
   width: number;
   highlightRanges?: {start: number; end: number}[];
+  markRanges?: {start: number; end: number}[];
   highlightColor?: string;
 }
 let mockSkia: SkiaProps[] = [];
@@ -66,7 +68,7 @@ jest.mock('@/hooks/useQfContentTime', () => ({
   useQfContentTime: (content: unknown) => mockContentTime(content),
   useSheetFront: () => () => true,
 }));
-let mockShared: SharedPhrases | undefined;
+let mockShared: SharedWording | undefined;
 jest.mock('@/hooks/useSharedPhrases', () => ({
   useSharedPhrases: () => mockShared,
 }));
@@ -105,7 +107,7 @@ import {SharedPhrasesContent} from '../SharedPhrasesContent';
 declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-const SHARED: SharedPhrases = {
+const SHARED: SharedWording = {
   phrases: [
     {
       key: 'p1',
@@ -129,8 +131,15 @@ const SHARED: SharedPhrases = {
       ],
     },
   ],
+  pairs: [],
   sources: ['Quran Foundation'],
 };
+
+const PAIRS: SharedWording['pairs'] = [
+  {key: 's1', verseKey: '20:70', ranges: [{from: 3, to: 5}], marks: [3, 5]},
+  // Its word is only in the verse that was asked for.
+  {key: 's2', verseKey: '26:48', ranges: [{from: 1, to: 2}], marks: []},
+];
 
 let renderer: TestRenderer.ReactTestRenderer;
 const onOpenVerse = jest.fn();
@@ -174,9 +183,16 @@ const pressable = (label: string) => {
 };
 const press = (label: string) => act(() => pressable(label).props.onPress());
 
-/** The tinted parts of a drawn text. */
+/** The tinted parts of a drawn text, and the marked ones. */
 const tinted = ({text = '', highlightRanges = []}: SkiaProps) =>
   highlightRanges.map(({start, end}) => text.slice(start, end + 1));
+const marked = ({text = '', markRanges = []}: SkiaProps) =>
+  markRanges.map(({start, end}) => text.slice(start, end + 1));
+const drawn = (verseKey: string) => {
+  const found = mockSkia.find(props => props.text?.includes(`${verseKey}-1 `));
+  if (!found) throw new Error(`${verseKey} is not drawn`);
+  return found;
+};
 
 beforeEach(() => {
   mockSkia = [];
@@ -197,9 +213,9 @@ it('lists the phrases with the first one open, and credits the source', () => {
     'Source: Quran Foundation',
   ]);
   // The phrases as this verse writes them.
-  const drawn = mockSkia.map(props => props.text);
-  expect(drawn).toContain('2:3-4 2:3-5 2:3-6');
-  expect(drawn).toContain('2:3-5 2:3-6');
+  const lines = mockSkia.map(props => props.text);
+  expect(lines).toContain('2:3-4 2:3-5 2:3-6');
+  expect(lines).toContain('2:3-5 2:3-6');
   for (const {width} of mockSkia) expect(width).toBeLessThan(300);
 });
 
@@ -290,8 +306,76 @@ it('counts reading time only while phrases are listed', () => {
   expect(all(ActivityIndicator)).toHaveLength(1);
   expect(mockContentTime).toHaveBeenLastCalledWith(null);
   act(() => renderer.unmount());
-  mockShared = {phrases: [], sources: []};
+  mockShared = {phrases: [], pairs: [], sources: []};
   render();
   expect(texts()).toEqual(['No similar verses found for this ayah.']);
   expect(mockContentTime).toHaveBeenLastCalledWith(null);
+});
+
+describe('similar wording', () => {
+  it('lists the similar verses under the phrases, with the words that differ marked', () => {
+    mockShared = {...SHARED, pairs: PAIRS};
+    render();
+    expect(texts()).toEqual([
+      'Found in 2 verses',
+      '8:3 · Al-Anfal',
+      'Found in 3 verses',
+      'Similar Wording',
+      '20:70 · Taha',
+      "26:48 · Ash-Shu'ara",
+      'Source: Quran Foundation',
+    ]);
+    expect(tinted(drawn('20:70'))).toEqual(['20:70-3 20:70-4 20:70-5']);
+    expect(marked(drawn('20:70'))).toEqual(['20:70-3', '20:70-5']);
+    expect(tinted(drawn('26:48'))).toEqual(['26:48-1 26:48-2']);
+    expect(marked(drawn('26:48'))).toEqual([]);
+    // A phrase is the same everywhere: nothing to mark, and tinted once, so
+    // twice as strongly. Its verses are set in.
+    expect(drawn('8:3').markRanges).toBeUndefined();
+    const tint = (key: string) => Color(drawn(key).highlightColor).alpha();
+    expect(tint('20:70')).toBeCloseTo(tint('8:3') / 2, 2);
+    expect(drawn('8:3').width).toBeLessThan(drawn('20:70').width);
+  });
+
+  it('shows only that part for a verse without phrases, and counts reading it', () => {
+    mockShared = {phrases: [], pairs: PAIRS, sources: ['Quran Foundation']};
+    render();
+    expect(texts()[0]).toBe('Similar Wording');
+    expect(texts()).not.toContain('No similar verses found for this ayah.');
+    expect(mockContentTime).toHaveBeenLastCalledWith({
+      name: 'shared_phrases_reading_time',
+      props: {ayah_key: '2:3'},
+    });
+  });
+
+  it('opens a tapped verse', () => {
+    mockShared = {...SHARED, pairs: PAIRS};
+    render();
+    press('20:70 · Taha');
+    expect(onOpenVerse).toHaveBeenCalledWith('20:70', 42);
+  });
+
+  it('draws and marks the words of another rewayah', () => {
+    mockShared = {...SHARED, pairs: PAIRS};
+    render('warsh');
+    expect(texts()).toContain('Hafs 20:70 · Taha');
+    expect(marked(drawn('20:70'))).toEqual(['warsh20:70-3', 'warsh20:70-5']);
+  });
+
+  it('shows the verses without marks when the words could not be loaded, with a retry', () => {
+    mockShared = {phrases: [], pairs: PAIRS, sources: ['Quran Foundation']};
+    mockWordsLoaded = false;
+    render();
+    expect(mockSkia.map(props => props.text)).toContain('bundled-20:70');
+    for (const props of mockSkia) {
+      expect(props.highlightRanges).toBeUndefined();
+      expect(props.markRanges).toBeUndefined();
+    }
+    press('Try again');
+    expect(mockLoad).toHaveBeenCalledWith('hafs', {retry: true});
+    mockSkia = [];
+    mockWordsLoaded = true;
+    act(() => mockCacheChanged());
+    expect(marked(drawn('20:70'))).toEqual(['20:70-3', '20:70-5']);
+  });
 });

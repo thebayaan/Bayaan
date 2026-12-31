@@ -1,9 +1,9 @@
 // @ai-generated
-import type {SharedPhrases} from '@/services/content/mutashabihatInstaller';
+import type {SharedWording} from '@/hooks/useSharedPhrases';
 import {sharedPhraseRows} from '../sharedPhraseRows';
 
 const ranges = [{from: 1, to: 2}];
-const SHARED: SharedPhrases = {
+const SHARED: SharedWording = {
   phrases: [
     {key: 'a', ranges, verseCount: 2, verses: [{verseKey: '8:3', ranges}]},
     {
@@ -16,6 +16,7 @@ const SHARED: SharedPhrases = {
       ],
     },
   ],
+  pairs: [],
   sources: ['The source'],
 };
 
@@ -40,4 +41,16 @@ it('says which phrases are open', () => {
     row.type === 'phrase' ? [row.expanded] : [],
   );
   expect(open).toEqual([true, false]);
+});
+
+it('lists the similar verses under the phrases, or alone, before the credit', () => {
+  const pairs = [
+    {key: 'x', verseKey: '20:70', ranges, marks: [1]},
+    {key: 'y', verseKey: '26:48', ranges, marks: []},
+  ];
+  const rows = (shared: SharedWording) =>
+    sharedPhraseRows(shared, new Set()).map(row => row.key);
+  const similar = ['similar', 'x', 'y', 'source:The source'];
+  expect(rows({...SHARED, pairs})).toEqual(['a', 'a:8:3', 'b', ...similar]);
+  expect(rows({...SHARED, phrases: [], pairs})).toEqual(similar);
 });

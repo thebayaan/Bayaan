@@ -60,9 +60,29 @@ it('tints each place of the phrase, and never a verse number', () => {
 
 it('tints nothing where a rewayah does not read the words', () => {
   const words = verse('a b c').map(word => ({...word, text: ''}));
-  expect(highlightedVerse(words, '2:3', [{from: 1, to: 2}])).toEqual({
+  expect(highlightedVerse(words, '2:3', [{from: 1, to: 2}], [1])).toEqual({
     text: '',
     highlights: [],
+    marked: [],
   });
   expect(phraseWords(words, '2:3', {from: 1, to: 2})).toBe('');
+});
+
+it('marks each word that differs by its position, not by its text', () => {
+  const marked = (...args: Parameters<typeof highlightedVerse>) => {
+    const {text, marked: found} = highlightedVerse(...args);
+    return found.map(({start, end}) => [start, text.slice(start, end + 1)]);
+  };
+  // The second "a" and the last word, whose verse number is not marked.
+  const words = verse('a b a').concat({text: 'c ۝١', wordPositionInVerse: 4});
+  expect(marked(words, '2:3', [{from: 2, to: 4}], [3, 4])).toEqual([
+    [4, 'a'],
+    [6, 'c'],
+  ]);
+  // Two words of the mushaf for one of the data, and the word after them.
+  expect(
+    marked(WORDS_8_6, '8:6', [{from: 3, to: 6}], [4, 6]).map(
+      ([, text]) => text,
+    ),
+  ).toEqual(['بَعْدَ مَا', 'كَأَنَّمَا']);
 });

@@ -109,9 +109,13 @@ const PhraseCard = React.memo(function PhraseCard({
   );
 });
 
-/** Another verse with the phrase, its words tinted. */
-const PhraseVerseCard = React.memo(function PhraseVerseCard({
-  verse: {verseKey, ranges},
+/**
+ * Another verse, the words of the phrase or the similar part tinted, and the
+ * words that differ marked.
+ */
+const OtherVerseCard = React.memo(function OtherVerseCard({
+  verse: {verseKey, ranges, marks},
+  nested = false,
   rewayah,
   wordsReady,
   textReady,
@@ -119,7 +123,9 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
   styles,
   onPress,
 }: {
-  verse: VersePhrase['verses'][number];
+  verse: VersePhrase['verses'][number] & {marks?: number[]};
+  /** Set in, under the phrase it is listed for. */
+  nested?: boolean;
   rewayah: RewayahId;
   wordsReady: boolean;
   textReady: boolean;
@@ -127,21 +133,22 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
   styles: VerseListStyles;
   onPress: (verseKey: string) => void;
 }) {
-  const {text, highlights} = useMemo(() => {
+  const {text, highlights, marked} = useMemo(() => {
     if (wordsReady) {
       const words = digitalKhattDataService.getVerseWords(verseKey, rewayah);
-      return highlightedVerse(words, verseKey, ranges);
+      return highlightedVerse(words, verseKey, ranges, marks);
     }
     // Ready without words only for Hafs, whose words could not be loaded. Its
     // bundled text then serves, untinted: it can split words differently.
     return {
       text: textReady && rewayah === 'hafs' ? getHafsVerseText(verseKey) : '',
       highlights: undefined,
+      marked: undefined,
     };
-  }, [wordsReady, textReady, verseKey, rewayah, ranges]);
+  }, [wordsReady, textReady, verseKey, rewayah, ranges, marks]);
   const [surah, ayah] = verseKey.split(':').map(Number);
   return (
-    <View style={styles.nested}>
+    <View style={nested && styles.nested}>
       <VerseCard
         // The data is per Hafs verse: named so in another rewayah's sheet.
         label={verseLabel(
@@ -150,8 +157,10 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
         )}
         text={text}
         rewayah={rewayah}
-        width={width - NESTED_INSET}
+        width={nested ? width - NESTED_INSET : width}
         highlights={highlights}
+        // A phrase is the same everywhere: it has nothing to mark.
+        marked={marks && marked}
         styles={styles}
         onPress={() => onPress(verseKey)}
       />
@@ -162,9 +171,10 @@ const PhraseVerseCard = React.memo(function PhraseVerseCard({
 /**
  * The phrases of a verse that other verses have word for word (Quran
  * Foundation's mutashabihat), the rarest first; a phrase opens the list of
- * those verses. Read from the installed copy, so it works offline. A FlashList
- * on the verse sheet's list, as Related Verses is: every verse is drawn with
- * Skia.
+ * those verses. Under them, the verses that are almost the same, with the words
+ * that differ marked. Read from the installed copies, so it works offline. A
+ * FlashList on the verse sheet's list, as Related Verses is: every verse is
+ * drawn with Skia.
  */
 export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
   verseKey,
@@ -197,7 +207,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
     retryText();
   }, [retryText, rewayah]);
 
-  const listed = !!shared && shared.phrases.length > 0;
+  const listed = !!shared && shared.phrases.length + shared.pairs.length > 0;
   useQfContentTime(
     listed
       ? {name: 'shared_phrases_reading_time', props: {ayah_key: verseKey}}
@@ -248,7 +258,26 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
           );
         case 'verse':
           return (
-            <PhraseVerseCard
+            <OtherVerseCard
+              nested
+              verse={item.verse}
+              rewayah={rewayah}
+              wordsReady={wordsReady}
+              textReady={textReady}
+              width={width}
+              styles={styles}
+              onPress={handleVersePress}
+            />
+          );
+        case 'similarHeading':
+          return (
+            <Text style={styles.topic} accessibilityRole="header">
+              {t('sharedPhrases.similarWording')}
+            </Text>
+          );
+        case 'similar':
+          return (
+            <OtherVerseCard
               verse={item.verse}
               rewayah={rewayah}
               wordsReady={wordsReady}

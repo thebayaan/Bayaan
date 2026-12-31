@@ -46,6 +46,7 @@ export function VerseText({
   fontSize,
   color,
   highlights,
+  marked,
 }: {
   text: string;
   rewayah: RewayahId;
@@ -54,6 +55,8 @@ export function VerseText({
   color: string;
   /** Characters of `text` to tint, first and last. */
   highlights?: readonly {start: number; end: number}[];
+  /** Characters of those to mark: a stronger tint, and a line under them. */
+  marked?: readonly {start: number; end: number}[];
 }) {
   const {theme} = useTheme();
   const fontMgr = useMushafFontMgr();
@@ -66,6 +69,9 @@ export function VerseText({
     s => s.allahNameHighlightColor,
   );
   if (!text || !fontMgr || width <= 0) return null;
+  // A marked word is tinted twice. With half of the tint each time it ends as
+  // strong as a phrase, and its text stays as easy to read.
+  const tint = (theme.isDarkMode ? 0.22 : 0.25) / (marked ? 2 : 1);
   return (
     <SkiaVerseText
       text={text}
@@ -83,11 +89,9 @@ export function VerseText({
         theme.isDarkMode,
       )}
       highlightRanges={highlights}
+      markRanges={marked}
       highlightColor={
-        highlights &&
-        Color(theme.colors.text)
-          .alpha(theme.isDarkMode ? 0.22 : 0.25)
-          .toString()
+        highlights && Color(theme.colors.text).alpha(tint).toString()
       }
     />
   );
@@ -100,6 +104,7 @@ export function VerseCard({
   rewayah,
   width,
   highlights,
+  marked,
   cut = false,
   styles,
   onPress,
@@ -111,6 +116,7 @@ export function VerseCard({
   /** Width of the card. */
   width: number;
   highlights?: readonly {start: number; end: number}[];
+  marked?: readonly {start: number; end: number}[];
   /** More verses follow those in `text`. */
   cut?: boolean;
   styles: VerseListStyles;
@@ -136,6 +142,7 @@ export function VerseCard({
         fontSize={moderateScale(16)}
         color={theme.colors.textSecondary}
         highlights={highlights}
+        marked={marked}
       />
       {text && cut ? (
         <Text style={styles.ellipsis}>{t('quranSearch.ellipsis')}</Text>

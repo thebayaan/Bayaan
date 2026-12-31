@@ -311,6 +311,7 @@
   "sharedPhrases": {
     "foundIn_one": "Found in {{count}} verse",
     "foundIn_other": "Found in {{count}} verses",
+    "similarWording": "Similar Wording",
     "empty": "No similar verses found for this ayah."
   },
   "tafseerContent": {
