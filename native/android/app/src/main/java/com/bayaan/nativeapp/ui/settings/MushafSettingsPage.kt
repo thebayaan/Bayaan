@@ -573,8 +573,8 @@ fun MushafSettingsPage(
         }
         SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
             MushafSwitchRow(
-                title = strings.get("settings:mushafSettings.thematicHighlighting"),
-                subtitle = strings.get("settings:mushafSettings.thematicHelper"),
+                title = strings.get("native:mushafSettings.thematicHighlighting"),
+                subtitle = strings.get("native:mushafSettings.thematicHelper"),
                 checked = settings.showThemes,
                 onCheckedChange = { enabled -> bridge.update { it.copy(showThemes = enabled) } },
                 modifier = Modifier.testTag("mushaf_thematic_toggle"),

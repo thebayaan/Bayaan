@@ -163,7 +163,7 @@ fn all_16_bundled_locale_files_match_pinned_sha256_and_develop_ref_verbatim() {
 }
 
 #[test]
-fn exact_1823_base_1874_en_leaf_and_2078_ar_leaf_key_parity_per_namespace() {
+fn exact_1809_base_1859_en_leaf_and_2059_ar_leaf_key_parity_per_namespace() {
     let reports = match audit_en_ar_parity() {
         Ok(r) => r,
         Err(err) => panic!("audit_en_ar_parity failed: {err}"),
@@ -203,9 +203,9 @@ fn exact_1823_base_1874_en_leaf_and_2078_ar_leaf_key_parity_per_namespace() {
     assert_eq!(total_base, EXPECTED_EN_AR_BASE_KEYS);
     assert_eq!(total_en, EXPECTED_EN_LEAF_KEYS);
     assert_eq!(total_ar, EXPECTED_AR_LEAF_KEYS);
-    assert_eq!(total_base, 1_823);
-    assert_eq!(total_en, 1_874);
-    assert_eq!(total_ar, 2_078);
+    assert_eq!(total_base, 1_809);
+    assert_eq!(total_en, 1_859);
+    assert_eq!(total_ar, 2_059);
 }
 
 #[test]
@@ -455,7 +455,7 @@ fn all_m8_settings_credits_onboarding_storage_and_theme_keys_resolve_in_en_and_a
         "content:onboarding.adhkar.title",
         "content:onboarding.wbw.title",
         "content:onboarding.translations.title",
-        "content:onboarding.themes.title",
+        "native:onboarding.themes.title",
         "content:onboarding.indopak.title",
         "content:onboarding.widgets.title",
         "content:onboarding.carplay.title",

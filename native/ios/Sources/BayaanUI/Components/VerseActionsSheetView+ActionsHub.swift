@@ -153,7 +153,7 @@ extension VerseActionsSheetView {
                     }
                     cardDivider
                     menuRow(
-                        label: tr("sheets:verseActions.theme", en: "Theme", ar: "الموضوع"),
+                        label: tr("native:verseActions.theme", en: "Theme", ar: "الموضوع"),
                         identifier: "verse_action_theme",
                         iconView: {
                             BayaanSheetVectorIcon(.groupedLines, size: BayaanScale.ms(18), color: themeSpec.text)
@@ -189,7 +189,7 @@ extension VerseActionsSheetView {
                 if store.hasSimilarVerses && !store.isRange {
                     cardDivider
                     menuRow(
-                        label: tr("sheets:verseActions.similarVerses", en: "Similar Verses", ar: "آيات متشابهة"),
+                        label: tr("native:verseActions.similarVerses", en: "Similar Verses", ar: "آيات متشابهة"),
                         identifier: "verse_action_similar",
                         iconView: {
                             BayaanSheetVectorIcon(.mirrorWaves, size: BayaanScale.ms(18), color: themeSpec.text)
@@ -202,7 +202,7 @@ extension VerseActionsSheetView {
                 if store.hasSharedPhrases && !store.isRange {
                     cardDivider
                     menuRow(
-                        label: tr("sheets:verseActions.sharedPhrases", en: "Shared Phrases", ar: "عبارات مشتركة"),
+                        label: tr("native:verseActions.sharedPhrases", en: "Shared Phrases", ar: "عبارات مشتركة"),
                         identifier: "verse_action_phrases",
                         iconView: {
                             BayaanSheetVectorIcon(.chainLinks, size: BayaanScale.ms(18), color: themeSpec.text)
