@@ -1,23 +1,18 @@
-import React, {useCallback, useLayoutEffect} from 'react';
-import {useRouter, useNavigation} from 'expo-router';
+import React, {useCallback} from 'react';
+import {useRouter} from 'expo-router';
 import {useSettings} from '@/hooks/useSettings';
 import {useReciterStore} from '@/store/reciterStore';
-import {SheetManager} from 'react-native-actions-sheet';
 import {useReciterSelection} from '@/hooks/useReciterSelection';
 import {resolveSurahPlaybackAction} from '@/utils/surahPlaybackChoice'; // @ai
 import {Surah} from '@/data/surahData';
 import SurahsView from '@/components/SurahsView';
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 
 function SurahsScreen() {
   const router = useRouter();
-  const navigation = useNavigation();
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const {playWithReciter, playWithRandomReciter} = useReciterSelection();
-
-  useLayoutEffect(() => {
-    navigation.setOptions({headerShown: false});
-  }, [navigation]);
 
   // Tap -> open mushaf at surah's page
   const handleSurahPress = useCallback(
@@ -67,7 +62,7 @@ function SurahsScreen() {
           });
           break;
         default:
-          SheetManager.show('select-reciter', {payload: {surahId}});
+          showSheet('select-reciter', {payload: {surahId}});
       }
       // @ai-end
     },

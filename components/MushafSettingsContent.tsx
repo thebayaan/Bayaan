@@ -15,6 +15,10 @@ import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import Color from 'color';
 import {WbwTextOptions} from '@/components/settings/WbwTextOptions'; // @ai
+import {
+  GROUPED_CARD_RADIUS,
+  SETTINGS_ROW_INSET,
+} from '@/components/settings/SettingsList'; // @ai
 import {Feather} from '@expo/vector-icons';
 import {
   MushafPagePillIcon,
@@ -62,6 +66,7 @@ import {
   DISPLAY_MIN,
   DISPLAY_MAX,
   REWAYAH_FALLBACK_RENDERER_LABEL, // @ai
+  getDkFontFamily, // @ai
   type MushafRenderer,
   type MushafScrollDirection,
   type MushafArabicTextWeight,
@@ -69,6 +74,8 @@ import {
   type RewayahId,
 } from '@/store/mushafSettingsStore';
 import {useRecitationTrackingStore} from '@/store/recitationTrackingStore';
+import {useRecitationModelUpdateStore} from '@/store/recitationModelUpdateStore';
+import {localizedReleaseNote} from '@/services/recitation/v1/compatibility';
 import {RECITATION_AVAILABLE} from '@/services/recitation/recitationAvailability';
 import {
   recitationModelOnPhone,
@@ -133,7 +140,7 @@ interface TajweedSampleSegment {
 // @ai-start
 interface FontOption {
   value: MushafRenderer;
-  key: 'dkV1' | 'dkV2' | 'indopak' | 'qcfV2';
+  key: 'dkV1' | 'dkV2' | 'dk1441' | 'indopak' | 'qcfV2';
 }
 // @ai-end
 
@@ -141,6 +148,7 @@ interface FontOption {
 const FONT_OPTIONS: FontOption[] = [
   {value: 'dk_v1', key: 'dkV1'},
   {value: 'dk_v2', key: 'dkV2'},
+  {value: 'dk_1441', key: 'dk1441'},
   {value: 'dk_indopak', key: 'indopak'},
   {value: 'qcf_v2', key: 'qcfV2'},
 ];
@@ -518,10 +526,7 @@ const TextWeightControl: React.FC<TextWeightControlProps> = ({
           <React.Fragment key={option}>
             {idx > 0 && <View style={styles.divider} />}
             <Pressable
-              style={({pressed}) => [
-                styles.radioRow,
-                pressed && styles.radioRowPressed,
-              ]}
+              style={[styles.radioRow]}
               onPress={() => onChange(option)}
               accessibilityRole="radio" // @ai
               accessibilityState={{checked: isSelected}}>
@@ -565,19 +570,37 @@ interface RecitationModelControlProps {
   theme: Theme;
 }
 
-// Follow my recitation is always on; this only shows the downloaded model's
-// state so it can be removed to free space.
+// Follow my recitation is always on; this shows the downloaded model's
+// state, surfaces Cloud OTA updates when available, and lets the user remove
+// the model to free space.
 const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
   styles,
   theme,
 }) => {
-  const {t} = useTranslation(['settings', 'common']);
+  const {t, i18n} = useTranslation(['settings', 'common']);
   const status = useRecitationTrackingStore(s => s.status);
   const progress = useRecitationTrackingStore(s => s.downloadProgress);
   const [downloaded, setDownloaded] = useState<boolean | null>(null);
   const follower = useMushafSettingsStore(s => s.recitationEngine);
   const [sizeMb, setSizeMb] = useState(recitationDownloadMb(follower));
+  const installedVersion = useRecitationModelUpdateStore(
+    s => s.installedVersion,
+  );
+  const availableUpdate = useRecitationModelUpdateStore(s => s.availableUpdate);
+  const updateStatus = useRecitationModelUpdateStore(s => s.updateStatus);
+  const updateProgress = useRecitationModelUpdateStore(s => s.updateProgress);
+  const checkForUpdate = useRecitationModelUpdateStore(s => s.checkForUpdate);
+  const refreshInstalledState = useRecitationModelUpdateStore(
+    s => s.refreshInstalledState,
+  );
+  const applyUpdate = useRecitationModelUpdateStore(s => s.applyUpdate);
   const size = formatNumber(sizeMb);
+
+  const isUpdating =
+    updateStatus === 'downloading' ||
+    updateStatus === 'verifying' ||
+    updateStatus === 'applying';
+  const busyTaking = status === 'listening' || status === 'paused';
 
   useEffect(() => {
     let cancelled = false;
@@ -586,10 +609,13 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       setDownloaded(onPhone.downloaded);
       setSizeMb(onPhone.sizeMb);
     });
+    if (follower === 'v1') {
+      void checkForUpdate({force: true});
+    }
     return () => {
       cancelled = true;
     };
-  }, [status, follower]);
+  }, [status, follower, updateStatus, checkForUpdate]);
 
   function confirmRemove(): void {
     Alert.alert(
@@ -604,6 +630,7 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
             removeRecitationModel().then(() => {
               setDownloaded(false);
               setSizeMb(recitationDownloadMb(follower));
+              void refreshInstalledState();
             });
           },
         },
@@ -616,9 +643,28 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       ? t('mushafSettings.recitation.modelDownloading', {
           percent: localizeDigits(Math.round(progress * 100)),
         })
-      : downloaded
-        ? t('mushafSettings.recitation.modelDownloaded', {size})
-        : t('mushafSettings.recitation.modelNotDownloaded', {size});
+      : updateStatus === 'downloading'
+        ? t('mushafSettings.recitation.modelDownloading', {
+            percent: localizeDigits(Math.round(updateProgress * 100)),
+          })
+        : updateStatus === 'verifying'
+          ? t('mushafSettings.recitation.modelVerifying')
+          : updateStatus === 'applying'
+            ? t('mushafSettings.recitation.modelApplying')
+            : downloaded
+              ? follower === 'v1' && installedVersion
+                ? t('mushafSettings.recitation.modelDownloadedWithVersion', {
+                    version: installedVersion,
+                    size,
+                  })
+                : t('mushafSettings.recitation.modelDownloaded', {size})
+              : t('mushafSettings.recitation.modelNotDownloaded', {size});
+
+  const showUpdateRow =
+    follower === 'v1' && downloaded === true && availableUpdate !== null;
+  const updateNote = showUpdateRow
+    ? localizedReleaseNote(availableUpdate.releaseNotes, i18n.language)
+    : null;
 
   return (
     <View style={styles.card}>
@@ -627,11 +673,11 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
           {t('mushafSettings.recitation.modelLabel')}
         </Text>
         <View style={styles.recitationModelState}>
-          {status === 'downloading' && (
+          {(status === 'downloading' || isUpdating) && (
             <ActivityIndicator size="small" color={theme.colors.text} />
           )}
           <Text style={styles.recitationModelLabel}>{modelLabel}</Text>
-          {downloaded && status !== 'downloading' && (
+          {downloaded && status !== 'downloading' && !isUpdating && (
             <Pressable
               onPress={confirmRemove}
               hitSlop={8}
@@ -649,6 +695,53 @@ const RecitationModelControl: React.FC<RecitationModelControlProps> = ({
       <Text style={styles.helperText}>
         {t('mushafSettings.recitation.modelHelper')}
       </Text>
+      {showUpdateRow && (
+        <>
+          <View style={styles.divider} />
+          <View style={styles.recitationUpdateRow}>
+            <View style={styles.recitationUpdateInfo}>
+              <Text style={styles.optionLabel}>
+                {t('mushafSettings.recitation.updateAvailableTitle', {
+                  version: availableUpdate.targetVersion,
+                })}
+              </Text>
+              {updateNote ? (
+                <Text
+                  style={styles.recitationUpdateNote}
+                  numberOfLines={2}>
+                  {updateNote}
+                </Text>
+              ) : null}
+              {updateStatus === 'error' ? (
+                <Text style={styles.recitationUpdateError}>
+                  {t('mushafSettings.recitation.updateFailed')}
+                </Text>
+              ) : (
+                <Text style={styles.recitationModelLabel}>
+                  {t('mushafSettings.recitation.updateSize', {
+                    size: formatNumber(availableUpdate.downloadMb),
+                  })}
+                </Text>
+              )}
+            </View>
+            <Pressable
+              onPress={() => void applyUpdate()}
+              disabled={isUpdating || busyTaking}
+              style={[
+                styles.recitationUpdateButton,
+                (isUpdating || busyTaking) &&
+                  styles.recitationUpdateButtonDisabled,
+              ]}
+              accessibilityRole="button">
+              <Text style={styles.recitationUpdateButtonText}>
+                {updateStatus === 'error'
+                  ? t('mushafSettings.recitation.retryUpdate')
+                  : t('mushafSettings.recitation.updateNow')}
+              </Text>
+            </Pressable>
+          </View>
+        </>
+      )}
       <RecitationHistoryRow styles={styles} />
     </View>
   );
@@ -751,6 +844,8 @@ interface MushafSettingsContentProps {
   showTitle?: boolean;
   context?: 'mushaf' | 'player';
   onOpenThemePicker?: () => void;
+  /** What the content sits on: a Settings page or a sheet. @ai */
+  surface?: 'page' | 'sheet';
 }
 
 // @ai-start
@@ -759,10 +854,14 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
   showTitle = true,
   context,
   onOpenThemePicker,
+  surface = 'page',
 }) => {
   const {theme, themeMode} = useTheme();
   const {t} = useTranslation('settings');
-  const styles = useMemo(() => createStyles(theme), [theme]);
+  const styles = useMemo(
+    () => createStyles(theme, surface === 'sheet'),
+    [theme, surface],
+  );
   const {indexedTajweedData, isLoading: isTajweedLoading} = useTajweedStore();
 
   const {
@@ -797,8 +896,12 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     toggleThemes,
     toggleCommunityReflections,
     recitationCheckMistakes,
+    recitationCheckTashkeel,
+    recitationCheckTajweed,
     recitationMistakeHaptics,
     toggleRecitationCheckMistakes,
+    toggleRecitationCheckTashkeel,
+    toggleRecitationCheckTajweed,
     toggleRecitationMistakeHaptics,
     lightThemeId,
     darkThemeId,
@@ -826,12 +929,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     theme.isDarkMode,
   );
 
-  const dkFontFamily =
-    mushafRenderer === 'dk_indopak'
-      ? 'DigitalKhattIndoPak'
-      : mushafRenderer === 'dk_v1'
-        ? 'DigitalKhattV1'
-        : 'DigitalKhattV2';
+  // The sample is the Uthmani words: in Madani 1421 under IndoPak too.
+  const dkFontFamily = getDkFontFamily(mushafRenderer, rewayah); // @ai
   const subscribedFontMgr = useMushafFontMgr();
   const fontMgr =
     mushafPreloadService.initialized && digitalKhattDataService.initialized
@@ -905,10 +1004,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           </Text>
           <View style={styles.card}>
             <Pressable
-              style={({pressed}) => [
-                styles.settingRow,
-                pressed && styles.settingRowPressed,
-              ]}
+              style={[styles.settingRow]}
               onPress={() => setViewMode('mushaf')}
               accessibilityRole="radio" // @ai
               accessibilityState={{checked: viewMode === 'mushaf'}}>
@@ -929,10 +1025,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             </Pressable>
             <View style={styles.divider} />
             <Pressable
-              style={({pressed}) => [
-                styles.settingRow,
-                pressed && styles.settingRowPressed,
-              ]}
+              style={[styles.settingRow]}
               onPress={() => setViewMode('list')}
               accessibilityRole="radio" // @ai
               accessibilityState={{checked: viewMode === 'list'}}>
@@ -958,10 +1051,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
           </Text>
           <View style={styles.card}>
             <Pressable
-              style={({pressed}) => [
-                styles.settingRow,
-                pressed && styles.settingRowPressed,
-              ]}
+              style={[styles.settingRow]}
               onPress={() => setScrollDirection('horizontal')}
               accessibilityRole="radio" // @ai
               accessibilityState={{checked: scrollDirection === 'horizontal'}}>
@@ -982,10 +1072,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             </Pressable>
             <View style={styles.divider} />
             <Pressable
-              style={({pressed}) => [
-                styles.settingRow,
-                pressed && styles.settingRowPressed,
-              ]}
+              style={[styles.settingRow]}
               onPress={() => setScrollDirection('vertical')}
               accessibilityRole="radio" // @ai
               accessibilityState={{checked: scrollDirection === 'vertical'}}>
@@ -1014,10 +1101,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               </Text>
               <View style={styles.card}>
                 <Pressable
-                  style={({pressed}) => [
-                    styles.settingRow,
-                    pressed && styles.settingRowPressed,
-                  ]}
+                  style={[styles.settingRow]}
                   onPress={() => setPageLayout('fullscreen')}
                   accessibilityRole="radio" // @ai
                   accessibilityState={{checked: pageLayout === 'fullscreen'}}>
@@ -1038,10 +1122,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
                 </Pressable>
                 <View style={styles.divider} />
                 <Pressable
-                  style={({pressed}) => [
-                    styles.settingRow,
-                    pressed && styles.settingRowPressed,
-                  ]}
+                  style={[styles.settingRow]}
                   onPress={() => setPageLayout('book')}
                   accessibilityRole="radio" // @ai
                   accessibilityState={{checked: pageLayout === 'book'}}>
@@ -1071,12 +1152,7 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
         {t('mushafSettings.readingThemeHeader')}
       </Text>
       <View style={styles.card}>
-        <Pressable
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
-          onPress={onOpenThemePicker}>
+        <Pressable style={[styles.settingRow]} onPress={onOpenThemePicker}>
           <Text style={styles.settingRowLabel}>
             {themeMode === 'system'
               ? t('mushafSettings.system')
@@ -1304,16 +1380,79 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
               {t('mushafSettings.recitation.checkHelper')}
             </Text>
             {recitationCheckMistakes && (
-              <View style={styles.optionRow}>
-                <Text style={styles.optionLabel}>
-                  {t('mushafSettings.recitation.hapticsLabel')}
+              <>
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <View style={styles.optionLabelWithBadge}>
+                    <Text style={styles.optionLabel}>
+                      {t('mushafSettings.recitation.tashkeelLabel')}
+                    </Text>
+                    <View
+                      style={[
+                        styles.stabilityBadge,
+                        styles.stabilityBadgeBeta,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.stabilityBadgeText,
+                          styles.stabilityBadgeBetaText,
+                        ]}>
+                        {t('mushafSettings.recitation.betaBadge')}
+                      </Text>
+                    </View>
+                  </View>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationCheckTashkeel}
+                    value={recitationCheckTashkeel}
+                    style={styles.switchStyle}
+                  />
+                </View>
+                <Text style={styles.helperText}>
+                  {t('mushafSettings.recitation.tashkeelHelper')}
                 </Text>
-                <NativeSwitch
-                  onValueChange={toggleRecitationMistakeHaptics}
-                  value={recitationMistakeHaptics}
-                  style={styles.switchStyle}
-                />
-              </View>
+
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <View style={styles.optionLabelWithBadge}>
+                    <Text style={styles.optionLabel}>
+                      {t('mushafSettings.recitation.tajweedLabel')}
+                    </Text>
+                    <View
+                      style={[
+                        styles.stabilityBadge,
+                        styles.stabilityBadgeAlpha,
+                      ]}>
+                      <Text
+                        style={[
+                          styles.stabilityBadgeText,
+                          styles.stabilityBadgeAlphaText,
+                        ]}>
+                        {t('mushafSettings.recitation.alphaBadge')}
+                      </Text>
+                    </View>
+                  </View>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationCheckTajweed}
+                    value={recitationCheckTajweed}
+                    style={styles.switchStyle}
+                  />
+                </View>
+                <Text style={styles.helperText}>
+                  {t('mushafSettings.recitation.tajweedHelper')}
+                </Text>
+
+                <View style={styles.divider} />
+                <View style={styles.optionRow}>
+                  <Text style={styles.optionLabel}>
+                    {t('mushafSettings.recitation.hapticsLabel')}
+                  </Text>
+                  <NativeSwitch
+                    onValueChange={toggleRecitationMistakeHaptics}
+                    value={recitationMistakeHaptics}
+                    style={styles.switchStyle}
+                  />
+                </View>
+              </>
             )}
           </View>
           <RecitationModelControl styles={styles} theme={theme} />
@@ -1332,7 +1471,15 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <Text style={styles.tajweedSubLabel}>
               {rewayah !== 'hafs'
                 ? hafsOnlyTajweedDescription // @ai
-                : t('mushafSettings.tajweedDescription')}
+                : // @ai-start
+                  // The IndoPak pages draw DigitalKhatt's IndoPak text, which
+                  // the Hafs tajweed rules are not mapped onto (pageOverlays:
+                  // isTajweedEnabled). Lists, the player and word study keep
+                  // the colours: they draw the Uthmani words.
+                  mushafRenderer === 'dk_indopak'
+                  ? t('mushafSettings.indopakNoTajweed')
+                  : // @ai-end
+                    t('mushafSettings.tajweedDescription')}
             </Text>
           </View>
           <TajweedToggle
@@ -1355,9 +1502,8 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             <React.Fragment key={option.value}>
               {idx > 0 && <View style={styles.divider} />}
               <Pressable
-                style={({pressed}) => [
+                style={[
                   styles.radioRow,
-                  pressed && styles.radioRowPressed,
                   isHafsOnly && styles.radioRowDisabled, // @ai
                 ]}
                 disabled={isHafsOnly} // @ai
@@ -1612,11 +1758,7 @@ const RewayahAccordion: React.FC<RewayahAccordionProps> = ({
   return (
     <View style={styles.card}>
       <Pressable
-        style={({pressed}) => [
-          styles.settingRow,
-          pressed && styles.settingRowPressed,
-          disabled && styles.radioRowDisabled,
-        ]}
+        style={[styles.settingRow, disabled && styles.radioRowDisabled]}
         accessibilityRole="button"
         accessibilityState={{expanded, disabled}}
         accessibilityLabel={
@@ -1653,10 +1795,7 @@ const RewayahAccordion: React.FC<RewayahAccordionProps> = ({
               <React.Fragment key={id}>
                 {idx > 0 && <View style={styles.divider} />}
                 <Pressable
-                  style={({pressed}) => [
-                    styles.radioRow,
-                    pressed && styles.radioRowPressed,
-                  ]}
+                  style={[styles.radioRow]}
                   onPress={() => onSelect(id)}>
                   <View
                     style={[
@@ -1755,10 +1894,7 @@ const RewayahDiffCard: React.FC<RewayahDiffCardProps> = ({
       {legend.entries.length > 0 && <View style={styles.divider} />}
       {legend.entries.length > 0 && (
         <Pressable
-          style={({pressed}) => [
-            styles.settingRow,
-            pressed && styles.settingRowPressed,
-          ]}
+          style={[styles.settingRow]}
           onPress={() => setShowLegend(!showLegend)}>
           <Feather
             name="info"
@@ -1828,29 +1964,34 @@ const UNAVAILABLE_REWAYAH_IDS: readonly RewayahId[] = ALL_REWAYAH_IDS.filter(
 );
 
 // @ai-start
-const createStyles = (theme: Theme) =>
+const createStyles = (theme: Theme, onSheet: boolean) =>
   StyleSheet.create({
     container: {
       padding: moderateScale(16),
     },
+    // @ai-start: the shared Settings card and header (SettingsList)
+    // A white card disappears on a light sheet; a sheet gets a faint tint.
     card: {
-      backgroundColor: Color(theme.colors.text).alpha(0.04).toString(),
-      borderWidth: 1,
-      borderColor: Color(theme.colors.text).alpha(0.06).toString(),
-      borderRadius: moderateScale(14),
-      paddingHorizontal: moderateScale(14),
+      backgroundColor: theme.isDarkMode
+        ? Color('#ffffff').alpha(0.07).toString()
+        : onSheet
+          ? Color(theme.colors.text).alpha(0.05).toString()
+          : '#ffffff',
+      borderRadius: GROUPED_CARD_RADIUS,
+      borderCurve: 'continuous',
+      paddingHorizontal: SETTINGS_ROW_INSET,
       overflow: 'hidden',
-      marginBottom: verticalScale(16),
+      marginBottom: moderateScale(22),
     },
     sectionHeader: {
-      fontSize: moderateScale(10.5),
+      textAlign: 'left',
+      fontSize: theme.typography.smallSize,
       fontFamily: 'Manrope-SemiBold',
-      color: theme.colors.textTertiary,
-      letterSpacing: latinLetterSpacing(1.2),
-      textTransform: 'uppercase',
-      marginBottom: verticalScale(4),
-      marginLeft: moderateScale(4),
+      color: Color(theme.colors.text).alpha(0.55).toString(),
+      marginBottom: moderateScale(8),
+      marginStart: moderateScale(18),
     },
+    // @ai-end
     sectionSubHeader: {
       fontSize: moderateScale(11.5),
       fontFamily: 'Manrope-Regular',
@@ -1874,15 +2015,51 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Regular',
       color: theme.colors.textSecondary,
     },
+    recitationUpdateRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: moderateScale(12),
+      paddingVertical: verticalScale(10),
+    },
+    recitationUpdateInfo: {
+      flex: 1,
+      gap: verticalScale(2),
+    },
+    recitationUpdateNote: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: theme.colors.textSecondary,
+      lineHeight: moderateScale(17),
+    },
+    recitationUpdateError: {
+      fontSize: moderateScale(12),
+      fontFamily: 'Manrope-Regular',
+      color: '#D93829',
+    },
+    recitationUpdateButton: {
+      backgroundColor: theme.colors.text,
+      paddingHorizontal: moderateScale(12),
+      paddingVertical: verticalScale(7),
+      borderRadius: moderateScale(10),
+    },
+    recitationUpdateButtonDisabled: {
+      opacity: 0.45,
+    },
+    recitationUpdateButtonText: {
+      fontSize: moderateScale(12.5),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.background,
+    },
     optionLabel: {
-      fontSize: moderateScale(13.5),
-      fontFamily: 'Manrope-Medium',
-      color: Color(theme.colors.text).alpha(0.85).toString(),
+      fontSize: theme.typography.mediumSize, // @ai
+      fontFamily: 'Manrope-SemiBold', // @ai
+      color: theme.colors.text, // @ai
       marginRight: moderateScale(10),
     },
     divider: {
       height: StyleSheet.hairlineWidth,
-      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
+      backgroundColor: Color(theme.colors.text).alpha(0.14).toString(), // @ai
     },
     switchStyle: {
       transform: [{scaleX: 0.8}, {scaleY: 0.8}],
@@ -1995,17 +2172,48 @@ const createStyles = (theme: Theme) =>
       color: theme.colors.textTertiary,
       marginTop: verticalScale(2),
     },
+    optionLabelWithBadge: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(6),
+      flexShrink: 1,
+    },
+    stabilityBadge: {
+      paddingHorizontal: moderateScale(6),
+      paddingVertical: verticalScale(1.5),
+      borderRadius: moderateScale(6),
+    },
+    stabilityBadgeBeta: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(251, 191, 36, 0.16)'
+        : 'rgba(180, 83, 9, 0.12)',
+    },
+    stabilityBadgeAlpha: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(96, 165, 250, 0.16)'
+        : 'rgba(29, 78, 216, 0.11)',
+    },
+    stabilityBadgeText: {
+      fontSize: moderateScale(10),
+      fontFamily: 'Manrope-Bold',
+      letterSpacing: 0.4,
+      textTransform: 'uppercase',
+    },
+    stabilityBadgeBetaText: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    stabilityBadgeAlphaText: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
+    },
 
     // --- Radio card styles ---
     radioRow: {
       flexDirection: 'row',
       alignItems: 'center',
+      minHeight: moderateScale(52), // @ai
       paddingVertical: verticalScale(12),
-      paddingHorizontal: moderateScale(14),
-      marginHorizontal: -moderateScale(14),
-    },
-    radioRowPressed: {
-      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
+      paddingHorizontal: moderateScale(18),
+      marginHorizontal: -moderateScale(18),
     },
     radioRowDisabled: {
       opacity: 0.45,
@@ -2033,9 +2241,9 @@ const createStyles = (theme: Theme) =>
       flex: 1,
     },
     radioLabel: {
-      fontSize: moderateScale(13.5),
-      fontFamily: 'Manrope-SemiBold',
-      color: Color(theme.colors.text).alpha(0.85).toString(),
+      fontSize: theme.typography.mediumSize, // @ai
+      fontFamily: 'Manrope-SemiBold', // @ai
+      color: theme.colors.text, // @ai
     },
     radioLabelSelected: {
       color: theme.colors.text,
@@ -2058,9 +2266,6 @@ const createStyles = (theme: Theme) =>
       paddingHorizontal: moderateScale(14),
       marginHorizontal: -moderateScale(14),
       gap: moderateScale(12),
-    },
-    settingRowPressed: {
-      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
     },
     settingRowLabel: {
       flex: 1,

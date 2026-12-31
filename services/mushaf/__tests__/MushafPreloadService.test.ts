@@ -39,15 +39,25 @@ jest.mock('@shopify/react-native-skia', () => ({
 }));
 
 const mockDataInit = jest.fn();
+// @ai-start
+const mockLineLayoutListeners: ((layout: string) => void)[] = [];
+const mockClearCaches = jest.fn();
+// @ai-end
 jest.mock('../DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     rewayah: 'hafs',
     initialize: (...args: unknown[]) => mockDataInit(...args),
     onRewayahChange: () => () => undefined,
+    // @ai-start
+    onLineLayoutChange: (listener: (layout: string) => void) => {
+      mockLineLayoutListeners.push(listener);
+      return () => undefined;
+    },
+    // @ai-end
   },
 }));
 jest.mock('../QuranTextService', () => ({
-  quranTextService: {clearCaches: () => undefined},
+  quranTextService: {clearCaches: () => mockClearCaches()}, // @ai
 }));
 jest.mock('../RewayahDiffService', () => ({
   rewayahDiffService: {loadForRewayah: () => undefined},
@@ -131,3 +141,17 @@ describe('the font load and a retry after a data failure', () => {
     });
   });
 });
+
+// @ai-start
+describe('the line layout of the pages', () => {
+  // The runs above (a failed one and its retry) registered the listener.
+  it('is followed once: a change clears the line texts and their layouts', () => {
+    expect(mockLineLayoutListeners).toHaveLength(1);
+    mockClearCaches.mockClear();
+
+    mockLineLayoutListeners[0]('1441');
+
+    expect(mockClearCaches).toHaveBeenCalledTimes(1);
+  });
+});
+// @ai-end

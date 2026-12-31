@@ -1,4 +1,4 @@
-import React, {useState, useCallback, useRef} from 'react';
+import React, {useState, useCallback, useRef, useMemo} from 'react'; // @ai
 import {qfAction, qfAyahKey} from '@/services/analytics/qf/qfAction'; // @ai
 import {
   View,
@@ -9,25 +9,26 @@ import {
   Animated as RNAnimated,
 } from 'react-native';
 import {useTheme} from '@/hooks/useTheme';
+import {useLocalSearchParams} from 'expo-router'; // @ai
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useRouter} from 'expo-router';
 import {useFocusEffect} from 'expo-router';
 import {moderateScale} from '@/utils/scale';
 import {Feather} from '@expo/vector-icons';
+import {BackIcon} from '@/components/ActionIcons'; // @ai
 import {ListRenderItem} from 'react-native';
 import {getSurahById} from '@/services/dataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {NoteItem} from '@/components/collection/NoteItem';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
-import {SheetManager} from 'react-native-actions-sheet';
-import Color from 'color';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import type {VerseNote} from '@/types/verse-annotations';
 import {useQfSyncStore} from '@/store/qfSyncStore';
 // @ai-start
 import {useTranslation} from 'react-i18next';
+import {CollectionEmptyState} from '@/components/collection/CollectionEmptyState'; // @ai
 import i18n from '@/i18n';
 import {getSurahDisplayName} from '@/i18n/format';
 import {flipX} from '@/utils/rtl';
@@ -41,6 +42,21 @@ import {
 import {savedVerseRouteParams} from '@/services/verse-annotations/unitAnnotations'; // @ai
 import {useLibraryListBottomPadding} from '@/hooks/useBottomInset'; // @ai
 import {useIsStackRoot} from '@/components/tablet/useIsStackRoot'; // @ai
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+// @ai-start
+import {
+  CollectionHeaderActions,
+  CollectionScreenHeader,
+} from '@/components/collection/CollectionScreenHeader';
+import {GRID_PADDING} from '@/components/collection/CollectionGridTile';
+import {useCollectionViewPref} from '@/store/collectionViewStore';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
+import {rankVerseItems} from '@/utils/search/filterList';
+// @ai-end
 // @ai-end
 
 interface NoteData {
@@ -71,11 +87,56 @@ const NotesScreen = () => {
   const dataRevision = useQfSyncStore(state => state.dataRevision);
   const openingRef = useRef(false); // @ai
 
+  // @ai-start
+  const {sort} = useCollectionViewPref('notes');
+  // @ai A search typed on the Collection tab arrives as `q`.
+  const {q: initialQuery} = useLocalSearchParams<{q?: string}>(); // @ai
+  const [searching, setSearching] = useState(Boolean(initialQuery));
+  const [query, setQuery] = useState(initialQuery ?? '');
+  const visibleNotes = useMemo(() => {
+    const list = [...notes];
+    if (sort === 'oldest') {
+      list.sort((a, b) => a.note.createdAt - b.note.createdAt);
+    } else if (sort === 'surah') {
+      list.sort(
+        (a, b) =>
+          a.note.surahNumber - b.note.surahNumber ||
+          a.note.ayahNumber - b.note.ayahNumber,
+      );
+    } else {
+      list.sort((a, b) => b.note.updatedAt - a.note.updatedAt);
+    }
+    if (!searching || !query.trim()) return list;
+    // A note matches on its text, its verse reference ("2:255", "kahf 10",
+    // "kursi") or its surah's name, ranked by relevance.
+    return rankVerseItems(list, query, {
+      getSurahNumber: n => n.note.surahNumber,
+      getAyahNumber: n => n.note.ayahNumber,
+      getSurah: n => getSurahById(n.note.surahNumber),
+      getText: n => n.note.content,
+    });
+  }, [notes, sort, searching, query]);
+  const renderHeaderRight = useCallback(
+    () =>
+      searching ? null : (
+        <CollectionHeaderActions
+          screen="notes"
+          onSearch={() => setSearching(true)}
+        />
+      ),
+    [searching],
+  );
+
+  useHideHeaderWhileSearching(searching); // @ai
   useCollectionNativeHeader({
     title: t('collectionScreen.notes'),
     scrollY,
     hasContent: notes.length > 0 && !loading,
+    headerRight:
+      // @ai: no empty glass pill while searching
+      notes.length > 0 && !searching ? renderHeaderRight : undefined,
   });
+  // @ai-end
 
   const loadNotes = useCallback(async () => {
     const requestId = ++loadRequestRef.current;
@@ -149,7 +210,7 @@ const NotesScreen = () => {
       // straight in the database and a sheet does not change screen focus, so
       // without this reload the row kept its old text, and a deleted note
       // stayed listed and reopened as an empty "Add note" form.
-      await SheetManager.show('verse-note', {
+      await showSheet('verse-note', {
         payload: {
           verseKey: item.note.verseKey,
           surahNumber: item.note.surahNumber,
@@ -218,45 +279,24 @@ const NotesScreen = () => {
 
   const handleOptionsPress = useCallback(
     (item: NoteData) => {
-      SheetManager.show('collection-options', {payload: buildOptions(item)});
+      showSheet('collection-options', {payload: buildOptions(item)});
     },
     [buildOptions],
   );
   // @ai-end
 
-  const heroOuterBg = Color(theme.colors.textSecondary).alpha(0.1).toString();
-  const heroInnerBg = Color(theme.colors.textSecondary).alpha(0.08).toString();
-
-  const ListHeaderComponent = useCallback(() => {
-    return (
-      <View style={styles.headerContainer}>
-        <View style={{paddingTop: USE_GLASS ? 0 : insets.top}} />
-        <View style={styles.headerContent}>
-          <View
-            style={[styles.heroIconContainer, {backgroundColor: heroOuterBg}]}>
-            <View
-              style={[styles.heroIconInner, {backgroundColor: heroInnerBg}]}>
-              <Feather
-                name="file-text"
-                size={moderateScale(30)}
-                color={theme.colors.text}
-              />
-            </View>
-          </View>
-          <Text style={[styles.headerTitle, {color: theme.colors.text}]}>
-            {t('collectionScreen.notes')}
-          </Text>
-          <Text
-            style={[
-              styles.headerSubtitle,
-              {color: theme.colors.textSecondary},
-            ]}>
-            {t('notesScreen.count', {count: notes.length})}
-          </Text>
-        </View>
-      </View>
-    );
-  }, [notes.length, insets.top, theme, heroOuterBg, heroInnerBg, t]);
+  // @ai-start
+  // @ai: in search mode the field is the top row, not a list header
+  const listHeader = searching ? undefined : (
+    <CollectionScreenHeader
+      category="notes"
+      preview={null}
+      title={t('collectionScreen.notes')}
+      meta={t('collectionScreen.meta.notes', {count: notes.length})}
+      actions={renderHeaderRight()}
+    />
+  );
+  // @ai-end
 
   const renderItem: ListRenderItem<NoteData> = ({item}) => (
     <NoteItem
@@ -322,51 +362,20 @@ const NotesScreen = () => {
   }
 
   if (notes.length === 0) {
+    // @ai The empty screen keeps the full screen's frame.
     return (
-      <View
-        style={[styles.container, {backgroundColor: theme.colors.background}]}>
-        {!USE_GLASS && (
-          <View style={[styles.emptyHeader, {paddingTop: insets.top}]}>
-            {/* @ai-start */}
-            {isStackRoot ? (
-              <View style={styles.emptyHeaderBack} />
-            ) : (
-              <Pressable
-                style={styles.emptyHeaderBack}
-                onPress={() => router.back()}
-                hitSlop={8}>
-                <Feather
-                  name="arrow-left"
-                  size={moderateScale(22)}
-                  color={theme.colors.text}
-                  style={flipX}
-                />
-              </Pressable>
-            )}
-            {/* @ai-end */}
-            <Text style={[styles.emptyHeaderTitle, {color: theme.colors.text}]}>
-              {t('collectionScreen.notes')}
-            </Text>
-            <View style={styles.emptyHeaderBack} />
-          </View>
-        )}
-        <View style={styles.emptyContent}>
-          <View style={styles.emptyIcon}>
-            <Feather
-              name="file-text"
-              size={moderateScale(48)}
-              color={theme.colors.textSecondary}
-            />
-          </View>
-          <Text style={[styles.emptyTitle, {color: theme.colors.text}]}>
-            {t('collectionScreen.empty.notes')}
-          </Text>
-          <Text
-            style={[styles.emptySubtitle, {color: theme.colors.textSecondary}]}>
-            {t('notesScreen.emptySubtitle')}
-          </Text>
-        </View>
-      </View>
+      <CollectionEmptyState
+        category="notes"
+        title={t('collectionScreen.notes')}
+        meta={t('collectionScreen.emptyState.notes.meta')}
+        heading={t('collectionScreen.emptyState.notes.heading')}
+        message={t('collectionScreen.emptyState.notes.message')}
+        showBack={!isStackRoot}
+        link={{
+          label: t('collectionScreen.emptyState.notes.link'),
+          onPress: () => router.push('/mushaf' as never),
+        }}
+      />
     );
   }
 
@@ -376,35 +385,70 @@ const NotesScreen = () => {
       <StatusBar barStyle="default" />
 
       {/* Not at the stack root: nothing to go back to. @ai */}
-      {!USE_GLASS && !isStackRoot && (
-        <RNAnimated.View
-          style={[
-            styles.fixedBackButton,
-            {
-              top: insets.top + moderateScale(10),
-              opacity: scrollY.interpolate({
-                inputRange: [80, 120],
-                outputRange: [1, 0],
-                extrapolate: 'clamp',
-              }),
-            },
-          ]}>
-          <Pressable onPress={() => router.back()} hitSlop={8}>
-            <Feather
-              name="arrow-left"
-              size={moderateScale(24)}
-              color={theme.colors.text}
-              style={flipX}
-            />
-          </Pressable>
-        </RNAnimated.View>
-      )}
+      {!USE_GLASS &&
+        !isStackRoot &&
+        !searching && ( // @ai
+          <RNAnimated.View
+            style={[
+              styles.fixedBackButton,
+              {
+                top: insets.top + moderateScale(10),
+                opacity: scrollY.interpolate({
+                  inputRange: [80, 120],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                }),
+              },
+            ]}>
+            <Pressable onPress={() => router.back()} hitSlop={8}>
+              <BackIcon
+                size={moderateScale(24)}
+                color={theme.colors.text}
+                style={flipX}
+              />
+            </Pressable>
+          </RNAnimated.View>
+        )}
 
+      {/* @ai: search mode, the capsule replaces the header row */}
+      {searching && (
+        <SearchHeader
+          value={query}
+          onChangeText={setQuery}
+          onCancel={() => {
+            setSearching(false);
+            setQuery('');
+          }}
+          placeholder={t('collectionScreen.search.placeholderIn', {
+            name: t('collectionScreen.notes'),
+          })}
+          resultLabel={
+            query.trim()
+              ? t('common:search.countOfTotal', {
+                  shown: visibleNotes.length,
+                  total: notes.length,
+                  name: t('collectionScreen.notes').toLowerCase(),
+                })
+              : undefined
+          }
+          horizontalInset={GRID_PADDING}
+        />
+      )}
       <RNAnimated.FlatList
-        data={notes}
+        data={visibleNotes} // @ai
         renderItem={renderItem}
         keyExtractor={getItemKey}
-        ListHeaderComponent={ListHeaderComponent}
+        ListHeaderComponent={listHeader} // @ai
+        ListEmptyComponent={
+          searching && query.trim() ? (
+            <SearchEmptyState
+              query={query}
+              hint={t('collectionScreen.search.hintNotes')}
+            />
+          ) : undefined
+        } // @ai
+        keyboardShouldPersistTaps="handled" // @ai
+        keyboardDismissMode="on-drag" // @ai
         contentContainerStyle={[
           styles.listContentContainer,
           {paddingBottom: listBottomPadding}, // @ai
@@ -417,12 +461,13 @@ const NotesScreen = () => {
         showsVerticalScrollIndicator={false}
         contentInsetAdjustmentBehavior="automatic"
       />
-      {!USE_GLASS && (
-        <CollectionStickyHeader
-          title={t('collectionScreen.notes')}
-          scrollY={scrollY}
-        />
-      )}
+      {!USE_GLASS &&
+        !searching && ( // @ai
+          <CollectionStickyHeader
+            title={t('collectionScreen.notes')}
+            scrollY={scrollY}
+          />
+        )}
     </View>
   );
 };

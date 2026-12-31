@@ -2,10 +2,8 @@
 import React, {useState, useCallback, useMemo, useEffect} from 'react';
 import {qfTranslationAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {Alert} from 'react-native';
-import Color from 'color';
 import {useTranslation} from 'react-i18next';
-import {useTheme} from '@/hooks/useTheme';
-import {SearchInput} from '@/components/SearchInput';
+import {SearchField} from '@/components/search/SearchField';
 import {confirmDestructive} from '@/utils/confirmDestructive';
 import {lightHaptics} from '@/utils/haptics';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
@@ -43,7 +41,6 @@ function rowFields(row: PickerRow): RowFields {
 // The Translations tab: the active edition, then installed editions, then
 // the catalog grouped by language.
 export function TranslationsTab() {
-  const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
   const styles = usePickerStyles();
 
@@ -171,24 +168,15 @@ export function TranslationsTab() {
           name={active.name}
           language={active.language}
         />
-        <SearchInput
+        <SearchField
           placeholder={t('translations.searchTranslations')}
           value={query}
           onChangeText={setQuery}
-          showCancelButton={false}
-          iconColor={theme.colors.text}
-          iconOpacity={0.25}
-          placeholderTextColor={Color(theme.colors.text).alpha(0.35).toString()}
-          textColor={theme.colors.text}
-          backgroundColor={Color(theme.colors.text).alpha(0.04).toString()}
-          borderColor={Color(theme.colors.text).alpha(0.06).toString()}
-          autoCorrect={false}
-          autoCapitalize="none"
-          containerStyle={styles.searchContainer}
+          style={styles.searchContainer}
         />
       </>
     );
-  }, [active, query, styles, theme.colors.text, t]);
+  }, [active, query, styles, t]);
 
   const renderRow = useCallback(
     (item: RowItem) => (

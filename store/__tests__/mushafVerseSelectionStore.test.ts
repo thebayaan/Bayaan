@@ -234,3 +234,36 @@ describe('ending a flash (flashedSelectionClearer)', () => {
     expect(store().selectedVerseKeys).toEqual(['2:255']);
   });
 });
+
+// The reader switched page editions: the selection's verse is on another
+// page number there.
+describe('moveSelectionToPage', () => {
+  it('moves only the page, keeping the units array', () => {
+    store().selectVerse('2:146', 23);
+    const units = store().selectedUnits;
+    store().moveSelectionToPage(22);
+    expect(store()).toMatchObject({
+      selectedVerseKey: '2:146',
+      selectedVerseKeys: ['2:146'],
+      selectedPageNumber: 22,
+      selectedRewayah: 'hafs',
+    });
+    expect(store().selectedUnits).toBe(units);
+  });
+
+  it('a flash that moved still ends', () => {
+    store().selectVerse('2:146', 23);
+    const endFlash = flashedSelectionClearer();
+    store().moveSelectionToPage(22);
+    endFlash();
+    expect(store().selectedVerseKeys).toEqual([]);
+    expect(store().selectedPageNumber).toBeNull();
+  });
+
+  it('does nothing with nothing selected', () => {
+    const before = store();
+    store().moveSelectionToPage(22);
+    expect(store()).toBe(before);
+    expect(store().selectedPageNumber).toBeNull();
+  });
+});

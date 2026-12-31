@@ -11,6 +11,9 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import {HeroSection} from './HeroSection';
 import {SurahHeroSection} from './SurahsHero';
 // @ai-start
+import {getServedPageEdition} from '@/hooks/useServedPageEdition';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {headerSurahOfPage} from '@/services/mushaf/pageEditions';
 import {useResponsive} from '@/hooks/useResponsive';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
 import {
@@ -24,6 +27,81 @@ interface ContinueReadingHeroProps {
 }
 
 const SECTION_HEIGHT = moderateScale(150);
+
+// @ai-start
+/**
+ * The page → surah map that names the surah of a last-read page of
+ * `edition`: the reader's own, when the Mushaf data has loaded and serves
+ * that edition. Otherwise a Madani page gets none, and getLastReadSurah reads
+ * the bundled surah list, which numbers Madani pages; an IndoPak page gets
+ * the surah the reader's header names on that IndoPak page.
+ */
+export function pageToSurahFor(
+  page: number,
+  edition: PageEdition,
+): Record<number, number> {
+  if (
+    digitalKhattDataService.initialized &&
+    getServedPageEdition() === edition
+  ) {
+    return digitalKhattDataService.getPageToSurah();
+  }
+  if (edition === 'madani') return {};
+  const header = headerSurahOfPage(page, edition);
+  return header === undefined ? {} : {[page]: header};
+}
+
+/**
+ * The surah the reader last showed and its page + edition, re-read whenever
+ * the screen regains focus or QF sync updates; Surah of the Day when nothing
+ * has been read.
+ */
+export function useContinueReading(): {
+  surah: Surah;
+  page: number | null;
+  edition: PageEdition;
+  resumed: boolean;
+} {
+  // MMKV reads aren't reactive, so the last-read page and its edition are read
+  // during render. These subscriptions re-render when the account scope or its
+  // synced data changes, and a focus change re-renders after leaving the Mushaf.
+  useQfSyncStore(state => state.scopeRevision);
+  useQfSyncStore(state => state.dataRevision);
+  const [, setFocusRevision] = useState(0);
+  useFocusEffect(
+    useCallback(() => {
+      setFocusRevision(revision => revision + 1);
+    }, []),
+  );
+  const lastReadPage = mushafSessionStore.getLastReadPage();
+  // The page edition of that page: an IndoPak page and a Madani page can
+  // have the same number.
+  const lastReadEdition = mushafSessionStore.getLastReadEdition();
+  // The surah the reader's header showed on that page, saved with it.
+  const lastReadSurahId =
+    mushafSessionStore.getLastReadSurahId(lastReadEdition);
+
+  const surahOfTheDay = useMemo(() => getSurahOfTheDay(new Date()), []);
+
+  // Names the surah the reader named. The page alone used to pick the first
+  // surah on it: the one before, for every surah that starts mid-page.
+  const lastReadSurah = lastReadPage
+    ? getLastReadSurah(
+        lastReadPage,
+        lastReadSurahId,
+        pageToSurahFor(lastReadPage, lastReadEdition),
+        lastReadEdition,
+      )
+    : undefined;
+
+  return {
+    surah: lastReadSurah ?? surahOfTheDay,
+    page: lastReadSurah ? lastReadPage : null,
+    edition: lastReadEdition,
+    resumed: !!lastReadSurah,
+  };
+}
+// @ai-end
 
 /**
  * Hero section for the Surahs tab.
@@ -40,39 +118,13 @@ export function ContinueReadingHero({
   const showListening = useRecentlyPlayedStore(
     state => isTablet && findResumableIndex(state.recentTracks) >= 0,
   );
-  // MMKV reads aren't reactive, so the last-read page is read during render.
-  // These subscriptions re-render when the account scope or its synced data
-  // changes, and a focus change re-renders after leaving the Mushaf.
-  useQfSyncStore(state => state.scopeRevision);
-  useQfSyncStore(state => state.dataRevision);
-  const [, setFocusRevision] = useState(0);
-  useFocusEffect(
-    useCallback(() => {
-      setFocusRevision(revision => revision + 1);
-    }, []),
-  );
-  const lastReadPage = mushafSessionStore.getLastReadPage();
-  // The surah the reader's header showed on that page, saved with it.
-  const lastReadSurahId = mushafSessionStore.getLastReadSurahId();
-
-  const surahOfTheDay = useMemo(() => getSurahOfTheDay(new Date()), []);
-
-  // Names the surah the reader named. The page alone used to pick the first
-  // surah on it: the one before, for every surah that starts mid-page.
-  const lastReadSurah = lastReadPage
-    ? getLastReadSurah(
-        lastReadPage,
-        lastReadSurahId,
-        digitalKhattDataService.initialized
-          ? digitalKhattDataService.getPageToSurah()
-          : {},
-      )
-    : undefined;
-
-  const displaySurah = lastReadSurah ?? surahOfTheDay;
-  const title = lastReadSurah
-    ? t('hero.continueReading')
-    : t('hero.surahOfTheDay');
+  const {
+    surah: displaySurah,
+    page: lastReadPage,
+    edition: lastReadEdition,
+    resumed,
+  } = useContinueReading();
+  const title = resumed ? t('hero.continueReading') : t('hero.surahOfTheDay');
 
   const cardStyle: ViewStyle = useMemo(
     () => ({width: '100%', height: SECTION_HEIGHT}),
@@ -89,6 +141,7 @@ export function ContinueReadingHero({
       // reading history; otherwise the hero falls back to
       // Surah of the Day and should open at page 1.
       resumePage={lastReadPage ?? undefined}
+      resumeEdition={lastReadEdition}
     />
   );
 

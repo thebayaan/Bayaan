@@ -1,7 +1,7 @@
 import React from 'react';
 import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
-import {SheetManager, SheetProps} from 'react-native-actions-sheet';
+import {SheetProps} from 'react-native-actions-sheet';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetFooter} from './SheetGestures';
 import {Feather} from '@expo/vector-icons';
@@ -9,9 +9,12 @@ import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import {recitationDownloadMb} from '@/constants/recitation';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
+import {useRecitationModelUpdateStore} from '@/store/recitationModelUpdateStore';
 import {useTheme} from '@/hooks/useTheme';
 import {formatNumber} from '@/i18n/format';
 import {Theme} from '@/utils/themeUtils';
+import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
+import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 
 interface IntroPoint {
   icon: React.ComponentProps<typeof Feather>['name'];
@@ -27,22 +30,27 @@ export const RecitationIntroSheet = (
 ): React.JSX.Element => {
   const {theme} = useTheme();
   const styles = createStyles(theme);
+  // @ai: a native sheet ends at the home indicator's inset.
+  const sheetBottomPadding = useSheetBottomPadding(moderateScale(40));
   const {t} = useTranslation('sheets');
   const follower = useMushafSettingsStore(s => s.recitationEngine);
+  const planSizeMb = useRecitationModelUpdateStore(s => s.planSizeMb);
+  const downloadSizeMb =
+    follower === 'v1' ? planSizeMb : recitationDownloadMb(follower);
   const points: readonly IntroPoint[] = [
     {icon: 'book-open', text: t('recitationIntro.follows')},
     {icon: 'lock', text: t('recitationIntro.private')},
     {
       icon: 'download',
       text: t('recitationIntro.download', {
-        size: formatNumber(recitationDownloadMb(follower)),
+        size: formatNumber(downloadSizeMb),
       }),
     },
     {icon: 'info', text: t('recitationIntro.hafs')},
   ];
 
   function close(start: boolean): void {
-    void SheetManager.hide(props.sheetId, {payload: start});
+    void hideSheet('recitation-intro', {payload: start});
   }
 
   return (
@@ -54,7 +62,7 @@ export const RecitationIntroSheet = (
       <View style={styles.headerContainer}>
         <Text style={styles.headerTitle}>{t('recitationIntro.title')}</Text>
       </View>
-      <View style={styles.container}>
+      <View style={[styles.container, {paddingBottom: sheetBottomPadding}]}>
         {points.map(point => (
           <View key={point.icon} style={styles.point}>
             <Feather

@@ -2,8 +2,8 @@
 /**
  * The surah lists of a reciter with more than one rewayah:
  * - a row plays the rewayah of the tab it is in, and the rewayah chip in the
- *   profile's search moves the tab with it (they used to drift apart, so a
- *   tap in the Hafs list played Warsh);
+ *   profile's inline search narrows the list of the tab that is open (they
+ *   used to drift apart, so a tap in the Hafs list played Warsh);
  * - with the heart filter on, un-loving a surah takes it out of the list.
  */
 import React from 'react';
@@ -24,6 +24,7 @@ jest.mock('@/services/dataService', () => ({
 
 type ListProps = {
   surahs: Surah[];
+  ranked?: boolean;
   rewayatId: string;
   onSurahPress: (surah: Surah) => void;
 };
@@ -36,21 +37,29 @@ jest.mock('../components/SurahList', () => ({
   SurahListTableHeader: () => null,
   TABLE_MIN_WIDTH: 720,
 }));
-type SearchProps = {
-  onRewayatSelect: (id: string) => void;
-  onSurahPress: (surah: Surah) => void;
+const mockSearch: {onChangeText: ((text: string) => void) | null} = {
+  onChangeText: null,
 };
-const mockSearch: {props: SearchProps | null} = {props: null};
-jest.mock('../components/SearchView', () => ({
-  SearchView: (props: SearchProps) => {
-    mockSearch.props = props;
+jest.mock('@/components/search/SearchField', () => ({
+  SearchField: ({onChangeText}: {onChangeText: (text: string) => void}) => {
+    mockSearch.onChangeText = onChangeText;
     return null;
   },
 }));
-const mockTabBar: {activeTabId: string | null} = {activeTabId: null};
+const mockTabBar: {
+  activeTabId: string | null;
+  onTabChange: ((id: string) => void) | null;
+} = {activeTabId: null, onTabChange: null};
 jest.mock('../components/RewayatTabBar', () => ({
-  RewayatTabBar: ({activeTabId}: {activeTabId: string}) => {
+  RewayatTabBar: ({
+    activeTabId,
+    onTabChange,
+  }: {
+    activeTabId: string;
+    onTabChange: (id: string) => void;
+  }) => {
     mockTabBar.activeTabId = activeTabId;
+    mockTabBar.onTabChange = onTabChange;
     return null;
   },
 }));
@@ -281,7 +290,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockLoved.tracks = [];
   mockLoved.listeners.clear();
-  mockSearch.props = null;
+  mockSearch.onChangeText = null;
   mockNav.openSearch = null;
   mockTabBar.activeTabId = null;
   for (const key of Object.keys(mockLists)) delete mockLists[key];
@@ -319,12 +328,11 @@ describe('rewayah tabs', () => {
 
   it('tracks a rewayah change once, not initial selection or reselection', () => {
     open();
-    act(() => mockNav.openSearch!());
-    act(() => mockSearch.props!.onRewayatSelect('hafs'));
+    act(() => mockTabBar.onTabChange!('hafs'));
     expect(analyticsService.trackRewayahChanged).not.toHaveBeenCalled();
 
-    act(() => mockSearch.props!.onRewayatSelect('warsh'));
-    act(() => mockSearch.props!.onRewayatSelect('warsh'));
+    act(() => mockTabBar.onTabChange!('warsh'));
+    act(() => mockTabBar.onTabChange!('warsh'));
     expect(analyticsService.trackRewayahChanged).toHaveBeenCalledTimes(1);
     expect(analyticsService.trackRewayahChanged).toHaveBeenCalledWith({
       rewayah_id: 'warsh',
@@ -332,22 +340,25 @@ describe('rewayah tabs', () => {
     });
   });
 
-  it('moves the tab when a rewayah chip is picked in search', async () => {
+  it('searches the list of the tab that is open and plays its rewayah', async () => {
     open();
     act(() => {
       mockNav.openSearch!();
     });
     act(() => {
-      mockSearch.props!.onRewayatSelect('warsh');
+      mockTabBar.onTabChange!('warsh');
     });
-
     expect(mockTabBar.activeTabId).toBe('warsh');
-
-    // The search list is the selected rewayah's.
-    await act(async () => {
-      mockSearch.props!.onSurahPress(mockLists.warsh.surahs[0]);
+    act(() => {
+      mockSearch.onChangeText!('baqara');
     });
-    expect(queuedRewayat()).toEqual(['warsh', 'warsh']);
+
+    // The search narrows the Warsh list, and a row plays Warsh.
+    expect(ids(mockLists.warsh.surahs)).toEqual([2]);
+    await act(async () => {
+      mockLists.warsh.onSurahPress(mockLists.warsh.surahs[0]);
+    });
+    expect(queuedRewayat()).toEqual(['warsh']);
   });
 });
 
@@ -383,5 +394,31 @@ describe('loved only', () => {
     expect(mockUpdateQueue.mock.calls[0][0]).toEqual([
       expect.objectContaining({surahId: '36'}),
     ]);
+  });
+});
+
+describe('search', () => {
+  // Without it the pager swallows the first tap to close the keyboard.
+  it('lets a result take the first tap while the keyboard is up', () => {
+    const renderer = open();
+    const scrollViews = renderer.root.findAll(
+      node => node.props.pagingEnabled === true && node.props.horizontal,
+    );
+
+    expect(scrollViews[0].props.keyboardShouldPersistTaps).toBe('handled');
+  });
+
+  it('marks the lists as ranked while a query is typed', () => {
+    open();
+    expect(mockLists.hafs.ranked).toBe(false);
+
+    act(() => {
+      mockNav.openSearch!();
+    });
+    act(() => {
+      mockSearch.onChangeText!('baqara');
+    });
+
+    expect(mockLists.hafs.ranked).toBe(true);
   });
 });

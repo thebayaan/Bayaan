@@ -1,5 +1,6 @@
 // modules/bayaan-widgets/src/__tests__/widgetKinds.test.ts
 import full from '../__fixtures__/snapshot.full.json';
+import indopak from '../__fixtures__/snapshot.indopak.json'; // @ai
 import {changedWidgetKinds} from '../widgetKinds';
 import {isWidgetSnapshot, WidgetSnapshot} from '../snapshot';
 
@@ -7,6 +8,14 @@ function base(): WidgetSnapshot {
   if (!isWidgetSnapshot(full)) throw new Error('fixture invalid');
   return structuredClone(full);
 }
+
+// @ai-start
+// A last read on an IndoPak page.
+function indopakBase(): WidgetSnapshot {
+  if (!isWidgetSnapshot(indopak)) throw new Error('fixture invalid');
+  return structuredClone(indopak);
+}
+// @ai-end
 
 describe('changedWidgetKinds', () => {
   it('reports every kind on first write', () => {
@@ -74,6 +83,19 @@ describe('changedWidgetKinds', () => {
     if (next.lastRead) next.lastRead.page = 294;
     expect(changedWidgetKinds(prev, next)).toEqual(['ContinueReading']);
   });
+
+  // @ai-start
+  it('reloads Continue Reading when only the IndoPak page changes', () => {
+    // IndoPak's pages 28 and 29 both hold most of their words on Madani
+    // page 29, so the Madani `page` stays 29.
+    const prev = indopakBase();
+    const next = indopakBase();
+    if (!prev.lastRead || !next.lastRead) throw new Error('no last read');
+    prev.lastRead = {...prev.lastRead, page: 29, editionPage: 28};
+    next.lastRead = {...next.lastRead, page: 29, editionPage: 29};
+    expect(changedWidgetKinds(prev, next)).toEqual(['ContinueReading']);
+  });
+  // @ai-end
 
   it('theme change reloads everything', () => {
     const prev = base();

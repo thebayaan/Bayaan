@@ -18,6 +18,8 @@ export const REWAYAH_DATA_MANIFEST: Readonly<Record<string, string>> = {
     '4cd66022127aef9c059d0197548e65ef93c28e19021de4476f846cedcf138099',
   'dk_words_doori.db':
     '2b6a35a3dc0c385a99b08901df399a2c7c50e5268c022f0a2ad352accb48d829',
+  'dk_words_indopak.db':
+    '3f7a2170fa784e06e1418f85fd265d9907c1c8244e4432857f391e7dccc0bbd4',
   'dk_words_qaloon.db':
     'ecf5cf88a3379bb35b0e54bab91c20a1b4900715e03749d371fc455e3b6358e5',
   'dk_words_qumbul.db':
@@ -39,6 +41,7 @@ export const REWAYAH_DATA_MD5: Readonly<Record<string, string>> = {
   'dk_readings.db': 'bd5626863acf0061f62359c5cc15e6c5',
   'dk_words_bazzi.db': '634ac32cd1e70a891c13f76d4f856290',
   'dk_words_doori.db': '891a18a77bd74f035ca257b8d2ee19c6',
+  'dk_words_indopak.db': '545a71b4ffb8001b9a26058486467bb8',
   'dk_words_qaloon.db': '9fb3d2ab3094ae0a947fc995348726d3',
   'dk_words_qumbul.db': '1c0f4806a36c27044eba587f85e5db9f',
   'dk_words_shouba.db': 'b4bbcba3cf3f9be8be94da09f0b9ec02',
@@ -52,3 +55,15 @@ export const REWAYAH_DATA_MD5: Readonly<Record<string, string>> = {
 // tables change.
 export const MUSHAF_TABLES_SHA256 =
   'b332b2c8769d2b5417964021462f7f81f4fdc391b74cace69d7d0909dda8f6ad';
+
+// sha256 of the data of mushafTables1441.generated.ts (the file without
+// its header): the page lines of the 1441H print, which Madani 1441
+// draws. It names that layout in the data identity keys in the same way.
+export const MUSHAF_TABLES_1441_SHA256 =
+  '9774529dde458394463a0358f1d83aed65079f7f951039deeb3f3334cddda203';
+
+// sha256 of the data of mushafTablesIndoPak.generated.ts (the file
+// without its header): IndoPak's own 610 pages and their line widths. It
+// names that layout in the data identity keys in the same way.
+export const MUSHAF_TABLES_INDOPAK_SHA256 =
+  'd6022b3a91d336f37a297dd58649bb3a617a2e7865ff7e42762d91edc7b10b2e';

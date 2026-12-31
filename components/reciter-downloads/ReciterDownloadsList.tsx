@@ -26,7 +26,7 @@ import {usePlayerStore} from '@/services/player/store/playerStore';
 import {ReciterDownloadsHeader} from '@/components/playlist-detail/ReciterDownloadsHeader';
 import {createDownloadedTrack} from '@/utils/track';
 import {CollectionStickyHeader} from '@/components/collection/CollectionStickyHeader';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {usePlayerActions} from '@/hooks/usePlayerActions';
 import {useCollectionNativeHeader} from '@/hooks/useCollectionNativeHeader';
 import {Feather} from '@expo/vector-icons';
@@ -346,7 +346,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
 
   const handleShowOptions = useCallback(
     (download: DownloadedSurah, itemReciter: Reciter, surah: Surah) => {
-      SheetManager.show('download-options', {
+      showSheet('download-options', {
         payload: buildDownloadOptions(download, itemReciter, surah),
       });
     },
@@ -397,7 +397,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
   );
 
   const handleRemoveAllDownloads = useCallback(() => {
-    SheetManager.show('collection-options', {payload: optionsPayload});
+    showSheet('collection-options', {payload: optionsPayload});
   }, [optionsPayload]);
 
   const renderHeaderRight = useCallback(
@@ -436,8 +436,12 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
         onPlayPress={handlePlayAll}
         onShufflePress={handleShuffle}
         onOptionsPress={USE_GLASS ? undefined : handleRemoveAllDownloads}
+        // The header leaves the press to this menu, so pass one only where
+        // it draws (Android opens the sheet from the press).
         optionsMenu={
-          <CollectionOptionsMenu payload={optionsPayload} layout="overlay" />
+          nativeMenus ? (
+            <CollectionOptionsMenu payload={optionsPayload} layout="overlay" />
+          ) : undefined
         }
         theme={theme}
       />
@@ -450,6 +454,7 @@ export const ReciterDownloadsList: React.FC<ReciterDownloadsListProps> = ({
     handleShuffle,
     handleRemoveAllDownloads,
     optionsPayload,
+    nativeMenus,
     theme,
     reciterDisplayName,
     t,

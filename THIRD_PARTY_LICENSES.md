@@ -43,13 +43,52 @@ Additional licensing:
 - **IBM Plex Sans Arabic** — SIL Open Font License 1.1, © 2017 IBM Corp. (https://github.com/IBM/plex)
 - **UthmanicHafs** / **Uthmani** — King Fahd Glorious Qur’an Printing Complex (used with permission)
 - **Digital Khatt** (`data/mushaf/digitalkhatt/DigitalKhattFont.otf`) — SIL Open Font License 1.1, © Amine Anane and contributors (https://github.com/DigitalKhatt/DigitalKhatt). The companion Hafs SQLite layout/word databases (`digital-khatt-*.db`) in the same directory are derivative works generated from the Digital Khatt project and are distributed under the same license.
+- **DigitalKhatt IndoPak** (`data/mushaf/indopak/DigitalKhattIndoPak.otf`) — SIL Open Font License 1.1 (the font's licence, name IDs 13 and 14: "This Font Software is licensed under the SIL Open Font License, Version 1.1.", at http://scripts.sil.org/OFL). Its copyright notice (name ID 0) begins "Copyright (c) 2024 Amine Anane" and names, after it, a second 2024 copyright holder, a company; the font file carries the full notice. From DigitalKhatt (https://github.com/DigitalKhatt). The mushaf page of the IndoPak option draws its text with it (see *IndoPak text and justification* below).
 - **surah_names / surah_names_2** — Custom glyphs bundled with this project
+
+## Icons
+
+- **settings-2** (`components/ActionIcons.tsx`, the iOS reader options icon) from Lucide: ISC License, © Lucide Contributors (https://lucide.dev/license)
 
 ## Qur'an texts of the other rewayat
 
 The word text of the seven non-Hafs rewayah databases (`data/mushaf/digitalkhatt/dk_words_<id>.db`: Warsh, Qalun, al-Bazzi, Qunbul, al-Duri, al-Susi, Shu'bah), the highlight and verse-map files derived from it (`<id>-diff.json`, `<id>-versemap.json`), the per-word readings index built from those files (`dk_readings.db`, which repeats words of these texts) and the basmala files (`<id>-basmala.json`) come from the official Uthmanic riwayah texts of the **King Fahd Glorious Qur'an Printing Complex** (KFGQPC, https://qurancomplex.gov.sa), version 2.x; the basmala lines come from KFGQPC's signed Word typesetting of each riwayah. The exact files and their checksums are listed in `scripts/rewayah/sources/SOURCES.md` and `scripts/rewayah/sources/sources.lock.json`. The text is used as published; the only changes are the display adaptations listed in `docs/features/rewayat.md`, needed because the Digital Khatt font cannot draw some riwayah marks. The word rows and page layout these texts are placed into come from Digital Khatt (above).
 
 **Licence status.** KFGQPC offers these packages to developers on its developer page (https://qurancomplex.gov.sa/en/techquran/dev/). No licence or terms of use for the text was found in the packages. The end-user licence embedded in their riwayah fonts covers only those fonts, and Bayaan does not ship them. No written permission from KFGQPC for these texts is recorded in this repository yet. Until one is, this section records where the text comes from, not a licence grant. The same open question covers every file derived from them, `dk_readings.db` included. Details are in `scripts/rewayah/sources/SOURCES.md` (Licence status).
+
+## IndoPak text and justification (DigitalKhatt)
+
+The IndoPak option draws the mushaf page with DigitalKhatt's own IndoPak text, on the pages and with the line widths of DigitalKhatt's IndoPak mushaf, and justifies its lines with DigitalKhatt's IndoPak justification rules, all from the digitalkhatt.org repository (https://github.com/DigitalKhatt/digitalkhatt.org, commit `4213fab9`):
+
+- **The text**: `ClientApp/src/app/services/quran_text_indopak_15.ts`, vendored as `scripts/indopak/sources/quran_text_indopak_15.json`: converted to JSON, its text unchanged. The IndoPak words database (`data/mushaf/digitalkhatt/dk_words_indopak.db`) is built from it by `scripts/indopak/build-indopak-words.mjs` and is distributed under the same licence; its word ids and verse keys are those of the Digital Khatt Hafs words database (above). Where it comes from, its checksums and the conversion are in `scripts/indopak/sources/SOURCES.md`.
+- **The justification rules**: the IndoPak rules of `ClientApp/src/app/components/hbmedina/just.service.ts` (`applySimpleJust`, with its letter patterns), ported into `services/mushaf/JustificationService.ts`. The development scripts in `scripts/indopak/` run that file and `harfbuzz.ts` from a checkout of the repository to check the port; neither is bundled.
+- **The pages and line widths**: the 610 pages of its IndoPak 15-line mushaf, as the text breaks them into lines, and the widths of their short lines, from `ClientApp/src/app/services/qurantext.service.ts`: `indoPak15LineWidths`, vendored as `scripts/indopak/sources/indopak_15_line_widths.json`, and the widths it gives lines 2 to 8 of pages 1 and 2. `scripts/rewayah/gen-mushaf-tables-indopak.mjs` writes both into `services/mushaf/mushafTablesIndoPak.generated.ts`, taking each line's words from `data/mushaf/legacy/indopak/qudratullah-indopak-15-lines.db`, whose lines `scripts/indopak/build-indopak-words.mjs` checks against the text's on all 9,131 lines. Where the widths come from and how they are read is in `scripts/indopak/sources/SOURCES.md`.
+
+All three are under the MIT License:
+
+```
+MIT License
+
+Copyright (c) 2024 DigitalKhatt
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Recitation follow-along model (Tilawa)
 
@@ -78,15 +117,15 @@ For now that file is built into the app's JavaScript, with no licence file besid
 That is a known gap: before a public release it must be delivered with the model and
 its licence file, as the model is.
 
-## Recitation follow-along (Tilawa 2.1)
+## Recitation follow-along (Tilawa v5 / `@tilawa/core` 2.5.1)
 
-Follow-along runs **Tilawa 2.1** by default (https://github.com/yazinsai/tilawa).
+Follow-along runs **Tilawa v5** by default (https://github.com/yazinsai/tilawa).
 
-- **SDK:** `@tilawa/core` 2.1.0, listed in `package.json` as `@tilawa/core-v1`. MIT.
-- **Model:** `tilawa-v2-full-c16-l128-int8-1.onnx`, from the Tilawa `models-v2` release.
-  It is not bundled: the app downloads it on first use. Licensed under **Creative Commons
-  Attribution 4.0** (https://creativecommons.org/licenses/by/4.0/), © Tilawa
-  contributors.
+- **SDK:** `@tilawa/core` 2.5.1, listed in `package.json` as `@tilawa/core-v1`. MIT.
+- **Acoustic models:** `tilawa-v3-full-c16-l128-int8-1.onnx` / `tilawa-v3-lite-c16-l128-int8-1.onnx`
+  and V5 word verifier (`tilawa-v5-word-verifier-int8-1.onnx`), downloaded on first use
+  from Tilawa releases. Licensed under **Creative Commons Attribution 4.0**
+  (https://creativecommons.org/licenses/by/4.0/), © Tilawa contributors.
   - Its notice says it is not derived from Quran-Lab, so NPL-1.2 does not apply to it.
   - Its teacher is w2v-BERT 2.0, trained on open recitation sets listed in the model
     manifest: `tarteel-ai/tlog` (CC-BY-4.0), `Salama1429/tarteel-ai-everyayah-Quran`,
@@ -94,7 +133,7 @@ Follow-along runs **Tilawa 2.1** by default (https://github.com/yazinsai/tilawa)
     `sobolev210/quran-recitation-errors` (MIT), `fawazahmed0/quran-audio` (CC0-1.0),
     `rabah2026/Quran-Ayah-Corpus` and `zaibihassan/Quranic-Recitation-Data` (Apache-2.0),
     and consented tilawa.dev recordings.
-- **Reference:** `ref-v3.json`, downloaded from the `v2.1.0` tag. It holds the Tanzil
+- **Reference:** `ref-v3.json`, downloaded from the `v2.5.1` tag. It holds the Tanzil
   Quran text (Creative Commons Attribution 3.0) phonemized with `quran-transcript` (MIT).
   The app uses it only to number words; it never shows that text.
 

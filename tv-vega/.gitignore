@@ -1,0 +1,16 @@
+*.iml
+*.swp
+.idea
+.DS_Store
+.vscode
+.tmp
+
+dist
+build
+node_modules
+CMakeUserPresets.json
+npm-debug.log
+buildinfo.json
+
+# Copied from ../tv-app/assets/fonts by scripts/sync-fonts.js
+assets/fonts

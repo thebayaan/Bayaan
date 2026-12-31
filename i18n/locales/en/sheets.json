@@ -231,7 +231,73 @@
     "endingVerse": "Ending Verse",
     "reciter": "Reciter",
     "play": "Play",
-    "reciterPickerSubtitle": "Reciters with verse-by-verse audio"
+    "reciterPickerSubtitle": "Reciters with verse-by-verse audio",
+    "listenTitle": "Listen",
+    "changeReciter": "Change reciter",
+    "noReciter": "Choose a reciter",
+    "whatToPlay": "What to play",
+    "presetPage": "Page",
+    "presetSurah": "Surah",
+    "presetJuz": "Juz",
+    "presetCustom": "Custom",
+    "rangeSubtitlePage": "{{surah}} · page {{page}}",
+    "rangeSubtitleSurah": "{{surah}} · whole surah",
+    "rangeSubtitleJuz": "Juz {{juz}}",
+    "rangeSubtitleCustom": "{{surah}} · your range",
+    "rangeSubtitleAcross": "{{from}} to {{to}}",
+    "verses_one": "verse",
+    "verses_other": "verses",
+    "verseCount_one": "{{count}} verse",
+    "verseCount_other": "{{count}} verses",
+    "editRange": "Choose verses",
+    "repeatTitle": "Repeat",
+    "eachVerse": "Each verse",
+    "wholeRange": "Whole range",
+    "fewer": "Fewer",
+    "more": "More",
+    "loopShort": "∞",
+    "speedTitle": "Speed",
+    "repeatStraight": "Plays straight through, once.",
+    "repeatEachLoop": "Each verse plays on a loop.",
+    "repeatSentence": "Each verse plays {{verse}}, then the range plays {{range}}.",
+    "timesOnce": "once",
+    "timesTwice": "twice",
+    "timesMany": "{{times}} times",
+    "timesLoop": "on a loop",
+    "playRange": "Play {{label}}",
+    "restartWithChanges": "Restart with changes",
+    "speedLive": "Speed changes right away",
+    "nowPlayingVerse": "Now playing {{verse}}",
+    "from": "From",
+    "to": "To",
+    "back": "Back",
+    "searchVerses": "Surah, or type 2:255",
+    "modeNumbers": "123",
+    "modeText": "Text",
+    "tapFirst": "Tap the first verse",
+    "tapLast": "Tap the last verse",
+    "extendPlus5": "+5 verses",
+    "extendPage": "To end of page",
+    "extendSurah": "To end of surah",
+    "extendJuz": "To end of juz",
+    "useVerses_one": "Use this verse",
+    "useVerses_other": "Use these {{count}} verses",
+    "suggestRange": "{{label}}",
+    "suggestVerse": "Only {{label}}",
+    "suggestToEnd": "From {{label}} to the end of {{surah}}",
+    "suggestPage": "All of page {{page}}",
+    "suggestJuz": "Juz {{juz}}",
+    "suggestSurah": "All of {{surah}}",
+    "suggestUse": "Use",
+    "suggestOr": "Or",
+    "noMatches": "No verses match. Try 2:255, mulk 1-10, juz 30 or page 42.",
+    "typeHelp": "You can also type",
+    "hafsNumbers": "Hafs numbers",
+    "recent": "Recent",
+    "favorites": "Favorites",
+    "allReciters": "All reciters",
+    "filterAll": "All",
+    "untimedNote": "Some reciters aren't listed because their audio has no verse timing, so the page can't follow along."
   },
   "playlistContext": {
     "edit": "Edit Playlist",
@@ -387,14 +453,26 @@
       "interrupted": "Listening stopped because another app used audio.",
       "other": "Something went wrong while starting to listen."
     },
-    "stopped": "Listening stopped."
+    "stopped": "Listening stopped.",
+    "found": "Found",
+    "typeInstead": "Type a few words instead",
+    "heardTitle": "Heard this session",
+    "heardSoFar": "Heard so far",
+    "possibleAyahs": "Possible ayahs",
+    "otherAyahs": "Could also be",
+    "bestMatch": "Best match",
+    "ayahRef": "{{surah}} {{ref}}",
+    "quick": {
+      "opening": "Opening it in the Mushaf…",
+      "twins": "The same words are also at {{n}} other places."
+    }
   },
   "recitationIntro": {
     "title": "Follow my recitation",
     "follows": "Recite and the page follows you, ayah by ayah and word by word, turning pages as you go.",
     "private": "Recognition runs on your phone. Your voice is never uploaded, and it works offline.",
     "download": "Needs the microphone and a one-time {{size}} MB download.",
-    "hafs": "Follows Hafs recitation. It finds your place; it does not check tajweed.",
+    "hafs": "Follows Hafs recitation and checks memorization. Optional Tashkeel (Beta) and Tajweed (Alpha) checks can be turned on in settings; a teacher is always the authority.",
     "start": "Allow microphone and download",
     "notNow": "Not now"
   },
@@ -418,17 +496,100 @@
       "missed": "You may have missed this word.",
       "wrong": "You may have said a different word here.",
       "added": "An extra word may have been heard here.",
+      "tashkeel": "A vowel or shadda may have sounded different here.",
+      "tajweed": "A tajweed rule or letter sound may have sounded off here.",
       "corrected": "You went back and recited it correctly."
     },
     "show": "Show",
     "retry": "Retry",
     "readCorrectly": "I read it correctly",
-    "footnote": "These are possible slips the phone heard. It does not check tajweed or harakat; a teacher does."
+    "footnote": "These are possible slips the phone heard. Tashkeel (Beta) and Tajweed (Alpha) are experimental; a teacher is always the authority."
   },
   "recitationMistake": {
     "listen": "Listen to this ayah",
     "listenNote": "Listening ends this recitation. Tap the mic to start again.",
-    "continue": "Continue"
+    "continue": "Continue",
+    "betaTag": "Beta",
+    "alphaTag": "Alpha",
+    "classes": {
+      "short_vowel": {
+        "label": "Vowel (Harakah)",
+        "text": "A short vowel sounded different on this word.",
+        "omittedText": "A short vowel inside this word sounded missing."
+      },
+      "long_vowel": {
+        "label": "Long vowel",
+        "text": "A long vowel sounded different on this word."
+      },
+      "vowel_length": {
+        "label": "Vowel length",
+        "text": "A short or long vowel length sounded off here."
+      },
+      "missing_shadda": {
+        "label": "Shadda",
+        "text": "A doubled letter (shadda) sounded shortened here."
+      },
+      "madd_natural": {
+        "label": "Madd",
+        "text": "This stretch (madd) sounded shorter than required."
+      },
+      "tafkheem": {
+        "label": "Tafkheem",
+        "text": "Check the heaviness or lightness of ر / ل here."
+      },
+      "ghunna": {
+        "label": "Ghunna",
+        "text": "Hold the nasal sound (ghunna) a little longer here."
+      },
+      "qalqalah": {
+        "label": "Qalqalah",
+        "text": "Give the bouncing stop (qalqalah) a clearer release."
+      },
+      "consonant_h_ha": {
+        "label": "Letter (ح / ه)",
+        "text": "Check the pronunciation between ح and ه."
+      },
+      "consonant_ain_hamza": {
+        "label": "Letter (ع / ء)",
+        "text": "Check the pronunciation between ع and ء."
+      },
+      "consonant_sad_sin": {
+        "label": "Letter (ص / س)",
+        "text": "Check the pronunciation between ص and س."
+      },
+      "consonant_dad_dal": {
+        "label": "Letter (ض / د)",
+        "text": "Check the pronunciation between ض and د."
+      },
+      "consonant_ta_ta": {
+        "label": "Letter (ط / ت)",
+        "text": "Check the pronunciation between ط and ت."
+      },
+      "consonant_qaf_kaf": {
+        "label": "Letter (ق / ك)",
+        "text": "Check the pronunciation between ق and ك."
+      },
+      "consonant_dhal_zay": {
+        "label": "Letter (ذ / ز / د)",
+        "text": "Check the pronunciation of ذ / ز / د."
+      },
+      "consonant_tha_sin": {
+        "label": "Letter (ث / س / ت)",
+        "text": "Check the pronunciation of ث / س / ت."
+      },
+      "consonant_zha_dhal": {
+        "label": "Letter (ظ / ذ / ض)",
+        "text": "Check the pronunciation of ظ / ذ / ض."
+      },
+      "consonant_kha_ha": {
+        "label": "Letter (خ / ح / غ)",
+        "text": "Check the pronunciation of خ / ح / غ."
+      },
+      "consonant_shin_sin": {
+        "label": "Letter (ش / س)",
+        "text": "Check the pronunciation between ش and س."
+      }
+    }
   },
   "practice": {
     "title": "Practice",
@@ -442,7 +603,11 @@
       "other": "That sounded like a different ayah.",
       "nothing": "Bayaan didn't hear the ayah."
     },
-    "flagLine": "{{ref}}: {{message}}"
+    "flagLine": "{{ref}}: {{message}}",
+    "download": {
+      "title": "Download the recognition model?",
+      "body": "Practice uses its own recognition model, a one-time {{size}} MB download."
+    }
   },
   "irab": {
     "tabBooks": "I'rab books",
@@ -512,6 +677,175 @@
     "studyWord": "Study {{word}}",
     "morphology": {
       "searchRoot": "Search the root {{root}}"
+    }
+  },
+  "wordDetail": {
+    "context": "Verse {{ref}} · Word {{position}} of {{total}}"
+  },
+  "mushafOptions": {
+    "title": "Reading",
+    "close": "Close",
+    "listSeparator": ", ",
+    "view": {
+      "header": "View",
+      "mushaf": "Mushaf",
+      "list": "List",
+      "mushafHelp": "The printed page, exactly as in the mushaf.",
+      "listHelp": "One verse at a time, with translation underneath."
+    },
+    "layout": {
+      "header": "Layout",
+      "single": "Single page",
+      "book": "Book",
+      "scroll": "Scroll",
+      "pages": "Pages",
+      "continuous": "Continuous",
+      "help": {
+        "single": "Swipe sideways, one page at a time.",
+        "book": "Swipe sideways, with a spine and page edges like a printed mushaf.",
+        "scroll": "Pages run top to bottom. Scroll up to keep reading.",
+        "pages": "Swipe sideways through a page of verses at a time.",
+        "continuous": "Verses flow top to bottom without breaks."
+      }
+    },
+    "theme": {
+      "header": "Theme",
+      "help": "Light, Dark and Auto change the whole app. Auto follows your phone.",
+      "modes": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "Auto"
+      },
+      "modeLabel": "Appearance, {{mode}}",
+      "modeMenuTitle": "Appearance"
+    },
+    "text": {
+      "title": "Text",
+      "summaryMushaf": "{{weight}} weight",
+      "summaryList": "Arabic size {{size}} · {{weight}}",
+      "weightHeader": "Weight",
+      "targets": {
+        "arabic": "Arabic",
+        "translation": "Translation",
+        "transliteration": "Translit."
+      },
+      "targetNames": {
+        "arabic": "Arabic",
+        "translation": "Translation",
+        "transliteration": "Transliteration"
+      },
+      "targetsLabel": "Which text to resize",
+      "sizeLabel": "{{target}} size",
+      "mushafHelp": "Mushaf pages keep their printed size. Switch to List to resize.",
+      "listHelp": "Each text keeps its own size."
+    },
+    "verse": {
+      "title": "Under each verse",
+      "translation": "Translation",
+      "transliteration": "Transliteration",
+      "wordByWord": "Word by word",
+      "nothing": "Nothing",
+      "help": "Pick any. Translation is Saheeh International."
+    },
+    "highlights": {
+      "title": "Highlights",
+      "off": "Off",
+      "summaryTajweed": "Tajweed",
+      "summaryAllah": "Names of Allah",
+      "summaryThemes": "Thematic",
+      "previewLabel": "Preview of your highlights",
+      "tajweed": "Tajweed colors",
+      "tajweedHelp": "Each rule of recitation gets its own color",
+      "tajweedPreview": "Preview in Mushaf 1440",
+      "legend": "What the colors mean",
+      "allah": "Names of Allah",
+      "allahHelp": "Allah and Rabb in the color you pick",
+      "colorLabel": "Highlight color",
+      "themes": "Thematic passages",
+      "themesHelp": "Shades each passage so you can see where the theme changes",
+      "reflections": "Community reflections",
+      "reflectionsHelp": "Show reflections under each verse in List view"
+    },
+    "legend": {
+      "necessary": {
+        "label": "Necessary madd",
+        "detail": "6 counts"
+      },
+      "obligatory": {
+        "label": "Obligatory madd",
+        "detail": "4 or 5 counts"
+      },
+      "permissible": {
+        "label": "Permissible madd",
+        "detail": "2, 4 or 6"
+      },
+      "normal": {
+        "label": "Normal madd",
+        "detail": "2 counts"
+      },
+      "ghunnah": {
+        "label": "Ghunnah",
+        "detail": "nasal sound"
+      },
+      "qalqalah": {
+        "label": "Qalqalah",
+        "detail": "echo"
+      },
+      "tafkhim": {
+        "label": "Tafkhim",
+        "detail": "heavy letters"
+      },
+      "silent": {
+        "label": "Silent",
+        "detail": "not pronounced"
+      }
+    },
+    "words": {
+      "title": "Word details",
+      "meaning": "Meaning",
+      "transliteration": "Transliteration",
+      "off": "Off",
+      "previewLabel": "Preview of word details",
+      "help": "Shown when you tap a word, and under each word when Word by word is on.",
+      "sample": {
+        "rahim": {
+          "meaning": "the Most Merciful",
+          "translit": "ar-raḥīm"
+        },
+        "allah": {
+          "meaning": "(of) Allah",
+          "translit": "allāhi"
+        }
+      }
+    },
+    "mushafText": {
+      "title": "Mushaf text",
+      "summary": "{{script}} · {{rewayah}}",
+      "back": "Reading",
+      "scriptHeader": "Script",
+      "beta": "Beta",
+      "scripts": {
+        "dkV1": "Classic King Fahd Complex print",
+        "dkV2": "Modern King Fahd Complex print",
+        "dk1441": "Modern typeface on the 1441H print's lines",
+        "indopak": "Subcontinent style",
+        "qcfV2": "Modern Madinah print · beta"
+      },
+      "rewayahHeader": "Rewayah",
+      "rewayahLocked": "Mushaf 1440 is in beta and shows Hafs only.",
+      "qurra": {
+        "asim": "ʿĀṣim",
+        "nafi": "Nāfiʿ",
+        "ibnKathir": "Ibn Kathīr",
+        "abuAmr": "Abū ʿAmr"
+      },
+      "moreComing": "{{number}} more rewayat are coming once their text is ready.",
+      "about": "A rewayah is one transmitted way of reciting the Quran. Hafs is the most widely printed.",
+      "differences": "Show differences from Hafs",
+      "differencesHelp": {
+        "words": "Tints words that read differently",
+        "wordsAndSilah": "Tints words that read differently and colors silah marks"
+      }
     }
   }
 }

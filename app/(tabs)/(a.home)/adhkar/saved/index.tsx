@@ -6,8 +6,10 @@ import React, {
   useLayoutEffect,
   useRef,
 } from 'react';
+import {tintedHeaderRight} from '@/components/TintedHeader'; // @ai
 import {View, Text, FlatList, Pressable, StyleSheet} from 'react-native';
 import {useRouter, useNavigation, useFocusEffect, Link} from 'expo-router';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {Ionicons} from '@expo/vector-icons';
 // @ai-start
@@ -53,6 +55,7 @@ const JUMP_GAP = 8;
 // @ai-start
 const SavedAdhkarScreen: React.FC = () => {
   const router = useRouter();
+  const adhkarRoot = useAdhkarRoot(); // @ai: stays in the tab it opened from
   const navigation = useNavigation();
   const {theme} = useTheme();
   const {t} = useTranslation('home');
@@ -235,7 +238,7 @@ const SavedAdhkarScreen: React.FC = () => {
     const firstIndex = adhkarList.findIndex(d => d.id === firstId);
     if (firstIndex < 0) return;
     router.push({
-      pathname: '/(tabs)/(a.home)/adhkar/saved/[dhikrId]',
+      pathname: `${adhkarRoot}/saved/[dhikrId]` as const,
       params: {
         dhikrId: adhkarList[firstIndex].id,
         globalIndex: String(firstIndex),
@@ -285,7 +288,8 @@ const SavedAdhkarScreen: React.FC = () => {
           </Text>
         </View>
       ),
-      headerRight: () => (
+      ...tintedHeaderRight(() => (
+        // @ai
         <View style={{paddingHorizontal: moderateScale(4)}}>
           <PlayAllButton
             onPress={handlePlayAll}
@@ -293,7 +297,7 @@ const SavedAdhkarScreen: React.FC = () => {
             disabled={isLoading || adhkarList.length === 0}
           />
         </View>
-      ),
+      )),
     });
   }, [
     navigation,
@@ -310,7 +314,7 @@ const SavedAdhkarScreen: React.FC = () => {
       <Link
         key={item.id}
         href={{
-          pathname: '/(tabs)/(a.home)/adhkar/saved/[dhikrId]',
+          pathname: `${adhkarRoot}/saved/[dhikrId]` as const,
           params: {
             dhikrId: item.id,
             globalIndex: index.toString(),

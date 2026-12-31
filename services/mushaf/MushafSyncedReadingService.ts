@@ -1,4 +1,6 @@
 import type {QfReadingLocation} from '@/services/sync/qfSyncDatabaseService';
+import type {PageEdition} from './mushafLineLayout';
+import {pageCount} from './pageEditions';
 
 interface CanonicalReadingDatabase {
   getLatestReadingLocation(
@@ -9,12 +11,14 @@ interface CanonicalReadingDatabase {
 interface MushafSyncedReadingServiceOptions {
   database?: CanonicalReadingDatabase;
   resolveVersePage?: (verseKey: string) => Promise<number | null>;
+  getServedEdition?: () => PageEdition;
   getLocalIntentRevision?: (accountId: string) => number;
   getLastReadPageUpdatedAt?: (accountId: string) => number | null;
   setLastReadPageFromSync?: (
     accountId: string,
     page: number,
     updatedAt: number,
+    edition: PageEdition,
   ) => void;
 }
 
@@ -23,10 +27,11 @@ async function resolveVersePage(verseKey: string): Promise<number | null> {
     require('./DigitalKhattDataService') as typeof import('./DigitalKhattDataService');
   await digitalKhattDataService.initialize();
   const page = digitalKhattDataService.getPageForVerse(verseKey);
+  const maxPage = pageCount(digitalKhattDataService.servedPageEdition);
   return typeof page === 'number' &&
     Number.isSafeInteger(page) &&
     page >= 1 &&
-    page <= 604
+    page <= maxPage
     ? page
     : null;
 }
@@ -36,10 +41,12 @@ export class MushafSyncedReadingService {
   private readonly resolveVersePage: (
     verseKey: string,
   ) => Promise<number | null>;
+  private readonly getServedEdition: () => PageEdition;
   private readonly setLastReadPageFromSync: (
     accountId: string,
     page: number,
     updatedAt: number,
+    edition: PageEdition,
   ) => void;
   private readonly getLocalIntentRevision: (accountId: string) => number;
   private readonly getLastReadPageUpdatedAt: (
@@ -51,6 +58,14 @@ export class MushafSyncedReadingService {
       options.database ??
       require('@/services/sync/qfSyncDatabaseService').qfSyncDatabaseService;
     this.resolveVersePage = options.resolveVersePage ?? resolveVersePage;
+    this.getServedEdition =
+      options.getServedEdition ??
+      (options.resolveVersePage
+        ? () => 'madani'
+        : () =>
+            (
+              require('./DigitalKhattDataService') as typeof import('./DigitalKhattDataService')
+            ).digitalKhattDataService.servedPageEdition);
     this.getLocalIntentRevision =
       options.getLocalIntentRevision ??
       (accountId =>
@@ -65,11 +80,12 @@ export class MushafSyncedReadingService {
         ));
     this.setLastReadPageFromSync =
       options.setLastReadPageFromSync ??
-      ((accountId, page, updatedAt) =>
+      ((accountId, page, updatedAt, edition) =>
         require('./MushafSessionStore').mushafSessionStore.setLastReadPageFromSync(
           accountId,
           page,
           updatedAt,
+          edition,
         ));
   }
 
@@ -93,6 +109,7 @@ export class MushafSyncedReadingService {
       }
       const page = await this.resolveVersePage(location.verseKey);
       if (page === null) return false;
+      const edition = this.getServedEdition();
       if (
         expectedLocalIntentRevision !== undefined &&
         this.getLocalIntentRevision(accountId) !== expectedLocalIntentRevision
@@ -104,7 +121,7 @@ export class MushafSyncedReadingService {
       ) {
         return false;
       }
-      this.setLastReadPageFromSync(accountId, page, location.lastReadAt);
+      this.setLastReadPageFromSync(accountId, page, location.lastReadAt, edition);
       return true;
     } catch {
       return false;

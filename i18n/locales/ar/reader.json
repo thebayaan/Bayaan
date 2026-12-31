@@ -22,7 +22,7 @@
     "nextAyah": "الآية التالية"
   },
   "search": {
-    "placeholder": "ابحث عن سورة أو آية أو صفحة أو جزء…",
+    "placeholder": "سورة، آية، صفحة أو جزء",
     "recentReads": "قراءات حديثة",
     "recentSearches": "عمليات البحث الأخيرة",
     "emptyTitle": "ابحث في المصحف",
@@ -139,6 +139,12 @@
     "micOffTitle": "الميكروفون غير مفعّل",
     "micPermission": "اسمح لبيان باستخدام الميكروفون من الإعدادات لتتمكن من التلاوة.",
     "notNow": "ليس الآن",
+    "modelUpdateBanner": "يتوفر نموذج تلاوة {{version}} ({{size}} ميغابايت)",
+    "modelUpdateNow": "تحديث",
+    "modelUpdateLater": "لاحقًا",
+    "modelUpdatingPercent": "جارٍ تحديث النموذج {{percent}}٪",
+    "modelVerifying": "جارٍ التحقق من النموذج…",
+    "modelApplying": "جارٍ تطبيق النموذج…",
     "openSettings": "فتح الإعدادات",
     "stoppedTitle": "توقفت المتابعة",
     "errorInterruption": "توقفت المتابعة لأن تطبيقًا آخر استخدم الصوت.",

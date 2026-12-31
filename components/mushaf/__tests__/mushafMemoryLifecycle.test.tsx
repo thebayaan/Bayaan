@@ -226,19 +226,35 @@ jest.mock('../constants', () => ({
 }));
 
 jest.mock('expo-keep-awake', () => ({useKeepAwake: () => undefined}));
+jest.mock('react-native-worklets', () => ({
+  runOnJS: (fn: (...args: unknown[]) => unknown) => fn,
+  scheduleOnRN: (fn: (...args: unknown[]) => unknown, ...args: unknown[]) =>
+    fn(...args),
+}));
 jest.mock('react-native-reanimated', () => {
   const {View: AnimatedView} = jest.requireActual('react-native');
   return {
     __esModule: true,
     default: {View: AnimatedView},
+    Easing: {
+      bezier: () => () => 0,
+      cubic: () => 0,
+      linear: () => 0,
+      out: (fn: unknown) => fn,
+      inOut: (fn: unknown) => fn,
+    },
     useSharedValue: (value: unknown) => ({value}),
     useAnimatedStyle: () => ({}),
+    useReducedMotion: () => false,
     withTiming: (value: unknown) => value,
   };
 });
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
-  useNavigation: () => ({setOptions: jest.fn(), addListener: jest.fn()}),
+  useNavigation: () => ({
+    setOptions: jest.fn(),
+    addListener: jest.fn(() => () => undefined),
+  }),
   useIsFocused: () => true,
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
@@ -269,6 +285,7 @@ jest.mock('@/hooks/useResponsive', () => ({
 jest.mock('@/hooks/useGlassProps', () => ({
   USE_GLASS: true,
   useGlassColorScheme: () => 'light',
+  useGlassTint: () => undefined,
 }));
 jest.mock('@/hooks/useMushafAutoPageTurn', () => ({
   useMushafAutoPageTurn: () => undefined,

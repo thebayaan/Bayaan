@@ -22,7 +22,7 @@
     "nextAyah": "Next ayah"
   },
   "search": {
-    "placeholder": "Search surahs, ayahs, pages, or juz…",
+    "placeholder": "Surah, ayah, page or juz",
     "recentReads": "Recent reads",
     "recentSearches": "Recent searches",
     "emptyTitle": "Search the Mushaf",
@@ -119,6 +119,12 @@
     "micOffTitle": "Microphone is off",
     "micPermission": "Allow microphone access for Bayaan in Settings to recite.",
     "notNow": "Not now",
+    "modelUpdateBanner": "Recitation model v{{version}} available ({{size}} MB)",
+    "modelUpdateNow": "Update",
+    "modelUpdateLater": "Later",
+    "modelUpdatingPercent": "Updating model {{percent}}%",
+    "modelVerifying": "Verifying model…",
+    "modelApplying": "Applying model…",
     "openSettings": "Open Settings",
     "stoppedTitle": "Recitation stopped",
     "errorInterruption": "Recitation stopped because another app used audio.",

@@ -40,6 +40,7 @@ jest.mock('@/components/sheets/options/surahOptions', () => ({
 }));
 jest.mock('react-native-actions-sheet', () => ({SheetManager: {}}));
 jest.mock('expo-router', () => ({
+  useSegments: () => ['(tabs)', '(b.search)'],
   useRouter: () => ({push: jest.fn()}),
   useNavigationContainerRef: () => ({isReady: () => false}),
 }));
@@ -70,6 +71,9 @@ jest.mock('@/store/mushafSettingsStore', () => ({
     select({rewayah: 'hafs'}),
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
+jest.mock('@/hooks/useServedPageEdition', () => ({
+  useServedPageEdition: () => 'madani',
+}));
 jest.mock('@/hooks/useSettings', () => ({
   useSettings: () => ({askEveryTime: true, defaultReciterSelection: null}),
 }));
@@ -100,6 +104,7 @@ jest.mock('@/hooks/useTheme', () => ({
         textSecondary: '#666666',
         background: '#ffffff',
       },
+      fonts: {bold: 'b', semiBold: 's', medium: 'm', regular: 'r'},
     },
   }),
 }));
@@ -113,7 +118,8 @@ jest.mock('@/services/analytics/AnalyticsService', () => ({
 
 import {SearchView} from '../SearchView';
 
-const NO_RESULTS = 'No results';
+// The phone empty state (Search redesign). @ai
+const NO_RESULTS = 'Nothing matches';
 
 function render(query: string) {
   let renderer!: TestRenderer.ReactTestRenderer;
@@ -177,7 +183,7 @@ it('shows the results once the search has run', async () => {
   await settleIndex();
   passDebounce();
 
-  expect(shown(renderer)).toContain('reciter:Mishary');
+  expect(shown(renderer)).toContain('Mishary');
   expect(shown(renderer)).not.toContain('spinner');
   expect(shown(renderer)).not.toContain(NO_RESULTS);
 });
@@ -208,7 +214,7 @@ it('keeps the spinner while the index is still loading', async () => {
     finishLoading([]);
   });
   await settleIndex();
-  expect(shown(renderer)).toContain('reciter:Mishary');
+  expect(shown(renderer)).toContain('Mishary');
 });
 
 it('does not spin forever when the index cannot be loaded', async () => {
@@ -236,6 +242,6 @@ it('keeps the previous results on screen while a new query is typed', async () =
     );
   });
 
-  expect(shown(renderer)).toContain('reciter:Mishary');
+  expect(shown(renderer)).toContain('Mishary');
   expect(shown(renderer)).not.toContain('spinner');
 });

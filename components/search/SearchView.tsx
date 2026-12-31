@@ -11,17 +11,28 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 import {useRouter} from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import {getAllReciters, getAllSurahs} from '@/services/dataService';
-import {Surah} from '@/data/surahData';
+import {SURAHS, Surah} from '@/data/surahData';
 import {Reciter} from '@/data/reciterData';
 // @ai-start
 import {
   createCatalogSearch,
   type CatalogSearchResult,
 } from '@/utils/search/catalog';
-// @ai-end
+import {SEARCH_DEBOUNCE_MS} from '@/utils/search/constants';
+import {HAFS_SHOWN, parseQuranReference} from '@/utils/search/references';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {editionParams} from '@/utils/pageEditionParams';
+import {
+  goToRefLabel,
+  type GoToItem,
+  type GoToRef,
+} from '@/components/search/goTo';
+import {useRecentSearches} from '@/hooks/useRecentSearches';
+import {SearchEmptyState} from '@/components/search/SearchEmptyState';
 import {Feather} from '@expo/vector-icons';
+import {getSurahDisplayName} from '@/i18n/format';
+// @ai-end
 import {ReciterItem} from '@/components/ReciterItem';
 import {SurahItem} from '@/components/SurahItem';
 import {ReciteToSearchRow} from '@/components/search/ReciteToSearchRow';
@@ -35,7 +46,7 @@ import {resolveSurahPlaybackAction} from '@/utils/surahPlaybackChoice'; // @ai
 import {StyleSheet} from 'react-native';
 import Color from 'color';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {ExploreView} from '@/components/search/ExploreView';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {useResponsive} from '@/hooks/useResponsive'; // @ai
@@ -52,6 +63,8 @@ import {analyticsService} from '@/services/analytics/AnalyticsService';
 import {useOpenQuranHit} from '@/hooks/useOpenQuranHit';
 // @ai-start
 import {latinLetterSpacing} from '@/utils/rtl';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
+import {getSuperCategoryDisplayTitle} from '@/utils/adhkarUtils'; // @ai
 import {useTranslation} from 'react-i18next';
 // @ai-end
 // @ai-start
@@ -77,66 +90,90 @@ import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {swapKeyboardLayout} from '@/utils/search/keyboardLayout';
 import {matchedPositions} from '@/utils/search/quranSearch';
 import {rootQuery} from '@/utils/search/quranText';
-// @ai-start
 import {
   createQfSearch,
   quranSearchFound,
 } from '@/services/analytics/qf/qfSearch';
+import {
+  MAX_RECENT_SEARCHES,
+  RECENT_SEARCHES_KEY,
+  subscribeRecentSearches,
+  type RecentSearchItem,
+} from '@/components/search/recentSearchStore';
+import {SearchResultsPhone} from '@/components/search/SearchResultsPhone';
+import {dhikrTitle} from '@/utils/search/dhikrTitle'; // @ai
+import {RecentSearchGrid} from '@/components/search/RecentSearchGrid';
+import {openReciteToSearch, ReciteTile} from '@/components/search/SearchMosaic';
+import {CollectionEmptyPanel} from '@/components/collection/CollectionEmptyState';
+import {groupedHeaderStyle} from '@/components/settings/SettingsList';
+import {
+  PANEL_MARGIN,
+  PANEL_ROW_PADDING,
+} from '@/components/collection/CollectionPanel';
+import {
+  useAppWideSearch,
+  type AdhkarHit,
+  type UploadHit,
+} from '@/hooks/useAppWideSearch';
+import {parseVerseReference} from '@/utils/search/verseReference';
 // @ai-end
-// @ai-end
-
-const RECENT_SEARCHES_KEY = 'recentSearches';
-const MAX_RECENT_SEARCHES = 10;
-const SEARCH_DEBOUNCE_MS = 300;
 
 // @ai-start
-// A surah or reciter opened from the results, or an ayah opened from the
-// Quran search (its Hafs key and the matched Digital Khatt slots).
-type RecentSearchItem =
-  | {type: 'surah' | 'reciter'; item: Surah | Reciter; timestamp: number}
-  | {type: 'verse'; verseKey: string; positions: number[]; timestamp: number};
 
 /** Drops verse items a later format could store differently. */
-function isUsableRecent(item: RecentSearchItem): boolean {
-  return (
-    item.type !== 'verse' ||
-    (typeof item.verseKey === 'string' && Array.isArray(item.positions))
-  );
+function isUsableRecent(item: unknown): item is RecentSearchItem {
+  if (!item || typeof item !== 'object') return false;
+  const candidate = item as Partial<RecentSearchItem>;
+  if (candidate.type === 'adhkar') {
+    return (
+      typeof candidate.superId === 'string' &&
+      typeof candidate.title === 'string'
+    );
+  }
+  if (candidate.type === 'verse') {
+    return (
+      typeof candidate.verseKey === 'string' &&
+      Array.isArray(candidate.positions)
+    );
+  }
+  return candidate.type === 'surah' || candidate.type === 'reciter';
 }
 
 function recentId(item: RecentSearchItem): string | number {
   if (item.type === 'verse') return item.verseKey;
+  if (item.type === 'adhkar') return `${item.superId}/${item.dhikrId ?? ''}`;
   return item.type === 'surah'
     ? (item.item as Surah).id
     : (item.item as Reciter).id;
 }
-// @ai-end
 
-/**
- * The recent searches stored on the device. The old format (plain query
- * strings) is cleared.
- */
-async function readStoredRecents(): Promise<RecentSearchItem[]> {
-  const stored = await AsyncStorage.getItem(RECENT_SEARCHES_KEY);
-  if (!stored) return [];
-  const parsed: unknown = JSON.parse(stored);
-  if (!Array.isArray(parsed)) return [];
-  if (parsed.length > 0 && typeof parsed[0] === 'string') {
-    await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([]));
-    return [];
-  }
-  return (parsed as RecentSearchItem[]).filter(isUsableRecent);
-}
-
-// @ai-start
 type SearchResult = CatalogSearchResult;
-// Catalogue rows, then the Quran results ("Ayahs") section.
-type SearchListItem = SearchResult | QuranResultRow;
+type GoToListItem = GoToItem & {type: 'goto'};
+// Go-to reference rows, then catalogue rows, then Quran results ("Ayahs").
+type SearchListItem = GoToListItem | SearchResult | QuranResultRow;
 const NO_CATALOGUE_RESULTS: SearchResult[] = [];
+
+function isGoToItem(item: SearchListItem): item is GoToListItem {
+  return item.type === 'goto';
+}
 
 function isCatalogResult(item: SearchListItem): item is SearchResult {
   return item.type === 'surah' || item.type === 'reciter';
 }
+
+function goToKey(ref: GoToRef, index: number): string {
+  switch (ref.kind) {
+    case 'verse':
+      return `goto-verse-${ref.surah}:${ref.ayah}-${index}`;
+    case 'range':
+      return `goto-range-${ref.startSurah}:${ref.startAyah}-${ref.endSurah}:${ref.endAyah}-${index}`;
+    case 'page':
+      return `goto-page-${ref.page}-${index}`;
+    case 'juz':
+      return `goto-juz-${ref.juz}-${index}`;
+  }
+}
+// @ai-end
 
 /**
  * The Quran query of a Latin query the catalogue cannot match: the same
@@ -190,15 +227,22 @@ export function SearchView({
   const [searchedQuery, setSearchedQuery] = useState('');
   const [loading, setLoading] = useState(true);
   const [searching, setSearching] = useState(false);
-  const [recentSearches, setRecentSearches] = useState<RecentSearchItem[]>([]);
-  // False until the stored list has been read (or failed to be): an empty
-  // list before then is not "none".
-  const [recentsLoaded, setRecentsLoaded] = useState(false);
-  // The list as last set, for the writes below, and the read of the stored
-  // list, which every write waits for: a search remembered before the list
-  // was read joins it instead of replacing it.
-  const recentsRef = useRef<RecentSearchItem[]>([]);
-  const recentsRead = useRef<Promise<void> | null>(null);
+  const recentItemKey = useCallback(
+    (item: RecentSearchItem) => `${item.type}:${recentId(item)}`,
+    [],
+  );
+  const {
+    recents: recentSearches,
+    loaded: recentsLoaded,
+    load: readRecents,
+    reload: reloadRecents,
+    addRecent: rememberSearch,
+    clearRecents: clearRecentSearches,
+  } = useRecentSearches<RecentSearchItem>('search:home', {
+    getId: recentItemKey,
+    isUsable: isUsableRecent,
+    autoLoad: false,
+  });
   const router = useRouter();
   const [catalogSearch, setCatalogSearch] = useState<ReturnType<
     typeof createCatalogSearch
@@ -209,7 +253,7 @@ export function SearchView({
   const searchOpacity = useRef(new RNAnimated.Value(0)).current;
 
   const {theme} = useTheme();
-  const {t} = useTranslation(['home', 'common', 'reader']);
+  const {t, i18n} = useTranslation(['home', 'common', 'reader']);
   const {askEveryTime, defaultReciterSelection} = useSettings();
   const defaultReciter = useReciterStore(state => state.defaultReciter);
   const {playWithReciter, playWithRandomReciter} = useReciterSelection();
@@ -342,9 +386,33 @@ export function SearchView({
       }),
     [quranState, paging.shown, paging.lemma, hafsNote, quranQuery],
   );
+  // Page and juz references number the pages of the mushaf being served.
+  const pageEdition = useServedPageEdition();
+  const goToItems = useMemo<GoToListItem[]>(() => {
+    if (!catalogueShown || !debouncedQuery.trim()) return [];
+    // "2.255" is a reference only to parseVerseReference.
+    const verse = parseVerseReference(debouncedQuery);
+    const refs = parseQuranReference(
+      verse ? `${verse.surah}:${verse.ayah}` : debouncedQuery,
+      {
+        shown: HAFS_SHOWN,
+        edition: pageEdition,
+        includeSurahNames: false,
+        includePlainNumber: false,
+        includeJuzList: false,
+      },
+    );
+    return refs
+      .filter(
+        (ref): ref is GoToRef =>
+          ref.kind !== 'surah' && ref.kind !== 'juz-list',
+      )
+      .map((ref, i) => ({type: 'goto', key: goToKey(ref, i), ref}));
+  }, [catalogueShown, debouncedQuery, pageEdition]);
+
   const listData = useMemo<SearchListItem[]>(
-    () => [...searchResults, ...quranRows],
-    [searchResults, quranRows],
+    () => [...goToItems, ...searchResults, ...quranRows],
+    [goToItems, searchResults, quranRows],
   );
   // A new query starts its results at the top, where the best matches are,
   // not at the offset the last query was scrolled to.
@@ -353,43 +421,14 @@ export function SearchView({
     resultsListRef.current?.scrollToOffset({offset: 0, animated: false});
   }, [debouncedQuery]);
 
-  // The stored recent searches, read once. Not after the catalogue: its
-  // reciters can wait seconds on the network, and the Ayahs rows can be
-  // tapped before they arrive.
-  const readRecents = useCallback(() => {
-    recentsRead.current ??= readStoredRecents().then(
-      stored => {
-        recentsRef.current = stored;
-        setRecentSearches(stored);
-        setRecentsLoaded(true);
-      },
-      error => {
-        console.error('Error loading recent searches:', error);
-        setRecentsLoaded(true);
-      },
-    );
-    return recentsRead.current;
-  }, []);
-
-  // Puts `item` first in the recent searches, once (an older entry for the
-  // same surah, reciter or ayah goes), on top of the stored list.
-  const rememberSearch = useCallback(
-    async (item: RecentSearchItem) => {
-      await readRecents();
-      const id = recentId(item);
-      const updated = [
-        item,
-        ...recentsRef.current.filter(
-          search => search.type !== item.type || recentId(search) !== id,
-        ),
-      ].slice(0, MAX_RECENT_SEARCHES);
-      recentsRef.current = updated;
-      setRecentSearches(updated);
-      await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(updated));
-    },
-    [readRecents],
+  // Recite to search adds the ayahs it places; read the list again then.
+  useEffect(
+    () =>
+      subscribeRecentSearches(() => {
+        reloadRecents();
+      }),
+    [reloadRecents],
   );
-
   // Lazy-init Fuse.js when user first activates search
   const fuseInitialized = useRef(false);
   useEffect(() => {
@@ -478,6 +517,11 @@ export function SearchView({
   }
   const resultsPending = cataloguePending || quranState.status === 'searching';
 
+  // Adhkar and duas, and the person's uploads, beside the catalogue.
+  const appWide = useAppWideSearch(
+    catalogueShown ? debouncedQuery : '',
+    visible && isSearchMode,
+  );
   const addToRecentSearches = useCallback(
     (result: SearchResult) =>
       rememberSearch({
@@ -584,6 +628,97 @@ export function SearchView({
     [openVerse, onQueryChange, t, quranQuery, paging.shown, paging.lemma],
   );
 
+  // @ai-start
+  // Adhkar open in this tab's stack, so back returns to the results.
+  const adhkarRoot = useAdhkarRoot();
+  const openAdhkar = useCallback(
+    (superId: string, dhikrId?: string) => {
+      dismissKeyboard();
+      if (dhikrId) {
+        router.push({
+          pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
+          params: {superId, dhikrId},
+        });
+      } else {
+        router.push({
+          pathname: `${adhkarRoot}/[superId]` as const,
+          params: {superId},
+        });
+      }
+    },
+    [router, dismissKeyboard, adhkarRoot],
+  );
+  const handleAdhkarPress = useCallback(
+    (hit: AdhkarHit) => {
+      const collection = getSuperCategoryDisplayTitle(hit.collection);
+      rememberSearch(
+        hit.kind === 'collection'
+          ? {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              title: collection,
+              timestamp: Date.now(),
+            }
+          : {
+              type: 'adhkar',
+              superId: hit.collection.id,
+              dhikrId: hit.dhikr.id,
+              title: dhikrTitle(hit.dhikr, i18n.language),
+              subtitle: collection,
+              timestamp: Date.now(),
+            },
+      ).catch(error => {
+        console.error('Error saving recent searches:', error);
+      });
+      openAdhkar(
+        hit.collection.id,
+        hit.kind === 'dhikr' ? hit.dhikr.id : undefined,
+      );
+    },
+    [openAdhkar, rememberSearch, i18n.language],
+  );
+
+  const handleUploadPress = useCallback(
+    (hit: UploadHit) => {
+      dismissKeyboard();
+      // Another tab: withAnchor puts Library's home under Uploads when that
+      // tab is not opened yet, or it would hold Uploads only.
+      router.push(
+        {
+          pathname: '/(tabs)/(c.collection)/collection/uploads',
+          params: {
+            q:
+              hit.kind === 'reciter'
+                ? hit.reciter.name
+                : (hit.recitation.title ?? debouncedQuery.trim()),
+          },
+        },
+        {withAnchor: true},
+      );
+    },
+    [router, dismissKeyboard, debouncedQuery],
+  );
+
+  const handleRecentPress = useCallback(
+    (recentItem: RecentSearchItem) => {
+      if (recentItem.type === 'verse') {
+        openVerse(recentItem.verseKey, recentItem.positions);
+        return;
+      }
+      if (recentItem.type === 'adhkar') {
+        openAdhkar(recentItem.superId, recentItem.dhikrId);
+        return;
+      }
+      handleResultPress({
+        type: recentItem.type,
+        item: recentItem.item,
+        score: 0,
+      });
+    },
+    [openVerse, handleResultPress, openAdhkar],
+  );
+  // @ai-end
+
   const handleSurahLongPress = useCallback(
     async (result: SearchResult) => {
       dismissKeyboard(); // @ai
@@ -622,7 +757,7 @@ export function SearchView({
           });
           break;
         default:
-          SheetManager.show('select-reciter', {payload: {surahId}});
+          showSheet('select-reciter', {payload: {surahId}});
       }
       // @ai-end
     },
@@ -668,7 +803,7 @@ export function SearchView({
     (result: SearchResult) => {
       dismissKeyboard();
       const payload = buildSurahOptions(result.item as Surah);
-      if (payload) SheetManager.show('surah-options', {payload});
+      if (payload) showSheet('surah-options', {payload});
     },
     [buildSurahOptions, dismissKeyboard],
   );
@@ -697,18 +832,116 @@ export function SearchView({
     [handleResultPress, handleSurahLongPress],
   );
 
+  const handleGoToPress = useCallback(
+    (ref: GoToRef) => {
+      dismissKeyboard();
+      switch (ref.kind) {
+        case 'verse':
+          router.push({
+            pathname: '/mushaf',
+            params: {surah: String(ref.surah), ayah: String(ref.ayah)},
+          });
+          break;
+        case 'range':
+          router.push({
+            pathname: '/mushaf',
+            params: {
+              surah: String(ref.startSurah),
+              ayah: String(ref.startAyah),
+            },
+          });
+          break;
+        case 'page':
+        case 'juz':
+          router.push({
+            pathname: '/mushaf',
+            params: {page: String(ref.page), ...editionParams(pageEdition)},
+          });
+          break;
+      }
+    },
+    [dismissKeyboard, router, pageEdition],
+  );
+
+  const renderGoToItem = useCallback(
+    (item: GoToListItem) => {
+      const {ref} = item;
+      const label = goToRefLabel(ref, t);
+      let primary = label;
+      let secondary = t('search.sections.goTo');
+      if (ref.kind === 'verse' || ref.kind === 'range') {
+        const surah =
+          SURAHS[(ref.kind === 'verse' ? ref.surah : ref.startSurah) - 1];
+        primary = `${surah ? getSurahDisplayName(surah) : ''} ${label}`;
+      }
+      if (ref.kind === 'verse') {
+        secondary = t('common:labels.ayahNumber', {number: ref.ayah});
+      } else if (ref.kind === 'juz') {
+        secondary = t('common:labels.pageNumber', {number: ref.page});
+      }
+      return (
+        <Pressable
+          key={item.key}
+          style={({pressed}) => [styles.goToRow, pressed && {opacity: 0.6}]}
+          accessibilityRole="button"
+          onPress={() => handleGoToPress(ref)}>
+          <View
+            style={[
+              styles.goToIcon,
+              {
+                backgroundColor: Color(theme.colors.text)
+                  .alpha(0.06)
+                  .toString(),
+              },
+            ]}>
+            <Feather
+              name="book-open"
+              size={moderateScale(16)}
+              color={theme.colors.text}
+            />
+          </View>
+          <View style={styles.goToText}>
+            <Text
+              style={[styles.goToPrimary, {color: theme.colors.text}]}
+              numberOfLines={1}>
+              {primary}
+            </Text>
+            <Text
+              style={[
+                styles.goToSecondary,
+                {color: theme.colors.textSecondary},
+              ]}
+              numberOfLines={1}>
+              {secondary}
+            </Text>
+          </View>
+          <Feather
+            name="arrow-up-right"
+            size={moderateScale(16)}
+            color={theme.colors.textSecondary}
+          />
+        </Pressable>
+      );
+    },
+    [handleGoToPress, t, theme.colors.text, theme.colors.textSecondary],
+  );
+
   const renderListItem = useCallback(
     ({item}: ListRenderItemInfo<SearchListItem>) =>
-      isCatalogResult(item) ? (
+      isGoToItem(item) ? (
+        renderGoToItem(item)
+      ) : isCatalogResult(item) ? (
         renderSearchResult({item})
       ) : (
         <QuranResultRowView row={item} {...quranRowAction} />
       ),
-    [renderSearchResult, quranRowAction],
+    [renderGoToItem, renderSearchResult, quranRowAction],
   );
 
   const renderRecentSearch = useCallback(
     ({item: recentItem}: ListRenderItemInfo<RecentSearchItem>) => {
+      // The iPad list keeps its surah, reciter and ayah rows. @ai
+      if (recentItem.type === 'adhkar') return null;
       if (recentItem.type === 'verse') {
         return (
           <RecentVerseRow
@@ -746,13 +979,6 @@ export function SearchView({
     [handleResultPress, openVerse],
   );
 
-  const clearRecentSearches = useCallback(async () => {
-    await readRecents();
-    recentsRef.current = [];
-    setRecentSearches([]);
-    await AsyncStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify([]));
-  }, [readRecents]);
-
   if (!visible) return null;
 
   return (
@@ -785,9 +1011,49 @@ export function SearchView({
               styles.scrollContent,
               {paddingBottom: Math.max(keyboardHeight, bottomInset)},
             ]}
-            keyboardShouldPersistTaps="handled">
-            {!Platform.isTV && <ReciteToSearchRow />}
-            {recentSearches.length > 0 ? (
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag">
+            {!isTablet ? (
+              // @ai-start: Mosaic (phone)
+              <View style={styles.phoneRecents}>
+                {!Platform.isTV ? (
+                  <View style={styles.reciteWrap}>
+                    <ReciteTile compact />
+                  </View>
+                ) : null}
+                {recentSearches.length > 0 ? (
+                  <>
+                    <View style={styles.recentHeader}>
+                      <Text style={groupedHeaderStyle(theme)}>
+                        {t('search.recentSearches')}
+                      </Text>
+                      <Pressable onPress={clearRecentSearches} hitSlop={8}>
+                        <Text
+                          style={[
+                            styles.recentClear,
+                            {color: theme.colors.text},
+                          ]}>
+                          {t('common:actions.clear')}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    <RecentSearchGrid
+                      items={recentSearches}
+                      onPress={handleRecentPress}
+                    />
+                  </>
+                ) : recentsLoaded ? (
+                  <CollectionEmptyPanel
+                    category="playlists"
+                    heading={t('search.noRecent')}
+                    message={t('search.noRecentHint')}
+                  />
+                ) : null}
+              </View>
+            ) : // @ai-end
+            null}
+            {isTablet && !Platform.isTV && <ReciteToSearchRow />}
+            {!isTablet ? null : recentSearches.length > 0 ? (
               <View>
                 <View style={styles.sectionHeader}>
                   <Text
@@ -827,44 +1093,46 @@ export function SearchView({
                 />
               </View>
             ) : !recentsLoaded ? null : ( // not "none" while they are being read
-              <View style={styles.emptyState}>
-                <Feather
-                  name="search"
-                  size={moderateScale(36)}
-                  color={Color(theme.colors.textSecondary)
-                    .alpha(0.12)
-                    .toString()}
-                />
-                <Text
-                  style={[
-                    styles.emptyTitle,
-                    {
-                      color: Color(theme.colors.textSecondary)
-                        .alpha(0.35)
-                        .toString(),
-                    },
-                  ]}>
-                  {t('search.noRecent')}
-                </Text>
-                <Text
-                  style={[
-                    styles.emptySubtitle,
-                    {
-                      color: Color(theme.colors.textSecondary)
-                        .alpha(0.2)
-                        .toString(),
-                    },
-                  ]}>
-                  {t('search.noRecentHint')}
-                </Text>
-              </View>
+              <SearchEmptyState
+                heading={t('search.noRecent')}
+                hint={t('search.noRecentHint')}
+              />
             )}
           </ScrollView>
+        ) : !isTablet ? (
+          // @ai Mosaic results (phone).
+          <SearchResultsPhone
+            query={debouncedQuery}
+            catalogue={searchResults}
+            quranRows={quranRows}
+            quranRowAction={quranRowAction}
+            rootRows={rootRows}
+            adhkar={appWide.adhkar}
+            uploads={appWide.uploads}
+            goTo={goToItems}
+            pending={resultsPending}
+            quranQuery={typedQuranQuery}
+            onResultPress={handleResultPress}
+            onSurahLongPress={handleSurahLongPress}
+            // A verse is remembered in the recent searches.
+            onGoTo={ref =>
+              ref.kind === 'verse'
+                ? openVerse(`${ref.surah}:${ref.ayah}`, [])
+                : handleGoToPress(ref)
+            }
+            onAdhkarPress={handleAdhkarPress}
+            onUploadPress={handleUploadPress}
+            onRecite={openReciteToSearch}
+            onScrollBeginDrag={dismissKeyboard}
+            bottomPadding={Math.max(keyboardHeight, bottomInset)}
+          />
         ) : isTablet &&
           !searching &&
           !rootRows &&
           catalogueShown &&
-          (searchResults.length > 0 || quranRows.length > 0) ? (
+          (goToItems.length > 0 ||
+            searchResults.length > 0 ||
+            quranRows.length > 0) ? (
           <SurahOptionsProvider build={buildSurahOptions}>
             <TabletSearchResults
               query={debouncedQuery}
@@ -875,6 +1143,11 @@ export function SearchView({
               onScrollBeginDrag={dismissKeyboard} // @ai
               quranRows={quranRows}
               onQuranRowAction={quranRowAction}
+              goToSection={
+                goToItems.length > 0 ? (
+                  <View>{goToItems.map(renderGoToItem)}</View>
+                ) : undefined
+              }
               bottomPadding={Math.max(keyboardHeight, bottomInset)}
               style={styles.tabletFullWidth}
             />
@@ -886,7 +1159,11 @@ export function SearchView({
             data={listData}
             renderItem={renderListItem}
             keyExtractor={(item, index) =>
-              isCatalogResult(item) ? `${item.type}-${index}` : item.key
+              isGoToItem(item)
+                ? item.key
+                : isCatalogResult(item)
+                  ? `${item.type}-${index}`
+                  : item.key
             }
             contentContainerStyle={[
               styles.resultsContent,
@@ -894,48 +1171,27 @@ export function SearchView({
             ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             onScrollBeginDrag={dismissKeyboard} // @ai
             ListHeaderComponent={
               resultsPending &&
+              goToItems.length === 0 &&
               searchResults.length === 0 &&
               quranRows.length === 0 ? (
                 <View style={styles.loadingContainer}>
                   <LoadingIndicator size={24} />
                 </View>
-              ) : searchResults.length === 0 && quranRows.length === 0 ? (
-                <View style={styles.emptyState}>
-                  <Feather
-                    name="search"
-                    size={moderateScale(36)}
-                    color={Color(theme.colors.textSecondary)
-                      .alpha(0.12)
-                      .toString()}
-                  />
-                  <Text
-                    style={[
-                      styles.emptyTitle,
-                      {
-                        color: Color(theme.colors.textSecondary)
-                          .alpha(0.35)
-                          .toString(),
-                      },
-                    ]}>
-                    {t('common:status.noResults')}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.emptySubtitle,
-                      {
-                        color: Color(theme.colors.textSecondary)
-                          .alpha(0.2)
-                          .toString(),
-                      },
-                    ]}>
-                    {typedQuranQuery
+              ) : goToItems.length === 0 &&
+                searchResults.length === 0 &&
+                quranRows.length === 0 ? (
+                <SearchEmptyState
+                  heading={t('common:status.noResults')}
+                  hint={
+                    typedQuranQuery
                       ? t('reader:quranSearch.noAyahsHint')
-                      : t('search.noResultsHint')}
-                  </Text>
-                </View>
+                      : t('search.noResultsHint')
+                  }
+                />
               ) : undefined
             }
             ListFooterComponent={<View style={styles.footer} />}
@@ -973,6 +1229,18 @@ const styles = StyleSheet.create({
     alignSelf: 'stretch',
   },
   scrollContent: {},
+  // @ai-start
+  phoneRecents: {gap: moderateScale(14), paddingTop: moderateScale(8)},
+  reciteWrap: {marginHorizontal: PANEL_MARGIN},
+  recentHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    marginHorizontal: PANEL_MARGIN + PANEL_ROW_PADDING,
+    marginTop: moderateScale(8),
+  },
+  recentClear: {fontSize: moderateScale(12.5), fontFamily: 'Manrope-SemiBold'},
+  // @ai-end
   sectionHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1000,20 +1268,31 @@ const styles = StyleSheet.create({
   footer: {
     height: moderateScale(20),
   },
-  emptyState: {
+  goToRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: moderateScale(16),
+    paddingVertical: moderateScale(10),
+    gap: moderateScale(12),
+  },
+  goToIcon: {
+    width: moderateScale(36),
+    height: moderateScale(36),
+    borderRadius: moderateScale(10),
     alignItems: 'center',
     justifyContent: 'center',
-    paddingTop: '35%',
-    gap: moderateScale(5),
   },
-  emptyTitle: {
+  goToText: {
+    flex: 1,
+    gap: moderateScale(2),
+  },
+  goToPrimary: {
     fontSize: moderateScale(15),
     fontFamily: 'Manrope-SemiBold',
-    marginTop: moderateScale(14),
   },
-  emptySubtitle: {
+  goToSecondary: {
     fontSize: moderateScale(12.5),
-    fontFamily: 'Manrope-Medium',
+    fontFamily: 'Manrope-Regular',
   },
 });
 // @ai-end

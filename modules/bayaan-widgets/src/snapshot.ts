@@ -34,6 +34,17 @@ export interface WidgetLastRead {
   surahName: string;
   juz: number;
   openingText: string;
+  // @ai-start
+  // Set only on a page of another page edition than the Madani one (the
+  // app's 'indopak', IndoPak's own pages). `page` is then still a Madani
+  // page, for widget builds that read only `page`: the page read when it was
+  // a Madani page, else the Madani page that holds most of it. Newer builds
+  // show and open `editionPage` of `edition`, one of `pageCount` pages.
+  // Absent on Madani pages and in older snapshots.
+  edition?: string;
+  editionPage?: number;
+  pageCount?: number;
+  // @ai-end
 }
 
 export interface WidgetTasbeehEntry {
@@ -103,6 +114,13 @@ function isNowPlaying(value: unknown): value is WidgetNowPlaying {
   );
 }
 
+// @ai-start
+// Absent, or of its type: the edition fields of a last read.
+function isAbsentOr(value: unknown, type: 'string' | 'number'): boolean {
+  return value === undefined || typeof value === type;
+}
+// @ai-end
+
 function isLastRead(value: unknown): value is WidgetLastRead {
   return (
     isRecord(value) &&
@@ -110,7 +128,12 @@ function isLastRead(value: unknown): value is WidgetLastRead {
     typeof value.surahId === 'number' &&
     typeof value.surahName === 'string' &&
     typeof value.juz === 'number' &&
-    typeof value.openingText === 'string'
+    // @ai-start
+    typeof value.openingText === 'string' &&
+    isAbsentOr(value.edition, 'string') &&
+    isAbsentOr(value.editionPage, 'number') &&
+    isAbsentOr(value.pageCount, 'number')
+    // @ai-end
   );
 }
 

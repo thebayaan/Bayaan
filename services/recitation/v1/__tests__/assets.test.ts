@@ -3,9 +3,19 @@ import {
   deleteV1Assets,
   ensureV1Assets,
   getV1Assets,
-  V1_MODEL,
+  resolveV1Tier,
+  V1_FULL_DOWNLOAD_MB,
+  V1_FULL_TIER_MIN_RAM_BYTES,
+  V1_LITE_DOWNLOAD_MB,
+  V1_MODEL_FULL,
+  V1_MODEL_LITE,
   V1_REFERENCE,
+  V1_VERIFIER,
 } from '../assets';
+
+jest.mock('expo-device', () => ({
+  totalMemory: 6_000_000_000,
+}));
 
 jest.mock('expo-file-system/legacy', () => ({
   documentDirectory: 'file:///docs/',
@@ -15,16 +25,17 @@ jest.mock('expo-file-system/legacy', () => ({
   createDownloadResumable: jest.fn(),
 }));
 
-const mockEnsureSecondLook = jest.fn(async () => undefined);
-jest.mock('../../recitationAssets', () => ({
-  ensureSecondLookModel: () => mockEnsureSecondLook(),
-}));
-
 const DIR = 'file:///docs/recitation/v1/';
-const MODEL = `${DIR}tilawa-v2-full-c16-l128-int8-1.onnx`;
-const REFERENCE = `${DIR}ref-v3.json`;
+const FULL_MODEL = `${DIR}${V1_MODEL_FULL.file}`;
+const LITE_MODEL = `${DIR}${V1_MODEL_LITE.file}`;
+const VERIFIER = `${DIR}${V1_VERIFIER.file}`;
+const REFERENCE = `${DIR}${V1_REFERENCE.file}`;
+const LEGACY_V2 = `${DIR}tilawa-v2-full-c16-l128-int8-1.onnx`;
+
 const SIZES: Record<string, number> = {
-  [MODEL]: V1_MODEL.bytes,
+  [FULL_MODEL]: V1_MODEL_FULL.bytes,
+  [LITE_MODEL]: V1_MODEL_LITE.bytes,
+  [VERIFIER]: V1_VERIFIER.bytes,
   [REFERENCE]: V1_REFERENCE.bytes,
 };
 
@@ -36,7 +47,6 @@ const fs = FileSystem as unknown as {
 
 let files: Map<string, number>;
 let downloads: string[];
-// A download writes this many bytes instead of the right size.
 let shortBy: Map<string, number>;
 
 beforeEach(() => {
@@ -69,52 +79,96 @@ beforeEach(() => {
   );
 });
 
+describe('resolveV1Tier', () => {
+  it('picks full for >= 5.5 GB RAM and lite for lower-RAM devices', () => {
+    expect(resolveV1Tier(V1_FULL_TIER_MIN_RAM_BYTES)).toBe('full');
+    expect(resolveV1Tier(8_000_000_000)).toBe('full');
+    expect(resolveV1Tier(4_000_000_000)).toBe('lite');
+    expect(resolveV1Tier(3_800_000_000)).toBe('lite');
+    expect(resolveV1Tier(null)).toBe('full');
+    expect(V1_FULL_DOWNLOAD_MB).toBe(79);
+    expect(V1_LITE_DOWNLOAD_MB).toBe(36);
+  });
+});
+
 describe('getV1Assets', () => {
-  it('is null until both files are there at their pinned sizes', async () => {
-    expect(await getV1Assets()).toBeNull();
-    files.set(MODEL, V1_MODEL.bytes);
-    expect(await getV1Assets()).toBeNull();
-    files.set(REFERENCE, V1_REFERENCE.bytes - 1);
-    expect(await getV1Assets()).toBeNull();
+  it('is null until reference, tier model, and verifier are present at pinned sizes', async () => {
+    expect(await getV1Assets('full')).toBeNull();
+    files.set(FULL_MODEL, V1_MODEL_FULL.bytes);
+    expect(await getV1Assets('full')).toBeNull();
     files.set(REFERENCE, V1_REFERENCE.bytes);
-    expect(await getV1Assets()).toEqual({
-      modelPath: MODEL,
+    expect(await getV1Assets('full')).toBeNull();
+    files.set(VERIFIER, V1_VERIFIER.bytes - 1);
+    expect(await getV1Assets('full')).toBeNull();
+    files.set(VERIFIER, V1_VERIFIER.bytes);
+    expect(await getV1Assets('full')).toEqual({
+      modelPath: FULL_MODEL,
       referencePath: REFERENCE,
+      verifierPath: VERIFIER,
+      tier: 'full',
     });
+  });
+
+  it('checks the lite tier model when resolved to lite', async () => {
+    files.set(LITE_MODEL, V1_MODEL_LITE.bytes);
+    files.set(REFERENCE, V1_REFERENCE.bytes);
+    files.set(VERIFIER, V1_VERIFIER.bytes);
+    expect(await getV1Assets('lite')).toEqual({
+      modelPath: LITE_MODEL,
+      referencePath: REFERENCE,
+      verifierPath: VERIFIER,
+      tier: 'lite',
+    });
+    expect(await getV1Assets('full')).toBeNull();
   });
 });
 
 describe('ensureV1Assets', () => {
-  it('downloads the reference, the model and the second model, with progress to 1', async () => {
+  it('downloads reference, v3 full model, and v5 verifier with monotonic progress to 1', async () => {
     const progress: number[] = [];
-    const paths = await ensureV1Assets(p => progress.push(p));
-    expect(paths).toEqual({modelPath: MODEL, referencePath: REFERENCE});
-    expect(downloads).toEqual([V1_REFERENCE.url, V1_MODEL.url]);
-    expect(mockEnsureSecondLook).toHaveBeenCalledTimes(1);
+    const paths = await ensureV1Assets(p => progress.push(p), 'full');
+    expect(paths).toEqual({
+      modelPath: FULL_MODEL,
+      referencePath: REFERENCE,
+      verifierPath: VERIFIER,
+      tier: 'full',
+    });
+    expect(downloads).toEqual([
+      V1_REFERENCE.url,
+      V1_MODEL_FULL.url,
+      V1_VERIFIER.url,
+    ]);
+    expect(fs.deleteAsync).toHaveBeenCalledWith(LEGACY_V2, {idempotent: true});
     expect(progress[progress.length - 1]).toBeCloseTo(1);
     for (let i = 1; i < progress.length; i++) {
       expect(progress[i]).toBeGreaterThanOrEqual(progress[i - 1]);
     }
   });
 
-  it('skips files already there', async () => {
-    files.set(REFERENCE, V1_REFERENCE.bytes);
-    await ensureV1Assets(() => undefined);
-    expect(downloads).toEqual([V1_MODEL.url]);
+  it('downloads v3 lite model on lite-tier devices', async () => {
+    const paths = await ensureV1Assets(() => undefined, 'lite');
+    expect(paths.tier).toBe('lite');
+    expect(paths.modelPath).toBe(LITE_MODEL);
+    expect(downloads).toEqual([
+      V1_REFERENCE.url,
+      V1_MODEL_LITE.url,
+      V1_VERIFIER.url,
+    ]);
   });
 
-  it('a truncated download is deleted and fails', async () => {
-    shortBy.set(MODEL, 1000);
-    await expect(ensureV1Assets(() => undefined)).rejects.toThrow(
+  it('skips files already present at their pinned sizes', async () => {
+    files.set(REFERENCE, V1_REFERENCE.bytes);
+    files.set(VERIFIER, V1_VERIFIER.bytes);
+    await ensureV1Assets(() => undefined, 'full');
+    expect(downloads).toEqual([V1_MODEL_FULL.url]);
+  });
+
+  it('deletes a truncated download and fails', async () => {
+    shortBy.set(FULL_MODEL, 1000);
+    await expect(ensureV1Assets(() => undefined, 'full')).rejects.toThrow(
       /Download failed/,
     );
-    expect(fs.deleteAsync).toHaveBeenCalledWith(MODEL, {idempotent: true});
-    expect(mockEnsureSecondLook).not.toHaveBeenCalled();
-  });
-
-  it('fails when the second model cannot be fetched', async () => {
-    mockEnsureSecondLook.mockRejectedValueOnce(new Error('offline'));
-    await expect(ensureV1Assets(() => undefined)).rejects.toThrow('offline');
+    expect(fs.deleteAsync).toHaveBeenCalledWith(FULL_MODEL, {idempotent: true});
   });
 });
 

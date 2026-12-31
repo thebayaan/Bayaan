@@ -59,6 +59,14 @@ interface MushafVerseSelectionState {
    * every rewayah and is kept.
    */
   keepSelectionFor: (rewayah: RewayahId) => void;
+  /**
+   * The reader now shows another page edition, where the selection is on
+   * `pageNumber`: only selectedPageNumber changes, and nothing at all when
+   * nothing is selected. selectedUnits stays the same array, so a flash
+   * that moves still ends on time and a later selection still outlives it
+   * (flashedSelectionClearer).
+   */
+  moveSelectionToPage: (pageNumber: number) => void;
   // @ai-end
   /** Select a HAFS verse (Hafs-keyed callers: QCF, routes, navigation). */
   selectVerse: (verseKey: string, pageNumber: number) => void;
@@ -88,6 +96,13 @@ export const useMushafVerseSelectionStore = create<MushafVerseSelectionState>(
       if (current && current !== 'hafs' && current !== rewayah) {
         get().clearSelection();
       }
+    },
+    moveSelectionToPage: pageNumber => {
+      const {selectedUnits, selectedPageNumber} = get();
+      if (selectedUnits.length === 0 || selectedPageNumber === pageNumber) {
+        return;
+      }
+      set({selectedPageNumber: pageNumber});
     },
     // @ai-end
     selectVerse: (verseKey, pageNumber) =>

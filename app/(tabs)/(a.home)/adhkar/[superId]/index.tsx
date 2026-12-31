@@ -6,6 +6,7 @@ import React, {
   useLayoutEffect,
   useRef,
 } from 'react';
+import {tintedHeaderRight} from '@/components/TintedHeader'; // @ai
 import {
   View,
   SectionList,
@@ -21,7 +22,8 @@ import {
   useFocusEffect,
   Link,
 } from 'expo-router';
-import {Ionicons, Feather} from '@expo/vector-icons';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
+import {BackIcon, ShareIcon} from '@/components/ActionIcons'; // @ai
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import {USE_GLASS} from '@/hooks/useGlassProps';
 import {useAdhkar} from '@/hooks/useAdhkar';
@@ -105,6 +107,7 @@ const SuperCategoryListScreen: React.FC = () => {
     dhikr?: string;
   }>();
   const router = useRouter();
+  const adhkarRoot = useAdhkarRoot(); // @ai: stays in the tab it opened from
   const navigation = useNavigation();
   const {theme} = useTheme();
   const {t} = useTranslation(['home', 'common']);
@@ -488,7 +491,7 @@ const SuperCategoryListScreen: React.FC = () => {
       group.adhkar.some(d => d.id === first.id),
     );
     router.push({
-      pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
+      pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
       params: {
         superId,
         dhikrId: first.id,
@@ -538,8 +541,7 @@ const SuperCategoryListScreen: React.FC = () => {
           accessibilityRole="button"
           accessibilityLabel={t('common:actions.back')}
           style={{padding: moderateScale(4)}}>
-          <Ionicons
-            name="chevron-back"
+          <BackIcon
             size={moderateScale(24)}
             color={theme.colors.text}
             style={flipX}
@@ -571,7 +573,8 @@ const SuperCategoryListScreen: React.FC = () => {
           )}
         </View>
       ),
-      headerRight: () => (
+      ...tintedHeaderRight(() => (
+        // @ai
         <View
           style={{
             flexDirection: 'row',
@@ -584,11 +587,7 @@ const SuperCategoryListScreen: React.FC = () => {
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={t('common:actions.share')}>
-            <Feather
-              name="share"
-              size={moderateScale(20)}
-              color={theme.colors.text}
-            />
+            <ShareIcon size={moderateScale(20)} color={theme.colors.text} />
           </Pressable>
           <PlayAllButton
             onPress={handlePlayAll}
@@ -596,7 +595,7 @@ const SuperCategoryListScreen: React.FC = () => {
             disabled={loading || allAdhkarForPlayAll.length === 0}
           />
         </View>
-      ),
+      )),
     });
   }, [
     navigation,
@@ -618,7 +617,7 @@ const SuperCategoryListScreen: React.FC = () => {
       <Link
         key={item.dhikr.id}
         href={{
-          pathname: '/(tabs)/(a.home)/adhkar/[superId]/[dhikrId]',
+          pathname: `${adhkarRoot}/[superId]/[dhikrId]` as const,
           params: {
             superId: superId,
             dhikrId: item.dhikr.id,

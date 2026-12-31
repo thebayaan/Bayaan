@@ -17,15 +17,14 @@ import type {WbwLanguagePickerState} from './useWbwLanguagePicker';
 
 type ViewKey =
   | 'settingRow'
-  | 'settingRowPressed'
   | 'radioRow'
-  | 'radioRowPressed'
   | 'radioRowDisabled'
   | 'radioCircle'
   | 'radioCircleSelected'
   | 'radioCircleFill'
   | 'radioTextContainer'
   | 'divider';
+type OptionalViewKey = 'settingRowPressed' | 'radioRowPressed';
 type TextKey =
   | 'settingRowLabel'
   | 'radioLabel'
@@ -35,7 +34,9 @@ type TextKey =
   | 'accordionHeaderTitle';
 
 export type WbwLanguageStyles = Readonly<
-  Record<ViewKey, ViewStyle> & Record<TextKey, TextStyle>
+  Record<ViewKey, ViewStyle> &
+    Partial<Record<OptionalViewKey, ViewStyle>> &
+    Record<TextKey, TextStyle>
 >;
 
 /**

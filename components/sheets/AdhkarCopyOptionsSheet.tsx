@@ -4,7 +4,7 @@ import {View, Text, Pressable, StyleSheet} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
-import {SheetProps, SheetManager} from 'react-native-actions-sheet';
+import {SheetProps} from 'react-native-actions-sheet';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
 import {SheetFooter} from './SheetGestures';
 import Color from 'color';
@@ -14,6 +14,8 @@ import {Dhikr} from '@/types/adhkar';
 import {adhkarCopyText, adhkarTranslationCopyText} from '@/utils/adhkarText';
 // @ai-start
 import {useTranslation} from 'react-i18next';
+import {hideSheet} from '@/components/sheets/sheetControl'; // @ai
+import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 // @ai-end
 
 interface CheckboxRowProps {
@@ -35,11 +37,7 @@ const CheckboxRow: React.FC<CheckboxRowProps> = ({
 }) => {
   return (
     <Pressable
-      style={({pressed}) => [
-        styles.checkboxRow,
-        disabled && styles.checkboxRowDisabled,
-        pressed && !disabled && styles.checkboxRowPressed,
-      ]}
+      style={[styles.checkboxRow, disabled && styles.checkboxRowDisabled]}
       onPress={onToggle}
       disabled={disabled}>
       <View
@@ -72,6 +70,7 @@ export const AdhkarCopyOptionsSheet = (
   props: SheetProps<'adhkar-copy-options'>,
 ) => {
   const {theme} = useTheme();
+  const sheetBottomPadding = useSheetBottomPadding(moderateScale(40)); // @ai
   const styles = useMemo(() => createStyles(theme), [theme]);
   const {t} = useTranslation(['sheets', 'common']);
   const dhikr = props.payload?.dhikr as Dhikr | undefined;
@@ -103,7 +102,7 @@ export const AdhkarCopyOptionsSheet = (
       qfAction('dhikr_copied', {dhikr_id: dhikr.id}); // @ai
     }
 
-    SheetManager.hide('adhkar-copy-options');
+    hideSheet('adhkar-copy-options');
   }, [dhikr, copyArabic, copyTranslation, copyTransliteration]);
 
   // Check if at least one option is selected
@@ -116,7 +115,7 @@ export const AdhkarCopyOptionsSheet = (
       containerStyle={styles.sheetContainer}
       indicatorStyle={styles.indicator}
       gestureEnabled={true}>
-      <View style={styles.container}>
+      <View style={[styles.container, {paddingBottom: sheetBottomPadding}]}>
         <Text style={styles.title}>{t('copy.optionsTitle')}</Text>
         <Text style={styles.subtitle}>{t('copy.optionsSubtitle')}</Text>
 
@@ -236,9 +235,6 @@ const createStyles = (theme: Theme) =>
     },
     checkboxRowDisabled: {
       opacity: 0.4,
-    },
-    checkboxRowPressed: {
-      backgroundColor: Color(theme.colors.text).alpha(0.06).toString(),
     },
     checkbox: {
       width: moderateScale(24),

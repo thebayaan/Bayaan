@@ -17,6 +17,7 @@
 import React, {act} from 'react';
 import {View} from 'react-native';
 import TestRenderer from 'react-test-renderer';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
 
 interface MockSurfaceProps {
   pageNumber?: number;
@@ -42,6 +43,11 @@ const mockListItems = {count: 1};
 const mockGlass = {on: true};
 // Page 591 starts At-Tariq (86) and Al-A'la (87); pageToSurah names the last.
 const mockPageToSurah: Record<number, number> = {591: 87};
+/** The page edition the data service serves, and who listens for a change. */
+const mockServing = {
+  edition: 'madani' as PageEdition,
+  listeners: new Set<() => void>(),
+};
 
 function mockSurface(record: (props: MockSurfaceProps) => void) {
   return {
@@ -146,7 +152,10 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
-  useNavigation: () => ({setOptions: jest.fn(), addListener: jest.fn()}),
+  useNavigation: () => ({
+    setOptions: jest.fn(),
+    addListener: jest.fn(() => () => {}),
+  }),
   useIsFocused: () => true,
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
@@ -174,9 +183,14 @@ jest.mock('@/hooks/useReadingThemeColors', () => ({
 jest.mock('@/hooks/useResponsive', () => ({
   useResponsive: () => ({isTablet: false}),
 }));
+// @ai: the reader's layout transition runs on Reanimated; pass through.
+jest.mock('@/components/mushaf-options/ReaderLayoutTransition', () => ({
+  ReaderLayoutTransition: ({children}: {children: React.ReactNode}) => children,
+}));
 jest.mock('@/hooks/useGlassProps', () => ({
+  useGlassTint: () => undefined,
   get USE_GLASS() {
-    return mockGlass.on;
+    return mockGlass?.on ?? false;
   },
   useGlassColorScheme: () => 'light',
 }));
@@ -251,10 +265,18 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     initialized: true,
     rewayah: 'hafs',
+    get servedPageEdition() {
+      return mockServing.edition;
+    },
     getPageLines: () => [],
     getPageToSurah: () => mockPageToSurah,
     getSurahStartPages: () => ({}),
-    subscribeCacheChanges: () => () => undefined,
+    subscribeCacheChanges: (listener: () => void) => {
+      mockServing.listeners.add(listener);
+      return () => {
+        mockServing.listeners.delete(listener);
+      };
+    },
   },
 }));
 jest.mock('@/services/mushaf/MushafSessionStore', () => ({
@@ -357,6 +379,7 @@ function pageOpacities(): unknown[] {
 beforeEach(() => {
   for (const pages of Object.values(mockSurfaces)) pages.length = 0;
   mockReport.mockClear();
+  mockServing.edition = 'madani';
   mockLayout.facingPages = false;
   mockLayout.scrollContainerHeight = undefined;
   mockLayout.pageWidth = 400;
@@ -425,6 +448,21 @@ describe('a Mushaf page (DKPageView)', () => {
     act(() => page.onReady?.());
     expect(mockReport).not.toHaveBeenCalled();
     act(() => page.onFirstContent?.());
+    expect(mockReport).toHaveBeenCalledTimes(1);
+  });
+
+  it('after a switch of page editions before any content, the converted page reports once (Madani 28 -> IndoPak 27)', () => {
+    renderViewer(28);
+    // A late settings load at launch: IndoPak's own pages are served.
+    act(() => {
+      mockServing.edition = 'indopak';
+      for (const listener of [...mockServing.listeners]) listener();
+    });
+    const page = latest(mockSurfaces.skiaPages, 27);
+    expect(mockReport).not.toHaveBeenCalled();
+    act(() => page.onReady?.());
+    expect(mockReport).toHaveBeenCalledTimes(1);
+    act(() => page.onReady?.());
     expect(mockReport).toHaveBeenCalledTimes(1);
   });
 });

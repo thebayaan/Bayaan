@@ -1,4 +1,6 @@
 import {Stack} from 'expo-router';
+import {tintedBackOptions} from '@/components/TintedHeader'; // @ai
+import {withTabBarScrim} from '@/components/TabBarScrim'; // @ai
 // @ai-start
 import {useTranslation} from 'react-i18next';
 // @ai-end
@@ -21,12 +23,13 @@ const SCREEN_LAYOUT = capScreensExcept([
 export const unstable_settings = {initialRouteName: 'index'};
 
 // @ai-start
-export default function HomeLayout() {
+function HomeLayout() {
   const {t} = useTranslation('home');
   return (
     <Stack
       screenLayout={SCREEN_LAYOUT} // @ai
       screenOptions={{
+        ...tintedBackOptions, // @ai
         headerShown: true,
         freezeOnBlur: true,
         headerTransparent: true,
@@ -62,6 +65,29 @@ export default function HomeLayout() {
         }}
       />
       <Stack.Screen name="adhkar" options={{headerShown: false}} />
+      {/* @ai-start */}
+      <Stack.Screen
+        name="reciters/[collection]"
+        options={{
+          title: '',
+          // Glass headers float over the list; elsewhere the header is
+          // opaque so the list starts below it.
+          headerTransparent: USE_GLASS,
+        }}
+      />
+      <Stack.Screen
+        name="system-playlist/[id]"
+        options={
+          USE_GLASS
+            ? {
+                headerTitle: '',
+                headerBackButtonDisplayMode: 'minimal',
+                fullScreenGestureEnabled: false,
+              }
+            : {headerShown: false}
+        }
+      />
+      {/* @ai-end */}
       <Stack.Screen
         name="browse-all"
         options={{
@@ -82,3 +108,5 @@ export default function HomeLayout() {
   );
 }
 // @ai-end
+
+export default withTabBarScrim(HomeLayout); // @ai

@@ -1,5 +1,6 @@
 import React from 'react';
 import {useRouter} from 'expo-router';
+import {useAdhkarRoot} from '@/hooks/useAdhkarStack'; // @ai
 // @ai-start
 import {useHeaderHeight} from 'expo-router/react-navigation';
 import {useResponsive} from '@/hooks/useResponsive';
@@ -10,6 +11,7 @@ import {SuperCategory} from '@/types/adhkar';
 
 export default function AdhkarIndexScreen() {
   const router = useRouter();
+  const adhkarRoot = useAdhkarRoot(); // @ai: stays in the tab it opened from
   // @ai-start
   // On iPad the page starts below the transparent header, so the Saved card
   // and the session pill aren't covered by the back button. Phones keep
@@ -20,13 +22,13 @@ export default function AdhkarIndexScreen() {
 
   const handleCategoryPress = (superCategory: SuperCategory) => {
     router.push({
-      pathname: '/(tabs)/(a.home)/adhkar/[superId]',
+      pathname: `${adhkarRoot}/[superId]` as const,
       params: {superId: superCategory.id},
     });
   };
 
   const handleSavedPress = () => {
-    router.push('/(tabs)/(a.home)/adhkar/saved');
+    router.push(`${adhkarRoot}/saved` as const);
   };
 
   return (

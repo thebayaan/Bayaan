@@ -1,17 +1,40 @@
-import React, {useCallback} from 'react';
-import {View, StyleSheet, ScrollView} from 'react-native';
+import React, {forwardRef, type ComponentRef} from 'react';
+import {View, StyleSheet, ScrollView, type ScrollViewProps} from 'react-native';
+import {useLocalSearchParams} from 'expo-router';
 import {useTheme} from '@/hooks/useTheme';
-import {MushafSettingsContent} from '@/components/MushafSettingsContent';
-import {verticalScale} from '@/utils/scale';
-import {useRouter} from 'expo-router';
+import {MushafOptionsContent} from '@/components/mushaf-options/MushafOptionsContent'; // @ai
+import type {OptionsCard} from '@/components/mushaf-options/readingLayout';
+
+const VALID_CARDS = new Set<OptionsCard>([
+  'text',
+  'verse',
+  'highlights',
+  'words',
+  'recitation',
+]);
+
+// @ai: the screen's scroll view sits under the large title, as on every
+// settings screen.
+const SettingsScrollView = forwardRef<
+  ComponentRef<typeof ScrollView>,
+  ScrollViewProps
+>(function SettingsScrollView(props, ref) {
+  return (
+    <ScrollView
+      ref={ref}
+      {...props}
+      contentInsetAdjustmentBehavior="automatic"
+    />
+  );
+});
 
 export default function MushafSettingsScreen() {
   const {theme} = useTheme();
-  const router = useRouter();
-
-  const handleOpenThemePicker = useCallback(() => {
-    router.push('/(tabs)/(d.settings)/reading-theme');
-  }, [router]);
+  const {card} = useLocalSearchParams<{card?: string}>();
+  const initialCard =
+    typeof card === 'string' && VALID_CARDS.has(card as OptionsCard)
+      ? (card as OptionsCard)
+      : null;
 
   return (
     <View
@@ -21,16 +44,12 @@ export default function MushafSettingsScreen() {
           backgroundColor: theme.colors.background,
         },
       ]}>
-      <ScrollView
-        style={styles.content}
-        contentContainerStyle={styles.scrollContent}
-        contentInsetAdjustmentBehavior="automatic"
-        showsVerticalScrollIndicator={false}>
-        <MushafSettingsContent
-          showTitle={false}
-          onOpenThemePicker={handleOpenThemePicker}
-        />
-      </ScrollView>
+      {/* @ai: the same Reading options as the mushaf's sheet */}
+      <MushafOptionsContent
+        context="settings"
+        ScrollComponent={SettingsScrollView}
+        initialCard={initialCard}
+      />
     </View>
   );
 }
@@ -38,15 +57,5 @@ export default function MushafSettingsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-  },
-  // flex: 1 on the ScrollView itself is what lets iOS 26's NativeTabs
-  // BottomAccessory (mini player) auto-collapse on scroll; the tab bar
-  // tracks the screen's primary scroll view by its frame, and a ScrollView
-  // sized to content doesn't register as primary.
-  content: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: verticalScale(40),
   },
 });

@@ -6,8 +6,8 @@ import React, {
   useEffect,
   useLayoutEffect,
 } from 'react';
-import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
-import {qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
+import {qfAction, qfPlayAll} from '@/services/analytics/qf/qfAction'; // @ai
+import {tintedBackOptions, tintedHeaderRight} from '@/components/TintedHeader'; // @ai
 import {SurahOptionsScope} from '@/components/sheets/options/surahOptions'; // @ai
 import {
   View,
@@ -41,7 +41,7 @@ import {generateSmartAudioUrl} from '@/utils/audioUtils';
 import {getReciterArtwork} from '@/utils/artworkUtils';
 import {shuffleArray} from '@/utils/arrayUtils';
 import {useRecentlyPlayedStore} from '@/services/player/store/recentlyPlayedStore';
-import {SheetManager} from 'react-native-actions-sheet';
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 import {useFavoriteReciters} from '@/hooks/useFavoriteReciters';
 import {
   useDownloadQueries,
@@ -53,6 +53,7 @@ import {bulkDownloadSurahs} from '@/services/player/bulkDownloadSurahs';
 import {createSharedStyles} from './styles';
 import {useSettings} from '@/hooks/useSettings';
 import {Feather} from '@expo/vector-icons';
+import {SearchIcon, ShareIcon} from '@/components/ActionIcons'; // @ai
 import {HeartIcon} from '@/components/Icons';
 import Animated, {
   useSharedValue,
@@ -64,15 +65,20 @@ import Animated, {
 import {ActionButtons} from './components/ActionButtons';
 import {ReciterHeader} from './components/ReciterHeader';
 import {NavigationButtons} from './components/NavigationButtons';
+import {ReciterViewMenu} from './components/ReciterViewMenu'; // @ai
+import {nativeMenusAvailable} from '@/components/native/nativeMenus'; // @ai
 import {SurahList, SurahListTableHeader} from './components/SurahList'; // @ai
-import {SearchView} from './components/SearchView';
+import {
+  SearchHeader,
+  useHideHeaderWhileSearching,
+} from '@/components/search/SearchHeader'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {RewayatTabBar} from './components/RewayatTabBar';
 import {UploadsTabContent} from './components/UploadsTabContent';
 import {useUploadsStore} from '@/store/uploadsStore';
 import {moderateScale} from '@/utils/scale';
 import {useBottomInset} from '@/hooks/useBottomInset';
-import {HAFS_REWAYAT_NAME} from '@/data/rewayat';
-import {pickRewayatId} from '@/utils/rewayatPreference'; // @ai
+import {sortRewayat, pickRewayatId} from '@/utils/rewayatPreference'; // @ai
 import {useNavigation} from 'expo-router';
 import {useGlassHeaderHeight} from '@/hooks/useGlassHeaderHeight'; // @ai
 import {USE_GLASS} from '@/hooks/useGlassProps';
@@ -112,30 +118,6 @@ interface ReciterProfileProps {
 // Define types matching useSettings
 type ReciterProfileViewMode = 'card' | 'list';
 type ReciterProfileSortOption = 'asc' | 'desc' | 'revelation';
-
-// Sort rewayat, prioritizing Murattal Hafs A'n Assem
-function sortRewayat(rewayat: Rewayat[]): Rewayat[] {
-  return [...rewayat].sort((a, b) => {
-    const aIsHafsMurattal =
-      a.name === HAFS_REWAYAT_NAME && a.style === 'murattal';
-    const bIsHafsMurattal =
-      b.name === HAFS_REWAYAT_NAME && b.style === 'murattal';
-    if (aIsHafsMurattal && !bIsHafsMurattal) return -1;
-    if (!aIsHafsMurattal && bIsHafsMurattal) return 1;
-
-    const aIsHafs = a.name === HAFS_REWAYAT_NAME;
-    const bIsHafs = b.name === HAFS_REWAYAT_NAME;
-    if (aIsHafs && !bIsHafs) return -1;
-    if (!aIsHafs && bIsHafs) return 1;
-
-    const aIsMurattal = a.style === 'murattal';
-    const bIsMurattal = b.style === 'murattal';
-    if (aIsMurattal && !bIsMurattal) return -1;
-    if (!aIsMurattal && bIsMurattal) return 1;
-
-    return 0;
-  });
-}
 
 // Synchronous reciter init — avoids async loading phase
 function initReciter(id: string): Reciter | null {
@@ -265,7 +247,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   initialRewayatId: initialRewayatIdProp,
 }) => {
   const {theme} = useTheme();
-  const {t} = useTranslation(['player', 'common']);
+  const {t} = useTranslation(['player', 'common', 'home']);
   const styles = createSharedStyles(theme);
   const insets = useSafeAreaInsets();
   const bottomInset = useBottomInset();
@@ -370,62 +352,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   ).current;
   const [showSearch, setShowSearch] = useState(false);
 
-  // iOS native header: search icon in headerRight, hidden when search is active
-  const headerTitleShownRef = useRef(false);
-  useLayoutEffect(() => {
-    if (!isGlass) return;
-    headerTitleShownRef.current = false;
-    navigation.setOptions({
-      headerTitle: '',
-      headerBackTitle: ' ',
-      headerBackButtonDisplayMode: 'minimal',
-      headerTransparent: true,
-      headerStyle: {backgroundColor: 'transparent'},
-      headerShadowVisible: false,
-      // Hide back button and search icon when SearchView is open (it has its own cancel)
-      headerBackVisible: !showSearch,
-      headerRight: showSearch
-        ? () => null
-        : () => (
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: moderateScale(20),
-                paddingHorizontal: moderateScale(6),
-              }}>
-              <Pressable
-                onPress={() => {
-                  const slug = reciter?.slug ?? currentReciterId;
-                  shareUrl(
-                    reciterShareUrl(slug),
-                    t('reciterProfile.shareMessage', {
-                      name: reciter
-                        ? getReciterDisplayName(reciter)
-                        : t('reciterProfile.thisReciter'),
-                      appName: branding.appName,
-                    }),
-                  );
-                }}
-                hitSlop={8}>
-                <Feather
-                  name="share"
-                  size={moderateScale(20)}
-                  color={theme.colors.text}
-                />
-              </Pressable>
-              <Pressable onPress={() => setShowSearch(true)} hitSlop={8}>
-                <Feather
-                  name="search"
-                  size={moderateScale(20)}
-                  color={theme.colors.text}
-                />
-              </Pressable>
-            </View>
-          ),
-    });
-  }, [navigation, theme, showSearch, t]);
-
   const [viewMode, setViewMode] = useState<ReciterProfileViewMode>(
     useSettings(state => state.reciterProfileViewMode),
   );
@@ -458,7 +384,13 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const [stickyTitleHeight, setStickyTitleHeight] = useState(0);
 
   // iOS: offset below transparent native header; Android: below custom sticky title
-  const stickyPinOffset = isGlass ? headerHeight : stickyTitleHeight;
+  // @ai: in search mode the capsule row replaces the header, so the tabs pin
+  // to the top of the scroll view.
+  const stickyPinOffset = showSearch
+    ? 0
+    : isGlass
+      ? headerHeight
+      : stickyTitleHeight;
   // @ai-start
   const heroColumnTopInset = heroColumnTop({
     isGlass,
@@ -619,6 +551,50 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
   const handleSearch = (query: string) => {
     setSearchQuery(query);
   };
+
+  // @ai-start
+  // Search mode hides the hero and the header row, so results start right
+  // under the search capsule.
+  const openInlineSearch = useCallback(() => {
+    setShowSearch(true);
+    requestAnimationFrame(() => {
+      outerScrollRef.current?.scrollTo({y: 0, animated: false});
+    });
+  }, []);
+  useHideHeaderWhileSearching(showSearch);
+
+  const closeInlineSearch = useCallback(() => {
+    setShowSearch(false);
+    setSearchQuery('');
+  }, []);
+
+  const totalSurahsInSelectedRewayat = useMemo(() => {
+    if (!selectedRewayat) return 0;
+    let available = surahs;
+    if (selectedRewayat.surah_list) {
+      const valid = new Set(
+        selectedRewayat.surah_list.filter((id): id is number => id !== null),
+      );
+      available = surahs.filter(s => valid.has(s.id));
+    }
+    if (showLovedOnly) {
+      available = available.filter(s =>
+        isLovedWithRewayat(
+          currentReciterId,
+          s.id.toString(),
+          selectedRewayat.id,
+        ),
+      );
+    }
+    return available.length;
+  }, [
+    selectedRewayat,
+    surahs,
+    showLovedOnly,
+    isLovedWithRewayat,
+    currentReciterId,
+  ]);
+  // @ai-end
 
   const {
     addToQueue,
@@ -900,9 +876,20 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
 
   const handleToggleFavorite = useCallback(() => {
     if (reciter) {
+      // @ai: say what the + / checkmark did, named, as Apple Music does.
+      const wasFavorite = isFavoriteReciter(reciter.id);
       toggleFavorite(reciter);
+      showToast(
+        t(
+          wasFavorite
+            ? 'reciterProfile.removedFromFavorites'
+            : 'reciterProfile.addedToFavorites',
+        ),
+        getReciterDisplayName(reciter),
+        wasFavorite ? 'none' : 'done',
+      );
     }
-  }, [reciter, toggleFavorite]);
+  }, [reciter, toggleFavorite, isFavoriteReciter, t]);
 
   const handleRewayatChange = useCallback(
     (rewayatId: string) => {
@@ -924,17 +911,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
     },
     [currentReciterId, reciter, selectedRewayat, setReciterPreference], // @ai
   );
-
-  // Memoize the rewayat list to prevent unnecessary re-renders
-  const rewayatList = useMemo(() => {
-    if (!reciter?.rewayat) return [];
-    return reciter.rewayat.map(r => ({
-      id: r.id,
-      name: r.name,
-      style: r.style,
-      surah_list: r.surah_list,
-    }));
-  }, [reciter?.rewayat]);
 
   const handleAddToQueue = useCallback(
     async (surah: Surah) => {
@@ -1027,6 +1003,92 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       heartScale.value = withSpring(1);
     });
   }, [heartScale]);
+
+  // @ai-start View and sort sit in the header beside search, as on the
+  // Collection screens; the old row of sort pills stays only where there
+  // are no native menus (web). Hidden on My Uploads, which has no surahs.
+  const setViewModeTo = useCallback(
+    (mode: ReciterProfileViewMode) => {
+      setReciterViewModeSetting(mode);
+      setViewMode(mode);
+    },
+    [setReciterViewModeSetting],
+  );
+  // Download all moves into this menu, where the action row is only
+  // Shuffle, Play and + (phones and iPad alike).
+  const menuDownload = useMemo(
+    () => ({
+      onPress: handleDownloadAll,
+      isDownloading: isDownloadingAll,
+      progress: downloadAllProgress,
+      allDownloaded,
+    }),
+    [handleDownloadAll, isDownloadingAll, downloadAllProgress, allDownloaded],
+  );
+  const viewMenu =
+    nativeMenusAvailable && activeTab !== 'uploads' ? (
+      <ReciterViewMenu
+        viewMode={viewMode}
+        sortOption={sortOption}
+        lovedOnly={showLovedOnly}
+        onViewModeChange={setViewModeTo}
+        onSortChange={changeSortOption}
+        onToggleLovedOnly={toggleShowLovedOnly}
+        download={menuDownload}
+      />
+    ) : null;
+  // @ai-end
+
+  // iOS native header: search icon in headerRight, hidden when search is active
+  const headerTitleShownRef = useRef(false);
+  useLayoutEffect(() => {
+    if (!isGlass) return;
+    headerTitleShownRef.current = false;
+    navigation.setOptions({
+      headerTitle: '',
+      headerBackTitle: ' ',
+      headerBackButtonDisplayMode: 'minimal',
+      headerTransparent: true,
+      headerStyle: {backgroundColor: 'transparent'},
+      headerShadowVisible: false,
+      // @ai-start: tinted back stays available during inline search (U2)
+      headerBackVisible: false,
+      unstable_headerLeftItems: tintedBackOptions.unstable_headerLeftItems,
+      // @ai-end
+      ...tintedHeaderRight(() => (
+        <View
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: moderateScale(20),
+            paddingHorizontal: moderateScale(6),
+          }}>
+          <Pressable
+            onPress={() => {
+              const slug = reciter?.slug ?? currentReciterId;
+              shareUrl(
+                reciterShareUrl(slug),
+                t('reciterProfile.shareMessage', {
+                  name: reciter
+                    ? getReciterDisplayName(reciter)
+                    : t('reciterProfile.thisReciter'),
+                  appName: branding.appName,
+                }),
+              );
+            }}
+            hitSlop={8}>
+            <ShareIcon size={moderateScale(20)} color={theme.colors.text} />
+          </Pressable>
+          {!showSearch && (
+            <Pressable onPress={openInlineSearch} hitSlop={8}>
+              <SearchIcon size={moderateScale(20)} color={theme.colors.text} />
+            </Pressable>
+          )}
+          {viewMenu}
+        </View>
+      )),
+    });
+  }, [navigation, theme, showSearch, t, viewMenu, openInlineSearch]);
 
   // Uploads for this reciter
   const reciterUploads = useUploadsStore(state =>
@@ -1282,10 +1344,28 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
       onLayout={handleProfileLayout} // @ai
       style={styles.container}>
       <StatusBar style={theme.isDarkMode ? 'light' : 'dark'} />
-      {/* Main content — always mounted to preserve pager scroll position */}
-      <View
-        style={[{flex: 1}, heroColumn && {flexDirection: 'row'}]} // @ai
-        pointerEvents={showSearch ? 'none' : 'auto'}>
+      {/* @ai-start */}
+      {/* Search mode: the capsule replaces the header row. */}
+      {showSearch && (
+        <SearchHeader
+          value={searchQuery}
+          onChangeText={handleSearch}
+          onCancel={closeInlineSearch}
+          placeholder={t('reciterProfile.searchPlaceholder')}
+          horizontalInset={isTablet ? pageMargin : undefined}
+          resultLabel={
+            searchQuery.trim() && activeTab !== 'uploads'
+              ? t('common:search.countOfTotal', {
+                  shown: filteredSurahs.length,
+                  total: totalSurahsInSelectedRewayat,
+                })
+              : undefined
+          }
+        />
+      )}
+      {/* @ai-end */}
+      {/* Main content — list stays in place while inline search narrows it (U2) */}
+      <View style={[{flex: 1}, heroColumn && {flexDirection: 'row'}]}>
         <>
           {/* @ai-start */}
           {/* Large windows: the hero is a leading column outside the scroll
@@ -1305,6 +1385,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             ref={outerScrollRef}
             style={heroColumn ? {flex: 1} : undefined} // @ai
             stickyHeaderIndices={[1]}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
             // @ai: the column layout pads for the native header itself
             contentInsetAdjustmentBehavior={
               isGlass && !heroColumn ? 'automatic' : 'never'
@@ -1349,7 +1431,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
               pointerEvents="box-none">
               {/* @ai: with the hero in its column, only its top inset stays
                * here, so the tab bar starts level with the photo. */}
-              {heroColumn ? (
+              {showSearch ? null : heroColumn ? ( // @ai: search hides the hero
                 <View style={{height: heroColumnTopInset}} />
               ) : isTablet ? (
                 tabletHero
@@ -1370,6 +1452,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                       isDownloadingAll={isDownloadingAll}
                       downloadAllProgress={downloadAllProgress}
                       allDownloaded={allDownloaded}
+                      showDownload={!nativeMenusAvailable}
                     />
                   </View>
                 </>
@@ -1380,7 +1463,13 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
             {/* paddingTop offsets below native header (iOS) or sticky title (Android) */}
             <View
               onLayout={e => setStickyHeight(e.nativeEvent.layout.height)}
-              style={{paddingTop: stickyPinOffset}}
+              // @ai: the offset above the tabs is painted too, so rows
+              // scrolling up don't show between the top bar and the tabs.
+              // Before the header collapses, the header sits over it.
+              style={{
+                paddingTop: stickyPinOffset,
+                backgroundColor: theme.colors.background,
+              }}
               pointerEvents="box-none">
               <View style={{backgroundColor: theme.colors.background}}>
                 {tabs.length > 0 && (
@@ -1393,92 +1482,94 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                     screenWidth={pageWidth}
                   />
                 )}
-                <View
-                  style={[
-                    styles.controlsRow,
-                    isTablet && {marginHorizontal: pageMargin},
-                  ]}>
-                  {activeTab !== 'uploads' && (
-                    <View style={styles.sortOptionsContainer}>
-                      <Pressable
-                        style={[
-                          styles.optionButton,
-                          sortOption === 'asc' && styles.activeOptionButton,
-                        ]}
-                        onPress={() => changeSortOption('asc')}>
-                        <Text
+                {!nativeMenusAvailable && (
+                  <View
+                    style={[
+                      styles.controlsRow,
+                      isTablet && {marginHorizontal: pageMargin},
+                    ]}>
+                    {activeTab !== 'uploads' && (
+                      <View style={styles.sortOptionsContainer}>
+                        <Pressable
                           style={[
-                            styles.optionButtonText,
-                            sortOption === 'asc' && styles.activeOptionText,
-                          ]}>
-                          {t('reciterProfile.sort.asc')}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        style={[
-                          styles.optionButton,
-                          sortOption === 'desc' && styles.activeOptionButton,
-                        ]}
-                        onPress={() => changeSortOption('desc')}>
-                        <Text
+                            styles.optionButton,
+                            sortOption === 'asc' && styles.activeOptionButton,
+                          ]}
+                          onPress={() => changeSortOption('asc')}>
+                          <Text
+                            style={[
+                              styles.optionButtonText,
+                              sortOption === 'asc' && styles.activeOptionText,
+                            ]}>
+                            {t('reciterProfile.sort.asc')}
+                          </Text>
+                        </Pressable>
+                        <Pressable
                           style={[
-                            styles.optionButtonText,
-                            sortOption === 'desc' && styles.activeOptionText,
-                          ]}>
-                          {t('reciterProfile.sort.desc')}
-                        </Text>
-                      </Pressable>
-                      <Pressable
-                        style={[
-                          styles.optionButton,
-                          sortOption === 'revelation' &&
-                            styles.activeOptionButton,
-                        ]}
-                        onPress={() => changeSortOption('revelation')}>
-                        <Text
+                            styles.optionButton,
+                            sortOption === 'desc' && styles.activeOptionButton,
+                          ]}
+                          onPress={() => changeSortOption('desc')}>
+                          <Text
+                            style={[
+                              styles.optionButtonText,
+                              sortOption === 'desc' && styles.activeOptionText,
+                            ]}>
+                            {t('reciterProfile.sort.desc')}
+                          </Text>
+                        </Pressable>
+                        <Pressable
                           style={[
-                            styles.optionButtonText,
+                            styles.optionButton,
                             sortOption === 'revelation' &&
-                              styles.activeOptionText,
-                          ]}>
-                          {t('reciterProfile.sort.revelation')}
-                        </Text>
+                              styles.activeOptionButton,
+                          ]}
+                          onPress={() => changeSortOption('revelation')}>
+                          <Text
+                            style={[
+                              styles.optionButtonText,
+                              sortOption === 'revelation' &&
+                                styles.activeOptionText,
+                            ]}>
+                            {t('reciterProfile.sort.revelation')}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    )}
+                    <View style={styles.rightControlsContainer}>
+                      <Pressable
+                        style={[
+                          styles.optionButton,
+                          {
+                            marginRight: moderateScale(15),
+                            marginTop: moderateScale(4),
+                          },
+                        ]}
+                        onPress={toggleShowLovedOnly}>
+                        <Animated.View style={heartAnimatedStyle}>
+                          <HeartIcon
+                            size={moderateScale(22)}
+                            color={
+                              showLovedOnly
+                                ? theme.colors.error
+                                : theme.colors.textSecondary
+                            }
+                            filled={true}
+                          />
+                        </Animated.View>
+                      </Pressable>
+                      <Pressable
+                        style={styles.viewModeButton}
+                        onPress={toggleViewMode}>
+                        <Feather
+                          name={viewMode === 'card' ? 'list' : 'grid'}
+                          size={moderateScale(16)}
+                          color={theme.colors.text}
+                        />
                       </Pressable>
                     </View>
-                  )}
-                  <View style={styles.rightControlsContainer}>
-                    <Pressable
-                      style={[
-                        styles.optionButton,
-                        {
-                          marginRight: moderateScale(15),
-                          marginTop: moderateScale(4),
-                        },
-                      ]}
-                      onPress={toggleShowLovedOnly}>
-                      <Animated.View style={heartAnimatedStyle}>
-                        <HeartIcon
-                          size={moderateScale(22)}
-                          color={
-                            showLovedOnly
-                              ? theme.colors.error
-                              : theme.colors.textSecondary
-                          }
-                          filled={true}
-                        />
-                      </Animated.View>
-                    </Pressable>
-                    <Pressable
-                      style={styles.viewModeButton}
-                      onPress={toggleViewMode}>
-                      <Feather
-                        name={viewMode === 'card' ? 'list' : 'grid'}
-                        size={moderateScale(16)}
-                        color={theme.colors.text}
-                      />
-                    </Pressable>
                   </View>
-                </View>
+                )}
                 {/* @ai: the table's column labels stay on screen while the
                     surahs scroll under them. */}
                 {showPinnedTableHeader && (
@@ -1508,6 +1599,8 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                 style={[{opacity: pagerOpacity}, forceLTR]}
                 onLayout={handlePagerLayout} // @ai
                 onContentSizeChange={handlePagerContentSizeChange}
+                // A tap on a search result must not only close the keyboard.
+                keyboardShouldPersistTaps="handled" // @ai
                 onScrollBeginDrag={() => {
                   scrollTargetRef.current = null;
                 }}
@@ -1537,6 +1630,12 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                             showLovedOnly={showLovedOnly}
                             getColorForSurah={getColorForSurah}
                           />
+                        ) : searchQuery.trim() &&
+                          getSurahsForTab(tab.id).length === 0 ? (
+                          <SearchEmptyState
+                            query={searchQuery}
+                            hint={t('home:browse.searchSurahsHint')}
+                          />
                         ) : (
                           // @ai-start
                           <SurahOptionsScope
@@ -1557,7 +1656,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                               }
                               isDownloaded={isDownloaded}
                               onOptionsPress={(surah: Surah) =>
-                                SheetManager.show('surah-options', {
+                                showSheet('surah-options', {
                                   payload: {
                                     surah,
                                     reciterId: currentReciterId,
@@ -1569,6 +1668,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
                               }
                               viewMode={viewMode}
                               sortOption={sortOption}
+                              ranked={!!searchQuery.trim()} // @ai
                               getColorForSurah={getColorForSurah}
                               rewayatId={tab.id}
                               tabletMargin={isTablet ? pageMargin : undefined}
@@ -1601,7 +1701,7 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           </RNAnimated.ScrollView>
 
           {/* Sticky title bar — fades in as outer scroll collapses header (Android only) */}
-          {!isGlass && (
+          {!isGlass && !showSearch && (
             <RNAnimated.View
               pointerEvents="none"
               onLayout={e => setStickyTitleHeight(e.nativeEvent.layout.height)}
@@ -1629,12 +1729,13 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
               </Text>
             </RNAnimated.View>
           )}
-          {!isGlass && (
+          {!isGlass && !showSearch && (
             <NavigationButtons
               insets={insets}
               iconsOpacity={iconsOpacity}
               iconsZIndex={iconsZIndex}
-              onSearchPress={() => setShowSearch(true)}
+              onSearchPress={openInlineSearch}
+              extra={viewMenu}
               onSharePress={() => {
                 const slug = reciter?.slug ?? currentReciterId;
                 shareUrl(
@@ -1651,53 +1752,6 @@ const ReciterProfileContent: React.FC<ReciterProfileProps> = ({
           )}
         </>
       </View>
-      {/* Search overlay — mounted on top, preserves main content underneath */}
-      {showSearch && (
-        <View style={StyleSheet.absoluteFill} pointerEvents="auto">
-          {/* @ai-start */}
-          <SurahOptionsScope
-            reciterId={currentReciterId}
-            rewayatId={selectedRewayat?.id}
-            onAddToQueue={handleAddToQueue}
-            hideGoToReciter>
-            <SearchView
-              surahs={filteredSurahs}
-              onSurahPress={handleSurahPress}
-              reciterId={currentReciterId}
-              isLoved={isLovedWithCurrentRewayat}
-              onOptionsPress={(surah: Surah) =>
-                SheetManager.show('surah-options', {
-                  payload: {
-                    surah,
-                    reciterId: currentReciterId,
-                    rewayatId: selectedRewayat?.id,
-                    onAddToQueue: handleAddToQueue,
-                    hideGoToReciter: true,
-                  },
-                })
-              }
-              searchQuery={searchQuery}
-              onSearchChange={handleSearch}
-              onCloseSearch={() => {
-                setShowSearch(false);
-                setSearchQuery('');
-              }}
-              availableRewayat={rewayatList}
-              selectedRewayatId={selectedRewayatId}
-              // Through the tab handler, so the tab bar and pager under this
-              // overlay move with the chip. Setting only the rewayah left
-              // the old tab's list showing after Cancel while taps, Play,
-              // Shuffle and Download all acted on the chip's rewayah.
-              onRewayatSelect={handleTabChange}
-              isDarkMode={theme.isDarkMode}
-              reciterName={getReciterDisplayName(reciter)}
-              viewMode={viewMode}
-              getColorForSurah={getColorForSurah}
-            />
-          </SurahOptionsScope>
-          {/* @ai-end */}
-        </View>
-      )}
     </View>
   );
 };

@@ -4,9 +4,23 @@ jest.mock('onnxruntime-react-native', () => ({
 }));
 jest.mock('expo-file-system/legacy', () => ({readAsStringAsync: jest.fn()}));
 
-import type {EngineEvent, SessionPolicy} from '@tilawa/core-v1';
+// @ai-start
+import {
+  loadReferenceIndex,
+  type EngineEvent,
+  type SessionPolicy,
+} from '@tilawa/core-v1';
+// @ai-end
 import type {EngineMessage} from '../../recitationEngine';
-import {createTilawaV1Engine, V1_POLICY, type V1Sdk} from '../engine';
+// @ai-start
+import {
+  createTilawaV1Engine,
+  resumedAfter,
+  V1_POLICY,
+  type RefAyah,
+  type V1Sdk,
+} from '../engine';
+// @ai-end
 
 type Listener = (e: EngineEvent) => void;
 
@@ -42,14 +56,17 @@ class FakeSession {
 
 const reference = {
   ayahs: [
-    {s: 1, a: 1, w: ['a', 'b', 'c', 'd']},
-    {s: 1, a: 2, w: ['e', 'f', 'g', 'h']},
-    {s: 1, a: 3, w: ['i', 'j', 'k', 'l', 'm', 'n']},
+    // @ai-start
+    {s: 1, a: 1, w: ['a', 'b', 'c', 'd'], p: 'aa|b|cc|d'},
+    {s: 1, a: 2, w: ['e', 'f', 'g', 'h'], p: 'ee|f|g|hhh'},
+    {s: 1, a: 3, w: ['i', 'j', 'k', 'l', 'm', 'n'], p: 'i|j|k|l|m|n'},
+    // @ai-end
   ],
 };
 
 let sessions: FakeSession[];
 let releases: number;
+let verifierReleases: number;
 let disposedTilawa: number;
 
 function sdk(): V1Sdk {
@@ -60,6 +77,11 @@ function sdk(): V1Sdk {
         backend: {
           release: async () => {
             releases += 1;
+          },
+        },
+        wordVerifier: {
+          release: async () => {
+            verifierReleases += 1;
           },
         },
         supported: [],
@@ -128,13 +150,19 @@ const flush = () => new Promise(r => setTimeout(r, 0));
 beforeEach(() => {
   sessions = [];
   releases = 0;
+  verifierReleases = 0;
   disposedTilawa = 0;
 });
 
 async function started() {
   const messages: EngineMessage[] = [];
   const engine = await createTilawaV1Engine(
-    {modelPath: 'file:///m.onnx', referencePath: 'file:///r.json'},
+    {
+      modelPath: 'file:///m.onnx',
+      referencePath: 'file:///r.json',
+      verifierPath: 'file:///v.onnx',
+      tier: 'full',
+    },
     msg => messages.push(msg),
     sdk(),
   );
@@ -151,6 +179,16 @@ describe('createTilawaV1Engine', () => {
       confirm: {after: 'next-word'},
       minConfidence: 0.6,
       countSelfCorrections: false,
+      pronunciation: false,
+    });
+  });
+
+  it('applies pronunciation policy when configured before audio flows', async () => {
+    const {engine, session} = await started();
+    engine.setPronunciation({classes: ['short_vowel', 'madd_natural']});
+    await flush();
+    expect(session().policy?.pronunciation).toEqual({
+      classes: ['short_vowel', 'madd_natural'],
     });
   });
 
@@ -205,7 +243,7 @@ describe('createTilawaV1Engine', () => {
     ]);
   });
 
-  it('turns checker events into v1 marks, 0-based, in seconds', async () => {
+  it('turns checker events (memorization, tashkeel, and tajweed) into v1 marks, 0-based, in seconds', async () => {
     const {messages, session} = await started();
     session().emit(
       checker(2500, 'suspected', 'wrong_word', {surah: 1, ayah: 3, word: 2}),
@@ -213,13 +251,41 @@ describe('createTilawaV1Engine', () => {
     session().emit(
       checker(3100, 'confirmed', 'wrong_word', {surah: 1, ayah: 3, word: 2}),
     );
-    session().emit(
-      checker(
+    session().emit({
+      ...checker(
         3200,
-        'suspected',
+        'confirmed',
         'short_vowel',
         {surah: 1, ayah: 3, word: 3},
         'p1',
+      ),
+      expected: 'kataba',
+      observed: 'katba',
+    } as EngineEvent);
+    session().emit({
+      ...checker(
+        3500,
+        'confirmed',
+        'madd_natural',
+        {surah: 1, ayah: 3, word: 4},
+        't1',
+      ),
+      // @ai-start
+      madd: {
+        held: 1,
+        expected: {min: 4, max: 5},
+        direction: 'short',
+        rule: 'muttasil',
+        // @ai-end
+      },
+    } as unknown as EngineEvent);
+    session().emit(
+      checker(
+        3600,
+        'confirmed',
+        'unknown_future_class',
+        {surah: 1, ayah: 3, word: 5},
+        'u1',
       ),
     );
     const marks = messages.filter(m => m.type === 'v1_mark');
@@ -237,6 +303,28 @@ describe('createTilawaV1Engine', () => {
         confidence: 0.8,
       },
       expect.objectContaining({state: 'confirmed', audioTime: 3.1}),
+      expect.objectContaining({
+        id: 'p1',
+        state: 'confirmed',
+        errorClass: 'short_vowel',
+        word: 2,
+        expected: 'kataba',
+        observed: 'katba',
+      }),
+      expect.objectContaining({
+        id: 't1',
+        state: 'confirmed',
+        errorClass: 'madd_natural',
+        word: 3,
+        // @ai-start
+        madd: {
+          held: 1,
+          expected: {min: 4, max: 5},
+          direction: 'short',
+          rule: 'muttasil',
+          // @ai-end
+        },
+      }),
     ]);
   });
 
@@ -300,21 +388,93 @@ describe('createTilawaV1Engine', () => {
     live.emit(position(1000, 'locked', {surah: 1, ayah: 2, word: 1}));
     expect(messages).toHaveLength(before);
     expect(disposedTilawa).toBe(1);
+    expect(verifierReleases).toBe(1);
     expect(releases).toBe(1);
   });
 
-  it('a model that loads while the SDK fails is released', async () => {
+  it('a model that loads while the SDK fails releases both backend and verifier', async () => {
     const failing = {
       ...sdk(),
       create: async () => Promise.reject(new Error('no')),
     };
     await expect(
       createTilawaV1Engine(
-        {modelPath: 'm', referencePath: 'r'},
+        {
+          modelPath: 'm',
+          referencePath: 'r',
+          verifierPath: 'v',
+          tier: 'full',
+        },
         () => undefined,
         failing,
       ),
     ).rejects.toThrow('no');
+    expect(verifierReleases).toBe(1);
     expect(releases).toBe(1);
+  });
+});
+
+// @ai-start
+describe('a skipped passage', () => {
+  it('reaches the app with the word the reader went on at', async () => {
+    const messages: EngineMessage[] = [];
+    const engine = await createTilawaV1Engine(
+      {modelPath: 'm', referencePath: 'r', verifierPath: 'v', tier: 'full'},
+      msg => messages.push(msg),
+      sdk(),
+    );
+    engine.reset();
+    await flush();
+    // All of 1:2 (7 phonemes) left out; word numbers are 1-based here.
+    sessions[0].emit({
+      ...checker(10, 'confirmed', 'skipped_passage', {
+        surah: 1,
+        ayah: 2,
+        word: 1,
+      }),
+      expected: 'eefghhh',
+    } as EngineEvent);
+    expect(messages).toContainEqual(
+      expect.objectContaining({
+        type: 'v1_mark',
+        word: 0,
+        resumedAt: {surah: 1, ayah: 3, word: 0},
+      }),
+    );
+    await engine.dispose();
+  });
+
+  it('counts the words off the real reference as the checker joins them', () => {
+    const asset = jest.requireActual('@tilawa/core-v1/assets/ref-v3.json') as {
+      ayahs: RefAyah[];
+    };
+    const index = loadReferenceIndex(asset as never);
+    const at = (surah: number, ayah: number, word: number) =>
+      index.words.findIndex(
+        w => w.surah === surah && w.ayah === ayah && w.word === word,
+      );
+    // What the checker sends: the phonemes from the first word left out to the
+    // last.
+    const spoken = (from: number, to: number) =>
+      index.phonemes.slice(index.words[from].start, index.words[to].end);
+    const basmala = {surah: 2, ayah: 3, word: 0};
+
+    const whole = spoken(at(2, 3, 1), at(2, 4, 1) - 1);
+    expect(resumedAfter(asset.ayahs, basmala, whole)).toEqual({
+      surah: 2,
+      ayah: 4,
+      word: 0,
+    });
+    const two = spoken(at(2, 3, 1), at(2, 5, 1) - 1);
+    expect(resumedAfter(asset.ayahs, basmala, two)).toEqual({
+      surah: 2,
+      ayah: 5,
+      word: 0,
+    });
+    const part = spoken(at(2, 3, 2), at(2, 3, 4));
+    expect(
+      resumedAfter(asset.ayahs, {surah: 2, ayah: 3, word: 1}, part),
+    ).toEqual({surah: 2, ayah: 3, word: 4});
+    // @ai-end
   });
 });

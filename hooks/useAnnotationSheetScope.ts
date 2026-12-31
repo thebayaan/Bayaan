@@ -1,9 +1,9 @@
 import {useCallback, useEffect, useRef} from 'react';
-import {SheetManager} from 'react-native-actions-sheet';
+import {hideSheet} from '@/components/sheets/sheetControl';
 import {useQfSyncStore} from '@/store/qfSyncStore';
 
 export function useAnnotationSheetScope(
-  sheetId: 'verse-actions' | 'verse-note' | 'verse-highlight',
+  sheetId: 'verse-actions' | 'verse-note',
 ) {
   const scopeRevision = useQfSyncStore(state => state.scopeRevision);
   const accountId = useQfSyncStore(state => state.activeAccountId);
@@ -17,7 +17,7 @@ export function useAnnotationSheetScope(
   }, []);
   const scopeIsCurrent = isScopeCurrent();
   useEffect(() => {
-    if (!scopeIsCurrent) SheetManager.hide(sheetId).catch(() => undefined);
+    if (!scopeIsCurrent) hideSheet(sheetId).catch(() => undefined);
   }, [scopeIsCurrent, sheetId]);
   return {isScopeCurrent, scopeIsCurrent};
 }

@@ -6,6 +6,7 @@ import type {RecitationStopReason} from '@/services/analytics/events';
 import {
   AYAH_IDENTIFY_IDLE,
   useAyahIdentifyStore,
+  type AyahCandidate,
   type AyahIdentifyState,
   type IdentifiedAyah,
   type IdentifyErrorCode,
@@ -59,6 +60,44 @@ function armTimer(run: IdentifyRun): void {
     if (ours && run.match === null) void stopSession('not_found');
   }, IDENTIFY_TIMEOUT_MS);
 }
+
+// @ai-start
+/** Words of the running transcript the sheet shows while it listens. */
+export const HEARD_WORDS_SHOWN = 8;
+/** Possible ayat the sheet lists. */
+export const CANDIDATES_SHOWN = 3;
+
+/** The engine's candidates as the sheet lists them: best first, no repeats. */
+export function candidatesOf(
+  candidates: readonly {
+    surah: number;
+    ayah: number;
+    ayah_end?: number | null;
+    confidence: number;
+  }[],
+): AyahCandidate[] {
+  const out: AyahCandidate[] = [];
+  const seen = new Set<string>();
+  for (const c of candidates) {
+    const key = `${c.surah}:${c.ayah}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      surah: c.surah,
+      ayah: c.ayah,
+      ayahEnd: c.ayah_end && c.ayah_end > c.ayah ? c.ayah_end : null,
+      confidence: Math.max(0, Math.min(1, c.confidence)),
+    });
+    if (out.length === CANDIDATES_SHOWN) break;
+  }
+  return out;
+}
+
+/** The last words of a transcript, for the sheet's live line. */
+export function lastHeardWords(text: string): string[] {
+  return text.trim().split(/\s+/).filter(Boolean).slice(-HEARD_WORDS_SHOWN);
+}
+// @ai-end
 
 function keyOf(ayah: IdentifiedAyah): string {
   return `${ayah.surah}:${ayah.ayah}`;
@@ -193,6 +232,19 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
     if (!owns() || msg.type === 'word_verdicts' || msg.type === 'v1_mark') {
       return;
     }
+    // @ai-start
+    // The words as they are heard, until the ayah is placed.
+    // They keep coming after the match, while the recitation is followed.
+    if (msg.type === 'raw_transcript') {
+      const words = lastHeardWords(msg.text);
+      const shown = useAyahIdentifyStore.getState().heardWords;
+      if (words.join(' ') !== shown.join(' ')) setState({heardWords: words});
+      return;
+    }
+    if (msg.type === 'verse_candidate') {
+      setState({candidates: candidatesOf(msg.candidates)});
+    }
+    // @ai-end
     const ayah = placedAyah(msg);
     if (!ayah) return;
     if (!run.match) {
@@ -221,8 +273,14 @@ function handlersFor(run: IdentifyRun): SessionHandlers {
   return {onUpdate, onEvent, onFinish};
 }
 
-/** Starts listening, downloading and loading the model first if needed. */
-export async function startAyahIdentify(): Promise<void> {
+/**
+ * Starts listening, downloading and loading the model first if needed.
+ * `background`: started from the Which Ayah? control without opening the
+ * app (iOS), so the session must listen on in the background.
+ */
+export async function startAyahIdentify(
+  options: {background?: boolean} = {},
+): Promise<void> {
   if (activeSessionPurpose() === 'identify') return;
   const run: IdentifyRun = {
     timer: null,
@@ -232,7 +290,10 @@ export async function startAyahIdentify(): Promise<void> {
   };
   current = run;
   setState({...AYAH_IDENTIFY_IDLE, status: 'loading'});
-  await startSession({purpose: 'identify', hint: null}, handlersFor(run));
+  await startSession(
+    {purpose: 'identify', hint: null, background: options.background === true},
+    handlersFor(run),
+  );
 }
 
 /** Stops listening and clears the result. Safe to call when idle. */

@@ -1,6 +1,6 @@
 import React, {useEffect} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import {SheetManager, type SheetProps} from 'react-native-actions-sheet';
+import {type SheetProps} from 'react-native-actions-sheet';
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import ActionSheet, {
@@ -17,7 +17,8 @@ import {
   holdRecitationTracking,
   releaseRecitationTracking,
 } from '@/services/recitation/RecitationTrackingService';
-import type {WordMark} from '@/services/recitation/wordMarks';
+import {explainMark} from '@/services/recitation/v1/pronunciation';
+import type {MarkKind, WordMark} from '@/services/recitation/wordMarks';
 import {
   getDkFontFamily,
   useMushafSettingsStore,
@@ -26,6 +27,8 @@ import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {recitationMarkRef} from './recitationMarkRef';
+import {hideSheet, showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 
 // A word marked while reciting, tapped on the page: what may have happened,
 // the word as it is written, and its ayah. The recitation is held while the
@@ -35,8 +38,10 @@ const MESSAGE_KEYS = {
   missed: 'recitationSummary.markKinds.missed',
   wrong: 'recitationSummary.markKinds.wrong',
   added: 'recitationSummary.markKinds.added',
+  tashkeel: 'recitationSummary.markKinds.tashkeel',
+  tajweed: 'recitationSummary.markKinds.tajweed',
   corrected: 'recitationSummary.markKinds.corrected',
-} as const;
+} as const satisfies Record<MarkKind | 'corrected', string>;
 
 const SHEET_PADDING = 20;
 
@@ -52,7 +57,7 @@ async function playAyah(surah: number, ayah: number): Promise<void> {
       currentPage: page,
       pendingStartVerseKey: key,
     });
-    SheetManager.show('mushaf-player-options', {
+    showSheet('mushaf-player-options', {
       payload: {currentPage: page},
     });
     return;
@@ -68,6 +73,8 @@ export const RecitationMistakeSheet = (
 ): React.JSX.Element | null => {
   const {theme} = useTheme();
   const styles = createStyles(theme);
+  // @ai: a native sheet ends at the home indicator's inset.
+  const sheetBottomPadding = useSheetBottomPadding(moderateScale(40));
   const {t} = useTranslation(['sheets', 'common']);
   const mark = props.payload?.mark;
 
@@ -86,22 +93,32 @@ export const RecitationMistakeSheet = (
       mark.word,
       mark.totalWords,
     ) ?? mark.word + 1;
+  const explained = explainMark(mark);
   const message =
     mark.status === 'corrected'
       ? t(MESSAGE_KEYS.corrected)
-      : t(MESSAGE_KEYS[mark.kind]);
+      : explained
+        ? t(explained.textKey)
+        : t(MESSAGE_KEYS[mark.kind]);
+  const ruleBadge = explained
+    ? `${t(explained.labelKey)} · ${t(
+        explained.badge === 'beta'
+          ? 'recitationMistake.betaTag'
+          : 'recitationMistake.alphaTag',
+      )}`
+    : null;
   const where = recitationMarkRef(mark, position);
 
   async function listen(): Promise<void> {
     if (!mark) return;
-    await SheetManager.hide(props.sheetId);
+    await hideSheet('recitation-mistake');
     await playAyah(mark.surah, mark.ayah);
   }
 
   async function readCorrectly(): Promise<void> {
     if (!mark) return;
     await dismissRecitationMark(mark);
-    await SheetManager.hide(props.sheetId);
+    await hideSheet('recitation-mistake');
   }
 
   return (
@@ -112,10 +129,29 @@ export const RecitationMistakeSheet = (
       indicatorStyle={styles.indicator}
       gestureEnabled={true}>
       <View style={styles.headerContainer}>
+        {ruleBadge ? (
+          <View
+            style={[
+              styles.rulePill,
+              explained?.badge === 'beta'
+                ? styles.rulePillBeta
+                : styles.rulePillAlpha,
+            ]}>
+            <Text
+              style={[
+                styles.rulePillText,
+                explained?.badge === 'beta'
+                  ? styles.rulePillBetaText
+                  : styles.rulePillAlphaText,
+              ]}>
+              {ruleBadge}
+            </Text>
+          </View>
+        ) : null}
         <Text style={styles.headerTitle}>{message}</Text>
         <Text style={styles.ref}>{t(where.key, where.values)}</Text>
       </View>
-      <View style={styles.container}>
+      <View style={[styles.container, {paddingBottom: sheetBottomPadding}]}>
         <MarkedText
           mark={mark}
           verseKey={verseKey}
@@ -155,7 +191,7 @@ export const RecitationMistakeSheet = (
         <SheetFooter>
           <Pressable
             style={styles.secondaryButton}
-            onPress={() => void SheetManager.hide(props.sheetId)}
+            onPress={() => void hideSheet('recitation-mistake')}
             accessibilityRole="button">
             <Text style={styles.secondaryButtonText}>
               {t('recitationMistake.continue')}
@@ -269,6 +305,32 @@ const createStyles = (theme: Theme) =>
       fontFamily: 'Manrope-Bold',
       color: theme.colors.text,
       textAlign: 'center',
+    },
+    rulePill: {
+      paddingHorizontal: moderateScale(8),
+      paddingVertical: moderateScale(2.5),
+      borderRadius: moderateScale(8),
+      marginBottom: moderateScale(2),
+    },
+    rulePillBeta: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(251, 191, 36, 0.16)'
+        : 'rgba(180, 83, 9, 0.12)',
+    },
+    rulePillAlpha: {
+      backgroundColor: theme.isDarkMode
+        ? 'rgba(96, 165, 250, 0.16)'
+        : 'rgba(29, 78, 216, 0.11)',
+    },
+    rulePillText: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+    },
+    rulePillBetaText: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    rulePillAlphaText: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
     },
     ref: {
       fontSize: moderateScale(14),

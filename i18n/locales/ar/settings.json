@@ -210,10 +210,31 @@
     }
   },
   "defaultReciter": {
-    "changeHeader": "تغيير القارئ الافتراضي",
-    "searchPlaceholder": "ابحث عن القرّاء…",
-    "completeOnly": "يُعرض فقط القرّاء الذين لديهم تلاوة كاملة للقرآن",
-    "noResults": "لم يُعثر على قرّاء"
+    "searchPlaceholder": "ابحث عن القرّاء",
+    "noResults": "لم يُعثر على قرّاء",
+    "fullQuran": "{{recitation}} · القرآن كاملًا",
+    "playPreview": "تشغيل مقطع من تلاوة {{name}}",
+    "pausePreview": "إيقاف المقطع",
+    "previewSurah": "الفاتحة",
+    "whenYouTap": "عند الضغط على سورة",
+    "playDefault": "شغّل قارئي الافتراضي",
+    "askEachTime": "اسألني كل مرة",
+    "favorites": "المفضّلون",
+    "all": "جميع القرّاء",
+    "fullQuranCount_zero": "لا يوجد قرّاء بالقرآن كاملًا",
+    "fullQuranCount_one": "قارئ واحد بالقرآن كاملًا",
+    "fullQuranCount_two": "قارئان بالقرآن كاملًا",
+    "fullQuranCount_few": "{{count}} قرّاء بالقرآن كاملًا",
+    "fullQuranCount_many": "{{count}} قارئًا بالقرآن كاملًا",
+    "fullQuranCount_other": "{{count}} قارئ بالقرآن كاملًا",
+    "recitationCount_zero": "لا توجد تلاوات",
+    "recitationCount_one": "تلاوة واحدة",
+    "recitationCount_two": "تلاوتان",
+    "recitationCount_few": "{{count}} تلاوات",
+    "recitationCount_many": "{{count}} تلاوة",
+    "recitationCount_other": "{{count}} تلاوة",
+    "nowDefault": "أصبح {{name}} قارئك الافتراضي",
+    "undo": "تراجع"
   },
   "reciterChoice": {
     "subtitle": "اختر طريقة اختيار القارئ عند تشغيل السور",
@@ -335,9 +356,13 @@
         "label": "المدني 1421",
         "description": "طبعة مجمع الملك فهد الحديثة"
       },
+      "dk1441": {
+        "label": "المدني 1441",
+        "description": "الخط الحديث على سطور طبعة 1441هـ"
+      },
       "indopak": {
         "label": "الهندي الباكستاني",
-        "description": "خط النستعليق على طريقة شبه القارة الهندية"
+        "description": "خط النستعليق على طريقة شبه القارة الهندية، 610 صفحات"
       },
       "qcfV2": {
         "label": "مصحف 1440",
@@ -415,6 +440,7 @@
     },
     "hafsOnlyFont": "لحفص فقط. يفتقر هذا الخط إلى علامات تُستخدم في رواية {{rewayah}}.",
     "hafsOnlyTajweed": "لحفص فقط. لا يُعرض لرواية {{rewayah}}.",
+    "indopakNoTajweed": "لا يُعرض في صفحات الخط الهندي الباكستاني.",
     "fallback": {
       "title": "تعذّر تحميل رواية {{rewayah}}",
       "body": "تُعرض رواية حفص مؤقتًا. تبقى {{rewayah}} روايتك المختارة، وستتم إعادة محاولة تحميلها عند فتح التطبيق مجددًا.",
@@ -435,7 +461,13 @@
     "qcfOtherRewayat": "حروف مصحف 1440 المطبوعة لرواية حفص. تُعرض الروايات الأخرى بخط {{font}}.",
     "recitation": {
       "checkLabel": "راجع تلاوتي",
-      "checkHelper": "تُعلَّم الكلمة بالأحمر إذا ربما فاتتك أو قلت كلمة مختلفة. لا يتحقق من التجويد أو الحركات.",
+      "checkHelper": "تُعلَّم الكلمة بالأحمر إذا ربما فاتتك أو قلت كلمة مختلفة أو زدت كلمة.",
+      "tashkeelLabel": "التشكيل",
+      "tashkeelHelper": "يتحقق من الحركات والشدّة. ميزة تجريبية وقد تشير أحيانًا إلى قراءة صحيحة.",
+      "tajweedLabel": "التجويد",
+      "tajweedHelper": "يتحقق من المد والغنة والقلقلة والتفخيم والمخارج. إصدار أولي وقد تكثر فيه التنبيهات غير الدقيقة.",
+      "betaBadge": "تجريبي",
+      "alphaBadge": "أولي",
       "hapticsLabel": "اهتزاز عند الخطأ",
       "historyLabel": "سجل التلاوة",
       "historyHelper": "الآيات التي تلوتها، محفوظة على هذا الهاتف فقط. لا يُحفظ الصوت أبدًا.",
@@ -445,7 +477,19 @@
       "modelHelper": "يستخدمه الميكروفون في شريط المصحف لمتابعة تلاوتك. يعمل على جهازك ولا يغادر الصوت هاتفك. لرواية حفص فقط.",
       "modelDownloading": "جارٍ التنزيل {{percent}}٪",
       "modelDownloaded": "تم التنزيل، {{size}} ميغابايت",
+      "modelDownloadedWithVersion": "الإصدار {{version}}، {{size}} ميغابايت",
       "modelNotDownloaded": "غير منزّل، {{size}} ميغابايت",
+      "modelVerifying": "جارٍ التحقق…",
+      "modelApplying": "جارٍ التحديث…",
+      "updateAvailableTitle": "يتوفر تحديث للنموذج ({{version}})",
+      "updateSize": "{{size}} ميغابايت",
+      "updateNow": "تحديث",
+      "retryUpdate": "أعد المحاولة",
+      "updateFailed": "تعذّر التحديث. ما زال النموذج الحالي يعمل.",
+      "cellularTitle": "التنزيل عبر بيانات الجوال؟",
+      "cellularMessage": "حجم تحديث نموذج التلاوة {{size}} ميغابايت. هل تريد المتابعة عبر بيانات الجوال أم الانتظار للواي فاي؟",
+      "downloadAnyway": "تنزيل على أي حال",
+      "waitForWifi": "انتظار الواي فاي",
       "removeModel": "إزالة نموذج التعرّف",
       "removeTitle": "إزالة نموذج التعرّف؟",
       "removeMessage": "يحرّر {{size}} ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."

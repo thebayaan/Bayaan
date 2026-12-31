@@ -1,10 +1,13 @@
+import {AppState, type NativeEventSubscription} from 'react-native'; // @ai
 import * as Haptics from 'expo-haptics';
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import type {CorrectionIssue, ExpectedPassage, SearchHint} from '@tilawa/core';
+import {ensureRecitationActivitySync} from '@/services/widgets/live-activity/syncRecitationActivity'; // @ai
 import {
   isTakeActive,
   RECITATION_TRACKING_IDLE,
   useRecitationTrackingStore,
+  type RecitationSummary, // @ai
   type RecitationSummaryMark,
 } from '@/store/recitationTrackingStore';
 import i18n from '@/i18n';
@@ -19,6 +22,7 @@ import {
   takeEvent,
   takePeek,
   type TakeBuilder,
+  type TakeFlag, // @ai
   type TakeRecord,
   type TakeWord,
 } from './take';
@@ -86,6 +90,7 @@ import {flagKey, shownFlags, toShownFlag, type ShownFlag} from './flags';
 import {debugTakeSave, debugTakeStart, trace} from './debugTake';
 import type {V1Engine} from './v1/engine';
 import type {V1Shown} from './v1/marks';
+import {buildPronunciationConfig} from './v1/pronunciation';
 import {
   dismissV1,
   endV1Take,
@@ -170,12 +175,39 @@ let dismissedAdded: WordMark[] = [];
 let lastTakeId: string | null = null;
 
 // Takes that end in the mushaf get a summary; the others (left the mushaf,
-// app in the background, playback, another session) are only logged.
+// @ai-start
+// app in the background, playback, another session) are only logged. 'idle'
+// is a locked phone's take running out: its summary waits for the reader.
+// @ai-end
 const SUMMARY_REASONS: ReadonlySet<RecitationStopReason> = new Set([
   'user',
   'mic_silent',
   'interruption',
+  'idle', // @ai
 ]);
+
+// @ai-start
+// A summary made while the app is in the background, shown on return.
+let summaryWait: NativeEventSubscription | null = null;
+
+function dropSummaryWait(): void {
+  summaryWait?.remove();
+  summaryWait = null;
+}
+
+function publishSummary(summary: RecitationSummary): void {
+  dropSummaryWait();
+  if (AppState.currentState !== 'background') {
+    setState({summary});
+    return;
+  }
+  summaryWait = AppState.addEventListener('change', next => {
+    if (next !== 'active') return;
+    dropSummaryWait();
+    setState({summary});
+    // @ai-end
+  });
+}
 
 // The expected passage: PASSAGE_AYAT ayat from where the tracker locked,
 // sliding forward as the reader nears its end. Tilawa's tracker follows the
@@ -277,17 +309,37 @@ function v1AyahFlag(key: string): ShownFlag {
   return {...shown, key: flagKey(shown)};
 }
 
+// @ai-start
+/** The take record's flags for the ayat a Tilawa 1.0 skip left out. */
+function v1SkippedFlags(): TakeFlag[] {
+  return (v1Final?.skippedAyat ?? []).map(key => {
+    const [surah, ayah] = key.split(':').map(Number);
+    return {
+      kind: 'possible_skipped_ayah',
+      surah,
+      ayah,
+      word: 0,
+      source: 'ayah_order',
+      // @ai-end
+    };
+  });
+}
+
 function publishV1(shown: V1Shown): void {
   const {flags} = useRecitationTrackingStore.getState();
-  const fresh = shown.skippedAyat
+  // @ai-start
+  // Tilawa v5 raises no other flags, so the skipped ayat are the take's flags:
+  // one the reader has since recited goes.
+  const skipped = shown.skippedAyat
+    // @ai-end
     .map(v1AyahFlag)
-    .filter(
-      f => !memo?.dismissed.has(f.key) && !flags.some(o => o.key === f.key),
-    );
-  setState({
-    marks: shown.marks,
-    ...(fresh.length > 0 ? {flags: [...flags, ...fresh]} : {}),
-  });
+    // @ai-start
+    .filter(f => !memo?.dismissed.has(f.key));
+  const same =
+    skipped.length === flags.length &&
+    skipped.every(f => flags.some(o => o.key === f.key));
+  setState({marks: shown.marks, ...(same ? {} : {flags: skipped})});
+  // @ai-end
 }
 
 const v1Host = {
@@ -593,6 +645,13 @@ function hafsWordPosition(
       totalWords,
     ) ?? word + 1
   );
+}
+
+// @ai-start
+/** Only the page view hides words: the list shows all its text. */
+function textHidden(hideText: boolean): boolean {
+  return hideText && useMushafSettingsStore.getState().viewMode !== 'list';
+  // @ai-end
 }
 
 /** Whether the text is hidden now, for a word with no verdict of its own. */
@@ -974,11 +1033,19 @@ function onUpdate(update: SessionUpdate): void {
         id: newTakeId(),
         purpose: 'follow',
         startedAt: takeStartedAt,
-        hidden: useMushafSettingsStore.getState().recitationHideText,
+        // @ai-start
+        hidden: textHidden(
+          useMushafSettingsStore.getState().recitationHideText,
+          // @ai-end
+        ),
         expected: null,
       });
       memo = {
-        hidden: useMushafSettingsStore.getState().recitationHideText,
+        // @ai-start
+        hidden: textHidden(
+          useMushafSettingsStore.getState().recitationHideText,
+          // @ai-end
+        ),
         check: useMushafSettingsStore.getState().recitationCheckMistakes,
         correction: false,
         checked: false,
@@ -996,7 +1063,8 @@ function onUpdate(update: SessionUpdate): void {
         `take started (text ${memo.hidden ? 'hidden' : 'shown'}, checking ${memo.check ? 'on' : 'off'})`,
       );
       loadDismissed(memo);
-      if (SECOND_LOOK_ENABLED && memo.check) {
+      const activeV1 = v1Engine();
+      if (SECOND_LOOK_ENABLED && memo.check && !activeV1) {
         prepareSecondLook();
         startCheckTake(
           checkHost,
@@ -1005,10 +1073,11 @@ function onUpdate(update: SessionUpdate): void {
         );
       }
       v1Final = null;
-      if (memo.check && v1Engine()) {
+      if (memo.check && activeV1) {
+        const settings = useMushafSettingsStore.getState();
         startV1Take(v1Host);
         trace(
-          'Tilawa 1.0 preview: each of its marks is checked before it shows',
+          `Tilawa v5: direct confirmation (tashkeel=${Boolean(settings.recitationCheckTashkeel)}, tajweed=${Boolean(settings.recitationCheckTajweed)})`,
         );
       }
       analyticsService.trackRecitationTrackingStarted({
@@ -1105,22 +1174,19 @@ const handlers: SessionHandlers = {
         `take-${new Date().toISOString().replace(/[:.]/g, '-')}`,
       );
     if (listened && finished) {
+      const base = finishTake(finished, messages, reason, Date.now()); // @ai
       const record: TakeRecord = {
-        ...finishTake(finished, messages, reason, Date.now()),
+        // @ai-start
+        ...base,
+        // Tilawa v5 raises no corrections: its skipped ayat join the flags here.
+        flags: [...base.flags, ...v1SkippedFlags()],
+        // @ai-end
         words: takeWords(),
       };
       saveTake(record);
       lastTakeId = record.id;
       if (checked?.checked && SUMMARY_REASONS.has(reason)) {
-        const takeFlags = shownFlags(record.flags, checked.dismissed);
-        const v1Flags = (v1Final?.skippedAyat ?? [])
-          .map(v1AyahFlag)
-          .filter(
-            f =>
-              !checked.dismissed.has(f.key) &&
-              !takeFlags.some(o => o.key === f.key),
-          );
-        const flags = [...takeFlags, ...v1Flags];
+        const flags = shownFlags(record.flags, checked.dismissed); // @ai
         const marks: RecitationSummaryMark[] = (
           v1Final?.marks ??
           shownMarks(
@@ -1137,17 +1203,21 @@ const handlers: SessionHandlers = {
           word: hafsWordPosition(m.surah, m.ayah, m.word, m.totalWords),
           kind: m.kind,
           status: m.status === 'corrected' ? 'corrected' : 'mistake',
+          ...(m.errorClass !== undefined ? {errorClass: m.errorClass} : {}),
+          ...(m.expected !== undefined ? {expected: m.expected} : {}),
+          ...(m.observed !== undefined ? {observed: m.observed} : {}),
+          ...(m.madd !== undefined ? {madd: m.madd} : {}),
         }));
         if (record.ayat.length > 0 || flags.length > 0 || marks.length > 0) {
-          setState({
-            summary: {
-              takeId: record.id,
-              startedAt: record.startedAt,
-              endedAt: record.endedAt,
-              ayat: record.ayat.map(({surah, ayah}) => ({surah, ayah})),
-              flags,
-              marks,
-            },
+          // @ai-start
+          publishSummary({
+            takeId: record.id,
+            startedAt: record.startedAt,
+            endedAt: record.endedAt,
+            ayat: record.ayat.map(({surah, ayah}) => ({surah, ayah})),
+            flags,
+            marks,
+            // @ai-end
           });
         }
       }
@@ -1171,12 +1241,24 @@ export async function startRecitationTracking(
   if (status !== 'off' && status !== 'error') return;
   takeHint = hint;
   takePage = new Set(pageVerseKeys);
+  dropSummaryWait(); // @ai
+  ensureRecitationActivitySync(); // @ai The lock screen shows the take.
   setState({...RECITATION_TRACKING_IDLE, status: 'loading'});
+  const settings = useMushafSettingsStore.getState();
+  const pronunciation = settings.recitationCheckMistakes
+    ? buildPronunciationConfig({
+        tashkeel: Boolean(settings.recitationCheckTashkeel),
+        tajweed: Boolean(settings.recitationCheckTajweed),
+      })
+    : false;
   await startSession(
     {
       purpose: 'follow',
       hint,
-      engine: useMushafSettingsStore.getState().recitationEngine ?? 'v1',
+      engine: settings.recitationEngine ?? 'v1',
+      // Locking the phone mid-take keeps following (iOS).
+      background: true,
+      pronunciation,
     },
     handlers,
   );
@@ -1250,7 +1332,7 @@ export function setRecitationHint(
  */
 export function setRecitationHidden(hidden: boolean): void {
   if (!memo || activeSessionPurpose() !== 'follow') return;
-  memo.hidden = hidden;
+  memo.hidden = textHidden(hidden); // @ai
 }
 
 /**

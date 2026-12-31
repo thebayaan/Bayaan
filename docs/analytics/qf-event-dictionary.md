@@ -385,7 +385,7 @@ Never audio or what was said: verse keys only.
 | event_name | What the person did | When and where it fires | Code | Parameters | Example |
 | --- | --- | --- | --- | --- | --- |
 | `recitation_practice_started` | Started reciting to the app. | When the microphone starts listening in the reader (each take) | `services/recitation/RecitationTrackingService.ts` | `surah_number` (integer, optional): the surah of the page on screen | `{"surah_number":36}` |
-| `recitation_practice_stopped` | Stopped. | When a take that listened ends | same | `ranges` (string, optional): the verses recited in the take, Hafs keys, e.g. `36:1-36:5`; `practice_seconds` (integer): the take's length; `stop_reason`: `user`, `background`, `mushaf_closed`, `playback_started`, `interruption`, `mic_silent`, `model_removed`, `superseded` or `completed` | `{"ranges":"36:1-36:5","practice_seconds":94,"stop_reason":"user"}` |
+| `recitation_practice_stopped` | Stopped. | When a take that listened ends | same | `ranges` (string, optional): the verses recited in the take, Hafs keys, e.g. `36:1-36:5`; `practice_seconds` (integer): the take's length; `stop_reason`: `user`, `background`, `idle`, `mushaf_closed`, `playback_started`, `interruption`, `mic_silent`, `model_removed`, `superseded` or `completed` | `{"ranges":"36:1-36:5","practice_seconds":94,"stop_reason":"user"}` |
 | `ayah_identify_started` | Started "Which ayah?". | When it starts listening | `services/recitation/identify/AyahIdentifyService.ts` | none | `{}` |
 | `ayah_identify_ended` | "Which ayah?" ended. | When its listening ends | same | `outcome`: `found`, `not_found`, `cancelled` or `error`; `ayah_key` (optional): the verse found | `{"outcome":"found","ayah_key":"2:255"}` |
 

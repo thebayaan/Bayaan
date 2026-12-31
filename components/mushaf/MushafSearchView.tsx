@@ -2,7 +2,6 @@ import React, {useState, useMemo, useCallback, useEffect, useRef} from 'react';
 import {
   View,
   Text,
-  TextInput,
   ScrollView,
   FlatList,
   Keyboard,
@@ -21,24 +20,36 @@ import {moderateScale as ms} from '@/utils/scale';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useTheme} from '@/hooks/useTheme';
 import {Feather} from '@expo/vector-icons';
+import {SearchIcon} from '@/components/ActionIcons'; // @ai
 import Color from 'color';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import {SearchInput} from '@/components/SearchInput';
+import {SearchField} from '@/components/search/SearchField'; // @ai
+import {SearchEmptyState} from '@/components/search/SearchEmptyState'; // @ai
 import {SurahItem} from '@/components/SurahItem';
 import {SURAHS, Surah} from '@/data/surahData';
 import {getJuzForSurah, getJuzName} from '@/data/juzData';
 import {useSettings} from '@/hooks/useSettings';
 import {BookmarkChips} from './BookmarkChips';
-import {JUZ_START_PAGES} from './constants';
 import {useMushafSettingsStore, RecentRead} from '@/store/mushafSettingsStore';
+// @ai-start
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {
+  convertPage,
+  isPage,
+  juzStartPage,
+} from '@/services/mushaf/pageEditions';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {editionParams} from '@/utils/pageEditionParams';
+import {recentReadPageIn} from '@/utils/recentReadPage';
+// @ai-end
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 // @ai-start
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {useTranslation} from 'react-i18next';
 import i18n from '@/i18n';
 import {getSurahDisplayName, getSurahMeaning} from '@/i18n/format';
-import {normalizeSearchText} from '@/utils/search/normalize'; // @ai
-import {rankSurahs} from '@/utils/search/catalog'; // @ai
+import {SEARCH_DEBOUNCE_MS} from '@/utils/search/constants'; // @ai
+import {parseQuranReference} from '@/utils/search/references'; // @ai
+import {useRecentSearches} from '@/hooks/useRecentSearches'; // @ai
 import {useRewayahVerseUnits} from '@/hooks/useRewayahVerseUnits';
 import type {RewayahId} from '@/services/rewayah/RewayahIdentity';
 import {rewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService';
@@ -50,7 +61,6 @@ import {
   hitTarget,
   historyEntryLabel,
   verseHistoryLabel,
-  verseQueryTarget,
   verseResultTexts,
   type ShownVerses,
   type VerseTarget,
@@ -160,6 +170,12 @@ interface SearchHistoryItem {
    */
   anchor?: string;
   rewayah?: RewayahId;
+  /**
+   * The page edition of `page` on a 'page' or 'juz' entry, written only for
+   * IndoPak: an entry with no edition is a Madani page (page-edition decision
+   * 1, stock-layout.md).
+   */
+  edition?: PageEdition;
   // @ai-end
   /**
    * An ayah opened from the Quran search: its Hafs verse and the Digital
@@ -172,12 +188,7 @@ interface SearchHistoryItem {
 // Constants
 // ============================================================================
 
-const SEARCH_HISTORY_KEY = 'mushaf-search-history';
-const MAX_HISTORY = 10;
 // @ai-start
-/** The Quran text search waits for typing to pause; commands do not. */
-const QURAN_SEARCH_DEBOUNCE_MS = 250;
-
 /** The command results, then the Quran results ("Ayahs") section. */
 type SearchListItem = SearchResultItem | QuranResultRow;
 
@@ -225,6 +236,39 @@ function pageWithSurahLabel(page: number, surahId: number): string {
 // @ai-end
 
 // @ai-start
+/**
+ * Where a 'page' or 'juz' history entry on `page` (its page, which the
+ * caller has checked) opens in the page edition shown: a juz on its start
+ * page there, a page made in the other edition on the page that holds most
+ * of it (no anchor, so it can be one page off).
+ */
+function historyPageIn(
+  item: SearchHistoryItem,
+  page: number,
+  edition: PageEdition,
+): number {
+  if (item.type === 'juz' && item.juz) {
+    return juzStartPage(item.juz, edition) ?? 1;
+  }
+  return convertPage(page, item.edition ?? 'madani', edition).page;
+}
+
+/** A history entry's label: a 'page' entry made in the other page edition
+ *  names the page it opens, so label and destination agree. */
+function historyRowLabel(
+  item: SearchHistoryItem,
+  edition: PageEdition,
+  shownRewayah: RewayahId,
+): string {
+  return item.type === 'page' &&
+    item.page &&
+    (item.edition ?? 'madani') !== edition
+    ? pageLabel(historyPageIn(item, item.page, edition))
+    : historyEntryLabel(item, shownRewayah);
+}
+// @ai-end
+
+// @ai-start
 function juzLabel(juz: number): string {
   if (juz === 30) return i18n.t('reader:search.juzAmma');
   if (juz === 29) return i18n.t('reader:search.juzTabarak');
@@ -244,153 +288,96 @@ function surahSecondaryLabel(surah: Surah): string {
 // @ai-start
 function parseSearchQuery(
   query: string,
-  surahStartPages: Record<number, number>,
+  _surahStartPages: Record<number, number>,
   pageToSurah: Record<number, number>,
   shown: ShownVerses, // @ai
+  edition: PageEdition, // @ai
 ): SearchResultItem[] {
-  const q = normalizeSearchText(query);
-  if (!q) return [];
-
-  const lower = q.toLowerCase();
+  const refs = parseQuranReference(query, {
+    shown,
+    edition,
+    includeSurahNames: true,
+    includePlainNumber: true,
+    includeJuzList: true,
+  });
   const results: SearchResultItem[] = [];
 
-  // 1. "page N" or "pg N"
-  const pageMatch = q.match(/^(?:page|pg|صفحه|ص)\s*(\d+)$/i);
-  if (pageMatch) {
-    const page = parseInt(pageMatch[1], 10);
-    if (page >= 1 && page <= 604) {
-      results.push({
-        type: 'page',
-        page,
-        primary: pageLabel(page),
-        secondary: surahNameForId(pageToSurah[page]),
-      });
-    }
-    return results;
-  }
-
-  // 2. Show all Juz list if typing "juz" or "jz"
-  if (
-    lower === 'juz' ||
-    lower === 'jz' ||
-    lower === 'جزء' ||
-    lower === 'الاجزاء'
-  ) {
-    for (let i = 1; i <= 30; i++) {
-      const page = JUZ_START_PAGES[i - 1];
-      results.push({
-        type: 'juz',
-        juz: i,
-        page,
-        primary: juzLabel(i),
-        secondary: pageWithSurahLabel(page, pageToSurah[page]),
-      });
-    }
-    return results;
-  }
-
-  // 3. "juz N", "j N", "jz N" or common names like "Amma"
-  const juzMatch = q.match(/^(?:juz|j|jz|الجزء|جزء|ج)\s*(\d+)$/i);
-  const juzNames: Record<string, number> = {
-    amma: 30,
-    'juz amma': 30,
-    tabarak: 29,
-    'juz tabarak': 29,
-    عم: 30,
-    'جزء عم': 30,
-    تبارك: 29,
-    'جزء تبارك': 29,
-  };
-
-  if (juzMatch || juzNames[lower]) {
-    const juz = juzMatch ? parseInt(juzMatch[1], 10) : juzNames[lower];
-    if (juz >= 1 && juz <= 30) {
-      const page = JUZ_START_PAGES[juz - 1];
-      results.push({
-        type: 'juz',
-        juz,
-        page,
-        primary: juzLabel(juz),
-        secondary: pageWithSurahLabel(page, pageToSurah[page]),
-      });
-    }
-    if (juzMatch) return results; // Only return early if it was an explicit "juz N" search
-  }
-
-  // 4. "N:M" (surah:verse)
-  const verseMatch = q.match(/^(\d+):(\d+)$/);
-  if (verseMatch) {
-    const surahId = parseInt(verseMatch[1], 10);
-    const verse = parseInt(verseMatch[2], 10);
-    // @ai-start
-    // Verse N:M of the rewayah on screen, in its own numbering (Hafs: the
-    // Hafs verse counts, as before). None while a non-Hafs rewayah's verses
-    // are not ready: never a Hafs verse under its numbering.
-    const target = verseQueryTarget(surahId, verse, shown);
-    if (target) {
-      results.push({
-        type: 'verse',
-        surahId,
-        verse,
-        ...verseResultTexts(
-          target,
-          getSurahDisplayName(SURAHS[surahId - 1]),
+  for (const ref of refs) {
+    switch (ref.kind) {
+      case 'page':
+        results.push({
+          type: 'page',
+          page: ref.page,
+          primary: pageLabel(ref.page),
+          secondary: surahNameForId(pageToSurah[ref.page]),
+        });
+        break;
+      case 'juz-list':
+        for (let i = 1; i <= 30; i++) {
+          const page = juzStartPage(i, edition) ?? 1;
+          results.push({
+            type: 'juz',
+            juz: i,
+            page,
+            primary: juzLabel(i),
+            secondary: pageWithSurahLabel(page, pageToSurah[page]),
+          });
+        }
+        break;
+      case 'juz':
+        results.push({
+          type: 'juz',
+          juz: ref.juz,
+          page: ref.page,
+          primary: ref.byNumber
+            ? i18n.t('common:labels.juzNumber', {number: ref.juz})
+            : juzLabel(ref.juz),
+          secondary: pageWithSurahLabel(ref.page, pageToSurah[ref.page]),
+        });
+        break;
+      case 'verse':
+        results.push({
+          type: 'verse',
+          surahId: ref.surah,
+          verse: ref.ayah,
+          ...verseResultTexts(
+            ref.target,
+            getSurahDisplayName(SURAHS[ref.surah - 1]),
+            number => i18n.t('reader:search.verse', {number}),
+          ),
+          target: ref.target,
+        });
+        break;
+      case 'range': {
+        const startTexts = verseResultTexts(
+          ref.startTarget,
+          getSurahDisplayName(SURAHS[ref.startSurah - 1]),
           number => i18n.t('reader:search.verse', {number}),
-        ),
-        target,
-      });
+        );
+        const suffix =
+          ref.startSurah === ref.endSurah
+            ? `–${ref.endAyah}`
+            : `–${ref.endSurah}:${ref.endAyah}`;
+        results.push({
+          type: 'verse',
+          surahId: ref.startSurah,
+          verse: ref.startAyah,
+          primary: `${startTexts.primary}${suffix}`,
+          secondary: startTexts.secondary,
+          target: ref.startTarget,
+        });
+        break;
+      }
+      case 'surah':
+        results.push({
+          type: 'surah',
+          surah: ref.surah,
+          primary: getSurahDisplayName(ref.surah),
+          secondary: surahSecondaryLabel(ref.surah),
+        });
+        break;
     }
-    // @ai-end
-    return results;
   }
-
-  // 4. Plain number → show matching surah, page, and juz
-  const plainNum = /^\d+$/.test(q) ? parseInt(q, 10) : null;
-  if (plainNum !== null) {
-    // Surah result
-    if (plainNum >= 1 && plainNum <= 114) {
-      const surah = SURAHS[plainNum - 1];
-      results.push({
-        type: 'surah',
-        surah,
-        primary: getSurahDisplayName(surah),
-        secondary: surahSecondaryLabel(surah),
-      });
-    }
-    // Juz result
-    if (plainNum >= 1 && plainNum <= 30) {
-      const page = JUZ_START_PAGES[plainNum - 1];
-      results.push({
-        type: 'juz',
-        juz: plainNum,
-        page,
-        primary: i18n.t('common:labels.juzNumber', {number: plainNum}),
-        secondary: pageWithSurahLabel(page, pageToSurah[page]),
-      });
-    }
-    // Page result
-    if (plainNum >= 1 && plainNum <= 604) {
-      results.push({
-        type: 'page',
-        page: plainNum,
-        primary: pageLabel(plainNum),
-        secondary: surahNameForId(pageToSurah[plainNum]),
-      });
-    }
-    return results;
-  }
-
-  // 5. Ranked match on surah names
-  // @ai-start
-  for (const surah of rankSurahs(q)) {
-    results.push({
-      type: 'surah',
-      surah,
-      primary: getSurahDisplayName(surah),
-      secondary: surahSecondaryLabel(surah),
-    });
-  }
-  // @ai-end
 
   return results;
 }
@@ -409,8 +396,7 @@ const SearchResultRow: React.FC<{
   <Pressable
     style={({pressed}) => [styles.resultRow, {opacity: pressed ? 0.5 : 1}]}
     onPress={onPress}>
-    <Feather
-      name="search"
+    <SearchIcon
       size={ms(16)}
       color={Color(secondaryColor).alpha(0.3).toString()}
     />
@@ -466,12 +452,14 @@ HistoryRow.displayName = 'HistoryRow';
 // @ai-start
 const RecentReadChips: React.FC<{
   recentPages: RecentRead[];
+  /** The page edition shown: each chip names and opens its page there. */
+  pageEdition: PageEdition;
   textColor: string;
   secondaryColor: string;
   onPress: (index: number, page: number) => void;
   onClear: () => void;
 }> = React.memo(
-  ({recentPages, textColor, secondaryColor, onPress, onClear}) => {
+  ({recentPages, pageEdition, textColor, secondaryColor, onPress, onClear}) => {
     const {t} = useTranslation(['reader', 'common']);
     if (recentPages.length === 0) return null;
 
@@ -513,6 +501,7 @@ const RecentReadChips: React.FC<{
                 ? SURAHS[item.surahId - 1]
                 : null;
             if (!surah) return null;
+            const page = recentReadPageIn(item, pageEdition);
 
             return (
               <Pressable
@@ -524,7 +513,7 @@ const RecentReadChips: React.FC<{
                     borderColor: Color(textColor).alpha(0.08).toString(),
                   },
                 ]}
-                onPress={() => onPress(index, item.page)}>
+                onPress={() => onPress(index, page)}>
                 <Text style={[styles.chipName, {color: textColor}]}>
                   {getSurahDisplayName(surah)}
                 </Text>
@@ -533,7 +522,7 @@ const RecentReadChips: React.FC<{
                     styles.chipPage,
                     {color: Color(secondaryColor).alpha(0.5).toString()},
                   ]}>
-                  {t('common:labels.pageNumber', {number: item.page})}
+                  {t('common:labels.pageNumber', {number: page})}
                 </Text>
               </Pressable>
             );
@@ -563,14 +552,41 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   autoFocusSearch,
   inCard = false,
 }) => {
-  const {theme, isDarkMode} = useTheme();
+  const {theme} = useTheme();
   const {t} = useTranslation(['reader', 'common']);
   const insets = useSafeAreaInsets();
   const topInset = inCard ? 0 : insets.top;
   const [isSearchMode, setIsSearchMode] = useState(autoFocusSearch ?? false);
   const [searchQuery, setSearchQuery] = useState('');
   const [qfSearch] = useState(() => createQfSearch('mushaf')); // @ai
-  const [searchHistory, setSearchHistory] = useState<SearchHistoryItem[]>([]);
+  // The page edition shown: page and juz numbers are read and named in it.
+  const pageEdition = useServedPageEdition();
+  const historyItemId = useCallback(
+    (h: SearchHistoryItem) =>
+      h.type === 'juz'
+        ? `juz|${h.juz ?? ''}`
+        : [
+            h.type,
+            h.surahId ?? '',
+            h.type === 'page' && h.page
+              ? historyPageIn(h, h.page, pageEdition)
+              : (h.page ?? ''),
+            h.juz ?? '',
+            h.verse ?? '',
+            h.anchor ?? '',
+            h.rewayah ?? '',
+          ].join('|'),
+    [pageEdition],
+  );
+  const {
+    recents: searchHistory,
+    load: loadSearchHistory,
+    addRecent: addToHistory,
+    clearRecents: clearHistory,
+  } = useRecentSearches<SearchHistoryItem>('search:mushaf', {
+    getId: historyItemId,
+    autoLoad: false,
+  });
 
   const browseSortOption = useSettings(s => s.browseSortOption);
   const setBrowseSortOption = useSettings(s => s.setBrowseSortOption);
@@ -617,16 +633,8 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   const shouldLoadHistory = isSearchMode;
   useEffect(() => {
     if (!shouldLoadHistory) return;
-    AsyncStorage.getItem(SEARCH_HISTORY_KEY).then(raw => {
-      if (raw) {
-        try {
-          setSearchHistory(JSON.parse(raw));
-        } catch {
-          setSearchHistory([]);
-        }
-      }
-    });
-  }, [shouldLoadHistory]);
+    loadSearchHistory();
+  }, [shouldLoadHistory, loadSearchHistory]);
 
   const changeSortOption = useCallback(
     (option: SortOption) => {
@@ -695,42 +703,18 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   }, [isSearchMode, exitSearchMode, onClose]);
 
   // ──────────────────────────────────────────────────────────
-  // Search history management
-  // ──────────────────────────────────────────────────────────
-  const addToHistory = useCallback(
-    async (item: SearchHistoryItem) => {
-      // The same surah, page, juz or verse: a verse is its Hafs number, or
-      // its anchor and rewayah, so two verses of one surah are two entries.
-      const deduped = searchHistory.filter(
-        h =>
-          !(
-            h.type === item.type &&
-            h.surahId === item.surahId &&
-            h.page === item.page &&
-            h.juz === item.juz &&
-            h.verse === item.verse &&
-            h.anchor === item.anchor &&
-            h.rewayah === item.rewayah
-          ),
-      );
-      const updated = [item, ...deduped].slice(0, MAX_HISTORY);
-      setSearchHistory(updated);
-      await AsyncStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(updated));
-    },
-    [searchHistory],
-  );
-
-  const clearHistory = useCallback(async () => {
-    setSearchHistory([]);
-    await AsyncStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify([]));
-  }, []);
-
-  // ──────────────────────────────────────────────────────────
   // Search results
   // ──────────────────────────────────────────────────────────
   const searchResults = useMemo(
-    () => parseSearchQuery(searchQuery, surahStartPages, pageToSurah, shown),
-    [searchQuery, surahStartPages, pageToSurah, shown],
+    () =>
+      parseSearchQuery(
+        searchQuery,
+        surahStartPages,
+        pageToSurah,
+        shown,
+        pageEdition,
+      ),
+    [searchQuery, surahStartPages, pageToSurah, shown, pageEdition],
   );
 
   // The Quran text search (the Hafs text), after typing pauses. Commands
@@ -745,7 +729,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
   useEffect(() => {
     const timer = setTimeout(
       () => setQuranQuery(searchQuery),
-      QURAN_SEARCH_DEBOUNCE_MS,
+      SEARCH_DEBOUNCE_MS,
     );
     return () => clearTimeout(timer);
   }, [searchQuery]);
@@ -905,12 +889,14 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         }
         case 'page':
           historyItem.page = item.page;
+          Object.assign(historyItem, editionParams(pageEdition));
           addToHistory(historyItem);
           onNavigateToPage(item.page);
           break;
         case 'juz':
           historyItem.juz = item.juz;
           historyItem.page = item.page;
+          Object.assign(historyItem, editionParams(pageEdition));
           addToHistory(historyItem);
           onNavigateToPage(item.page);
           break;
@@ -922,6 +908,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       onNavigateToSurah,
       navigateToTarget,
       qfSearch,
+      pageEdition,
     ], // @ai
   );
 
@@ -1045,7 +1032,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         }
       }
       if (item.page) {
-        onNavigateToPage(item.page);
+        onNavigateToPage(historyPageIn(item, item.page, pageEdition));
       } else if (item.surahId) {
         onNavigateToSurah(item.surahId);
       }
@@ -1058,6 +1045,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       shown,
       navigateToTarget,
       navigateToHafsPage,
+      pageEdition,
       // @ai-end
     ],
   );
@@ -1262,6 +1250,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       <View>
         <RecentReadChips
           recentPages={recentPages}
+          pageEdition={pageEdition}
           textColor={theme.colors.text}
           secondaryColor={theme.colors.textSecondary}
           onPress={handleChipPress}
@@ -1282,6 +1271,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
       handleClearRecentReads,
       SortBar,
       shown, // @ai
+      pageEdition, // @ai
     ],
   );
 
@@ -1344,23 +1334,13 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
             />
           </Pressable>
           <Pressable style={styles.searchBarTap} onPress={enterSearchMode}>
-            <SearchInput
+            <SearchField
               value=""
-              onChangeText={() => {}}
+              onChangeText={() => undefined}
               placeholder={t('search.placeholder')}
-              showCancelButton={false}
               editable={false}
               pointerEvents="none"
-              iconColor={theme.colors.textSecondary}
-              iconOpacity={0.25}
-              placeholderTextColor={Color(theme.colors.text)
-                .alpha(0.35)
-                .toString()}
-              textColor={theme.colors.text}
-              backgroundColor={Color(theme.colors.text).alpha(0.04).toString()}
-              borderColor={Color(theme.colors.text).alpha(0.06).toString()}
-              containerStyle={styles.searchBarContainer}
-              style={styles.searchBarInput}
+              autoFocus={false}
             />
           </Pressable>
         </View>
@@ -1396,26 +1376,23 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
         ]}
         pointerEvents={isSearchMode ? 'auto' : 'none'}>
         {/* Active search input with cancel */}
-        <SearchInput
-          ref={searchInputRef}
-          value={searchQuery}
-          onChangeText={setSearchQuery}
-          onCancel={exitSearchMode}
-          placeholder={t('search.placeholder')}
-          showCancelButton={true}
-          autoFocus={autoFocusSearch}
-          iconColor={theme.colors.textSecondary}
-          textColor={theme.colors.text}
-          backgroundColor={Color(theme.colors.text).alpha(0.04).toString()}
-          borderColor={Color(theme.colors.text).alpha(0.06).toString()}
-          keyboardAppearance={isDarkMode ? 'dark' : 'light'}
-        />
+        <View style={styles.activeSearchWrap}>
+          <SearchField
+            ref={searchInputRef}
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            onCancel={exitSearchMode}
+            placeholder={t('search.placeholder')}
+            autoFocus={Boolean(autoFocusSearch)}
+          />
+        </View>
 
         {isQueryEmpty ? (
           // Empty query: show history or empty state
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             contentContainerStyle={styles.searchContent}>
             {searchHistory.length > 0 ? (
               <View>
@@ -1438,7 +1415,7 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
                   <HistoryRow
                     key={`${item.type}-${item.label}-${index}`}
                     item={item}
-                    label={historyEntryLabel(item, shown.rewayah)} // @ai
+                    label={historyRowLabel(item, pageEdition, shown.rewayah)} // @ai
                     textColor={theme.colors.text}
                     secondaryColor={theme.colors.textSecondary}
                     onPress={() => handleHistoryPress(item)}
@@ -1446,37 +1423,10 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
                 ))}
               </View>
             ) : (
-              <View style={styles.emptyState}>
-                <Feather
-                  name="search"
-                  size={ms(36)}
-                  color={Color(theme.colors.textSecondary)
-                    .alpha(0.12)
-                    .toString()}
-                />
-                <Text
-                  style={[
-                    styles.emptyTitle,
-                    {
-                      color: Color(theme.colors.textSecondary)
-                        .alpha(0.35)
-                        .toString(),
-                    },
-                  ]}>
-                  {t('search.emptyTitle')}
-                </Text>
-                <Text
-                  style={[
-                    styles.emptySubtitle,
-                    {
-                      color: Color(theme.colors.textSecondary)
-                        .alpha(0.2)
-                        .toString(),
-                    },
-                  ]}>
-                  {t('search.emptySubtitle')}
-                </Text>
-              </View>
+              <SearchEmptyState
+                heading={t('search.emptyTitle')}
+                hint={t('search.emptySubtitle')}
+              />
             )}
           </ScrollView>
         ) : (
@@ -1495,39 +1445,14 @@ const MushafSearchView: React.FC<MushafSearchViewProps> = ({
             keyboardDismissMode="on-drag"
             contentContainerStyle={styles.searchContent}
             ListEmptyComponent={
-              <View style={styles.emptyState}>
-                <Feather
-                  name="search"
-                  size={ms(36)}
-                  color={Color(theme.colors.textSecondary)
-                    .alpha(0.12)
-                    .toString()}
-                />
-                <Text
-                  style={[
-                    styles.emptyTitle,
-                    {
-                      color: Color(theme.colors.textSecondary)
-                        .alpha(0.35)
-                        .toString(),
-                    },
-                  ]}>
-                  {t('common:status.noResults')}
-                </Text>
-                {typedQuranQuery && (
-                  <Text
-                    style={[
-                      styles.emptySubtitle,
-                      {
-                        color: Color(theme.colors.textSecondary)
-                          .alpha(0.2)
-                          .toString(),
-                      },
-                    ]}>
-                    {t('quranSearch.noAyahsHint')}
-                  </Text>
-                )}
-              </View>
+              <SearchEmptyState
+                heading={t('common:status.noResults')}
+                hint={
+                  typedQuranQuery
+                    ? t('quranSearch.noAyahsHint')
+                    : t('search.emptySubtitle')
+                }
+              />
             }
           />
         )}
@@ -1578,12 +1503,9 @@ const styles = StyleSheet.create({
   searchBarTap: {
     flex: 1,
   },
-  searchBarContainer: {
-    paddingHorizontal: 0,
-    paddingVertical: 0,
-  },
-  searchBarInput: {
-    height: ms(42),
+  activeSearchWrap: {
+    paddingHorizontal: ms(16),
+    paddingVertical: ms(8),
   },
 
   // Section labels (uppercase editorial)

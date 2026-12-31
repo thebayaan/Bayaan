@@ -4,6 +4,8 @@ This is the authoritative guide to `services/mushaf/JustificationService.ts`.
 
 If something looks "off" in Digital Khatt, this file is usually the cause.
 
+This guide describes `justifyLine()` as Madani 1405 uses it, and Madani 1421, Madani 1441 and IndoPak where the start-up check keeps them on the older layout. A family set on the stock layout (Madani 1421, Madani 1441, IndoPak) leaves it at once for `justifyStockLine()`, which measures, stretches and narrows by other rules: see `stock-layout.md`. In either layout the IndoPak face lengthens its letters by DigitalKhatt's IndoPak rules (`applySimpleJust`), not by the lookups below: see the IndoPak section of `stock-layout.md`.
+
 ## Purpose
 
 Given a line, the engine must make visual width match target line width while preserving Quranic calligraphic behavior.

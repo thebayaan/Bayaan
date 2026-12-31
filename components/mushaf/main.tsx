@@ -6,6 +6,14 @@ import React, {
   useEffect,
   useLayoutEffect, // @ai
 } from 'react';
+// @ai-start
+import {
+  HEADER_ITEM_SIZE,
+  HEADER_PILL_PADDING,
+  tintedHeaderRight,
+  tintedRootBackOptions,
+} from '@/components/TintedHeader';
+// @ai-end
 import {useKeepAwake} from 'expo-keep-awake';
 import {
   View,
@@ -19,6 +27,7 @@ import {
   useWindowDimensions,
   type LayoutChangeEvent,
 } from 'react-native';
+import type {ViewInstance} from 'react-native'; // @ai
 import {useResponsive} from '@/hooks/useResponsive';
 import {FlatList} from 'react-native-gesture-handler';
 import Animated, {
@@ -27,14 +36,19 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {useRouter, useNavigation, useIsFocused} from 'expo-router';
+import type {NativeStackNavigationProp} from 'expo-router/native-stack'; // @ai
 import {useTheme} from '@/hooks/useTheme';
 import {useReadingThemeColors} from '@/hooks/useReadingThemeColors';
-import {Ionicons, Feather} from '@expo/vector-icons';
+import {Ionicons} from '@expo/vector-icons';
+import {ReaderOptionsIcon, ShareIcon} from '@/components/ActionIcons'; // @ai
 import {mushafShareUrl, shareUrl} from '@/utils/shareUtils';
 import branding from '@/config/branding';
-import {SheetManager} from 'react-native-actions-sheet';
 import {GlassView} from 'expo-glass-effect';
-import {USE_GLASS, useGlassColorScheme} from '@/hooks/useGlassProps';
+import {
+  USE_GLASS,
+  useGlassColorScheme,
+  useGlassTint,
+} from '@/hooks/useGlassProps';
 import {FrostedView} from '@/components/FrostedView';
 import {BackButton} from '@/components/BackButton';
 import MushafSearchView from './MushafSearchView';
@@ -46,7 +60,6 @@ import {moderateScale} from '@/utils/scale';
 import Color from 'color';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
-  getJuzForPage,
   getPageEdgeLayout,
   getPageLabelOffsets, // @ai
   readerListKey, // @ai
@@ -79,6 +92,8 @@ import type {RewayahId} from '@/services/rewayah/RewayahIdentity'; // @ai
 import {useMushafAutoPageTurn} from '@/hooks/useMushafAutoPageTurn';
 import {MushafPlayerBar} from './MushafPlayerBar';
 import {useRecitationFollowAlong} from './RecitationMicButton';
+import {endMemoryVisit} from '@/services/hifz/openPage'; // @ai
+import {RecitationModelUpdateBanner} from './RecitationModelUpdateBanner';
 import SkiaPage from './skia/SkiaPage';
 import QCFPage, {type QCFPageFrame} from './qcf/QCFPage';
 import {useDrawsQCF} from './qcf/useDrawsQCF'; // @ai
@@ -117,9 +132,52 @@ import {keyCommandsSupported} from '@/services/keyboard/keyCommands';
 import {closeTopSheet} from '@/services/keyboard/keyActions';
 import {ReadingSettingsPopover} from '@/components/popovers/ToolPopovers'; // @ai
 import {sameSpread, spreadPageToShow} from './spreadPage'; // @ai
+import {nextTitleShift} from './titleShift'; // @ai
+// @ai-end
+// @ai-start
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {
+  convertPage,
+  isPage,
+  juzOfPage,
+  pageCount,
+} from '@/services/mushaf/pageEditions';
+import {useServedPageEdition} from '@/hooks/useServedPageEdition';
+import {hafsKeyOf} from '@/utils/pageEditionParams';
+import {
+  convertPosition,
+  liveAnchorOn,
+  openPosition,
+  type LiveVerses,
+  type ReaderPosition,
+} from './readerPosition';
+import {
+  isTakeActive,
+  useRecitationTrackingStore,
+} from '@/store/recitationTrackingStore';
 // @ai-end
 
-const TOTAL_PAGES = 604;
+// @ai-start
+// The header's two actions sit in fixed slots, so the action pill has a
+// known width; the back item takes the same width and the title centers.
+const HEADER_ACTION_SLOT = moderateScale(36);
+const HEADER_SIDE_WIDTH = 2 * HEADER_ACTION_SLOT + 2 * HEADER_PILL_PADDING;
+// iOS insets the bar's side items 20pt from the screen edges; the title
+// keeps this much clear of them.
+const HEADER_EDGE_INSET = 20;
+const HEADER_TITLE_GAP = moderateScale(6);
+const headerSlotStyle = {
+  width: HEADER_ACTION_SLOT,
+  height: HEADER_ITEM_SIZE,
+  alignItems: 'center',
+  justifyContent: 'center',
+} as const;
+// @ai-end
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
+// @ai-start
+import {ReaderLayoutTransition} from '@/components/mushaf-options/ReaderLayoutTransition';
+import {readingLayoutOf} from '@/components/mushaf-options/readingLayout';
+// @ai-end
 const ANIMATION_DURATION = 300;
 
 // ============================================================================
@@ -130,19 +188,12 @@ const ANIMATION_DURATION = 300;
 interface Spread {
   /** Odd-numbered page (right side in RTL reading order). */
   right: number;
-  /** Even-numbered page (left side). `null` only if the mushaf has an odd
-   *  total page count — for 604 pages every spread has both. */
+  // @ai-start
+  /** Even-numbered page (left side). `null` only for an odd page count;
+   *  604 and 610 pages both pair every page. */
   left: number | null;
+  // @ai-end
 }
-
-const SPREAD_COUNT = Math.ceil(TOTAL_PAGES / 2);
-
-// @ai-start
-/** A page the pager can scroll to. `scrollToIndex` throws for any other. */
-function isMushafPage(page: number): boolean {
-  return Number.isInteger(page) && page >= 1 && page <= TOTAL_PAGES;
-}
-// @ai-end
 
 function pageToSpreadIndex(page: number): number {
   return Math.floor((page - 1) / 2);
@@ -191,10 +242,37 @@ function getSurahNamesForPage(pageNumber: number, mushaf1440 = false): string {
 // @ai-end
 
 // @ai-start
-function getJuzLabelForPage(pageNumber: number): string {
+function getJuzLabelForPage(pageNumber: number, edition: PageEdition): string {
   return i18n.t('common:labels.juzNumber', {
-    number: getJuzForPage(pageNumber),
+    number: juzOfPage(pageNumber, edition),
   });
+}
+// @ai-end
+
+// @ai-start
+/**
+ * What a switch of page editions keeps in view (page-edition decision 2,
+ * stock-layout.md), from the stores: the selection, and the verse being recited
+ * (a recitation take) or played (the player, paused included). Optional
+ * chaining: test mocks create empty stores.
+ */
+function readLive(): LiveVerses {
+  const selection = useMushafVerseSelectionStore.getState();
+  const tracking = useRecitationTrackingStore.getState();
+  const player = useMushafPlayerStore.getState();
+  const recited =
+    tracking?.status && isTakeActive(tracking.status)
+      ? tracking.verseKey
+      : null;
+  const played =
+    player?.playbackState && player.playbackState !== 'idle'
+      ? player.currentVerseKey
+      : null;
+  return {
+    selectedPage: selection?.selectedPageNumber ?? null,
+    selectedHafsKey: selection?.selectedUnits?.[0]?.hafsKeys?.[0] ?? null,
+    playingKey: recited ?? played ?? null,
+  };
 }
 // @ai-end
 
@@ -459,6 +537,8 @@ const DKSpreadViewImpl: React.FC<{
   edgeBg: string;
   isBookLayout: boolean;
   metrics: MushafLayoutMetrics;
+  /** The page edition of the page numbers, for their juz labels. */
+  pageEdition: PageEdition;
   onTap?: () => void;
   onFirstContent?: () => void;
 }> = ({
@@ -472,6 +552,7 @@ const DKSpreadViewImpl: React.FC<{
   edgeBg,
   isBookLayout,
   metrics,
+  pageEdition,
   onTap,
   onFirstContent,
 }) => {
@@ -519,7 +600,7 @@ const DKSpreadViewImpl: React.FC<{
           pageNumber={pageNumber}
           textColor={textColor}
           surahLabel={getSurahNamesForPage(pageNumber)}
-          juzLabel={getJuzLabelForPage(pageNumber)}
+          juzLabel={getJuzLabelForPage(pageNumber, pageEdition)}
           pageLabel={localizeDigits(pageNumber)}
           labelColor={labelColor}
           borderColor={borderColor}
@@ -544,7 +625,7 @@ const DKSpreadViewImpl: React.FC<{
         pageNumber={pageNumber}
         textColor={textColor}
         surahLabel={getSurahNamesForPage(pageNumber)}
-        juzLabel={getJuzLabelForPage(pageNumber)}
+        juzLabel={getJuzLabelForPage(pageNumber, pageEdition)}
         pageLabel={localizeDigits(pageNumber)}
         labelColor={labelColor}
         borderColor={borderColor}
@@ -578,7 +659,7 @@ const DKSpreadViewImpl: React.FC<{
           pageNumber={leftPageNumber}
           textColor={textColor}
           surahLabel={getSurahNamesForPage(leftPageNumber)}
-          juzLabel={getJuzLabelForPage(leftPageNumber)}
+          juzLabel={getJuzLabelForPage(leftPageNumber, pageEdition)}
           pageLabel={localizeDigits(leftPageNumber)}
           labelColor={labelColor}
           borderColor={borderColor}
@@ -594,7 +675,7 @@ const DKSpreadViewImpl: React.FC<{
           pageNumber={pageNumber}
           textColor={textColor}
           surahLabel={getSurahNamesForPage(pageNumber)}
-          juzLabel={getJuzLabelForPage(pageNumber)}
+          juzLabel={getJuzLabelForPage(pageNumber, pageEdition)}
           pageLabel={localizeDigits(pageNumber)}
           labelColor={labelColor}
           borderColor={borderColor}
@@ -622,7 +703,7 @@ const DKSpreadViewImpl: React.FC<{
         pageNumber={pageNumber}
         textColor={textColor}
         surahLabel={getSurahNamesForPage(pageNumber)}
-        juzLabel={getJuzLabelForPage(pageNumber)}
+        juzLabel={getJuzLabelForPage(pageNumber, pageEdition)}
         pageLabel={localizeDigits(pageNumber)}
         labelColor={labelColor}
         borderColor={borderColor}
@@ -653,59 +734,160 @@ interface MushafViewerProps {
    * step 5). Only that page reports: the list mounts it first.
    */
   onFirstContent?: () => void; // @ai
+  // @ai-start
+  /** The page edition of `pageNumber`; a Madani page when not given
+   *  (page-edition decision 1, stock-layout.md). The reader converts it to
+   *  the edition served. */
+  pageEdition?: PageEdition;
+  /** A verse on `pageNumber` that keeps the page exact when it is converted
+   *  to the edition served. */
+  initialAnchor?: string;
+  // @ai-end
 }
 
-/** A surah the reader was explicitly sent to, pinned to the page it starts on. */
-type AskedSurah = {surahId: number; page: number}; // @ai
+// @ai-start
+/** A surah the reader was explicitly sent to, pinned to the page it starts
+ *  on, a page of `edition`. */
+type AskedSurah = {surahId: number; page: number; edition: PageEdition};
+
+/**
+ * The asked surah in the page edition shown. One asked in the other edition
+ * (the edition switched while the reader was on its page, or the reader
+ * opened on a page of the other edition) stays only when it starts on the
+ * page shown, pinned there; else there is none. Whether the reader had
+ * reached its page before the switch is not checked: one asked just before,
+ * while the list had not yet reported its page, also stays when it starts
+ * on the page shown, so the header still names a surah that starts there.
+ * Derived in each render, not converted in state: React can drop a state
+ * update made during a render when an earlier update of the same state is
+ * still pending, and the header then named the last surah to start on the
+ * page.
+ */
+function askedSurahIn(
+  asked: AskedSurah | null,
+  edition: PageEdition,
+  page: number,
+  surahStartPages: Record<number, number>,
+): AskedSurah | null {
+  if (!asked || asked.edition === edition) return asked;
+  return surahStartPages[asked.surahId] === page
+    ? {surahId: asked.surahId, page, edition}
+    : null;
+}
+// @ai-end
 
 export default function MushafViewer({
   pageNumber: initialPage,
   initialSurahId,
   initialVerseKey,
   onFirstContent, // @ai
+  pageEdition: initialEdition = 'madani', // @ai
+  initialAnchor, // @ai
 }: MushafViewerProps) {
   // @ai-start
   // On Android the unmount-time deactivate rejects when the OS destroyed the
   // Activity first ("The current activity is no longer available"). The
   // library option catches that rejection; the screen lock is gone anyway.
   useKeepAwake(undefined, {suppressDeactivateWarnings: true});
-  // @ai-end
   const {t, i18n: i18nInstance} = useTranslation(['reader', 'common']);
   const language = i18nInstance?.language ?? i18n.language;
-  const [currentPage, setCurrentPage] = useState(initialPage);
+  // Where the reader stands: a page of a page edition, and the verse that
+  // keeps it exact across a switch of editions (readerPosition.ts). It opens
+  // on `initialPage` of `initialEdition`, in the edition served.
+  const servedEdition = useServedPageEdition();
+  const [position, setPosition] = useState<ReaderPosition>(() =>
+    openPosition(
+      initialPage,
+      initialEdition,
+      hafsKeyOf(initialVerseKey) ?? initialAnchor ?? null,
+      servedEdition,
+    ),
+  );
+  // The page the lists open on, which reports the first content. It follows
+  // a switch of editions, which a late settings load can bring at launch.
+  const [openedPage, setOpenedPage] = useState(position.page);
+  // @ai-end
   // @ai-start
   // Read by the viewability handler, which must not change identity. A spread
   // shows two pages, so keep whichever one the reader was already on instead
   // of snapping to the spread's first page (page 2 would become page 1 after
   // a round trip to landscape).
-  const currentPageRef = useRef(initialPage);
-  currentPageRef.current = currentPage;
+  const currentPageRef = useRef(position.page);
   // @ai-end
   // @ai-start
-  // Twelve pages open one surah and start another (591 has At-Tariq and
-  // Al-A'la; 601-604 start three apiece). `pageToSurah` can only name one
-  // surah per page, so it names the last one to start there. When the
-  // reader was sent to a specific surah, remember it for as long as they
-  // stay on that page; turning the page makes the question moot.
+  // Twelve Madani pages and eleven IndoPak ones open one surah and start
+  // another (Madani 591 has At-Tariq and Al-A'la; Madani 601-604 start three
+  // apiece, IndoPak 608 four). `pageToSurah` can only name one surah per
+  // page, so it names the last one to start there. When the reader was sent
+  // to a specific surah, remember it for as long as they stay on that page;
+  // turning the page makes the question moot.
   const [askedSurah, setAskedSurah] = useState<AskedSurah | null>(() => {
-    if (initialSurahId) return {surahId: initialSurahId, page: initialPage};
+    if (initialSurahId) {
+      return {
+        surahId: initialSurahId,
+        page: initialPage,
+        edition: initialEdition,
+      };
+    }
     // Reopened at the last-read page with nothing else asked (Continue
     // reading, the widget, the restore at launch): the surah the header
     // named there, saved with the page. The page alone names the last surah
     // to start on it, which was then saved over the one being read (open
     // Al-Ikhlas, go back, Continue reading, go back: An-Nas).
     const resumed =
-      !initialVerseKey && mushafSessionStore.getLastReadPage() === initialPage
-        ? mushafSessionStore.getLastReadSurahId()
+      !initialVerseKey && mushafSessionStore.getLastReadPage() === position.page
+        ? mushafSessionStore.getLastReadSurahId(position.edition)
         : null;
     return resumed &&
-      digitalKhattDataService.getSurahStartPages()[resumed] === initialPage
-      ? {surahId: resumed, page: initialPage}
+      digitalKhattDataService.getSurahStartPages()[resumed] === position.page
+      ? {surahId: resumed, page: position.page, edition: position.edition}
       : null;
   });
-  useEffect(() => {
-    setAskedSurah(prev => (prev && prev.page !== currentPage ? null : prev));
-  }, [currentPage]);
+  // The edition served changed (a switch between IndoPak's own pages and a
+  // Madani font, or a late settings load at launch): the position converts
+  // in this render (page-edition decision 2, stock-layout.md). React renders
+  // again before it commits, so no frame shows the old number on the new pages,
+  // and the lists below get the converted page in the same commit. React does
+  // not keep that update when an earlier update of the position is still queued
+  // (a page report of another priority, even one that changes nothing): it
+  // renders once more from the position before, after the switch has moved the
+  // selection to its new page, and converting again would land on another page.
+  // So the conversion is kept with the position it came from, and a render from
+  // that same position takes it as it is. The asked surah follows in
+  // askedSurahIn.
+  const conversionRef = useRef<{
+    from: ReaderPosition;
+    to: ReaderPosition;
+  } | null>(null);
+  // Whether the pager shows spreads, as of the render before (it is worked
+  // out further down): a verse on the facing page is then on the page.
+  const spreadsShownRef = useRef(false);
+  let shown = position;
+  if (position.edition !== servedEdition) {
+    const kept = conversionRef.current;
+    const conversion =
+      kept && kept.from === position && kept.to.edition === servedEdition
+        ? kept
+        : {
+            from: position,
+            to: convertPosition(
+              position,
+              servedEdition,
+              liveAnchorOn(position, readLive(), spreadsShownRef.current),
+            ),
+          };
+    conversionRef.current = conversion;
+    shown = conversion.to;
+    setPosition(shown);
+    setOpenedPage(shown.page);
+  }
+  const currentPage = shown.page;
+  const pageEdition = shown.edition;
+  const totalPages = pageCount(pageEdition);
+  currentPageRef.current = currentPage;
+  // For callbacks whose identity must not change with the edition.
+  const pageEditionRef = useRef(pageEdition);
+  pageEditionRef.current = pageEdition;
   // @ai-end
   const [isImmersive, setIsImmersive] = useState(false);
   const [isSearchMode, setIsSearchModeRaw] = useState(false);
@@ -737,6 +919,7 @@ export default function MushafViewer({
   const {theme, isDarkMode} = useTheme();
   const readingColors = useReadingThemeColors();
   const glassColorScheme = useGlassColorScheme();
+  const glassTint = useGlassTint(); // @ai
   const pageLayout = useMushafSettingsStore(s => s.pageLayout);
   const viewMode = useMushafSettingsStore(s => s.viewMode);
   const scrollDirection = useMushafSettingsStore(s => s.scrollDirection);
@@ -754,6 +937,11 @@ export default function MushafViewer({
     : Color(theme.colors.border).lighten(0.3).toString();
   const router = useRouter();
   const navigation = useNavigation();
+  // @ai: the stack's own events (transitionEnd) for the title pill
+  const stackNavigation =
+    useNavigation<
+      NativeStackNavigationProp<Record<string, object | undefined>>
+    >();
   const flatListRef = useRef<FlatList>(null);
   const continuousListRef = useRef<ContinuousListViewHandle>(null);
   const insets = useSafeAreaInsets();
@@ -761,6 +949,54 @@ export default function MushafViewer({
   const rawHeaderHeight = useHeaderHeight(); // @ai
   const {isTablet} = useResponsive();
   const {width: windowWidth, height: windowHeight} = useWindowDimensions();
+  // @ai: the header title's box, between the two side items
+  const headerTitleWidth =
+    windowWidth -
+    2 * (HEADER_EDGE_INSET + HEADER_SIDE_WIDTH + HEADER_TITLE_GAP);
+  // How far the title pill is moved onto the screen's midline.
+  const [titleShift, setTitleShift] = useState(0);
+  const titleShiftRef = useRef(0);
+  const titlePillRef = useRef<ViewInstance>(null);
+  // Hidden until measured once the screen has settled: measured during the
+  // push, its window position includes the slide and the shift is wrong.
+  const [titleReady, setTitleReady] = useState(false);
+  const titleSettledRef = useRef(false);
+  const centerTitlePill = useCallback(() => {
+    if (!titleSettledRef.current) return;
+    titlePillRef.current?.measureInWindow((x, _y, w) => {
+      // @ai-start
+      const next = nextTitleShift({
+        x,
+        width: w,
+        shift: titleShiftRef.current,
+        windowWidth,
+        limit: HEADER_SIDE_WIDTH,
+      });
+      if (next === null) return;
+      // @ai-end
+      titleShiftRef.current = next;
+      setTitleShift(next);
+    });
+  }, [windowWidth]);
+  useEffect(() => {
+    if (!USE_GLASS) return;
+    const settle = () => {
+      if (titleSettledRef.current) return;
+      titleSettledRef.current = true;
+      // A frame for the header's own layout, then measure and show.
+      requestAnimationFrame(() => {
+        centerTitlePill();
+        requestAnimationFrame(() => setTitleReady(true));
+      });
+    };
+    const unsubscribe = stackNavigation.addListener('transitionEnd', settle);
+    // Opened without a push transition (first screen): settle anyway.
+    const fallback = setTimeout(settle, 700);
+    return () => {
+      unsubscribe();
+      clearTimeout(fallback);
+    };
+  }, [stackNavigation, centerTitlePill]);
   // A paged, `inverted` FlatList preserves its pixel scroll offset when its
   // items resize, so the visible page drifts to a different index (old offset
   // ÷ new item width); `initialScrollIndex` is mount-only and never re-fires.
@@ -858,29 +1094,33 @@ export default function MushafViewer({
     });
   }, []);
 
+  // @ai-start
   const pages = useMemo(
-    () => Array.from({length: TOTAL_PAGES}, (_, i) => i + 1),
-    [],
+    () => Array.from({length: totalPages}, (_, i) => i + 1),
+    [totalPages],
   );
+  // @ai-end
 
   // Spread list — only used when `metrics.facingPages` is true (iPad
   // landscape). Kept stable across renders to avoid re-triggering FlatList
   // recycling on every metrics change.
+  // @ai-start
   const spreads = useMemo<Spread[]>(
     () =>
-      Array.from({length: SPREAD_COUNT}, (_, i) => {
+      Array.from({length: Math.ceil(totalPages / 2)}, (_, i) => {
         const right = i * 2 + 1;
         const left = i * 2 + 2;
-        return {right, left: left > TOTAL_PAGES ? null : left};
+        return {right, left: left > totalPages ? null : left};
       }),
-    [],
+    [totalPages],
   );
+  // @ai-end
   // @ai — the report of the first content goes only to the item that shows
   // the page the viewer opens on.
   const firstContentOf = useCallback(
     (...shownPages: (number | null)[]) =>
-      shownPages.includes(initialPage) ? onFirstContent : undefined,
-    [initialPage, onFirstContent],
+      shownPages.includes(openedPage) ? onFirstContent : undefined,
+    [openedPage, onFirstContent],
   );
 
   // Memoize FlatList item renderers and layout callbacks so turning a page
@@ -914,6 +1154,7 @@ export default function MushafViewer({
         edgeBg={edgeBg}
         isBookLayout={isBookLayout}
         metrics={metrics}
+        pageEdition={pageEdition} // @ai
         onTap={toggleImmersive}
         onFirstContent={firstContentOf(item.right, item.left)} // @ai
       />
@@ -926,6 +1167,7 @@ export default function MushafViewer({
       edgeBg,
       isBookLayout,
       metrics,
+      pageEdition,
       toggleImmersive,
       firstContentOf,
     ],
@@ -942,7 +1184,7 @@ export default function MushafViewer({
             pageNumber={item}
             textColor={readingTextColor}
             surahLabel={getSurahNamesForPage(item)}
-            juzLabel={getJuzLabelForPage(item)}
+            juzLabel={getJuzLabelForPage(item, pageEdition)} // @ai
             pageLabel={localizeDigits(item)}
             labelColor={readingTextSecondaryColor}
             borderColor={edgeBorderColor}
@@ -967,6 +1209,7 @@ export default function MushafViewer({
           edgeBg={edgeBg}
           isBookLayout={isBookLayout}
           metrics={metrics}
+          pageEdition={pageEdition} // @ai
           onTap={toggleImmersive}
           onFirstContent={firstContentOf(item)} // @ai
         />
@@ -983,6 +1226,7 @@ export default function MushafViewer({
       // language: recompute imperative i18n labels for ReadingPageView on switch
       // eslint-disable-next-line react-hooks/exhaustive-deps
       language,
+      pageEdition,
       toggleImmersive,
       readingPageSize,
       firstContentOf,
@@ -1001,14 +1245,48 @@ export default function MushafViewer({
     : {};
 
   useRecitationFollowAlong(currentPage);
+  // @ai-start
+  // "Recite from memory" changed the settings for this visit only.
+  useEffect(() => () => endMemoryVisit(), []);
+  // @ai-end
 
   // @ai-start
+  // The asked surah in the edition shown; turning the page makes the
+  // question moot, and an edition switch keeps it only as askedSurahIn does.
+  const askedHere = askedSurahIn(
+    askedSurah,
+    pageEdition,
+    currentPage,
+    surahStartPages,
+  );
+  useEffect(() => {
+    // From the service itself: the `{}` that surahStartPages falls back to
+    // is a new object in each render.
+    const starts = digitalKhattDataService.initialized
+      ? digitalKhattDataService.getSurahStartPages()
+      : {};
+    setAskedSurah(prev => {
+      const here = askedSurahIn(prev, pageEdition, currentPage, starts);
+      return here && here.page !== currentPage ? null : here;
+    });
+  }, [currentPage, pageEdition]);
   /** The surah known to be on the current page; none before the map loads. */
   const knownSurahId: number | undefined =
-    askedSurah && askedSurah.page === currentPage
-      ? askedSurah.surahId
+    askedHere && askedHere.page === currentPage
+      ? askedHere.surahId
       : pageToSurah[currentPage];
   const currentSurahId = knownSurahId || 1;
+  const currentJuz = juzOfPage(currentPage, pageEdition);
+  // @ai-start
+  // Measured again a moment after the title first shows and after its text
+  // changes: a measure taken before the header had placed it is not repeated
+  // by any layout event.
+  useEffect(() => {
+    if (!USE_GLASS || !titleReady) return;
+    const again = setTimeout(centerTitlePill, 500);
+    return () => clearTimeout(again);
+  }, [titleReady, currentPage, currentSurahId, rewayah, centerTitlePill]);
+  // @ai-end
 
   // Last-read is the page on screen together with the surah the header
   // names for it, so "Continue reading" names the same surah. It used to
@@ -1017,9 +1295,35 @@ export default function MushafViewer({
   // back: "Continue reading: Fatir"). Saved on mount too, so a reader
   // opened on a surah and closed without a page turn still counts.
   useEffect(() => {
-    if (knownSurahId) mushafSessionStore.setLastRead(currentPage, knownSurahId);
-    else mushafSessionStore.setLastReadPage(currentPage);
-  }, [currentPage, knownSurahId]);
+    if (knownSurahId) {
+      mushafSessionStore.setLastRead(currentPage, knownSurahId, pageEdition);
+    } else mushafSessionStore.setLastReadPage(currentPage, pageEdition);
+  }, [currentPage, knownSurahId, pageEdition]);
+
+  // A switch of page editions (the position converted in the render): the
+  // selection moves to its verse's page before the first frame on the new
+  // pages, and the Recent reads chain to the page shown. The paged lists
+  // remount and report their page, which showPage tracks; the vertical
+  // Mushaf view remounts on the page it was on, which
+  // handleContinuousPageChange ignores, so it is tracked here.
+  const editionRef = useRef(pageEdition);
+  useLayoutEffect(() => {
+    if (editionRef.current === pageEdition) return; // mount, same edition
+    editionRef.current = pageEdition;
+    const selection = useMushafVerseSelectionStore.getState();
+    const key = selection?.selectedUnits?.[0]?.hafsKeys?.[0];
+    if (selection?.selectedPageNumber != null && key) {
+      const page = digitalKhattDataService.getPageForVerse(key);
+      if (page) selection.moveSelectionToPage?.(page);
+    }
+    if (knownSurahId) {
+      useMushafSettingsStore
+        .getState()
+        .updateActiveChain(knownSurahId, currentPage, pageEdition);
+    }
+    if (isVertical) trackPageChange(currentPage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pageEdition]);
   // @ai-end
 
   // @ai — load verse annotations for every surah on the current page.
@@ -1043,7 +1347,8 @@ export default function MushafViewer({
       if (fallback) surahs = [fallback];
     }
     if (surahs.length > 0) void loadAnnotationsForSurahs(surahs);
-  }, [currentPage, loadAnnotationsForSurahs]);
+    // The same number holds other surahs in the other page edition. @ai
+  }, [currentPage, pageEdition, loadAnnotationsForSurahs]); // @ai
 
   // --- Analytics: mushaf page tracking ---
   const pageReadTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1073,14 +1378,19 @@ export default function MushafViewer({
   const trackPageChange = useCallback(
     (page: number) => {
       const surahId = pageToSurah[page] || 1;
-      const juzNumber = getJuzForPage(page);
-      qfPageChanged(page); // @ai
+      // @ai-start
+      // The page edition that numbers the page, sent with both events.
+      const edition = pageEditionRef.current;
+      const juzNumber = juzOfPage(page, edition);
+      qfPageChanged(page);
+      // @ai-end
 
       // Fire page_opened
       analyticsService.trackMushafPageOpened({
         page_number: page,
         surah_id: surahId,
         juz_number: juzNumber,
+        page_edition: edition, // @ai
       });
       pagesOpenedRef.current += 1;
 
@@ -1097,6 +1407,7 @@ export default function MushafViewer({
           page_number: page,
           duration_ms: durationMs,
           surah_id: surahId,
+          page_edition: edition, // @ai
         });
         pagesReadRef.current += 1;
       }, 15_000);
@@ -1112,8 +1423,8 @@ export default function MushafViewer({
 
   // Track initial page + start page_read timer on mount
   useEffect(() => {
-    trackPageChange(initialPage);
-    readerPresence.showPages([initialPage]);
+    trackPageChange(openedPage); // @ai
+    readerPresence.showPages([openedPage]);
     return () => {
       readerPresence.stop();
       // Session ended on unmount
@@ -1130,20 +1441,28 @@ export default function MushafViewer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // @ai-start
+  // Page-edition decision 3 (stock-layout.md): an IndoPak page is shared as the
+  // Madani page that holds most of it (no anchor), which every link opens.
   const handleSharePage = useCallback(() => {
-    const url = mushafShareUrl(currentPage, isDarkMode ? 'dark' : 'light');
+    const sharedPage =
+      pageEdition === 'madani'
+        ? currentPage
+        : convertPage(currentPage, pageEdition, 'madani').page;
+    const url = mushafShareUrl(sharedPage, isDarkMode ? 'dark' : 'light');
     shareUrl(
       url,
       t('mushaf.shareMessage', {
-        page: currentPage,
+        page: sharedPage,
         appName: branding.appName,
       }),
     );
-  }, [currentPage, isDarkMode, t]);
+  }, [currentPage, pageEdition, isDarkMode, t]);
+  // @ai-end
 
   // @ai-start
   const openReadingSettingsSheet = useCallback(() => {
-    SheetManager.show('mushaf-layout', {payload: {context: 'mushaf'}});
+    showSheet('mushaf-layout', {payload: {context: 'mushaf'}});
   }, []);
   // @ai-end
 
@@ -1166,83 +1485,24 @@ export default function MushafViewer({
       ? {
           glassEffectStyle: 'regular' as const,
           colorScheme: glassColorScheme,
-          tintColor: isDarkMode ? 'rgba(0,0,0,0.5)' : undefined,
+          tintColor: glassTint,
         }
       : {};
-    navigation.setOptions({
-      headerShown: true,
-      headerBackVisible: true,
-      headerSearchBarOptions: undefined,
-      headerTitle: () => (
-        <TitleWrapper
-          {...titleWrapperProps}
-          style={{
-            borderRadius: moderateScale(14),
-            paddingHorizontal: moderateScale(14),
-            paddingVertical: moderateScale(6),
-            overflow: 'hidden' as const,
-          }}>
-          <Pressable
-            onPress={() => setIsSearchMode(true)}
-            accessibilityRole="button"
-            accessibilityLabel={t('mushaf.searchSurahs')}
-            style={{alignItems: 'center'}}>
-            <View
-              style={{
-                flexDirection: 'row',
-                alignItems: 'center',
-                gap: moderateScale(4),
-              }}>
-              <Text
-                style={{
-                  fontSize: moderateScale(16),
-                  fontFamily: 'Manrope-SemiBold',
-                  color: theme.colors.text,
-                }}
-                numberOfLines={1}>
-                {getSurahDisplayName(SURAHS[currentSurahId - 1])}
-              </Text>
-              <Ionicons
-                name="chevron-down"
-                size={moderateScale(14)}
-                color={theme.colors.textSecondary}
-              />
-            </View>
-            <Text
-              style={{
-                fontSize: moderateScale(12),
-                fontFamily: 'Manrope-Regular',
-                color: theme.colors.textSecondary,
-              }}>
-              {t('mushaf.headerMeta', {
-                page: currentPage,
-                juz: getJuzForPage(currentPage),
-                rewayah: getRewayahShortLabel(rewayah),
-              })}
-            </Text>
-          </Pressable>
-        </TitleWrapper>
-      ),
-      headerLeft: undefined,
-      headerRight: () => (
+    const headerRightButtons = // @ai
+      (
         <View
           style={{
             flexDirection: 'row',
             alignItems: 'center',
-            gap: moderateScale(20),
-            paddingHorizontal: moderateScale(6),
           }}>
           <Pressable
             onPress={handleSharePage}
+            style={headerSlotStyle} // @ai
             hitSlop={8}
             accessibilityRole="button" // @ai
             accessibilityLabel={t('mushaf.sharePage')} // @ai
           >
-            <Feather
-              name="share"
-              size={moderateScale(20)}
-              color={theme.colors.text}
-            />
+            <ShareIcon size={moderateScale(20)} color={theme.colors.text} />
           </Pressable>
           {/* @ai-start */}
           {/* iPad: a popover anchored to the button. Elsewhere: the sheet. */}
@@ -1253,11 +1513,11 @@ export default function MushafViewer({
               <Pressable
                 onPress={onPress}
                 hitSlop={8}
+                style={headerSlotStyle} // @ai
                 accessibilityRole="button"
                 accessibilityLabel={t('mushaf.settings')}>
-                <Ionicons
-                  name="options-outline"
-                  size={moderateScale(22)}
+                <ReaderOptionsIcon
+                  size={moderateScale(20)}
                   color={theme.colors.text}
                 />
               </Pressable>
@@ -1265,13 +1525,99 @@ export default function MushafViewer({
           </ReadingSettingsPopover>
           {/* @ai-end */}
         </View>
+      );
+    navigation.setOptions({
+      headerShown: true,
+      headerBackVisible: true,
+      // @ai: may open first (restored, or from a link)
+      ...tintedRootBackOptions(HEADER_SIDE_WIDTH),
+      headerSearchBarOptions: undefined,
+      headerTitle: () => (
+        // @ai: the native title box and React's layout of it disagree on
+        // its width, so the pill lands off center (more for longer names).
+        // It measures where it lands and shifts onto the screen's midline;
+        // its width is capped at the space between the side items, so a
+        // long name truncates.
+        <View
+          ref={titlePillRef}
+          onLayout={USE_GLASS ? centerTitlePill : undefined}
+          style={
+            USE_GLASS
+              ? {
+                  transform: [{translateX: titleShift}],
+                  opacity: titleReady ? 1 : 0,
+                }
+              : undefined
+          }>
+          <TitleWrapper
+            {...titleWrapperProps}
+            style={{
+              borderRadius: moderateScale(14),
+              paddingHorizontal: moderateScale(14),
+              paddingVertical: moderateScale(6),
+              overflow: 'hidden' as const,
+              maxWidth: USE_GLASS ? headerTitleWidth : undefined, // @ai
+            }}>
+            <Pressable
+              onPress={() => setIsSearchMode(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('mushaf.searchSurahs')}
+              style={{alignItems: 'center'}}>
+              <View
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: moderateScale(4),
+                }}>
+                <Text
+                  style={{
+                    fontSize: moderateScale(16),
+                    fontFamily: 'Manrope-SemiBold',
+                    color: theme.colors.text,
+                    flexShrink: 1, // @ai: truncate a long name
+                  }}
+                  numberOfLines={1}>
+                  {getSurahDisplayName(SURAHS[currentSurahId - 1])}
+                </Text>
+                <Ionicons
+                  name="chevron-down"
+                  size={moderateScale(14)}
+                  color={theme.colors.textSecondary}
+                />
+              </View>
+              <Text
+                style={{
+                  fontSize: moderateScale(12),
+                  fontFamily: 'Manrope-Regular',
+                  color: theme.colors.textSecondary,
+                }}
+                // @ai-start
+                // Shrinks before it cuts: the box is narrow on a phone, and a
+                // three-digit page pushed the rewayah off the end.
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
+                // @ai-end
+                numberOfLines={1}>
+                {t('mushaf.headerMeta', {
+                  page: currentPage,
+                  juz: currentJuz, // @ai
+                  rewayah: getRewayahShortLabel(rewayah),
+                })}
+              </Text>
+            </Pressable>
+          </TitleWrapper>
+        </View>
       ),
+      headerLeft: undefined,
+      // @ai: back and actions in our tinted glass on glass devices
+      ...tintedHeaderRight(() => headerRightButtons),
     });
   }, [
     openReadingSettingsSheet,
     isImmersive,
     isSearchMode,
     currentPage,
+    currentJuz, // @ai
     currentSurahId,
     rewayah,
     handleSharePage,
@@ -1279,6 +1625,11 @@ export default function MushafViewer({
     isDarkMode,
     navigation,
     t,
+    glassTint, // @ai
+    headerTitleWidth, // @ai
+    titleShift, // @ai
+    titleReady, // @ai
+    centerTitlePill, // @ai
   ]);
 
   // @ai-start
@@ -1293,7 +1644,13 @@ export default function MushafViewer({
   // the QF activity day tracker credits as read.
   const showPage = useCallback(
     (page: number, shownPages: readonly number[] = [page]) => {
-      setCurrentPage(page);
+      // @ai-start
+      // A page turn drops the anchor kept from a switch of editions; a list
+      // that remounts and reports the page it shows keeps it.
+      setPosition(p =>
+        p.page === page ? p : {page, edition: p.edition, anchor: null},
+      );
+      // @ai-end
       useMushafPlayerStore.setState({currentPage: page});
       trackPageChange(page);
       readerPresence.showPages(shownPages);
@@ -1301,7 +1658,11 @@ export default function MushafViewer({
         ? digitalKhattDataService.getPageToSurah()[page]
         : undefined;
       if (surahId) {
-        useMushafSettingsStore.getState().updateActiveChain(surahId, page);
+        // @ai-start
+        useMushafSettingsStore
+          .getState()
+          .updateActiveChain(surahId, page, pageEditionRef.current);
+        // @ai-end
       }
     },
     [trackPageChange],
@@ -1342,7 +1703,9 @@ export default function MushafViewer({
       ? digitalKhattDataService.getPageToSurah()[page]
       : undefined;
     if (surahId) {
-      useMushafSettingsStore.getState().startNewChain(surahId, page);
+      useMushafSettingsStore
+        .getState()
+        .startNewChain(surahId, page, pageEditionRef.current);
     }
   }, []);
   // Opening the reader somewhere other than where reading stopped (a surah
@@ -1352,7 +1715,7 @@ export default function MushafViewer({
   // page 30 was gone from Recent reads. A layout effect, so it runs before
   // the list can report its first page (which moves the active chain).
   useLayoutEffect(() => {
-    startChainAt(initialPage);
+    startChainAt(openedPage);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // @ai-end
@@ -1368,6 +1731,7 @@ export default function MushafViewer({
   // (spread index when facing-pages is active, page index otherwise).
   // The List view pages singly even where the Mushaf shows spreads. @ai
   const showsSpreads = metrics.facingPages && viewMode === 'mushaf'; // @ai
+  spreadsShownRef.current = showsSpreads && !isVertical; // @ai
   const pageToFlatListIndex = useCallback(
     (page: number) => (showsSpreads ? pageToSpreadIndex(page) : page - 1), // @ai
     [showsSpreads], // @ai
@@ -1407,10 +1771,12 @@ export default function MushafViewer({
   const navigateToPage = useCallback(
     (targetPage: number) => {
       qfMark('jump'); // @ai
-      // A page past either end (reciting the last word of page 604 asked for
-      // 605) made `scrollToIndex` throw and took the whole app to its error
-      // screen. There is nowhere to go, so stay put.
-      if (!isMushafPage(targetPage)) return; // @ai
+      // @ai-start
+      // A page past either end (reciting the last word of the last page
+      // asked for the page after it) made `scrollToIndex` throw and took the
+      // whole app to its error screen. There is nowhere to go, so stay put.
+      // @ai-end
+      if (!isPage(targetPage, pageEditionRef.current)) return; // @ai
       setIsSearchMode(false);
       // Preload QCF page font immediately, overlapping with the scroll/animation
       // @ai-start
@@ -1432,7 +1798,11 @@ export default function MushafViewer({
         ? digitalKhattDataService.getPageToSurah()[targetPage]
         : undefined;
       if (surahId) {
-        useMushafSettingsStore.getState().startNewChain(surahId, targetPage);
+        // @ai-start
+        useMushafSettingsStore
+          .getState()
+          .startNewChain(surahId, targetPage, pageEditionRef.current);
+        // @ai-end
       }
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage);
@@ -1445,7 +1815,7 @@ export default function MushafViewer({
 
   const navigateToPageAnimated = useCallback(
     (targetPage: number) => {
-      if (!isMushafPage(targetPage)) return; // @ai
+      if (!isPage(targetPage, pageEditionRef.current)) return; // @ai
       if (isVertical) {
         continuousListRef.current?.scrollToPage(targetPage, true);
       } else {
@@ -1493,7 +1863,15 @@ export default function MushafViewer({
       qfMark('jump'); // @ai
       setIsSearchMode(false);
       const targetPage = surahStartPages[surahId];
-      if (targetPage) setAskedSurah({surahId, page: targetPage}); // @ai
+      // @ai-start
+      if (targetPage) {
+        setAskedSurah({
+          surahId,
+          page: targetPage,
+          edition: pageEditionRef.current,
+        });
+      }
+      // @ai-end
       if (isVertical) {
         // A jump, as in page mode (navigateToPage): the place being read
         // keeps its own Recent reads chip. @ai
@@ -1604,24 +1982,43 @@ export default function MushafViewer({
   useEffect(() => {
     if (navRequestId === handledNavRequestIdRef.current) return;
     handledNavRequestIdRef.current = navRequestId;
-    const {targetPage, targetVerseKey, clear} =
+    const {targetPage, targetVerseKey, targetEdition, clear} =
       useMushafNavigationStore.getState();
     const {targetSurahId} = useMushafNavigationStore.getState(); // @ai
     if (!targetPage) return;
     clear();
+    // A page of the other page edition is converted to the one shown, by its
+    // verse when it names one; a request with no edition is a Madani page
+    // (page-edition decision 1, stock-layout.md). Within one edition the page
+    // is as asked.
+    const from = targetEdition ?? 'madani';
+    const page =
+      from === pageEditionRef.current
+        ? targetPage
+        : convertPage(
+            targetPage,
+            from,
+            pageEditionRef.current,
+            hafsKeyOf(targetVerseKey),
+          ).page;
     // To the verse itself: the vertical views scroll to its row instead of
     // the top of its page, and it is selected and flashed as any jump is.
-    if (targetVerseKey) navigateToVerse(targetVerseKey, targetPage);
-    else navigateToPage(targetPage);
+    if (targetVerseKey) navigateToVerse(targetVerseKey, page);
+    else navigateToPage(page);
     // A surah link names its surah, as at mount. @ai
-    if (targetSurahId)
-      setAskedSurah({surahId: targetSurahId, page: targetPage}); // @ai
+    if (targetSurahId) {
+      setAskedSurah({
+        surahId: targetSurahId,
+        page,
+        edition: pageEditionRef.current,
+      });
+    }
   }, [navRequestId, navigateToPage, navigateToVerse]);
   // @ai-end
 
   const resumeChain = useCallback(
     (index: number, page: number) => {
-      if (!isMushafPage(page)) return; // @ai
+      if (!isPage(page, pageEditionRef.current)) return; // @ai
       qfMark('jump'); // @ai
       setIsSearchMode(false);
       useMushafSettingsStore.getState().resumeChain(index);
@@ -1645,13 +2042,22 @@ export default function MushafViewer({
     (page: number) => {
       // Last-read is saved by the effect on `currentPage`, with its surah. @ai
       if (page !== currentPage) {
-        setCurrentPage(page);
+        // @ai-start
+        // A page turn drops the kept anchor, as in showPage.
+        setPosition(p =>
+          p.page === page ? p : {page, edition: p.edition, anchor: null},
+        );
+        // @ai-end
         useMushafPlayerStore.setState({currentPage: page});
         trackPageChange(page);
         readerPresence.showPages([page]);
         const surahId = pageToSurah[page];
         if (surahId) {
-          useMushafSettingsStore.getState().updateActiveChain(surahId, page);
+          // @ai-start
+          useMushafSettingsStore
+            .getState()
+            .updateActiveChain(surahId, page, pageEditionRef.current);
+          // @ai-end
         }
       }
     },
@@ -1711,6 +2117,7 @@ export default function MushafViewer({
       {keyCommandsSupported() && (
         <ReaderKeyCommands
           currentPage={currentPage}
+          pageCount={totalPages}
           pageStep={!isVertical && showsSpreads ? 2 : 1}
           canTurnPage={!isSearchMode}
           turnTo={navigateToPageAnimated}
@@ -1720,79 +2127,86 @@ export default function MushafViewer({
       )}
       {/* @ai-end */}
       {/* Content area: horizontal FlatList or vertical continuous view */}
-      {isVertical && viewMode === 'mushaf' ? (
-        <ContinuousMushafView
-          key={readerListKey('mushaf-scroll', metrics.screenWidth)} // @ai
-          ref={continuousListRef}
-          textColor={readingColors.text}
-          dividerColor={readingColors.textSecondary}
-          onTap={toggleImmersive}
-          initialPage={currentPage}
-          onCurrentPageChange={handleContinuousPageChange}
-          metrics={scrollMetrics} // @ai
-          scrollsToTop={scrollsToTop} // @ai
-          onFirstContent={onFirstContent} // @ai
-        />
-      ) : isVertical && viewMode === 'list' ? (
-        <ContinuousListView
-          key={readerListKey('list-scroll', metrics.screenWidth)} // @ai
-          ref={continuousListRef}
-          textColor={readingColors.text}
-          labelColor={readingColors.textSecondary}
-          borderColor={edgeBorderColor}
-          onTap={toggleImmersive}
-          initialPage={currentPage}
-          onCurrentPageChange={handleContinuousPageChange}
-          width={readingPageSize.width} // @ai
-          scrollsToTop={scrollsToTop} // @ai
-          onFirstContent={onFirstContent} // @ai
-        />
-      ) : metrics.facingPages && viewMode === 'mushaf' ? (
-        <FlatList
-          key={readerListKey('spreads', metrics.screenWidth)} // @ai
-          ref={flatListRef}
-          data={spreads}
-          renderItem={renderSpreadItem}
-          keyExtractor={spreadKeyExtractor}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(
-            pageToSpreadIndex(currentPage),
-            SPREAD_COUNT - 1,
-          )}
-          getItemLayout={getHorizontalItemLayout}
-          inverted={!isRTL}
-          style={appLayoutDirection}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          windowSize={3}
-          maxToRenderPerBatch={2}
-          initialNumToRender={1}
-          decelerationRate="fast"
-        />
-      ) : (
-        <FlatList
-          key={readerListKey('pages', metrics.screenWidth)} // @ai
-          ref={flatListRef}
-          data={pages}
-          renderItem={renderPageItem}
-          keyExtractor={pageKeyExtractor}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          initialScrollIndex={Math.min(currentPage - 1, TOTAL_PAGES - 1)}
-          getItemLayout={getHorizontalItemLayout}
-          inverted={!isRTL}
-          style={appLayoutDirection}
-          onViewableItemsChanged={onViewableItemsChanged}
-          viewabilityConfig={viewabilityConfig}
-          windowSize={3}
-          maxToRenderPerBatch={2}
-          initialNumToRender={1}
-          decelerationRate="fast"
-        />
-      )}
+      {/* @ai: slides the new layout in and cross-fades a theme change */}
+      <ReaderLayoutTransition
+        layout={readingLayoutOf(viewMode, scrollDirection, pageLayout)}
+        background={readingColors.background}>
+        {isVertical && viewMode === 'mushaf' ? (
+          <ContinuousMushafView
+            key={readerListKey('mushaf-scroll', metrics.screenWidth, pageEdition)} // @ai
+            ref={continuousListRef}
+            textColor={readingColors.text}
+            dividerColor={readingColors.textSecondary}
+            onTap={toggleImmersive}
+            initialPage={currentPage}
+            onCurrentPageChange={handleContinuousPageChange}
+            metrics={scrollMetrics} // @ai
+            scrollsToTop={scrollsToTop} // @ai
+            onFirstContent={onFirstContent} // @ai
+          />
+        ) : isVertical && viewMode === 'list' ? (
+          <ContinuousListView
+            key={readerListKey('list-scroll', metrics.screenWidth)} // @ai
+            ref={continuousListRef}
+            textColor={readingColors.text}
+            labelColor={readingColors.textSecondary}
+            borderColor={edgeBorderColor}
+            onTap={toggleImmersive}
+            initialPage={currentPage}
+            onCurrentPageChange={handleContinuousPageChange}
+            width={readingPageSize.width} // @ai
+            scrollsToTop={scrollsToTop} // @ai
+            onFirstContent={onFirstContent} // @ai
+          />
+        ) : metrics.facingPages && viewMode === 'mushaf' ? (
+          <FlatList
+            key={readerListKey('spreads', metrics.screenWidth, pageEdition)} // @ai
+            ref={flatListRef}
+            data={spreads}
+            renderItem={renderSpreadItem}
+            keyExtractor={spreadKeyExtractor}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            // @ai-start
+            initialScrollIndex={Math.min(
+              pageToSpreadIndex(currentPage),
+              spreads.length - 1,
+            )}
+            // @ai-end
+            getItemLayout={getHorizontalItemLayout}
+            inverted={!isRTL}
+            style={appLayoutDirection}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            windowSize={3}
+            maxToRenderPerBatch={2}
+            initialNumToRender={1}
+            decelerationRate="fast"
+          />
+        ) : (
+          <FlatList
+            key={readerListKey('pages', metrics.screenWidth, pageEdition)} // @ai
+            ref={flatListRef}
+            data={pages}
+            renderItem={renderPageItem}
+            keyExtractor={pageKeyExtractor}
+            horizontal
+            pagingEnabled
+            showsHorizontalScrollIndicator={false}
+            initialScrollIndex={Math.min(currentPage - 1, totalPages - 1)} // @ai
+            getItemLayout={getHorizontalItemLayout}
+            inverted={!isRTL}
+            style={appLayoutDirection}
+            onViewableItemsChanged={onViewableItemsChanged}
+            viewabilityConfig={viewabilityConfig}
+            windowSize={3}
+            maxToRenderPerBatch={2}
+            initialNumToRender={1}
+            decelerationRate="fast"
+          />
+        )}
+      </ReaderLayoutTransition>
 
       {/* ================================================================ */}
       {/* Normal mode header — fades out when immersive                    */}
@@ -1860,7 +2274,7 @@ export default function MushafViewer({
                       ]}>
                       {t('mushaf.headerMeta', {
                         page: currentPage,
-                        juz: getJuzForPage(currentPage),
+                        juz: currentJuz, // @ai
                         rewayah: getRewayahShortLabel(rewayah),
                       })}
                     </Text>
@@ -1879,8 +2293,7 @@ export default function MushafViewer({
                         onPress={onPress}
                         accessibilityRole="button"
                         accessibilityLabel={t('mushaf.settings')}>
-                        <Ionicons
-                          name="options-outline"
+                        <ReaderOptionsIcon
                           size={moderateScale(22)}
                           color={theme.colors.text}
                         />
@@ -1918,6 +2331,22 @@ export default function MushafViewer({
             </Animated.View>
           )}
           {/* @ai-end */}
+
+          {/* Non-intrusive Cloud OTA recitation model update banner (only shown when a newer compatible model is ready and recitation is idle) */}
+          <Animated.View
+            style={[
+              styles.modelUpdateBannerLayer,
+              overlayAnimatedStyle,
+              {
+                bottom:
+                  (USE_GLASS ? insets.bottom + moderateScale(66) : insets.bottom + moderateScale(78)),
+                left: Math.max(insets.left, moderateScale(16)),
+                right: Math.max(insets.right, moderateScale(16)),
+              },
+            ]}
+            pointerEvents={isImmersive ? 'none' : 'box-none'}>
+            <RecitationModelUpdateBanner />
+          </Animated.View>
 
           {/* ================================================================ */}
           {/* Normal mode bottom bar — non-glass (iOS 26 uses Stack.Toolbar)  */}
@@ -1986,7 +2415,6 @@ export default function MushafViewer({
     </View>
   );
 }
-// @ai-end
 
 const styles = StyleSheet.create({
   container: {
@@ -2074,6 +2502,10 @@ const styles = StyleSheet.create({
   },
   glassFallbackBannerCard: {
     marginBottom: 0,
+  },
+  modelUpdateBannerLayer: {
+    position: 'absolute',
+    zIndex: 11,
   },
   // @ai-end
 });

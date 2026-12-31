@@ -80,6 +80,12 @@ CI checks real first-page slices and synthetic projection cases. The layout
 suites use `loadPageLineRows()` like the app. `mushafTables.test.ts` checks
 all decoded lines against `qf-mushaf-1.txt`, so a reviewed refresh needs no
 separate layout database.
+
+The same file is the source of the page lines of Madani 1441, which draws
+the Digital Khatt font on the print's lines
+(`node scripts/rewayah/gen-mushaf-tables-1441.mjs`, see
+`digital-khatt/stock-layout.md`). After a change to it, run that script and
+then `node scripts/rewayah/gen-manifest.mjs`, which fails until then.
 <!-- @ai-end -->
 
 Page fonts are not bundled. Quran Foundation serves the QCF V4 tajweed fonts
@@ -127,6 +133,10 @@ offsets. `buildQCFDkPageMap` relates the two layouts of a page by word id:
 - per-character colours map to per-word colours (a word is one glyph);
 - a touch maps to the first character of the word's slot, so the verse-unit
   selection and the mistake sheet use the same code as Digital Khatt.
+
+The Digital Khatt side of these pages stays on the 1421H lines, which this
+map is built on (`lineLayoutFor('qcf_v2', rewayah)` is `'1421'`). Only Madani
+1441 has the data service serve the 1441H lines.
 
 A word drawn in its own colour (a mistake, Allah's name) uses the `v4-mono`
 typeface, also under tajweed. A hidden word is not drawn; ayah markers stay.

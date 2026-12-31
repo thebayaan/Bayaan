@@ -65,16 +65,19 @@ describe('withBayaanCar AppDelegate', () => {
       'utf8',
     );
     expect(committed).toBe(applyAll(TEMPLATE));
-    expect(
-      fs.readFileSync(
-        path.join(ROOT, 'ios', 'Bayaan', 'SceneDelegate.swift'),
-        'utf8',
-      ),
-    ).toBe(
+    const sceneDelegate = fs.readFileSync(
+      path.join(ROOT, 'ios', 'Bayaan', 'SceneDelegate.swift'),
+      'utf8',
+    );
+    expect(sceneDelegate).toBe(
       fs.readFileSync(
         path.join(__dirname, '..', 'bayaan-car', 'SceneDelegate.swift'),
         'utf8',
       ),
     );
+    // Info.plist registers $(PRODUCT_MODULE_NAME).SceneDelegate; an explicit
+    // @objc(SceneDelegate) strips the module prefix and prevents UIKit from
+    // instantiating the scene delegate (black screen on launch).
+    expect(sceneDelegate).not.toMatch(/@objc\s*\(\s*SceneDelegate\s*\)/);
   });
 });

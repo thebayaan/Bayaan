@@ -1,7 +1,7 @@
 // @ai-generated
 jest.mock('../language', () => ({currentLanguage: 'en'}));
 
-import {getTafseerDisplayName} from '../tafseer';
+import {getTafseerDisplayName, shownActiveTafseerId} from '../tafseer';
 
 const ibnKathir = {
   identifier: '169',
@@ -27,5 +27,18 @@ describe('getTafseerDisplayName', () => {
   it("falls back to the edition's own name by bilingual content", () => {
     expect(getTafseerDisplayName(unknownEdition, 'en')).toBe('Unknown Tafsir');
     expect(getTafseerDisplayName(unknownEdition, 'ar')).toBe('تفسير مجهول');
+  });
+});
+describe('shownActiveTafseerId', () => {
+  it('is the selection when it is downloaded', () => {
+    expect(shownActiveTafseerId('94', new Set(['94', '169']))).toBe('94');
+  });
+
+  it('is null for a selection that is not downloaded, so it stays in its group', () => {
+    expect(shownActiveTafseerId('94', new Set(['169']))).toBeNull();
+  });
+
+  it('is null with nothing selected', () => {
+    expect(shownActiveTafseerId(null, new Set(['169']))).toBeNull();
   });
 });

@@ -2,9 +2,12 @@ import type {MMKV} from 'react-native-mmkv';
 
 import {
   digitalKhattDataService,
+  getIndoPakTextIdentityKey, // @ai
   getRewayahDataIdentityKey,
 } from './DigitalKhattDataService';
 import {type JustResultByLine, replacer, reviver} from './JustificationService';
+import {usesStockLayout} from './dkStockLayout'; // @ai
+import {lineLayoutsOf} from './mushafLineLayout'; // @ai
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 
@@ -22,14 +25,41 @@ import {openVersionedMMKV} from '@/utils/versionedMMKV'; // @ai
 // v11: the 600:9 width (84%) moved to 600:10, the line the layout centres.
 // A font or justification change also changes LINE_FIT_FORMAT
 // (lineFitCache.ts).
-const SCHEMA_VERSION = 11;
+// v12: a newer build of the DigitalKhattV2 font file, and that family's
+// stock layout (dkStockLayout.ts), whose layouts are stored under a key of
+// their own (layoutFontKey).
+// v13: renderer dk_indopak draws DigitalKhatt's IndoPak text (its layouts are
+// kept under the identity of that text), set the stock way with DigitalKhatt's
+// IndoPak justification rules. The bump drops the IndoPak layouts of the
+// Uthmani text, which were kept under the Hafs identity.
+// v14: the stock layout sets more lines as the reference pages do (narrower
+// verse gaps, the space inside 37:130's word, hamza subwords, lengthening on
+// narrowed lines), so its stored layouts are dropped.
+// v15: the IndoPak basmala line draws verse 1:1 without its end mark, and
+// Madani 1441's centred lines take widths measured on the 1441H pages, so
+// the stored layouts of those lines are dropped.
+const SCHEMA_VERSION = 15;
 // @ai-end
 const SCHEMA_VERSION_KEY = 'dk_schema_version';
 const KEY_PREFIX = 'dk';
 
+// @ai-start
+/**
+ * The font part of a layout's key. A family set the stock way has another
+ * layout than the same family set the older way (other line widths, other
+ * text indexes, `xScale`), and which of the two a launch draws is settled
+ * when its fonts load (dkStockLayout.ts): the two are stored apart, so one is
+ * never read as the other.
+ */
+export function layoutFontKey(fontFamily: string): string {
+  return usesStockLayout(fontFamily) ? `${fontFamily}+stock` : fontFamily;
+}
+// @ai-end
+
 /**
  * MMKV key of one page layout: `dk:<font>:<identity>:<page>`, where identity
  * is DigitalKhattDataService's `<rewayah>@<wordsSha8>.<layoutSha8>`.
+ * @ai `<font>` is `layoutFontKey(fontFamily)`.
  */
 export function layoutCacheKey(
   fontFamily: string,
@@ -60,13 +90,16 @@ export function isUsablePageLayout(
   }
   for (const line of data as unknown[]) {
     if (typeof line !== 'object' || line === null) return false;
-    const {simpleSpacing, ayaSpacing, fontSizeRatio, fontFeatures} =
+    // @ai `xScale`: a line of the stock layout carries it; a stored one that
+    // is not a positive number (null, from a non-finite value) is unusable.
+    const {simpleSpacing, ayaSpacing, fontSizeRatio, fontFeatures, xScale} =
       line as Partial<JustResultByLine>;
     if (
       !isFiniteNumber(simpleSpacing) ||
       !isFiniteNumber(ayaSpacing) ||
       !isFiniteNumber(fontSizeRatio) ||
-      !(fontFeatures instanceof Map)
+      !(fontFeatures instanceof Map) ||
+      (xScale !== undefined && !(isFiniteNumber(xScale) && xScale > 0)) // @ai
     ) {
       return false;
     }
@@ -125,7 +158,11 @@ class MushafLayoutCacheService {
     const identityKey = digitalKhattDataService.getLayoutIdentityKey();
     if (!identityKey) return undefined;
     this.pruneOnce();
-    const key = layoutCacheKey(fontFamily, identityKey, pageNumber);
+    const key = layoutCacheKey(
+      layoutFontKey(fontFamily), // @ai
+      identityKey,
+      pageNumber,
+    );
     const json = this.mmkv.getString(key);
     if (!json) return undefined;
     let parsed: unknown;
@@ -162,7 +199,11 @@ class MushafLayoutCacheService {
       return;
     }
     this.pruneOnce();
-    const key = layoutCacheKey(fontFamily, identityKey, pageNumber);
+    const key = layoutCacheKey(
+      layoutFontKey(fontFamily), // @ai
+      identityKey,
+      pageNumber,
+    );
     this.mmkv.set(key, JSON.stringify(data, replacer));
   }
 
@@ -170,9 +211,13 @@ class MushafLayoutCacheService {
    * Removes layouts whose data identity is no longer what this build loads
    * for their rewayah (left behind by a data update), and malformed `dk:`
    * keys. Returns the number of removed entries.
+   * @ai A rewayah has an identity for each line layout its pages can be set
+   * on (lineLayoutsOf, mushafLineLayout.ts), and Hafs one more, that of the
+   * IndoPak text (getIndoPakTextIdentityKey): the layouts filed under any of
+   * them are kept.
    */
   pruneStaleEntries(): number {
-    const currentByRewayah = new Map<string, string | null>();
+    const currentByRewayah = new Map<string, ReadonlySet<string>>(); // @ai
     let removed = 0;
     for (const key of this.mmkv.getAllKeys()) {
       if (key === SCHEMA_VERSION_KEY) continue;
@@ -181,18 +226,37 @@ class MushafLayoutCacheService {
       const identity = parts.length === 4 ? parts[2] : '';
       const rewayah = identity.split('@')[0];
       if (!currentByRewayah.has(rewayah)) {
-        let current: string | null = null;
-        try {
-          current = getRewayahDataIdentityKey(rewayah as RewayahId);
-        } catch {
-          current = null;
+        // @ai-start
+        const current = new Set<string>();
+        for (const layout of lineLayoutsOf(rewayah as RewayahId)) {
+          try {
+            const identityKey = getRewayahDataIdentityKey(
+              rewayah as RewayahId,
+              layout,
+            );
+            if (identityKey) current.add(identityKey);
+          } catch {
+            // No identity for it: its layouts are stale.
+          }
+        }
+        // Hafs drawn in the IndoPak text (renderer dk_indopak) has its own.
+        if (rewayah === 'hafs') {
+          try {
+            current.add(getIndoPakTextIdentityKey());
+          } catch {
+            // Its layouts are stale too.
+          }
         }
         currentByRewayah.set(rewayah, current);
+        // @ai-end
       }
-      if (identity === '' || identity !== currentByRewayah.get(rewayah)) {
+      // @ai-start
+      // Stale unless it is one of the rewayah's current identities.
+      if (identity === '' || !currentByRewayah.get(rewayah)?.has(identity)) {
         this.mmkv.remove(key);
         removed += 1;
       }
+      // @ai-end
     }
     return removed;
   }

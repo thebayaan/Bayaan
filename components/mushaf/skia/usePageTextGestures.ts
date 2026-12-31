@@ -18,11 +18,12 @@ import {Platform} from 'react-native';
 import type {SkParagraph} from '@shopify/react-native-skia';
 import {Gesture} from 'react-native-gesture-handler';
 import {runOnJS} from 'react-native-worklets';
-import {SheetManager} from 'react-native-actions-sheet';
 import type {DKLine} from '@/services/mushaf/DigitalKhattDataService';
 import {useRecitationTrackingStore} from '@/store/recitationTrackingStore';
 import {markAtChar} from './recitationTap';
+import type {ParagraphHitInfo} from './stockLine';
 import {useVerseUnitDragSelect, type LineCharHit} from './verseUnitDragSelect';
+import {showSheet} from '@/components/sheets/sheetControl'; // @ai
 
 /** Where a page's text canvas sits in the page, and where its lines are. */
 export interface PageTextLayout {
@@ -41,6 +42,8 @@ export interface PageTextLayout {
 interface ParagraphInfo {
   paragraph: SkParagraph;
   xPos: number;
+  /** Set for a line of the stock layout (stockLine.ts). */
+  hit?: ParagraphHitInfo;
 }
 
 /** The line and the character under a touch point, or null off the text. */
@@ -72,15 +75,22 @@ function charAtPoint(
   const paragraphInfo = paragraphs.get(lineIndex);
   if (!paragraphInfo) return null;
 
-  const paragraphX = canvasX - paragraphInfo.xPos;
+  // A stock line is drawn narrowed sideways from `xPos`, and its paragraph
+  // holds more than the line text: the touch is widened back, and the index
+  // it gives is read in the line text.
+  const {hit} = paragraphInfo;
+  const paragraphX = (canvasX - paragraphInfo.xPos) / (hit?.xScale ?? 1);
   const paragraphY = canvasY - layout.lineTop(lineIndex);
 
-  const charIndex = paragraphInfo.paragraph.getGlyphPositionAtCoordinate(
+  const paragraphIndex = paragraphInfo.paragraph.getGlyphPositionAtCoordinate(
     paragraphX,
     paragraphY,
   );
 
-  return {lineIndex, charIndex};
+  return {
+    lineIndex,
+    charIndex: hit ? hit.charIndexOf(paragraphIndex) : paragraphIndex,
+  };
 }
 
 export interface PageTextGestures {
@@ -91,6 +101,7 @@ export interface PageTextGestures {
     lineIndex: number,
     paragraph: SkParagraph,
     xPos: number,
+    hit?: ParagraphHitInfo,
   ) => void;
   /** SkiaLine's onParagraphDisposed. */
   handleParagraphDisposed: (lineIndex: number) => void;
@@ -112,8 +123,13 @@ export function usePageTextGestures(
   }, [pageNumber]);
 
   const handleParagraphReady = useCallback(
-    (lineIndex: number, paragraph: SkParagraph, xPos: number) => {
-      paragraphMapRef.current.set(lineIndex, {paragraph, xPos});
+    (
+      lineIndex: number,
+      paragraph: SkParagraph,
+      xPos: number,
+      hit?: ParagraphHitInfo,
+    ) => {
+      paragraphMapRef.current.set(lineIndex, {paragraph, xPos, hit});
     },
     [],
   );
@@ -191,7 +207,7 @@ export function usePageTextGestures(
         const mark =
           hit && line ? markAtChar(line, hit.charIndex, marks) : null;
         if (mark) {
-          void SheetManager.show('recitation-mistake', {payload: {mark}});
+          void showSheet('recitation-mistake', {payload: {mark}});
           return;
         }
       }

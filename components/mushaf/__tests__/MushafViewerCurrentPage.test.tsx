@@ -95,7 +95,10 @@ jest.mock('react-native-reanimated', () => {
 });
 jest.mock('expo-router', () => ({
   useRouter: () => ({back: jest.fn()}),
-  useNavigation: () => ({setOptions: jest.fn(), addListener: jest.fn()}),
+  useNavigation: () => ({
+    setOptions: jest.fn(),
+    addListener: jest.fn(() => () => {}),
+  }),
   useIsFocused: () => true,
 }));
 jest.mock('expo-router/react-navigation', () => ({useHeaderHeight: () => 0}));
@@ -123,7 +126,12 @@ jest.mock('@/hooks/useReadingThemeColors', () => ({
 jest.mock('@/hooks/useResponsive', () => ({
   useResponsive: () => ({isTablet: false}),
 }));
+// @ai: the reader's layout transition runs on Reanimated; pass through.
+jest.mock('@/components/mushaf-options/ReaderLayoutTransition', () => ({
+  ReaderLayoutTransition: ({children}: {children: React.ReactNode}) => children,
+}));
 jest.mock('@/hooks/useGlassProps', () => ({
+  useGlassTint: () => undefined,
   USE_GLASS: true,
   useGlassColorScheme: () => 'light',
 }));
@@ -399,35 +407,41 @@ describe('reopened at the last-read page', () => {
     mockSession.page = 604;
     mockSession.surahId = 112;
     renderViewer({pageNumber: 604});
-    expect(lastSaved()).toEqual([604, 112]);
-    expect(mushafSessionStore.setLastRead).not.toHaveBeenCalledWith(604, 114);
+    expect(lastSaved()).toEqual([604, 112, 'madani']); // @ai
+    // @ai-start
+    expect(mushafSessionStore.setLastRead).not.toHaveBeenCalledWith(
+      604,
+      114,
+      'madani',
+    );
+    // @ai-end
   });
 
   it("591: At-Tariq stays At-Tariq, not Al-A'la", () => {
     mockSession.page = 591;
     mockSession.surahId = 86;
     renderViewer({pageNumber: 591});
-    expect(lastSaved()).toEqual([591, 86]);
+    expect(lastSaved()).toEqual([591, 86, 'madani']); // @ai
   });
 
   it('a surah the open names still wins (Al-Falaq from the Surahs tab)', () => {
     mockSession.page = 604;
     mockSession.surahId = 112;
     renderViewer({pageNumber: 604, initialSurahId: 113});
-    expect(lastSaved()).toEqual([604, 113]);
+    expect(lastSaved()).toEqual([604, 113, 'madani']); // @ai
   });
 
   it('a surah saved with another page is not used', () => {
     mockSession.page = 591;
     mockSession.surahId = 86;
     renderViewer({pageNumber: 604});
-    expect(lastSaved()).toEqual([604, 114]);
+    expect(lastSaved()).toEqual([604, 114, 'madani']); // @ai
   });
 
   it('a saved surah that does not start on the page is not used', () => {
     mockSession.page = 604;
     mockSession.surahId = 2;
     renderViewer({pageNumber: 604});
-    expect(lastSaved()).toEqual([604, 114]);
+    expect(lastSaved()).toEqual([604, 114, 'madani']); // @ai
   });
 });

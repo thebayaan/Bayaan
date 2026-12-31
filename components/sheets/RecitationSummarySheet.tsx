@@ -1,6 +1,7 @@
 import React, {useState} from 'react';
 import {Pressable, Text, View} from 'react-native';
-import {SheetManager, type SheetProps} from 'react-native-actions-sheet';
+import {type SheetProps} from 'react-native-actions-sheet';
+import {router} from 'expo-router'; // @ai
 import Color from 'color';
 import {useTranslation} from 'react-i18next';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
@@ -11,7 +12,14 @@ import {getSurahDisplayName, localizeDigits} from '@/i18n/format';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import type {FlagKind, ShownFlag} from '@/services/recitation/flags';
 import {recitationLogDatabase} from '@/services/recitation/RecitationLogDatabase';
-import {useMushafNavigationStore} from '@/store/mushafNavigationStore';
+import {explainMark} from '@/services/recitation/v1/pronunciation';
+import type {MarkKind} from '@/services/recitation/wordMarks';
+// @ai-start
+import {
+  isReaderOpen,
+  useMushafNavigationStore,
+} from '@/store/mushafNavigationStore';
+// @ai-end
 import type {
   RecitationSummary,
   RecitationSummaryMark,
@@ -19,6 +27,8 @@ import type {
 import {ScaledSheet, moderateScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {recitationMarkRef} from './recitationMarkRef';
+import {hideSheet, showSheet} from '@/components/sheets/sheetControl'; // @ai
+import {useSheetBottomPadding} from '@/components/sheets/useSheetBottomPadding'; // @ai
 
 // After a take: the ayat recited, the words marked while reciting (and the
 // ones corrected), and the possible slips worth checking, each with Show and
@@ -36,14 +46,26 @@ const MARK_KEYS = {
   missed: 'recitationSummary.markKinds.missed',
   wrong: 'recitationSummary.markKinds.wrong',
   added: 'recitationSummary.markKinds.added',
+  tashkeel: 'recitationSummary.markKinds.tashkeel',
+  tajweed: 'recitationSummary.markKinds.tajweed',
   corrected: 'recitationSummary.markKinds.corrected',
-} as const;
+} as const satisfies Record<MarkKind | 'corrected', string>;
 
 function markMessageKey(mark: RecitationSummaryMark) {
-  return mark.status === 'corrected'
-    ? MARK_KEYS.corrected
-    : MARK_KEYS[mark.kind];
+  if (mark.status === 'corrected') return MARK_KEYS.corrected;
+  const explained = explainMark(mark);
+  return explained ? explained.textKey : MARK_KEYS[mark.kind];
 }
+
+// @ai-start
+// Practice runs on the v0 follower, which checks neither harakat and tajweed
+// nor added words, so those marks have no Retry.
+const NO_RETRY: ReadonlySet<MarkKind> = new Set([
+  'added',
+  'tashkeel',
+  'tajweed',
+  // @ai-end
+]);
 
 function surahName(surah: number): string {
   const data = SURAHS[surah - 1];
@@ -55,6 +77,8 @@ export const RecitationSummarySheet = (
 ): React.JSX.Element | null => {
   const {theme} = useTheme();
   const styles = createStyles(theme);
+  // @ai: a native sheet ends at the home indicator's inset.
+  const sheetBottomPadding = useSheetBottomPadding(moderateScale(40));
   const {t} = useTranslation(['sheets', 'common']);
   const summary = props.payload?.summary;
   const [flags, setFlags] = useState<readonly ShownFlag[]>(
@@ -92,14 +116,24 @@ export const RecitationSummarySheet = (
   async function show(flag: {surah: number; ayah: number}): Promise<void> {
     const key = `${flag.surah}:${flag.ayah}`;
     const page = digitalKhattDataService.getPageForVerse(key);
-    await SheetManager.hide(props.sheetId);
+    await hideSheet('recitation-summary');
+    // @ai-start
+    // From the Hifz history no reader is open to turn: open one at the verse.
+    if (!isReaderOpen()) {
+      router.push({
+        pathname: '/mushaf',
+        params: {surah: String(flag.surah), ayah: String(flag.ayah)},
+      });
+      return;
+      // @ai-end
+    }
     if (page)
       useMushafNavigationStore.getState().navigateTo({page, verseKey: key}); // @ai
   }
 
   async function retry(flag: {surah: number; ayah: number}): Promise<void> {
-    await SheetManager.hide(props.sheetId);
-    SheetManager.show('recitation-practice', {
+    await hideSheet('recitation-summary');
+    showSheet('recitation-practice', {
       payload: {
         target: {
           expected: {surah: flag.surah, ayah: flag.ayah, ayahEnd: flag.ayah},
@@ -131,18 +165,39 @@ export const RecitationSummarySheet = (
       </View>
       <SheetScrollView
         style={styles.scroll}
-        contentContainerStyle={styles.container}>
+        contentContainerStyle={[
+          styles.container,
+          {paddingBottom: sheetBottomPadding},
+        ]}>
         {flags.length === 0 && marks.length === 0 ? (
           <Text style={styles.nothing}>{t('recitationSummary.nothing')}</Text>
         ) : null}
         {marks.map(mark => {
           const ref = recitationMarkRef(mark, mark.word);
           const where = t(ref.key, ref.values);
+          const explained = explainMark(mark);
           return (
             <View
-              key={`${mark.surah}:${mark.ayah}:${mark.word}:${mark.kind}`}
+              key={`${mark.surah}:${mark.ayah}:${mark.word}:${mark.kind}:${mark.errorClass ?? ''}`}
               style={styles.row}>
-              <Text style={styles.ref}>{where}</Text>
+              <View style={styles.rowHeader}>
+                <Text style={styles.ref}>{where}</Text>
+                {explained ? (
+                  <Text
+                    style={[
+                      styles.markTag,
+                      explained.badge === 'beta'
+                        ? styles.markTagBeta
+                        : styles.markTagAlpha,
+                    ]}>
+                    {`${t(explained.labelKey)} · ${t(
+                      explained.badge === 'beta'
+                        ? 'recitationMistake.betaTag'
+                        : 'recitationMistake.alphaTag',
+                    )}`}
+                  </Text>
+                ) : null}
+              </View>
               <Text style={styles.message}>{t(markMessageKey(mark))}</Text>
               <View style={styles.actions}>
                 <Action
@@ -151,12 +206,16 @@ export const RecitationSummarySheet = (
                   where={where}
                   onPress={() => show(mark)}
                 />
-                <Action
-                  styles={styles}
-                  label={t('recitationSummary.retry')}
-                  where={where}
-                  onPress={() => retry(mark)}
-                />
+                {/* @ai-start */}
+                {NO_RETRY.has(mark.kind) ? null : (
+                  <Action
+                    styles={styles}
+                    label={t('recitationSummary.retry')}
+                    where={where}
+                    onPress={() => retry(mark)}
+                    // @ai-end
+                  />
+                )}
               </View>
             </View>
           );
@@ -207,7 +266,7 @@ export const RecitationSummarySheet = (
         <SheetFooter>
           <Pressable
             style={[styles.doneButton, {backgroundColor: theme.colors.text}]}
-            onPress={() => void SheetManager.hide(props.sheetId)}
+            onPress={() => void hideSheet('recitation-summary')}
             accessibilityRole="button">
             <Text style={[styles.doneText, {color: theme.colors.background}]}>
               {t('common:actions.done')}
@@ -306,6 +365,23 @@ const createStyles = (theme: Theme) =>
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-SemiBold',
       color: theme.colors.text,
+    },
+    rowHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: moderateScale(6),
+    },
+    markTag: {
+      fontSize: moderateScale(11),
+      fontFamily: 'Manrope-SemiBold',
+    },
+    markTagBeta: {
+      color: theme.isDarkMode ? '#FBBF24' : '#B45309',
+    },
+    markTagAlpha: {
+      color: theme.isDarkMode ? '#60A5FA' : '#1D4ED8',
     },
     message: {
       fontSize: moderateScale(14),

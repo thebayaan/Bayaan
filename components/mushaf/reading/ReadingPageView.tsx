@@ -23,6 +23,7 @@ import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
 import {useMushafFontMgr} from '@/hooks/useMushafFontMgr';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
+import {useServedLineLayout} from '@/hooks/useServedPageEdition'; // @ai
 import {
   getReadingPageItems,
   type ReadingPageItem,
@@ -227,6 +228,12 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
   // another translation has been applied. Before, a page already visited
   // kept the previous translation's text under the new one's name.
   const versesVersion = useEnhancedVersesVersion();
+  // @ai-start
+  // The surah headers follow the pages' title lines, which Madani 1441 sets
+  // on the 1441H print's lines (mushafLineLayout.ts): those the data service
+  // serves.
+  const lineLayout = useServedLineLayout();
+  // @ai-end
   const items = useMemo<ReadingPageItem[]>(
     () =>
       // @ai — a rewayah's page: its verse rows (none until they are ready)
@@ -236,7 +243,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
           : []
         : getReadingPageItems(pageNumber),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pageNumber, unitsRewayah, pageUnits, versesVersion],
+    [pageNumber, unitsRewayah, pageUnits, versesVersion, lineLayout], // @ai
   );
 
   // @ai-start

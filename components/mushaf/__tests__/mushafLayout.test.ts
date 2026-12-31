@@ -360,6 +360,38 @@ describe('calculateLineYPositions — pages 1-2 in a short scroll viewport', () 
   });
 });
 
+// centreShortPage centres any other page as pages 1-2 are: SkiaPage passes it
+// for IndoPak's page 610 (ten lines).
+describe('calculateLineYPositions — centreShortPage', () => {
+  const lines = Array.from({length: 10}, () => ({line_type: 'ayah'}));
+  const top = Array.from({length: 10}, (_, i) => i * 50);
+
+  it('centres the page when it is set', () => {
+    const ys = calculateLineYPositions(lines, 610, 1000, 50, true, true);
+    expect(ys[0]).toBe((1000 - 10 * 50) / 2);
+    expect(ys).toEqual(top.map(y => y + (1000 - 10 * 50) / 2));
+    // The same block as pages 1-2 of the same length.
+    expect(ys).toEqual(calculateLineYPositions(lines, 1, 1000, 50, true));
+  });
+
+  it('leaves the page at the top without it', () => {
+    expect(calculateLineYPositions(lines, 610, 1000, 50, true)).toEqual(top);
+    expect(calculateLineYPositions(lines, 610, 1000, 50, true, false)).toEqual(
+      top,
+    );
+    expect(calculateLineYPositions(lines, 604, 1000, 50)).toEqual(top);
+  });
+
+  it('leaves the page at the top when centerShortPages is false', () => {
+    expect(calculateLineYPositions(lines, 610, 1000, 50, false, true)).toEqual(
+      top,
+    );
+    expect(calculateLineYPositions(lines, 1, 1000, 50, false, true)).toEqual(
+      top,
+    );
+  });
+});
+
 // The labels sit at paddingTop - 30 and paddingBottom - 35 (or centred in the
 // bottom gutter in book layout). On iOS 26+ main.tsx passes 0 for the header
 // and toolbar heights (glass chrome), so a shallow gutter put the page number

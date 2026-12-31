@@ -1,0 +1,378 @@
+// @ai-generated
+/**
+ * Ranges for the Mushaf Listen sheet: presets (page, surah, juz), quick
+ * extends, verse counts and typed references ("2:255-257", "mulk 1-10",
+ * "juz 30"). Keys are in the range pickers' numbering
+ * (utils/playbackRangePicker.ts): Hafs verse keys, or the verse units of the
+ * mushaf's rewayah when they are ready.
+ *
+ * Page and juz ranges come from the Hafs verse keys of the mushaf pages
+ * (`hafsKeysOfPage`), mapped into the pickers' numbering. Those pages are of
+ * the edition the reader serves (`edition`): juz and page numbers follow it.
+ */
+
+import {SURAHS} from '@/data/surahData';
+import type {PageEdition} from '@/services/mushaf/mushafLineLayout';
+import {
+  juzOfPage,
+  juzStartPage,
+  pageCount,
+} from '@/services/mushaf/pageEditions';
+import type {VerseTarget} from '@/components/mushaf/mushafSearchVerses';
+import {parseQuranReference} from '@/utils/search/references';
+import type {RangePickerNumbering} from '@/utils/playbackRangePicker';
+
+// Same as pickerVerseCount (utils/playbackRangePicker.ts), which pulls in the
+// player store; this module stays free of it.
+function pickerVerseCount(n: RangePickerNumbering, surah: number): number {
+  if (n.units) return n.units.verseCount(surah);
+  return SURAHS[surah - 1]?.verses_count ?? 1;
+}
+
+export interface VerseRange {
+  start: string;
+  end: string;
+}
+
+export interface RangeEnv {
+  numbering: RangePickerNumbering;
+  /** The page edition `hafsKeysOfPage` and `pageOfHafsKey` number. */
+  edition: PageEdition;
+  /** Hafs verse keys of a mushaf page, in reading order. */
+  hafsKeysOfPage: (page: number) => readonly string[];
+  /** The mushaf page of a Hafs verse key. */
+  pageOfHafsKey: (key: string) => number | undefined;
+}
+
+export type RangePreset = 'page' | 'surah' | 'juz' | 'custom';
+export type RangeExtend = 'plus5' | 'page' | 'surah' | 'juz';
+
+function parseKey(key: string): [number, number] {
+  const [s, a] = key.split(':').map(Number);
+  return [s, a];
+}
+
+/** Negative when `a` comes before `b`, zero when equal. */
+export function compareVerseKeys(a: string, b: string): number {
+  const [as, aa] = parseKey(a);
+  const [bs, ba] = parseKey(b);
+  return as !== bs ? as - bs : aa - ba;
+}
+
+/** The two keys in reading order. */
+export function orderedRange(a: string, b: string): VerseRange {
+  return compareVerseKeys(a, b) <= 0 ? {start: a, end: b} : {start: b, end: a};
+}
+
+export function isKeyInRange(key: string, range: VerseRange): boolean {
+  return (
+    compareVerseKeys(range.start, key) <= 0 &&
+    compareVerseKeys(key, range.end) <= 0
+  );
+}
+
+/** Whether `key` names a verse in the pickers' numbering. */
+export function isValidKey(n: RangePickerNumbering, key: string): boolean {
+  const [s, a] = parseKey(key);
+  if (!Number.isInteger(s) || !Number.isInteger(a)) return false;
+  if (s < 1 || s > 114 || a < 1) return false;
+  return a <= pickerVerseCount(n, s);
+}
+
+export function surahRange(n: RangePickerNumbering, surah: number): VerseRange {
+  return {start: `${surah}:1`, end: `${surah}:${pickerVerseCount(n, surah)}`};
+}
+
+/** Number of verses from `range.start` to `range.end`, both included. */
+export function countVerses(
+  n: RangePickerNumbering,
+  range: VerseRange,
+): number {
+  const [ss, sa] = parseKey(range.start);
+  const [es, ea] = parseKey(range.end);
+  if (ss === es) return Math.max(0, ea - sa + 1);
+  let count = pickerVerseCount(n, ss) - sa + 1;
+  for (let s = ss + 1; s < es; s++) count += pickerVerseCount(n, s);
+  return count + ea;
+}
+
+/** The key `steps` verses after `key`, stopping at the last verse (114). */
+export function advanceKey(
+  n: RangePickerNumbering,
+  key: string,
+  steps: number,
+): string {
+  let [s, a] = parseKey(key);
+  let left = steps;
+  while (left > 0) {
+    const count = pickerVerseCount(n, s);
+    const room = count - a;
+    if (left <= room) return `${s}:${a + left}`;
+    if (s === 114) return `${s}:${count}`;
+    left -= room + 1;
+    s += 1;
+    a = 1;
+  }
+  return `${s}:${a}`;
+}
+
+/** The range of the given Hafs keys in the pickers' numbering. */
+export function rangeForHafsKeys(
+  n: RangePickerNumbering,
+  hafsKeys: readonly string[],
+): VerseRange | null {
+  if (hafsKeys.length === 0) return null;
+  if (!n.units) {
+    return {start: hafsKeys[0], end: hafsKeys[hafsKeys.length - 1]};
+  }
+  const units = n.units.unitsForHafsKeys(hafsKeys);
+  if (units.length === 0) return null;
+  return {start: units[0].key, end: units[units.length - 1].key};
+}
+
+/** The Hafs key holding the start of `key` (a picker key). */
+function hafsKeyOf(n: RangePickerNumbering, key: string): string | null {
+  if (!n.units) return key;
+  return n.units.unitByKey(key)?.hafsKeys[0] ?? null;
+}
+
+export function pageOfKey(env: RangeEnv, key: string): number | undefined {
+  const hafs = hafsKeyOf(env.numbering, key);
+  return hafs ? env.pageOfHafsKey(hafs) : undefined;
+}
+
+export function pageRange(env: RangeEnv, page: number): VerseRange | null {
+  return rangeForHafsKeys(env.numbering, env.hafsKeysOfPage(page));
+}
+
+export function juzRange(env: RangeEnv, juz: number): VerseRange | null {
+  const firstPage = juzStartPage(juz, env.edition);
+  const nextStart =
+    juz === 30
+      ? pageCount(env.edition) + 1
+      : juzStartPage(juz + 1, env.edition);
+  if (firstPage === undefined || nextStart === undefined) return null;
+  const lastPage = nextStart - 1;
+  const first = env.hafsKeysOfPage(firstPage)[0];
+  const lastKeys = env.hafsKeysOfPage(lastPage);
+  const last = lastKeys[lastKeys.length - 1];
+  if (!first || !last) return null;
+  return rangeForHafsKeys(env.numbering, [first, last]);
+}
+
+/** The range `preset` names around the page on screen (`page`). */
+export function presetRange(
+  env: RangeEnv,
+  preset: Exclude<RangePreset, 'custom'>,
+  page: number,
+  /** The verse the surah and juz presets are taken from. */
+  anchorKey: string,
+): VerseRange | null {
+  if (preset === 'page') return pageRange(env, page);
+  if (preset === 'surah')
+    return surahRange(env.numbering, parseKey(anchorKey)[0]);
+  return juzRange(
+    env,
+    juzOfPage(pageOfKey(env, anchorKey) ?? page, env.edition),
+  );
+}
+
+function sameRange(a: VerseRange | null, b: VerseRange): boolean {
+  return !!a && a.start === b.start && a.end === b.end;
+}
+
+/** The preset that names `range` exactly, else 'custom'. */
+export function detectPreset(
+  env: RangeEnv,
+  range: VerseRange,
+  page: number,
+): RangePreset {
+  if (sameRange(pageRange(env, page), range)) return 'page';
+  const [ss] = parseKey(range.start);
+  if (sameRange(surahRange(env.numbering, ss), range)) return 'surah';
+  const startPage = pageOfKey(env, range.start);
+  if (
+    startPage &&
+    sameRange(juzRange(env, juzOfPage(startPage, env.edition)), range)
+  ) {
+    return 'juz';
+  }
+  return 'custom';
+}
+
+/** `range` with its end moved by a quick extend. */
+export function extendRange(
+  env: RangeEnv,
+  range: VerseRange,
+  kind: RangeExtend,
+): VerseRange {
+  const n = env.numbering;
+  let end = range.end;
+  if (kind === 'plus5') {
+    end = advanceKey(n, range.end, 5);
+  } else if (kind === 'surah') {
+    end = surahRange(n, parseKey(range.end)[0]).end;
+  } else {
+    const page = pageOfKey(env, range.end);
+    const target =
+      page === undefined
+        ? null
+        : kind === 'page'
+          ? pageRange(env, page)
+          : juzRange(env, juzOfPage(page, env.edition));
+    if (target) end = target.end;
+  }
+  return compareVerseKeys(end, range.end) > 0
+    ? {start: range.start, end}
+    : range;
+}
+
+// ---------------------------------------------------------------------------
+// Typed references
+// ---------------------------------------------------------------------------
+
+export type RangeSuggestionKind =
+  | 'range'
+  | 'verse'
+  | 'toEndOfSurah'
+  | 'page'
+  | 'surah'
+  | 'juz';
+
+export interface RangeSuggestion {
+  kind: RangeSuggestionKind;
+  range: VerseRange;
+  /** The page or juz number for 'page' and 'juz'. */
+  number?: number;
+}
+
+function verseSuggestions(env: RangeEnv, key: string): RangeSuggestion[] {
+  const n = env.numbering;
+  if (!isValidKey(n, key)) return [];
+  const out: RangeSuggestion[] = [
+    {kind: 'verse', range: {start: key, end: key}},
+  ];
+  const toEnd = surahRange(n, parseKey(key)[0]).end;
+  if (toEnd !== key) {
+    out.push({kind: 'toEndOfSurah', range: {start: key, end: toEnd}});
+  }
+  const page = pageOfKey(env, key);
+  const onPage = page ? pageRange(env, page) : null;
+  if (page && onPage) out.push({kind: 'page', range: onPage, number: page});
+  return out;
+}
+
+function rangeSuggestion(
+  env: RangeEnv,
+  a: string,
+  b: string,
+): RangeSuggestion[] {
+  const n = env.numbering;
+  if (!isValidKey(n, a) || !isValidKey(n, b)) return [];
+  const range = orderedRange(a, b);
+  if (range.start === range.end) return verseSuggestions(env, range.start);
+  return [
+    {kind: 'range', range},
+    ...verseSuggestions(env, range.start).filter(s => s.kind !== 'page'),
+  ];
+}
+
+/** The verse `hafsKey` in the pickers' numbering. */
+function pickerKeyForHafs(
+  n: RangePickerNumbering,
+  hafsKey: string,
+): string | null {
+  if (!n.units) return hafsKey;
+  return n.units.unitsForHafsKey(hafsKey)[0]?.key ?? null;
+}
+
+function pickerTarget(n: RangePickerNumbering, key: string): VerseTarget {
+  return {
+    verseKey: key,
+    rewayah: n.rewayah,
+    pageVerseKey: key,
+    anchor: key,
+  };
+}
+
+/**
+ * Suggestions for a typed reference, best first. Delegates parsing to the
+ * shared `parseQuranReference` parser and expands each match into playback
+ * range suggestions in the pickers' numbering.
+ */
+export function parseRangeQuery(
+  env: RangeEnv,
+  query: string,
+): RangeSuggestion[] {
+  const n = env.numbering;
+  const refs = parseQuranReference(query, {
+    edition: env.edition,
+    resolveVerse: (surah, ayah) => {
+      const key = `${surah}:${ayah}`;
+      return isValidKey(n, key) ? pickerTarget(n, key) : null;
+    },
+    resolveHafsAnchor: hafsKey => {
+      const key = pickerKeyForHafs(n, hafsKey);
+      return key && isValidKey(n, key) ? pickerTarget(n, key) : null;
+    },
+    includeSurahNames: true,
+    includePlainNumber: true,
+    includeJuzList: false,
+    maxSurahCandidates: 3,
+  });
+
+  if (refs.length === 0) return [];
+
+  const out: RangeSuggestion[] = [];
+  const multiple = refs.length > 1;
+  let surahCount = 0;
+
+  for (const ref of refs) {
+    switch (ref.kind) {
+      case 'range': {
+        const suggestions = rangeSuggestion(
+          env,
+          ref.startTarget.verseKey,
+          ref.endTarget.verseKey,
+        );
+        out.push(...(multiple ? suggestions.slice(0, 1) : suggestions));
+        break;
+      }
+      case 'verse': {
+        const suggestions = verseSuggestions(env, ref.target.verseKey);
+        out.push(...(multiple ? suggestions.slice(0, 2) : suggestions));
+        break;
+      }
+      case 'page': {
+        const range = pageRange(env, ref.page);
+        if (range) out.push({kind: 'page', range, number: ref.page});
+        break;
+      }
+      case 'juz': {
+        const range = juzRange(env, ref.juz);
+        if (range) out.push({kind: 'juz', range, number: ref.juz});
+        break;
+      }
+      case 'surah': {
+        if (surahCount < 3) {
+          surahCount++;
+          out.push({kind: 'surah', range: surahRange(n, ref.surah.id)});
+        }
+        break;
+      }
+      default:
+        break;
+    }
+  }
+  return out;
+}
+
+export function surahIdOfKey(key: string): number {
+  return parseKey(key)[0];
+}
+
+export function ayahOfKey(key: string): number {
+  return parseKey(key)[1];
+}
+
+export const SURAH_COUNT = SURAHS.length;

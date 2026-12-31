@@ -1,9 +1,21 @@
 import fs from 'fs';
 import path from 'path';
 import {MODEL_REGISTRY, REFERENCE} from '@tilawa/core-v1';
-import {RECITATION_V1_FOLLOWER_MB} from '@/constants/recitation';
+import {
+  RECITATION_V1_FOLLOWER_MB,
+  RECITATION_V1_FULL_DOWNLOAD_MB,
+  RECITATION_V1_LITE_DOWNLOAD_MB,
+} from '@/constants/recitation';
 import {ayahLetters, lettersOf} from '../../secondLook/ayahLetters';
-import {V1_DOWNLOAD_MB, V1_MODEL, V1_REFERENCE} from '../assets';
+import {
+  V1_DOWNLOAD_MB,
+  V1_FULL_DOWNLOAD_MB,
+  V1_LITE_DOWNLOAD_MB,
+  V1_MODEL_FULL,
+  V1_MODEL_LITE,
+  V1_REFERENCE,
+  V1_VERIFIER,
+} from '../assets';
 
 // Tilawa 2.1 names words by its reference, ref-v3 (Tanzil text through
 // quran-transcript). The app turns its 1-based word into the engine's 0-based word,
@@ -81,16 +93,37 @@ describe('ref-v3 against the app text', () => {
   });
 });
 
-describe('the pinned model', () => {
-  it('is the full tier of the registry this release ships', () => {
+describe('the pinned models (Tilawa v5 / 2.5.1)', () => {
+  it('pins the v3 full and lite tiers of the registry this release ships', () => {
     const full = MODEL_REGISTRY.tiers.find(t => t.tier === 'full');
+    const lite = MODEL_REGISTRY.tiers.find(t => t.tier === 'lite');
     expect(full).toBeDefined();
-    expect(full?.id).toBe('tilawa-v2-full-c16-l128-int8');
+    expect(full?.id).toBe('tilawa-v3-full-c16-l256-int8');
     expect(full?.version).toBe('1');
-    expect(V1_MODEL.bytes).toBe(full?.bytes);
-    expect(V1_MODEL.sha256).toBe(full?.sha256);
-    expect(V1_MODEL.url).toBe(
-      'https://github.com/yazinsai/tilawa/releases/download/models-v2/tilawa-v2-full-c16-l128-int8-1.onnx',
+    expect(V1_MODEL_FULL.bytes).toBe(full?.bytes);
+    expect(V1_MODEL_FULL.sha256).toBe(full?.sha256);
+    expect(V1_MODEL_FULL.url).toBe(
+      'https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-full-c16-l256-int8-1.onnx',
+    );
+
+    expect(lite).toBeDefined();
+    expect(lite?.id).toBe('tilawa-v3-lite-c16-l256-int8');
+    expect(lite?.version).toBe('1');
+    expect(V1_MODEL_LITE.bytes).toBe(lite?.bytes);
+    expect(V1_MODEL_LITE.sha256).toBe(lite?.sha256);
+    expect(V1_MODEL_LITE.url).toBe(
+      'https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v3-lite-c16-l256-int8-1.onnx',
+    );
+  });
+
+  it('pins the v5 word verifier from the registry', () => {
+    const verifier = MODEL_REGISTRY.verifier;
+    expect(verifier).toBeDefined();
+    expect(verifier?.id).toBe('tilawa-v5-word-microscope-int8');
+    expect(V1_VERIFIER.bytes).toBe(verifier?.bytes);
+    expect(V1_VERIFIER.sha256).toBe(verifier?.sha256);
+    expect(V1_VERIFIER.url).toBe(
+      'https://github.com/yazinsai/tilawa/releases/download/models-v3/tilawa-v5-word-microscope-int8-1.onnx',
     );
   });
 
@@ -99,7 +132,9 @@ describe('the pinned model', () => {
     expect(V1_REFERENCE.sha256).toBe(REFERENCE.sha256);
   });
 
-  it('the UI download constant matches the pinned file sizes', () => {
+  it('the UI download constants match the pinned file sizes', () => {
+    expect(RECITATION_V1_FULL_DOWNLOAD_MB).toBe(V1_FULL_DOWNLOAD_MB);
+    expect(RECITATION_V1_LITE_DOWNLOAD_MB).toBe(V1_LITE_DOWNLOAD_MB);
     expect(RECITATION_V1_FOLLOWER_MB).toBe(V1_DOWNLOAD_MB);
   });
 });

@@ -1,14 +1,14 @@
 // @ai-start
 // RFC-023 step 3: the layout is fixed build-time data, the same for every
-// rewayah (mushafTables.ts). DigitalKhattDataService builds it once, on its
-// first use after the data loads (moved from DigitalKhattDataService).
+// rewayah (mushafTables.ts). DigitalKhattDataService builds it once for each
+// line layout (mushafLineLayout.ts), on its first use after the data loads
+// (moved from DigitalKhattDataService).
 import type {DKLine} from './DigitalKhattDataService';
+import type {MushafLineLayout} from './mushafLineLayout';
 import {loadPageLineRows, loadVerseIndex} from './mushafTables';
 import {basmalaLineSurahs} from './RewayahBasmalaService';
 import {verseIndexOfWord} from './wordStore';
 // @ai-end
-
-const TOTAL_PAGES = 604;
 
 // @ai-start
 export interface MushafLayout {
@@ -22,8 +22,13 @@ export interface MushafLayout {
 }
 // @ai-end
 
-export function buildMushafLayout(): MushafLayout {
-  const rows = loadPageLineRows(); // @ai
+// @ai-start
+/** The layout of the pages set on `layout`'s lines (mushafLineLayout.ts). */
+export function buildMushafLayout(
+  layout: MushafLineLayout = '1421',
+): MushafLayout {
+  const rows = loadPageLineRows(layout);
+  // @ai-end
   const index = loadVerseIndex(); // @ai
   const pageLines = new Map<number, DKLine[]>();
   const surahStartPages: Record<number, number> = {};
@@ -53,13 +58,17 @@ export function buildMushafLayout(): MushafLayout {
   const surahIds = Object.keys(surahStartPages)
     .map(Number)
     .sort((a, b) => surahStartPages[a] - surahStartPages[b]);
+  // @ai-start
+  // The last surah ends on the last page of the rows, the layout's last page.
+  const lastPage = rows.length > 0 ? rows[rows.length - 1].page_number : 0;
+  // @ai-end
   for (let i = 0; i < surahIds.length; i++) {
     const surahId = surahIds[i];
     const startPage = surahStartPages[surahId];
+    // @ai-start
     const endPage =
-      i < surahIds.length - 1
-        ? surahStartPages[surahIds[i + 1]] - 1
-        : TOTAL_PAGES;
+      i < surahIds.length - 1 ? surahStartPages[surahIds[i + 1]] - 1 : lastPage;
+    // @ai-end
     for (let page = startPage; page <= endPage; page++) {
       if (!pageToSurah[page]) pageToSurah[page] = surahId;
     }

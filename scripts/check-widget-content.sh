@@ -75,7 +75,7 @@ precondition(b.count == 8 && ContentLogic.hour(b[0], timeZone: ny) == 0 && Conte
 let full = WidgetSnapshot.decode(load("\(dir)/snapshot.full.json"))!
 func withRecent(_ recent: [WidgetTrack], _ reciter: WidgetReciter?) -> WidgetSnapshot {
   WidgetSnapshot(version: full.version, generatedAt: full.generatedAt, theme: full.theme, nowPlaying: nil,
-                 upNext: [], recent: recent, defaultReciter: reciter, reciterRecents: [:], lastRead: nil, tasbeeh: [:])
+                 upNext: [], recent: recent, defaultReciter: reciter, reciterRecents: [:], lastRead: nil, tasbeeh: [:], adhkar: nil) // @ai
 }
 let upload = WidgetTrack(surahId: 0, surahName: "Talk", reciterId: "me", reciterName: "Me", rewayatId: nil, artworkFile: nil, isUserUpload: true)
 let kahf = full.nowPlaying!.track
@@ -138,7 +138,7 @@ for case let c as [String: Any] in sv["completion"] as! [Any] {
 for case let c as [String: Any] in sv["link"] as! [Any] {
   precondition(AdhkarSessionLogic.link(superId: "morning-adhkar", session: session(c["session"]!)!, ids: ids) == c["expect"] as! String, "link")
 }
-precondition(adhkar.morning.items.count == 24 && adhkar.morning.items.allSatisfy { $0.repeatCount >= 1 }, "adhkar items")
+precondition(adhkar.morning.items.count == adhkar.morning.count && adhkar.morning.items.allSatisfy { $0.repeatCount >= 1 }, "adhkar items")
 print("swift adhkar session: OK")
 print("swift content logic: OK")
 SWIFT

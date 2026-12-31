@@ -31,6 +31,10 @@ The tables below describe `develop` before this work. The branch then built the 
 
 Still open from the word level: word pictures and places (out of scope by decision), and tawjih (explanations of the readings).
 
+## Update: IndoPak's own pages (2026-12-04)
+
+Two things the tables below report have changed since. IndoPak with Hafs is now drawn on its own 610 pages, the layout in `data/mushaf/legacy/indopak/` that the *Mushaf presentations* row calls unused (see [IndoPak](../features/digital-khatt/stock-layout.md#indopak)); every other print and rewayah keeps the Madani 604 pages. `HIZB_START_PAGES` and `getHizbForPage`, which the *Hizb index* row and the side findings list as unused, have been removed from `components/mushaf/constants.ts`; the hizb index the row asks for is still missing.
+
 ## Summary
 
 Of 79 Surah features, Bayaan has 34, has part of 21, has 3 in progress and is missing 21.

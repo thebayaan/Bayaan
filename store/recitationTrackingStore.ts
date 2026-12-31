@@ -2,6 +2,7 @@ import {create} from 'zustand';
 import type {RevealedThrough} from '@/services/recitation/reveal';
 import type {ShownFlag} from '@/services/recitation/flags';
 import type {MarkKind, WordMark} from '@/services/recitation/wordMarks';
+import type {V1MaddDetail, V1MarkClass} from '@/services/recitation/v1/types';
 
 /** A word the take marked, as the summary and history show it. */
 export interface RecitationSummaryMark {
@@ -12,6 +13,11 @@ export interface RecitationSummaryMark {
   kind: MarkKind;
   /** 'corrected': recited again correctly in the same take. */
   status: 'mistake' | 'corrected';
+  /** Tilawa v5 error class (for Tashkeel Beta / Tajweed Alpha descriptions). */
+  errorClass?: V1MarkClass;
+  expected?: string;
+  observed?: string;
+  madd?: V1MaddDetail;
 }
 
 /** What a memorisation take left to check, shown in a sheet after it. */

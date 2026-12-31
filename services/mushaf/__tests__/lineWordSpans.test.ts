@@ -101,6 +101,17 @@ describe('wholeWordLength / wholeWordText', () => {
     const slot = `${MARKER}٣ كَلِمَةٌ`;
     expect(wholeWordLength(slot)).toBe(slot.length);
   });
+
+  // @ai-start
+  it('excludes a verse number joined to its word by a disputed-end-of-ayah sign', () => {
+    // DigitalKhatt's IndoPak text, slot 1:7:4: the Fatiha's verse 6, which
+    // ends inside Hafs 1:7, numbered with U+08E2 and a pause mark.
+    expect(wholeWordText('عَلَيْهِمْ٦࣢ۙ')).toBe('عَلَيْهِمْ');
+    // The sign with no number belongs to its word, like a pause mark.
+    const unnumbered = 'اَلِيْمٌ࣢ۙۢ';
+    expect(wholeWordLength(unnumbered)).toBe(unnumbered.length);
+  });
+  // @ai-end
 });
 
 describe('layoutLineSlots', () => {

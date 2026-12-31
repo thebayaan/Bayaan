@@ -7,8 +7,9 @@ import {
   isTakeActive,
   useRecitationTrackingStore,
 } from '@/store/recitationTrackingStore';
+import type {MarkKind} from '@/services/recitation/wordMarks';
 import {dkWordPosition, withRecitedWordRun} from './recitedWord';
-import {mistakeColor} from './useRecitationMarkColors';
+import {markColorForKind, mistakeColor} from './useRecitationMarkColors';
 import type {LineHighlight, LineHighlightMap} from './verseHighlightLayers';
 
 const FIELD_SEPARATOR = '|';
@@ -185,7 +186,7 @@ export function useRecitationLineHighlights(
           digitalKhattDataService,
           verseKey,
           position,
-          colors.mistake,
+          markColorForKind(kind as MarkKind, isDarkMode),
           kind === 'added' ? 'caret' : 'underline',
         );
       }
@@ -219,5 +220,6 @@ export function useRecitationLineHighlights(
     pageNumber,
     pageLines,
     colors,
+    isDarkMode,
   ]);
 }

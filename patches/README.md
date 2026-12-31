@@ -128,10 +128,10 @@ published package in a scratch git repo laid out as `node_modules/@tilawa/core`:
 in the repo to do this: its `prepare` script rebuilds it from source that is not
 there. Check the result on a clean copy with `patch-package --error-on-fail`.
 
-# @tilawa/core-v1 (Tilawa 2.1) follower
+# @tilawa/core-v1 (Tilawa v5 / 2.5.1) follower
 
-`@tilawa+core-v1+2.1.0.patch` adds one line of code to `dist/engine/tracker.js`.
-Like 1.0.0-rc.1, 2.1.0 holds off a lock right after a phrase (the isti'adha, a basmala) ends,
+`@tilawa+core-v1+2.5.1.patch` adds one line of code to `dist/engine/tracker.js`.
+Like 1.0.0-rc.1 and 2.1.0, 2.5.1 holds off a lock right after a phrase (the isti'adha, a basmala) ends,
 by `phraseCut`, an offset into the heard phonemes that only acquisition clears. When the first
 lock lands in the same 1 s acquisition cell as the end of such a phrase, the offset stays for
 the rest of the take. Every later lock found by search (after a jump, a misfit, or a basmala
@@ -140,9 +140,10 @@ past the offset, or never happens. `startLocal` now clears it with the rest of t
 state. The first lock is unchanged; after it, a lock waits only while a phrase or a repeat is
 in progress. `services/recitation/v1/__tests__/enginePatch.test.ts` replays such a take.
 
-Upstream 2.1.0 still has the same bug. On a later release, check whether it is fixed there
+Upstream 2.5.1 still has the same bug. On a later release, check whether it is fixed there
 before regenerating the patch. Make it as above, in a scratch git repo laid out as
-`node_modules/@tilawa/core-v1`.
+`node_modules/@tilawa/core-v1`. The native iOS bundled `tilawa-embedded.js` carries the same
+one-line `phraseCut = 0;` fix.
 
 # react-native-actions-sheet drag threshold
 
@@ -208,3 +209,17 @@ purging on both Android and iOS:
 When upgrading `@shopify/react-native-skia`, check which of these have landed
 upstream before regenerating the patch in a scratch git repo laid out as
 `node_modules/@shopify/react-native-skia`.
+
+# Tilawa 2.5 fbank hook
+
+`@tilawa+core-v1+2.5.1.patch` also lets the app swap the streaming listener's
+log-mel fbank. `runtime/fbank.js` gains `setFbankFactory` and `createFbank`,
+the listener asks `createFbank()` for its fbank, and the package index exports
+`Fbank` and `setFbankFactory`. With no factory set, Tilawa runs exactly as
+upstream.
+
+The app sets the factory to the native fbank in `modules/bayaan-fbank` once a
+2.1 model loads (`services/recitation/v1/nativeFbank.ts`), after checking that
+it gives Tilawa's own frames on a fixed signal. When upgrading Tilawa, port
+any change to `runtime/fbank.js` into `LogMelFbank.swift` and `LogMelFbank.kt`;
+the check falls back to the JS fbank if they drift.
