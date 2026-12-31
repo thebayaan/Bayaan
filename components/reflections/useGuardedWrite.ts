@@ -47,11 +47,12 @@ import {
 import {showToast} from '@/utils/toastUtils';
 import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
 import {
+  doubtIdempotencyKey,
   forgetIdempotencyKey,
   holdIdempotencyKey,
   idempotencyKeyFor,
+  isHeldKeyInDoubt,
   isHeldKeySpent,
-  spendIdempotencyKey,
 } from './idempotencyKeys';
 
 /** A text that may be posted already. */
@@ -242,7 +243,10 @@ export function useGuardedWrite<Result>(
       } = latestOptions.current;
       // The backend has forgotten the key, so sending again could post twice,
       // or a post removed since may be the one it would report.
-      if (again && scope !== undefined && isHeldKeySpent(scope, text)) {
+      if (
+        scope !== undefined &&
+        (again ? isHeldKeySpent(scope, text) : isHeldKeyInDoubt(scope, text))
+      ) {
         dispatch({type: 'unknown', text, final: true});
         showToast(messages.title, messages.outcomeUnknown, 'error');
         return;
@@ -261,7 +265,9 @@ export function useGuardedWrite<Result>(
         if (!sameAccount() || !isLatest()) return;
         request.drop();
         if (scope !== undefined && writeMayHaveLanded(error)) {
-          dispatch({type: 'unknown', text, final: writeOutcomeUnknown(error)});
+          const final =
+            writeOutcomeUnknown(error) || isHeldKeySpent(scope, text);
+          dispatch({type: 'unknown', text, final});
           showUnconfirmed(error, messages);
         } else {
           dispatch({type: 'refused'});
@@ -284,6 +290,10 @@ export function useGuardedWrite<Result>(
   const editAnyway = useCallback(() => {
     const asked = unconfirmedNow();
     if (!asked) return;
+    const {scope: askedScope} = latestOptions.current;
+    const final =
+      asked.final ||
+      (askedScope !== undefined && isHeldKeySpent(askedScope, asked.text));
     confirmEditUnconfirmed(() => {
       // Answered, or another account's, while the question was open.
       if (request.isRunning() || unconfirmedNow() !== asked) return;
@@ -291,12 +301,12 @@ export function useGuardedWrite<Result>(
       // The same text keeps its key: only an edited one is new. Once the
       // outcome can no longer be told, the key is dropped: the reader chose
       // to write it again.
-      if (asked.final && scope !== undefined) {
+      if (final && scope !== undefined) {
         forgetIdempotencyKey(scope, asked.text);
       }
-      onEdit?.(asked);
+      onEdit?.({...asked, final});
       dispatch({type: 'reset'});
-    }, asked.final);
+    }, final);
   }, [dispatch, request, unconfirmedNow]);
 
   const confirmPosted = useCallback(() => {
@@ -317,7 +327,7 @@ export function useGuardedWrite<Result>(
       if (text !== pending) {
         forgetIdempotencyKey(scope, text);
       } else if (!isAnother) {
-        spendIdempotencyKey(scope, text);
+        doubtIdempotencyKey(scope, text);
         if (!running) dispatch({type: 'unknown', text, final: true});
       }
     },
