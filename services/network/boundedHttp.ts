@@ -24,8 +24,17 @@ interface BoundedRequestOptions {
   timeoutMs: number;
   maxResponseBytes: number;
   // Opt-in for a typed BFF error contract; other callers never read error bodies.
-  readErrorBodyStatus?: number;
+  readErrorBodyStatus?: number | readonly number[]; // @ai: or several
 }
+
+// @ai-start
+function readsErrorBody(
+  status: number,
+  wanted: number | readonly number[] | undefined,
+): boolean {
+  return Array.isArray(wanted) ? wanted.includes(status) : status === wanted;
+}
+// @ai-end
 
 function utf8ByteLength(value: string): number {
   let bytes = 0;
@@ -161,6 +170,14 @@ async function withDeadline<T>(
   }
 }
 
+// @ai-start
+/** A response's Retry-After in seconds, as ms; null without one. */
+export function readRetryAfterMs(response: Response): number | null {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+}
+// @ai-end
+
 export async function boundedJsonRequest(
   fetchImpl: BoundedFetch,
   input: string,
@@ -177,7 +194,7 @@ export async function boundedJsonRequest(
     let body: unknown | null = null;
     if (response.ok) {
       body = await readJson(response, options, signal);
-    } else if (response.status === options.readErrorBodyStatus) {
+    } else if (readsErrorBody(response.status, options.readErrorBodyStatus)) {
       try {
         body = await readJson(response, options, signal);
       } catch (error) {

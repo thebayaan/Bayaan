@@ -24,7 +24,6 @@ import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
 import ActionSheet, {
   CARD_BOTTOM_PADDING, // @ai
-  type AdaptiveActionSheetProps, // @ai
 } from '@/components/sheets/AdaptiveActionSheet';
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
@@ -138,6 +137,15 @@ import {
   type KeyId,
 } from '@/services/keyboard/keyCommands';
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
+// @ai-start
+import {
+  SHEET_CLOSE,
+  SheetBackContext,
+  useSheetBackStack,
+  type SheetCloseRequest,
+} from './sheetBack';
+// @ai-end
+import {confirmDiscardDraft} from '@/components/reflections/draftGuards'; // @ai
 import {SheetScrollView} from './verse-actions/sheetGestures';
 
 const surahData = require('@/data/surahData.json');
@@ -177,14 +185,6 @@ const SCREEN_TITLE_KEYS = {
 // Read from useWindowDimensions at render, not once at import: the Mushaf
 // rotates, and a portrait height overflows the screen in landscape.
 const SHEET_HEIGHT_FRACTION = 0.85;
-
-// Why the sheet is asked to close (the library's CloseRequestType, which its
-// package entry does not export): a swipe, a backdrop tap, or BACK_PRESS:
-// Android's back button, its back gesture or a hardware keyboard's Escape.
-type CloseRequest = Parameters<
-  NonNullable<AdaptiveActionSheetProps['onRequestClose']>
->[0];
-const BACK_PRESS = 1 as CloseRequest;
 // @ai-end
 
 // iPad keys that act on the screen under the sheet: the reader's page turns
@@ -928,7 +928,11 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // search returns to Word Study, and Word Study opened by a long-press in
   // Word by Word to Word by Word; any other screen to the verse menu, or,
   // in Word Study only mode (no verse, so no menu), closes the sheet.
+  const screenBack = useSheetBackStack(); // @ai
   const handleBack = useCallback(() => {
+    // @ai: a screen's own step back first (Community Reflections, from a
+    // post's comments or a form back to its list)
+    if (screenBack.handle()) return;
     backingRef.current = true; // @ai
     if (activeScreen === 'root') {
       setActiveScreen('words');
@@ -947,6 +951,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     wordStudyOnly,
     setActiveScreen,
     hideCurrentSheet,
+    screenBack, // @ai
   ]);
   // Back closes the sheet from the verse menu, and from Word Study in Word
   // Study only mode; anywhere else it steps back a screen.
@@ -957,17 +962,36 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   // takes the back press itself (BackHandler never hears it while the sheet
   // is up) and asks onRequestClose whether to close: a screen steps back
   // instead (false). A swipe or a backdrop tap still closes the sheet from
-  // any screen. The library memoizes its back handler without
-  // onRequestClose among its dependencies, so it can call an older one:
-  // this one never changes and reads the latest render.
-  const backRef = useRef({backCloses, handleBack});
-  backRef.current = {backCloses, handleBack};
-  const handleRequestClose = useCallback((type: CloseRequest) => {
-    const {backCloses: closes, handleBack: back} = backRef.current;
-    if (type !== BACK_PRESS || closes) return true;
-    back();
-    return false;
-  }, []);
+  // any screen, @ai: but asks first when a screen holds a draft (Community
+  // Reflections' forms and comments). The library memoizes its back handler
+  // without onRequestClose among its dependencies, so it can call an older
+  // one: this one never changes and reads the latest render.
+  const backRef = useRef({backCloses, handleBack, hideCurrentSheet});
+  backRef.current = {backCloses, handleBack, hideCurrentSheet};
+  const handleRequestClose = useCallback(
+    (type: SheetCloseRequest) => {
+      const {
+        backCloses: closes,
+        handleBack: back,
+        hideCurrentSheet: hide,
+      } = backRef.current;
+      if (type !== SHEET_CLOSE.BACK_PRESS || closes) {
+        // @ai-start
+        if (screenBack.hasDraft()) {
+          confirmDiscardDraft(() => {
+            screenBack.discardDrafts();
+            hide();
+          });
+          return false;
+        }
+        // @ai-end
+        return true;
+      }
+      back();
+      return false;
+    },
+    [screenBack],
+  );
   // @ai-end
 
   // A hardware keyboard (iPad): the keys that would turn the reader's page
@@ -1231,15 +1255,18 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     readySelection && (
                       // Reflections are per Hafs verse: the one holding the
                       // verse's first word; the badge is the verse's own label.
-                      <CommunityReflectionsContent
-                        surahNumber={readySelection.linkVerse.surah}
-                        ayahNumber={readySelection.linkVerse.ayah}
-                        label={
-                          readySelection.units
-                            ? readySelection.label
-                            : undefined
-                        }
-                      />
+                      // @ai: it takes back presses inside itself first.
+                      <SheetBackContext.Provider value={screenBack}>
+                        <CommunityReflectionsContent
+                          surahNumber={readySelection.linkVerse.surah}
+                          ayahNumber={readySelection.linkVerse.ayah}
+                          label={
+                            readySelection.units
+                              ? readySelection.label
+                              : undefined
+                          }
+                        />
+                      </SheetBackContext.Provider>
                     )}
                 </View>
               ) : readySelection ? (

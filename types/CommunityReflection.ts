@@ -18,6 +18,14 @@ export interface CommunityReflection {
   /** Stable id of the reflection on the source platform. */
   id: string;
   author: {
+    // @ai-start
+    /**
+     * An opaque, stable string per author, when the provider sends one (not
+     * the platform's user id). Blocking matches on it first, since a
+     * username can change.
+     */
+    key?: string;
+    // @ai-end
     name: string;
     handle: string;
     verified: boolean;
@@ -101,9 +109,19 @@ export function reflectionsResumeSignal(cause: unknown): Promise<void> | null {
  * @param options     See `CommunityReflectionsRequestOptions`.
  * @returns Possibly-empty array of reflections. Rejects on network/scope error.
  */
-export type CommunityReflectionsProvider = (
+export type CommunityReflectionsProvider = ((
   surahNumber: number,
   ayahNumber: number,
   locale?: string,
   options?: CommunityReflectionsRequestOptions, // @ai
-) => Promise<CommunityReflection[]>;
+) => Promise<CommunityReflection[]>) & {
+  // @ai-start
+  /**
+   * The reflections are QuranReflect posts that Bayaan's backend can like,
+   * comment on, report and write as the signed-in reader. Only Bayaan's
+   * QuranReflect provider sets it; a fork's provider leaves it unset, and
+   * its reflections are shown without those actions.
+   */
+  readonly quranReflectActions?: boolean;
+  // @ai-end
+};

@@ -53,6 +53,7 @@ import ActionSheet, {
   getSheetWidth,
   placeMenu,
   toCardStyle,
+  type AdaptiveActionSheetProps,
   type TabletPresentation,
 } from '@/components/sheets/AdaptiveActionSheet';
 
@@ -265,4 +266,48 @@ it('reports the width the sheet is drawn at', () => {
   expect(getSheetWidth(1032, true)).toBe(SHEET_MAX_WIDTH);
   // A narrow iPad window (Slide Over) is narrower than the cap.
   expect(getSheetWidth(320, true)).toBe(320);
+});
+
+describe('a tap around an iPad card', () => {
+  const TOUCH_BACKDROP = 2;
+
+  function tapAround(props: Partial<AdaptiveActionSheetProps>) {
+    Object.assign(mockResponsive, {width: 1032, isTablet: true});
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(
+        <ActionSheet id="reflection" containerStyle={base} {...props}>
+          <Text>form</Text>
+        </ActionSheet>,
+      );
+    });
+    mounted.push(renderer);
+    const layer = renderer.root.find(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessible === false,
+    );
+    act(() => layer.props.onPress({}));
+  }
+
+  it('closes the sheet', () => {
+    tapAround({});
+    expect(mockHide.mock.calls).toEqual([['reflection']]);
+  });
+
+  it('asks onRequestClose first, as the library does on phones', () => {
+    const refuse = jest.fn(() => false);
+    tapAround({onRequestClose: refuse});
+    expect(refuse).toHaveBeenCalledWith(TOUCH_BACKDROP);
+    expect(mockHide).not.toHaveBeenCalled();
+    tapAround({onRequestClose: () => true});
+    expect(mockHide).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not ask when the sheet cannot be closed that way', () => {
+    const ask = jest.fn(() => true);
+    tapAround({onRequestClose: ask, closeOnTouchBackdrop: false});
+    expect(ask).not.toHaveBeenCalled();
+    expect(mockHide).not.toHaveBeenCalled();
+  });
 });

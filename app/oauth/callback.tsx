@@ -7,6 +7,8 @@ import {
   BayaanAuthError,
   bayaanAuthService,
 } from '@/services/auth/bayaanAuthService';
+import {inAppSignInPending} from '@/services/auth/authReturnTarget'; // @ai
+import {takeOverSignIn} from '@/services/auth/sessionRenewal'; // @ai
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 
 const CALLBACK_URL_WAIT_MS = 2_000;
@@ -39,13 +41,8 @@ export default function OAuthCallbackScreen() {
       return;
     }
 
-    const auth = useBayaanAuthStore.getState();
-    let attempt =
-      currentUrl && auth.status === 'initializing'
-        ? auth.setSigningIn() // Cold-start callback supersedes startup restore.
-        : auth.authAttempt;
-
     if (!currentUrl) {
+      const attempt = useBayaanAuthStore.getState().authAttempt;
       const timeout = setTimeout(() => {
         if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
         callbackHandled.current = true;
@@ -58,32 +55,37 @@ export default function OAuthCallbackScreen() {
 
     callbackHandled.current = true;
 
+    // @ai-start
+    // A sign-in started from a screen (a QuranReflect action) owns the
+    // attempt this route shares, and returns to that screen; Settings and
+    // cold starts land in Settings.
+    const inApp = inAppSignInPending();
+    const finish = () => {
+      if (inApp && router.canGoBack()) router.back();
+      else router.replace('/(tabs)/(d.settings)');
+    };
+    // @ai-end
+
+    // @ai-start
+    const signIn = takeOverSignIn({
+      inApp,
+      storedSession: () => bayaanAuthService.storedSession(),
+      reportFailure: reportCallbackFailure,
+    });
     bayaanAuthService
-      .handleCallbackUrl(currentUrl, () => {
-        const current = useBayaanAuthStore.getState();
-        if (
-          attempt === current.authAttempt &&
-          current.status !== 'signing_in'
-        ) {
-          // Only a verified pending state may supersede optimistic restore.
-          attempt = current.setSigningIn();
-        }
-      })
+      .handleCallbackUrl(currentUrl, signIn.accept)
       .then(session => {
-        if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
-        useBayaanAuthStore
-          .getState()
-          .setAuthenticated(session.profile, attempt);
-        router.replace('/(tabs)/(d.settings)');
+        if (!signIn.isCurrent()) return;
+        signIn.succeed(session.profile);
+        finish();
       })
       .catch(error => {
-        if (attempt !== useBayaanAuthStore.getState().authAttempt) return;
-        reportCallbackFailure(
-          error instanceof BayaanAuthError ? error.code : 'auth_failed',
-          attempt,
-        );
-        router.replace('/(tabs)/(d.settings)');
+        if (!signIn.isCurrent()) return;
+        signIn
+          .fail(error instanceof BayaanAuthError ? error.code : 'auth_failed')
+          .finally(finish);
       });
+    // @ai-end
   }, [currentUrl, router]);
 
   return (

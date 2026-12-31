@@ -39,7 +39,30 @@ jest.mock('@/hooks/useTheme', () => ({
   }),
 }));
 jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+// @ai-start
+const mockShowSheet = jest.fn((..._args: unknown[]) => Promise.resolve());
+jest.mock('react-native-actions-sheet', () => ({
+  SheetManager: {show: (...args: unknown[]) => mockShowSheet(...args)},
+}));
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+const mockCommentsOpened = jest.fn();
+jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
+  qfReflectCommentsOpened: (...args: unknown[]) => mockCommentsOpened(...args),
+}));
+// The bar is tested on its own; here it only has to be wired up.
+jest.mock('@/components/reflections/ReflectionActionBar', () => {
+  const {View: MockView} = require('react-native');
+  return {
+    ReflectionActionBar: (props: Record<string, unknown>) => (
+      <MockView testID="action-bar" {...props} />
+    ),
+  };
+});
+// @ai-end
 
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 import {createQuranReflectProvider} from '@/services/reflections/quranReflectProvider';
 import {ReflectionLinkContext} from '../reflectionLinkAction';
 import {
@@ -611,3 +634,76 @@ it('hands its link to the verse row, for VoiceOver, while it shows one', async (
   act(() => tree.unmount());
   expect(unregister).toHaveBeenCalledTimes(1);
 });
+
+// @ai-start
+/** The rendered stand-ins with this testID (host nodes only). */
+function hosts(tree: TestRenderer.ReactTestRenderer, testID: string) {
+  return tree.root.findAll(
+    node => typeof node.type === 'string' && node.props.testID === testID,
+  );
+}
+
+describe('blocking and actions', () => {
+  beforeEach(() => {
+    act(() => useReflectionBlocksStore.setState({blocked: []}));
+    mockShowSheet.mockClear();
+  });
+
+  it("skips a blocked author's reflection and shows the next one", async () => {
+    act(() =>
+      useReflectionBlocksStore.setState({
+        blocked: [{handle: 'asidd', name: 'A Siddiqui', blockedAt: 1}],
+      }),
+    );
+    mockProvider.mockResolvedValue([
+      reflection(),
+      reflection({
+        id: '2',
+        body: 'Second',
+        author: {name: 'B', handle: 'b', verified: false},
+      }),
+    ]);
+    const tree = await render(1, 1);
+    expect(texts(tree)).toContain('Second');
+    expect(texts(tree)).not.toContain(reflection().body);
+  });
+
+  it('shows nothing when every author is blocked, and returns on unblock', async () => {
+    act(() =>
+      useReflectionBlocksStore.setState({
+        blocked: [{handle: 'Asidd', name: 'A Siddiqui', blockedAt: 1}],
+      }),
+    );
+    mockProvider.mockResolvedValue([reflection()]);
+    const tree = await render(1, 1);
+    expect(tree.toJSON()).toBeNull();
+    await act(async () => {
+      useReflectionBlocksStore.setState({blocked: []});
+    });
+    expect(texts(tree)).toContain(reflection().body);
+  });
+
+  it('opens comments and the report form in the reflection sheet', async () => {
+    mockProvider.mockResolvedValue([reflection()]);
+    const tree = await render(1, 1);
+    const bar = hosts(tree, 'action-bar')[0];
+    expect(bar.props.compact).toBe(true);
+    expect(bar.props.surface).toBe('quran_reader');
+    // Its buttons are offered as actions of the verse row (VoiceOver).
+    expect(bar.props.rowActionsVerseKey).toBe('1:1');
+    await act(async () => {
+      bar.props.onOpenComments();
+      bar.props.onReport();
+    });
+    // Only opening the comments is an event.
+    expect(mockCommentsOpened).toHaveBeenCalledTimes(1);
+    expect(mockCommentsOpened).toHaveBeenCalledWith(reflection());
+    expect(mockShowSheet).toHaveBeenNthCalledWith(1, 'reflection', {
+      payload: {reflection: reflection(), mode: 'comments'},
+    });
+    expect(mockShowSheet).toHaveBeenNthCalledWith(2, 'reflection', {
+      payload: {reflection: reflection(), mode: 'report'},
+    });
+  });
+});
+// @ai-end

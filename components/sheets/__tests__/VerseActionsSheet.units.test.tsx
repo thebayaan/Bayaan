@@ -12,7 +12,7 @@
 
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
-import {Text} from 'react-native';
+import {Alert, Text} from 'react-native';
 
 const mockScreens: Record<string, Array<Record<string, unknown>>> = {};
 // Hoisted (a function declaration): the mock factories below run first.
@@ -84,9 +84,15 @@ jest.mock('@/components/search/quran/RootResults', () => ({
   RootResults: (props: Record<string, unknown>) => mockRecord('root', props),
 }));
 // @ai-end
+// @ai: whether the reflections screen holds a draft (useSheetDraftGuard).
+let mockReflectionsDraft = false;
+const mockDiscardDraft = jest.fn();
 jest.mock('../verse-actions/CommunityReflectionsContent', () => ({
-  CommunityReflectionsContent: (props: Record<string, unknown>) =>
-    mockRecord('reflections', props),
+  CommunityReflectionsContent: (props: Record<string, unknown>) => {
+    const {useSheetDraftGuard} = jest.requireActual('../sheetBack');
+    useSheetDraftGuard(() => mockReflectionsDraft, mockDiscardDraft);
+    return mockRecord('reflections', props);
+  },
 }));
 
 jest.mock('react-native-actions-sheet', () => {
@@ -779,6 +785,51 @@ describe('Hafs (unchanged)', () => {
     expect(texts()).toContain('Copy');
     expect(SheetManager.hide).not.toHaveBeenCalled();
   });
+
+  // @ai-start
+  it('asks before a swipe or a backdrop tap closes it over a reflections draft', async () => {
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    // The row shows only with a provider (no backend is configured here).
+    const branding = jest.requireActual('@/config/branding');
+    const brand = branding.default ?? branding;
+    const before = Object.getOwnPropertyDescriptor(
+      brand,
+      'communityReflectionsProvider',
+    );
+    Object.defineProperty(brand, 'communityReflectionsProvider', {
+      value: jest.fn(async () => []),
+      configurable: true,
+    });
+    try {
+      await openSheet(payload);
+      const request = closeRequests();
+      await press('Community Reflections');
+      mockReflectionsDraft = false;
+      expect(await request(SWIPE)).toBe(true);
+      expect(alert).not.toHaveBeenCalled();
+      mockReflectionsDraft = true;
+      expect(await request(SWIPE)).toBe(false);
+      expect(await request(TOUCH_BACKDROP)).toBe(false);
+      expect(alert).toHaveBeenCalledTimes(2);
+      const buttons = alert.mock.calls[0][2]!;
+      expect(buttons.map(button => button.text)).toEqual([
+        'Keep editing',
+        'Discard',
+      ]);
+      expect(mockDiscardDraft).not.toHaveBeenCalled();
+      await act(async () => {
+        buttons[1].onPress!();
+      });
+      expect(mockDiscardDraft).toHaveBeenCalledTimes(1);
+      expect(SheetManager.hide).toHaveBeenCalledWith('verse-actions');
+    } finally {
+      if (before)
+        Object.defineProperty(brand, 'communityReflectionsProvider', before);
+      mockReflectionsDraft = false;
+      alert.mockRestore();
+    }
+  });
+  // @ai-end
 
   /** Opens root search from Word Study and taps its ayah 1:3. */
   async function openRootAyah() {

@@ -15,7 +15,7 @@
  * See docs/rfcs/018-community-reflections-provider.md.
  */
 
-import React, {useState, useMemo, useEffect, useCallback} from 'react';
+import React, {useState, useMemo, useEffect, useCallback, useRef} from 'react'; // @ai
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator, Linking} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -30,7 +30,7 @@ import {
 } from '@/types/CommunityReflection';
 // @ai-start
 import {useTranslation} from 'react-i18next';
-import {latinLetterSpacing} from '@/utils/rtl';
+import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {
   isWebReflectionUrl,
   LessonChip,
@@ -38,6 +38,25 @@ import {
 } from '@/components/mushaf/reflectionCardParts';
 // @ai-end
 import {SheetScrollView} from './sheetGestures';
+// @ai-start
+import {ReflectionActionBar} from '@/components/reflections/ReflectionActionBar';
+import {ReflectionComments} from '@/components/reflections/ReflectionComments';
+import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
+import {WriteReflectionForm} from '@/components/reflections/WriteReflectionForm';
+import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
+import {discardReflectionDraft} from '@/components/reflections/useReflectionDraft';
+import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
+import {
+  useSheetBack,
+  useSheetBackPress,
+  useSheetDraftGuard,
+} from '../sheetBack';
+import {qfReflectCommentsOpened} from '@/services/analytics/qf/qfReflectEvents';
+import {
+  isAuthorBlocked,
+  useReflectionBlocksStore,
+} from '@/store/reflectionBlocksStore';
+// @ai-end
 import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 import {reflectionsContent} from '@/services/analytics/qf/qfContentTime'; // @ai
 
@@ -56,6 +75,16 @@ type FetchState =
   | {kind: 'loaded'; data: CommunityReflection[]}
   | {kind: 'error'; final: boolean}; // @ai: final = Try again cannot help
 
+// @ai-start
+/** What the popup shows: the list, or one post's comments or report form,
+ *  or the form to write a reflection on this ayah. */
+type Screen =
+  | {kind: 'list'}
+  | {kind: 'comments'; reflection: CommunityReflection}
+  | {kind: 'report'; reflection: CommunityReflection}
+  | {kind: 'write'};
+// @ai-end
+
 export const CommunityReflectionsContent: React.FC<
   CommunityReflectionsContentProps
 > = ({surahNumber, ayahNumber, label}) => {
@@ -67,6 +96,60 @@ export const CommunityReflectionsContent: React.FC<
   const [state, setState] = useState<FetchState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0); // @ai
   const retry = useCallback(() => setAttempt(n => n + 1), []); // @ai
+  // @ai-start
+  const [screen, setScreen] = useState<Screen>({kind: 'list'});
+  // Whether the open form or comments hold text the reader wrote.
+  const dirty = useRef(false);
+  const setDirty = useCallback((value: boolean) => {
+    dirty.current = value;
+  }, []);
+  const backToList = useCallback(() => {
+    dirty.current = false;
+    setScreen({kind: 'list'});
+  }, []);
+  // Back (the row below, the sheet's own, Android's) steps back to the list,
+  // and asks first when that would throw away a draft.
+  const discardDraft = useCallback(() => {
+    // Only a reflection being written is saved on the device.
+    if (screen.kind === 'write') discardReflectionDraft(verseKey);
+  }, [screen.kind, verseKey]);
+  const leave = useCallback(() => {
+    if (!dirty.current) {
+      backToList();
+      return;
+    }
+    confirmDiscardDraft(() => {
+      discardDraft();
+      backToList();
+    });
+  }, [backToList, discardDraft]);
+  useSheetBack(() => {
+    if (screen.kind === 'list') return false;
+    leave();
+    return true;
+  });
+  // The row below goes through the sheet's handlers too, so from a
+  // comment's report form it returns to the comments first.
+  const pressSheetBack = useSheetBackPress();
+  const pressBack = useCallback(() => {
+    if (!pressSheetBack()) leave();
+  }, [pressSheetBack, leave]);
+  // A swipe or a backdrop tap asks before closing over a draft.
+  useSheetDraftGuard(
+    () => screen.kind !== 'list' && dirty.current,
+    discardDraft,
+  );
+  const canWrite = useReflectionInteractionsAvailable();
+  const blocked = useReflectionBlocksStore(s => s.blocked);
+  // Authors the reader blocked are hidden.
+  const shown = useMemo(
+    () =>
+      state.kind === 'loaded'
+        ? state.data.filter(r => !isAuthorBlocked(blocked, r.author))
+        : [],
+    [blocked, state],
+  );
+  // @ai-end
 
   useEffect(() => {
     const provider = branding.communityReflectionsProvider;
@@ -96,9 +179,10 @@ export const CommunityReflectionsContent: React.FC<
   }, [surahNumber, ayahNumber, language, attempt]); // @ai
 
   // @ai-start
-  // Reading time while posts are listed (reflectionsContent).
+  // Reading time while posts are listed (reflectionsContent): not while the
+  // comments, a report or the write form take the list's place.
   useQfContentTime(
-    reflectionsContent(verseKey, state.kind === 'loaded' ? state.data : []),
+    screen.kind === 'list' ? reflectionsContent(verseKey, shown) : null, // @ai: the posts shown
     useSheetFront(),
   );
   // @ai-end
@@ -108,13 +192,66 @@ export const CommunityReflectionsContent: React.FC<
       <SheetScrollView
         style={styles.scrollContent}
         contentContainerStyle={styles.scrollInner}
+        keyboardShouldPersistTaps="handled" // @ai: comment and write forms
         showsVerticalScrollIndicator={false}>
+        {/* @ai-start */}
+        {screen.kind !== 'list' && (
+          <Pressable
+            accessibilityRole="button"
+            onPress={pressBack}
+            hitSlop={moderateScale(8)}
+            style={({pressed}) => [
+              styles.backRow,
+              pressed && styles.retryButtonPressed,
+            ]}>
+            <Feather
+              name="chevron-left"
+              size={moderateScale(16)}
+              color={theme.colors.textSecondary}
+              style={flipX}
+            />
+            <Text style={styles.backText}>{t('reflectionActions.back')}</Text>
+          </Pressable>
+        )}
+        {/* @ai-end */}
         <View style={styles.verseBadge}>
           {/* @ai: the rewayah's own label when given */}
           <Text style={styles.verseBadgeText}>{label ?? verseKey}</Text>
         </View>
 
-        {state.kind === 'loading' ? (
+        {/* @ai-start */}
+        {screen.kind === 'comments' ? (
+          <View style={styles.reflectionList}>
+            <ReflectionRow
+              verseKey={verseKey}
+              reflection={screen.reflection}
+              styles={styles}
+              theme={theme}
+            />
+            <ReflectionComments
+              postId={screen.reflection.id}
+              onDirtyChange={setDirty}
+            />
+          </View>
+        ) : screen.kind === 'report' ? (
+          <View style={styles.reflectionList}>
+            <ReflectionReportForm
+              postId={screen.reflection.id}
+              onDone={backToList}
+              onDirtyChange={setDirty}
+            />
+          </View>
+        ) : screen.kind === 'write' ? (
+          <View style={styles.reflectionList}>
+            <WriteReflectionForm
+              verseKey={verseKey}
+              label={label ?? verseKey}
+              surface="reflection_community"
+              onDone={backToList}
+              onDirtyChange={setDirty}
+            />
+          </View>
+        ) : /* @ai-end */ state.kind === 'loading' ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="small" color={theme.colors.text} />
           </View>
@@ -123,7 +260,7 @@ export const CommunityReflectionsContent: React.FC<
             onRetry={state.final ? undefined : retry}
             styles={styles}
           /> // @ai
-        ) : state.data.length === 0 ? (
+        ) : shown.length === 0 /* @ai */ ? (
           <View style={styles.emptyContainer}>
             <Feather
               name="message-square"
@@ -133,22 +270,45 @@ export const CommunityReflectionsContent: React.FC<
             <Text style={styles.emptyTitle}>
               {t('communityReflections.empty')}
             </Text>
+            {/* @ai-start */}
+            {canWrite && (
+              <WriteButton
+                onPress={() => setScreen({kind: 'write'})}
+                styles={styles}
+              />
+            )}
+            {/* @ai-end */}
           </View>
         ) : (
           <>
             <Text style={styles.sectionLabel}>
-              {t('communityReflections.count', {count: state.data.length})}
+              {t('communityReflections.count', {count: shown.length})}
             </Text>
             <View style={styles.reflectionList}>
-              {state.data.map(r => (
+              {shown.map(r => (
                 <ReflectionRow
                   key={r.id}
                   verseKey={verseKey} // @ai
                   reflection={r}
                   styles={styles}
                   theme={theme}
+                  // @ai-start
+                  onOpenComments={() => {
+                    setScreen({kind: 'comments', reflection: r});
+                    qfReflectCommentsOpened(r);
+                  }}
+                  onReport={() => setScreen({kind: 'report', reflection: r})}
+                  // @ai-end
                 />
               ))}
+              {/* @ai-start */}
+              {canWrite && (
+                <WriteButton
+                  onPress={() => setScreen({kind: 'write'})}
+                  styles={styles}
+                />
+              )}
+              {/* @ai-end */}
             </View>
           </>
         )}
@@ -158,6 +318,29 @@ export const CommunityReflectionsContent: React.FC<
 };
 
 // @ai-start
+function WriteButton({
+  onPress,
+  styles,
+}: {
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  const {t} = useTranslation('sheets');
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({pressed}) => [
+        styles.writeButton,
+        pressed && styles.retryButtonPressed,
+      ]}>
+      <Text style={styles.writeButtonText}>
+        {t('reflectionActions.writeReflection')}
+      </Text>
+    </Pressable>
+  );
+}
+
 /** A failed load; without `onRetry`, asking again this session cannot help. */
 function LoadFailed({
   onRetry,
@@ -203,6 +386,11 @@ interface ReflectionRowProps {
   verseKey: string; // @ai
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
+  // @ai-start
+  /** Absent on the comments screen, where the row heads the comments. */
+  onOpenComments?: () => void;
+  onReport?: () => void;
+  // @ai-end
 }
 
 function ReflectionRow({
@@ -210,6 +398,8 @@ function ReflectionRow({
   styles,
   theme,
   verseKey, // @ai
+  onOpenComments, // @ai
+  onReport, // @ai
 }: ReflectionRowProps) {
   const {t} = useTranslation('sheets'); // @ai
   // Community-authored URL supplied by a fork's provider — only web schemes
@@ -257,27 +447,15 @@ function ReflectionRow({
       </View>
       <Text style={styles.reflectionBody}>{reflection.body.trim()}</Text>
       <View style={styles.metaRow}>
-        {reflection.likesCount > 0 && (
-          <View style={styles.metaItem}>
-            <Feather
-              name="heart"
-              size={moderateScale(11)}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.metaText}>{reflection.likesCount}</Text>
-          </View>
-        )}
-        {reflection.commentsCount > 0 && (
-          <View style={styles.metaItem}>
-            <Feather
-              name="message-circle"
-              size={moderateScale(11)}
-              color={theme.colors.textSecondary}
-            />
-            <Text style={styles.metaText}>{reflection.commentsCount}</Text>
-          </View>
-        )}
         {/* @ai-start */}
+        {onOpenComments && onReport && (
+          <ReflectionActionBar
+            reflection={reflection}
+            onOpenComments={onOpenComments}
+            onReport={onReport}
+            surface="reflection_community"
+          />
+        )}
         {isWebUrl && (
           <Pressable
             accessibilityRole="link"
@@ -418,6 +596,32 @@ const createStyles = (theme: Theme) =>
       marginTop: verticalScale(10),
     },
     // @ai-start
+    backRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      alignSelf: 'flex-start',
+      gap: moderateScale(2),
+      paddingHorizontal: moderateScale(12),
+      marginBottom: verticalScale(8),
+    },
+    backText: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.textSecondary,
+    },
+    writeButton: {
+      alignSelf: 'center',
+      marginTop: verticalScale(8),
+      paddingHorizontal: moderateScale(16),
+      paddingVertical: verticalScale(9),
+      borderRadius: moderateScale(10),
+      backgroundColor: theme.colors.text,
+    },
+    writeButtonText: {
+      fontSize: moderateScale(13),
+      fontFamily: 'Manrope-SemiBold',
+      color: theme.colors.background,
+    },
     openLink: {
       marginStart: 'auto',
     },

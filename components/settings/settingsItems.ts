@@ -4,6 +4,7 @@ import type {Href} from 'expo-router';
 import type {TFunction} from 'i18next';
 import branding from '@/config/branding';
 import {isFeatureEnabled} from '@/config/featureFlags';
+import {bayaanAuthConfig} from '@/config/bayaanAuth'; // @ai
 import {
   canOpenAppStoreForReview,
   openAppStoreForReview,
@@ -39,7 +40,11 @@ export const isExternalLink = (type: string): boolean => {
 };
 
 // @ai-start
-export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
+export const getSettingsSections = (
+  t: TFunction<['settings', 'common']>,
+  // @ai: from a subscription in the screen, so the row follows the list
+  options: {hasBlockedAuthors?: boolean} = {},
+) => {
   const appName = branding.appName;
   return [
     {
@@ -108,6 +113,21 @@ export const getSettingsSections = (t: TFunction<['settings', 'common']>) => {
           icon: 'database',
           iconType: 'custom',
         },
+        // @ai-start
+        // QuranReflect authors the reader blocked. Shown where Quran ID
+        // sync is on, and wherever a block list exists, so it can be emptied.
+        ...(bayaanAuthConfig.qfSyncEnabled || options.hasBlockedAuthors
+          ? [
+              {
+                title: t('settings:index.items.blockedUsers.title'),
+                type: 'blockedUsers',
+                description: t('settings:index.items.blockedUsers.description'),
+                icon: 'slash',
+                iconType: 'feather',
+              },
+            ]
+          : []),
+        // @ai-end
       ],
     },
     {
@@ -231,6 +251,7 @@ export const SETTINGS_ROUTE_NAMES: Record<string, string> = {
   whatsNew: 'whats-new',
   about: 'about',
   credits: 'credits',
+  blockedUsers: 'blocked-users', // @ai
 };
 
 export const settingsHref = (routeName: string): Href =>

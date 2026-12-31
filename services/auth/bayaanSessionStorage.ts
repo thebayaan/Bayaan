@@ -13,6 +13,12 @@ export interface PendingBayaanAuthState {
   // Device-held proof, never put into a browser/deep-link URL.
   deviceVerifier: string;
   expiresAt: number;
+  /**
+   * The account a renewing sign-in must come back as (signIn's
+   * keepAccountId). Stored with the proof, so a callback handled after the
+   * app was killed (Android) still refuses another account.
+   */
+  keepAccountId?: string;
 }
 
 interface StoredSession {
@@ -56,7 +62,9 @@ function isPending(value: unknown): value is PendingBayaanAuthState {
     typeof value.deviceVerifier === 'string' &&
     /^[a-f0-9]{64}$/.test(value.deviceVerifier) &&
     typeof value.expiresAt === 'number' &&
-    Number.isFinite(value.expiresAt)
+    Number.isFinite(value.expiresAt) &&
+    (value.keepAccountId === undefined ||
+      (typeof value.keepAccountId === 'string' && value.keepAccountId !== ''))
   );
 }
 

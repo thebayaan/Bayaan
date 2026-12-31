@@ -1,6 +1,9 @@
 const mockHandleCallbackUrl = jest.fn();
 const mockRestore = jest.fn();
+const mockStoredSession = jest.fn();
 const mockReplace = jest.fn();
+const mockBack = jest.fn();
+const mockCanGoBack = jest.fn(() => true);
 const mockUseLocalSearchParams = jest.fn();
 const mockUseLinkingURL = jest.fn();
 
@@ -10,7 +13,11 @@ jest.mock('expo-linking', () => ({
 
 jest.mock('expo-router', () => ({
   useLocalSearchParams: () => mockUseLocalSearchParams(),
-  useRouter: () => ({replace: mockReplace}),
+  useRouter: () => ({
+    replace: mockReplace,
+    back: mockBack,
+    canGoBack: mockCanGoBack,
+  }),
 }));
 
 jest.mock('@/services/auth/bayaanAuthService', () => ({
@@ -25,23 +32,39 @@ jest.mock('@/services/auth/bayaanAuthService', () => ({
   },
   bayaanAuthService: {
     restore: () => mockRestore(),
+    storedSession: () => mockStoredSession(),
     handleCallbackUrl: (...args: unknown[]) => mockHandleCallbackUrl(...args),
   },
 }));
 
+jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
+
 import React from 'react';
+import {Alert} from 'react-native';
 import renderer, {act} from 'react-test-renderer';
 import OAuthCallbackScreen from '../callback';
 import {BayaanAuthProvider} from '@/providers/BayaanAuthProvider';
+import {beginInAppSignIn} from '@/services/auth/authReturnTarget';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {showToast} from '@/utils/toastUtils';
+
+const mockAlert = jest.spyOn(Alert, 'alert');
 
 beforeEach(() => {
   mockRestore.mockReset();
+  mockStoredSession.mockReset();
+  mockStoredSession.mockResolvedValue(null);
+  jest.mocked(showToast).mockReset();
+  mockAlert.mockReset();
+  mockAlert.mockImplementation(() => undefined);
   mockHandleCallbackUrl.mockReset();
   mockHandleCallbackUrl.mockResolvedValue({
     profile: {accountId: 'account-1'},
   });
   mockReplace.mockReset();
+  mockBack.mockReset();
+  mockCanGoBack.mockReset();
+  mockCanGoBack.mockReturnValue(true);
   mockUseLocalSearchParams.mockReset();
   mockUseLinkingURL.mockReset();
   mockUseLinkingURL.mockReturnValue(null);
@@ -166,6 +189,119 @@ describe('OAuth callback route', () => {
       errorCode: 'state_mismatch',
     });
   });
+
+  // @ai-start
+  it('keeps the previous account when a cold-start renewal came back as another', async () => {
+    mockUseLinkingURL.mockReturnValue(
+      'bayaan://oauth/callback?handoff=handoff&state=state-A',
+    );
+    const {BayaanAuthError} = jest.requireMock(
+      '@/services/auth/bayaanAuthService',
+    );
+    mockHandleCallbackUrl.mockRejectedValueOnce(
+      new BayaanAuthError('account_mismatch', 'Signed in with another account'),
+    );
+    mockStoredSession.mockResolvedValueOnce({
+      token: 'reader-session',
+      expiresAt: Date.now() + 60_000,
+      profile: {accountId: 'account-A'},
+    });
+
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+      await Promise.resolve();
+    });
+
+    expect(mockAlert).toHaveBeenCalledTimes(1);
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      profile: {accountId: 'account-A'},
+      errorCode: null,
+    });
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+
+  /** A callback that fails with `code` while a session is stored. */
+  async function failWithStoredSession(code: string, accepted = true) {
+    mockUseLinkingURL.mockReturnValue(
+      'bayaan://oauth/callback?handoff=handoff&state=state-A',
+    );
+    const {BayaanAuthError} = jest.requireMock(
+      '@/services/auth/bayaanAuthService',
+    );
+    mockHandleCallbackUrl.mockImplementationOnce(
+      async (_url: string, onAccepted: () => void) => {
+        if (accepted) onAccepted();
+        throw new BayaanAuthError(code, 'Sign-in failed');
+      },
+    );
+    mockStoredSession.mockResolvedValue({
+      token: 'reader-session',
+      expiresAt: Date.now() + 60_000,
+      profile: {accountId: 'account-A'},
+    });
+    const changes: string[] = [];
+    const stop = useBayaanAuthStore.subscribe((state, previous) => {
+      if (state.status !== previous.status)
+        changes.push(`${previous.status} > ${state.status}`);
+    });
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+      await Promise.resolve();
+    });
+    stop();
+    return changes;
+  }
+
+  it.each([
+    ['access_denied', true, 0],
+    ['expired_state', true, 1],
+    ['network_error', true, 1],
+    ['oauth_failed', true, 1],
+    ['handoff_invalid', true, 1],
+    // A used or forged link: no sign-in of this reader failed.
+    ['missing_state', false, 0],
+    ['state_mismatch', false, 0],
+  ])(
+    'puts the stored session back when a cold-start callback ends in %s',
+    async (code, accepted, toasts) => {
+      const changes = await failWithStoredSession(code, accepted);
+
+      expect(useBayaanAuthStore.getState()).toMatchObject({
+        status: 'authenticated',
+        profile: {accountId: 'account-A'},
+        errorCode: null,
+      });
+      expect(showToast).toHaveBeenCalledTimes(toasts);
+      expect(mockAlert).not.toHaveBeenCalled();
+      // This change is counted as a sign-in, and nobody signed in.
+      expect(changes).not.toContain('signing_in > authenticated');
+      expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+    },
+  );
+
+  it('puts back a session restored before the callback was accepted', async () => {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-A'});
+    await failWithStoredSession('network_error');
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      profile: {accountId: 'account-A'},
+    });
+  });
+
+  it.each([true, false])(
+    'never signs a signed-out reader in to a session left on the device (accepted: %s)',
+    async accepted => {
+      useBayaanAuthStore.getState().setSignedOut();
+      await failWithStoredSession('missing_state', accepted);
+      expect(useBayaanAuthStore.getState()).toMatchObject({
+        status: 'error',
+        profile: null,
+        errorCode: 'missing_state',
+      });
+    },
+  );
+  // @ai-end
 
   it('returns a cancelled sign-in to Settings signed out, with no error', async () => {
     mockUseLinkingURL.mockReturnValue(
@@ -316,3 +452,73 @@ describe('OAuth callback route', () => {
     }
   });
 });
+
+// @ai-start
+describe('OAuth callback route after an in-app sign-in', () => {
+  let ended: (() => void) | null = null;
+  afterEach(() => {
+    ended?.();
+    ended = null;
+  });
+
+  it('goes back to the screen the sign-in started on', async () => {
+    const attempt = useBayaanAuthStore.getState().setSigningIn();
+    ended = beginInAppSignIn();
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(useBayaanAuthStore.getState()).toMatchObject({
+      status: 'authenticated',
+      authAttempt: attempt,
+    });
+    expect(mockBack).toHaveBeenCalledTimes(1);
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  it('lands in Settings when there is nothing to go back to', async () => {
+    useBayaanAuthStore.getState().setSigningIn();
+    ended = beginInAppSignIn();
+    mockCanGoBack.mockReturnValue(false);
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+
+  it('shares a signed-in renewal attempt instead of taking it over', async () => {
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
+    // The renewal owns an attempt without leaving the signed-in state.
+    const attempt = useBayaanAuthStore.getState().invalidateAttempt();
+    ended = beginInAppSignIn();
+    const seen: string[] = [];
+    mockHandleCallbackUrl.mockImplementationOnce(
+      async (_url: string, onAccepted: () => void) => {
+        onAccepted();
+        seen.push(useBayaanAuthStore.getState().status);
+        return {profile: {accountId: 'account-1'}};
+      },
+    );
+    mockUseLinkingURL.mockReturnValue('in-app-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(seen).toEqual(['authenticated']);
+    // The in-app sign-in's own success, with its attempt, still applies.
+    expect(useBayaanAuthStore.getState().authAttempt).toBe(attempt);
+    expect(mockBack).toHaveBeenCalledTimes(1);
+  });
+
+  it('still lands in Settings for a sign-in started there', async () => {
+    useBayaanAuthStore.getState().setSigningIn();
+    mockUseLinkingURL.mockReturnValue('settings-callback');
+    await act(async () => {
+      renderer.create(<OAuthCallbackScreen />);
+    });
+    expect(mockBack).not.toHaveBeenCalled();
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)/(d.settings)');
+  });
+});
+// @ai-end

@@ -27,6 +27,8 @@ import {AmbientSoundsSheet} from './AmbientSoundsSheet';
 import {CollectionOptionsSheet} from './CollectionOptionsSheet';
 import {VerseActionsSheet} from './VerseActionsSheet';
 import {VerseNoteSheet} from './VerseNoteSheet';
+import {ReflectionSheet} from './ReflectionSheet'; // @ai
+import type {CommunityReflection} from '@/types/CommunityReflection'; // @ai
 import {MushafPlayerOptionsSheet} from './MushafPlayerOptionsSheet';
 import {MushafReciterPickerSheet} from './MushafReciterPickerSheet'; // @ai
 import {MushafRepeatOptionsSheet} from './MushafRepeatOptionsSheet';
@@ -92,6 +94,7 @@ registerSheet('recitation-mistake', RecitationMistakeSheet);
 // @ai-end
 registerSheet('home-card-options', HomeCardOptionsSheet);
 registerSheet('adhkar-session-options', AdhkarSessionOptionsSheet);
+registerSheet('reflection', ReflectionSheet); // @ai: QuranReflect comments and report
 
 // @ai-start
 // App-wide notice when the saved rewayah fails to load at startup and Hafs
@@ -299,6 +302,14 @@ declare module 'react-native-actions-sheet' {
         subtitle: string;
       };
     }>;
+    // @ai-start
+    reflection: SheetDefinition<{
+      payload: {
+        reflection: CommunityReflection;
+        mode: 'comments' | 'report';
+      };
+    }>;
+    // @ai-end
   }
 }
 

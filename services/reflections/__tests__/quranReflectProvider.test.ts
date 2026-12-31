@@ -6,6 +6,7 @@ import {
   MAX_CONCURRENT_REQUESTS,
   reflectionLanguage,
 } from '../quranReflectProvider';
+import {useReflectCapabilityStore} from '../reflectionCapability';
 
 jest.mock('@/config/branding', () => ({__esModule: true, default: {}}));
 jest.mock('@/i18n/language', () => ({currentLanguage: 'ar'}));
@@ -55,7 +56,10 @@ function setup(responses: Array<() => Promise<Response>>, clock = {now: 0}) {
   return {provider, fetchImpl, clock};
 }
 
-function pageBody(reflections: unknown[] = [reflection]): string {
+function pageBody(
+  reflections: unknown[] = [reflection],
+  extra: Record<string, unknown> = {},
+): string {
   return JSON.stringify({
     data: {
       reflections,
@@ -63,6 +67,7 @@ function pageBody(reflections: unknown[] = [reflection]): string {
       page: 1,
       pages: 1,
       total: reflections.length,
+      ...extra,
     },
   });
 }
@@ -116,6 +121,19 @@ describe('createQuranReflectProvider', () => {
     expect(init?.headers).toEqual({Authorization: 'Bearer key'});
   });
 
+  it('records whether the backend offers likes, comments and writing', async () => {
+    useReflectCapabilityStore.setState({offered: null, off: false});
+    const {provider} = setup([
+      () => respond(pageBody([reflection], {interactions: true})),
+      () => respond(pageBody([reflection])),
+    ]);
+    await provider(2, 255);
+    expect(useReflectCapabilityStore.getState().offered).toBe(true);
+    // A backend that does not say so offers none.
+    await provider(2, 256);
+    expect(useReflectCapabilityStore.getState().offered).toBe(false);
+  });
+
   it('serves one ayah from cache until the entry expires', async () => {
     const {provider, fetchImpl, clock} = setup([page(), page()]);
     await provider(2, 255);
@@ -161,6 +179,27 @@ describe('createQuranReflectProvider', () => {
     ]);
     await expect(provider(1, 1)).resolves.toEqual([reflection]);
   });
+
+  // @ai-start
+  it("keeps an author's opaque key, and drops a malformed one", async () => {
+    const keyed = {
+      ...reflection,
+      id: '2',
+      author: {...reflection.author, key: 'author-key'},
+    };
+    const badKey = {
+      ...reflection,
+      id: '3',
+      author: {...reflection.author, key: 42},
+    };
+    const {provider} = setup([page([reflection, keyed, badKey])]);
+    await expect(provider(1, 1)).resolves.toEqual([reflection, keyed]);
+  });
+
+  it('says its reflections take QuranReflect actions', () => {
+    expect(setup([]).provider.quranReflectActions).toBe(true);
+  });
+  // @ai-end
 
   it('rejects on HTTP errors and malformed bodies with typed codes', async () => {
     const clock = {now: 0};

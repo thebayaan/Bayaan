@@ -41,13 +41,16 @@ import {currentLanguage} from '@/i18n/language';
 import {
   BoundedHttpError,
   boundedJsonRequest,
+  readRetryAfterMs, // @ai
   type BoundedFetch,
 } from '@/services/network/boundedHttp';
 import type {
   CommunityReflection,
   CommunityReflectionsFailure,
   CommunityReflectionsProvider,
+  CommunityReflectionsRequestOptions,
 } from '@/types/CommunityReflection';
+import {recordInteractionsOffered} from './reflectionCapability';
 
 const REQUEST_TIMEOUT_MS = 10_000;
 /** The backend caps a feed page at 2 MiB; so does the app. */
@@ -128,11 +131,6 @@ export class ReflectionsError
   }
 }
 
-function readRetryAfterMs(response: Response): number | null {
-  const seconds = Number(response.headers.get('retry-after'));
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
-}
-
 function failureFor(response: Response, body: unknown): ReflectionsError {
   const {status} = response;
   if (status === 401 || status === 403) {
@@ -174,6 +172,7 @@ function isReflection(value: unknown): value is CommunityReflection {
     typeof value.author.name === 'string' &&
     typeof value.author.handle === 'string' &&
     typeof value.author.verified === 'boolean' &&
+    (value.author.key === undefined || typeof value.author.key === 'string') &&
     typeof value.body === 'string' &&
     typeof value.likesCount === 'number' &&
     typeof value.commentsCount === 'number' &&
@@ -417,6 +416,9 @@ export function createQuranReflectProvider(
     if (!data || !Array.isArray(data.reflections)) {
       throw new ReflectionsError('malformed');
     }
+    // Whether this backend offers likes, comments and writing; a backend
+    // that does not say so offers none.
+    recordInteractionsOffered(data.interactions === true);
     return data.reflections.filter(isReflection);
   }
 
@@ -445,7 +447,12 @@ export function createQuranReflectProvider(
     }
   }
 
-  return (surahNumber, ayahNumber, locale, requestOptions) => {
+  const provide = (
+    surahNumber: number,
+    ayahNumber: number,
+    locale?: string,
+    requestOptions?: CommunityReflectionsRequestOptions,
+  ): Promise<CommunityReflection[]> => {
     const refresh = requestOptions?.refresh === true;
     const signal = requestOptions?.signal;
     const base = resolveBase();
@@ -490,6 +497,9 @@ export function createQuranReflectProvider(
     inFlight.set(key, entry);
     return withResume(entry.promise);
   };
+  // Its posts are QuranReflect's, so the backend can like, comment on,
+  // report and write them as the reader.
+  return Object.assign(provide, {quranReflectActions: true});
 }
 
 /** Bayaan's provider, wired in `config/branding.js`. */
