@@ -17,6 +17,12 @@ import {
   savePendingBayaanAuthState,
   type PendingBayaanAuthState,
 } from './bayaanSessionStorage';
+// @ai-start
+import {
+  takeOverRenewedSession,
+  type BayaanSessionRenewal,
+} from './sessionRenewal';
+// @ai-end
 
 export type BayaanAuthErrorCode =
   | 'disabled'
@@ -44,13 +50,6 @@ export class BayaanAuthError extends Error {
     super(message);
     this.name = 'BayaanAuthError';
   }
-}
-
-/** A sign-in that renewed one account's session (see signIn). */
-export interface BayaanSessionRenewal {
-  accountId: string;
-  previousToken: string;
-  token: string;
 }
 
 interface BayaanAuthServiceOptions {
@@ -173,43 +172,24 @@ export function createBayaanAuthService(
       );
       assertCurrent(owner);
       // @ai-start
-      // Renewing one account's session must not switch accounts: the old
-      // account's data would stay on the device under the new one. The
-      // account comes from the stored proof, so this holds for a callback
-      // handled after a cold start too.
-      if (
-        proof.keepAccountId !== undefined &&
-        session.profile.accountId !== proof.keepAccountId
-      ) {
-        await client.logout(session.token).catch(() => undefined);
-        throw new BayaanAuthError(
-          'account_mismatch',
-          'Signed in with a different account',
-        );
-      }
       let replacedToken: string | null = null;
       if (proof.keepAccountId !== undefined) {
-        const previous = await storage(getBayaanSession).catch(() => null);
-        assertCurrent(owner);
-        if (
-          previous &&
-          previous.profile.accountId === session.profile.accountId &&
-          previous.token !== session.token
-        ) {
-          replacedToken = previous.token;
-          const renewed = options.onSessionRenewed;
-          if (renewed) {
-            const renewal = {
-              accountId: session.profile.accountId,
-              previousToken: previous.token,
-              token: session.token,
-            };
-            await Promise.resolve()
-              .then(() => renewed(renewal))
-              .catch(() => undefined);
-            assertCurrent(owner);
-          }
-        }
+        const renewal = await takeOverRenewedSession(
+          session,
+          proof.keepAccountId,
+          {
+            readStored: () => storage(getBayaanSession),
+            signOut: token => client.logout(token),
+            assertCurrent: () => assertCurrent(owner),
+            onSessionRenewed: options.onSessionRenewed,
+          },
+        );
+        if (renewal.mismatch)
+          throw new BayaanAuthError(
+            'account_mismatch',
+            'Signed in with a different account',
+          );
+        replacedToken = renewal.replacedToken;
       }
       // @ai-end
       await storage(async () => {
