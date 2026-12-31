@@ -651,11 +651,11 @@ fun MushafSettingsSheet(
                                 SettingsGroupedCard(themeSpec = themeSpec) {
                                     SettingsSwitchRow(
                                         title = strings.get(
-                                            "settings:mushafSettings.thematicHighlighting",
+                                            "native:mushafSettings.thematicHighlighting",
                                             fallback = "Thematic Highlighting",
                                         ),
                                         subtitle = strings.get(
-                                            "settings:mushafSettings.thematicHelper",
+                                            "native:mushafSettings.thematicHelper",
                                             fallback = "Alternating highlights by thematic passage",
                                         ),
                                         checked = uiState.showThemes,
