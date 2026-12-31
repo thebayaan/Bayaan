@@ -164,9 +164,9 @@ fn m8_i18n_catalogs_themes_credits_changelog_whats_new_and_settings() -> TestRes
     let total_base: u32 = parity.iter().map(|r| r.base_key_count).sum();
     let total_en: u32 = parity.iter().map(|r| r.en_key_count).sum();
     let total_ar: u32 = parity.iter().map(|r| r.ar_key_count).sum();
-    assert_eq!(total_base, 1_809);
-    assert_eq!(total_en, 1_859);
-    assert_eq!(total_ar, 2_059);
+    assert_eq!(total_base, 1_812);
+    assert_eq!(total_en, 1_863);
+    assert_eq!(total_ar, 2_067);
     assert!(parity.iter().all(|r| r.is_clean));
 
     // Locale switch & digit preservation.
