@@ -1,0 +1,221 @@
+// @ai-generated
+/**
+ * The verse sheet's lists when the Hafs words could not be loaded. The mushaf
+ * fonts have no glyph for some signs of the bundled Hafs text, so a list must
+ * not draw it: it shows references only until a retry has loaded the words.
+ * The hooks and the page layout are the real ones. Placeholder texts, not
+ * Quran text.
+ */
+import React, {act} from 'react';
+import {Text} from 'react-native';
+import TestRenderer from 'react-test-renderer';
+import type {RelatedVerses} from '@/services/content/relatedVersesInstaller';
+
+const mockDrawn: string[] = [];
+jest.mock(
+  '@/components/player/v2/PlayerContent/QuranView/SkiaVerseText',
+  () => ({
+    __esModule: true,
+    default: ({text}: {text: string}) => {
+      mockDrawn.push(text);
+      return null;
+    },
+  }),
+);
+jest.mock('@shopify/flash-list', () => {
+  const ReactActual = jest.requireActual('react');
+  return {
+    FlashList: (props: {
+      data: {key: string}[];
+      renderItem: (info: {item: unknown; index: number}) => unknown;
+      ListHeaderComponent?: React.ReactNode;
+    }) =>
+      ReactActual.createElement(
+        ReactActual.Fragment,
+        null,
+        props.ListHeaderComponent,
+        props.data.map((item, index) =>
+          ReactActual.createElement(
+            ReactActual.Fragment,
+            {key: item.key},
+            props.renderItem({item, index}),
+          ),
+        ),
+      ),
+  };
+});
+jest.mock('../sheetGestures');
+jest.mock('@/hooks/useTheme', () => ({
+  useTheme: () => ({
+    theme: {
+      isDarkMode: false,
+      colors: {text: '#111111', textSecondary: '#666666'},
+    },
+  }),
+}));
+jest.mock('@/hooks/useMushafFontMgr', () => ({
+  useMushafFontMgr: () => ({fake: 'fontMgr'}),
+}));
+jest.mock('@/hooks/useQfContentTime', () => ({
+  useQfContentTime: () => undefined,
+  useSheetFront: () => () => true,
+}));
+const mockRelated: RelatedVerses = {
+  topics: [
+    {
+      key: 't1',
+      name: 'Allah',
+      sections: [
+        {
+          key: 'g1',
+          heading: null,
+          spans: [
+            {surah: 3, from: 2, to: 2},
+            {surah: 26, from: 100, to: 103},
+          ],
+        },
+      ],
+    },
+  ],
+  sources: ['The Index'],
+};
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useRelatedVerses: () => mockRelated,
+}));
+jest.mock('@/services/quran/quranText', () => ({
+  hafsText: (key: string) => `bundled-${key}`,
+}));
+
+// The mushaf's own Hafs words, as DigitalKhattDataService has them: a failed
+// load stays failed until one with `retry`, and no page is known without them.
+let mockState: 'error' | 'loading' | 'ready';
+let mockFinish: ((loaded: boolean) => void) | undefined;
+jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
+  const listeners = new Set<() => void>();
+  let version = 0;
+  const set = (state: typeof mockState) => {
+    mockState = state;
+    version += 1;
+    listeners.forEach(listener => listener());
+  };
+  let loading: Promise<void> | undefined;
+  return {
+    digitalKhattDataService: {
+      subscribeCacheChanges: (listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      getCacheVersion: () => version,
+      retainRewayah: () => () => undefined,
+      isRewayahReady: () => mockState === 'ready',
+      getRewayahLoadState: () => mockState,
+      ensureRewayahLoaded: (_: string, options?: {retry?: boolean}) => {
+        if (mockState === 'error') {
+          if (!options?.retry) return Promise.reject(new Error('failed'));
+          loading = new Promise((resolve, reject) => {
+            mockFinish = loaded => {
+              set(loaded ? 'ready' : 'error');
+              if (loaded) resolve();
+              else reject(new Error('failed again'));
+            };
+          });
+          set('loading');
+        }
+        return loading;
+      },
+      getVerseText: (key: string) => (mockState === 'ready' ? key : ''),
+      getPageForVerse: () => (mockState === 'ready' ? 42 : undefined),
+    },
+  };
+});
+
+import {RelatedVersesContent} from '../RelatedVersesContent';
+
+declare const global: {IS_REACT_ACT_ENVIRONMENT?: boolean};
+global.IS_REACT_ACT_ENVIRONMENT = true;
+
+let renderer: TestRenderer.ReactTestRenderer;
+const onOpenVerse = jest.fn();
+
+async function render(screen: React.ReactElement) {
+  await act(async () => {
+    renderer = TestRenderer.create(screen);
+  });
+  const [list] = renderer.root.findAll(
+    n => typeof n.type === 'string' && !!n.props.onLayout,
+  );
+  await act(async () =>
+    list.props.onLayout({nativeEvent: {layout: {width: 300}}}),
+  );
+}
+
+const texts = () =>
+  renderer.root
+    .findAll(node => (node.type as unknown) === Text)
+    .map(node => [node.props.children].flat().join(''));
+
+const button = (label: string) => {
+  const target = renderer.root
+    .findAll(
+      n =>
+        typeof n.props.onPress === 'function' &&
+        n.findAll(child => child.props.children === label).length > 0,
+    )
+    .pop();
+  if (!target) throw new Error(`nothing to press for ${label}`);
+  return target;
+};
+const press = (label: string) => act(async () => button(label).props.onPress());
+const finishLoad = (loaded: boolean) => act(async () => mockFinish?.(loaded));
+
+/** The failed state, a retry that fails too, and one that loads the words. */
+async function expectNoTextUntilLoaded(loaded: string) {
+  const failed = "Couldn't load the Hafs text.";
+  expect(texts()[0]).toBe(failed);
+  await press('Try again');
+  expect(texts()[0]).toBe('Loading the Hafs text');
+  await finishLoad(false);
+  expect(texts()[0]).toBe(failed);
+  // Nothing at all was drawn so far, the bundled text included.
+  expect(mockDrawn).toEqual([]);
+  await press('Try again');
+  await finishLoad(true);
+  expect(texts()).not.toContain(failed);
+  expect(mockDrawn).toContain(loaded);
+  expect(mockDrawn.join()).not.toContain('bundled');
+}
+
+beforeEach(() => {
+  mockDrawn.length = 0;
+  mockState = 'error';
+  jest.clearAllMocks();
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => act(() => renderer.unmount()));
+
+describe('Related Verses', () => {
+  const screen = (
+    <RelatedVersesContent
+      verseKey="2:255"
+      rewayah="hafs"
+      onOpenVerse={onOpenVerse}
+    />
+  );
+
+  it('shows references only until a retry has loaded the words', async () => {
+    await render(screen);
+    expect(texts().slice(2)).toEqual([
+      'Allah',
+      "3:2 · Ali 'Imran",
+      "26:100-103 · Ash-Shu'ara",
+      'Source: The Index',
+    ]);
+    await expectNoTextUntilLoaded('3:2');
+  });
+
+  it('still opens a tapped verse, on its page of the mushaf', async () => {
+    await render(screen);
+    await press("26:100-103 · Ash-Shu'ara");
+    expect(onOpenVerse).toHaveBeenCalledWith('26:100', 371);
+  });
+});
