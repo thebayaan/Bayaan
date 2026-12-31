@@ -28,6 +28,8 @@ jest.mock(
     },
   }),
 );
+/** Tells the list which rows are on the screen, by their indexes. */
+let mockShow: (...indexes: number[]) => void;
 jest.mock('@shopify/flash-list', () => {
   const ReactActual = jest.requireActual('react');
   return {
@@ -35,8 +37,15 @@ jest.mock('@shopify/flash-list', () => {
       data: {key: string}[];
       renderItem: (info: {item: unknown; index: number}) => unknown;
       ListHeaderComponent?: React.ReactNode;
-    }) =>
-      ReactActual.createElement(
+      onViewableItemsChanged: (info: {
+        viewableItems: {index: number}[];
+      }) => void;
+    }) => {
+      mockShow = (...indexes) =>
+        props.onViewableItemsChanged({
+          viewableItems: indexes.map(index => ({index})),
+        });
+      return ReactActual.createElement(
         ReactActual.Fragment,
         null,
         props.ListHeaderComponent,
@@ -47,7 +56,8 @@ jest.mock('@shopify/flash-list', () => {
             props.renderItem({item, index}),
           ),
         ),
-      ),
+      );
+    },
   };
 });
 jest.mock('../sheetGestures');
@@ -318,7 +328,7 @@ it('counts reading time only while phrases are listed', () => {
   render();
   expect(mockContentTime).toHaveBeenLastCalledWith({
     name: 'shared_phrases_reading_time',
-    props: {ayah_key: '2:3'},
+    props: {ayah_key: '2:3', list: 'shared_phrases'},
   });
   act(() => renderer.unmount());
   mockShared = undefined;
@@ -364,8 +374,25 @@ describe('similar wording', () => {
     expect(texts()).not.toContain('No similar verses found for this ayah.');
     expect(mockContentTime).toHaveBeenLastCalledWith({
       name: 'shared_phrases_reading_time',
-      props: {ayah_key: '2:3'},
+      props: {ayah_key: '2:3', list: 'similar_wording'},
     });
+  });
+
+  it('says which of the lists is on the screen while it counts', () => {
+    mockShared = {...SHARED, pairs: PAIRS};
+    render();
+    const counted = () => mockContentTime.mock.lastCall?.[0].props.list;
+    // 0 phrase, 1 its verse, 2 phrase, 3 heading, 4 and 5 similar, 6 source.
+    expect(counted()).toBe('shared_phrases');
+    act(() => mockShow(1, 2, 3, 4));
+    expect(counted()).toBe('both');
+    act(() => mockShow(3, 4, 5, 6));
+    expect(counted()).toBe('similar_wording');
+    // Opening the second phrase puts its verses at the same places.
+    act(() => mockShow(2, 3, 4));
+    expect(counted()).toBe('both');
+    press('Found in 3 verses');
+    expect(counted()).toBe('shared_phrases');
   });
 
   it('opens a tapped verse', () => {

@@ -1,5 +1,6 @@
 // @ai-generated
 import type {SharedWording} from '@/hooks/useSharedPhrases';
+import type {QfEventProps} from '@/services/analytics/qf/qfEventCatalog';
 import type {VersePhrase} from '@/services/content/mutashabihatInstaller';
 import type {SimilarVerse} from '@/services/content/similarWordingInstaller';
 
@@ -39,4 +40,22 @@ export function sharedPhraseRows(
   for (const source of sources)
     rows.push({type: 'source', key: `source:${source}`, source});
   return rows;
+}
+
+/**
+ * Which of the two lists is being read, by the rows on the screen (`visible`,
+ * their indexes). Before the list has said which those are, it is at its top.
+ */
+export function listOnScreen(
+  rows: readonly SharedPhraseRow[],
+  visible: readonly number[],
+): QfEventProps['shared_phrases_reading_time']['list'] {
+  const types = new Set(visible.map(index => rows[index]?.type));
+  const phrases = types.has('phrase') || types.has('verse');
+  const similar = types.has('similar');
+  if (phrases && similar) return 'both';
+  if (phrases || similar) return similar ? 'similar_wording' : 'shared_phrases';
+  return rows[0]?.type === 'similarHeading'
+    ? 'similar_wording'
+    : 'shared_phrases';
 }

@@ -13,7 +13,11 @@ import {
   type LayoutChangeEvent,
 } from 'react-native';
 import {Feather} from '@expo/vector-icons';
-import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
+import {
+  FlashList,
+  type ListRenderItemInfo,
+  type ViewToken,
+} from '@shopify/flash-list';
 import {useTranslation} from 'react-i18next';
 import {getHafsVerseText} from '@/components/share/rewayahVerseText';
 import {useRewayahVerseTexts} from '@/components/share/useRewayahVerseTexts';
@@ -27,7 +31,11 @@ import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {moderateScale} from '@/utils/scale';
 import {relatedVerseRef} from './relatedVerseRows';
-import {sharedPhraseRows, type SharedPhraseRow} from './sharedPhraseRows';
+import {
+  listOnScreen,
+  sharedPhraseRows,
+  type SharedPhraseRow,
+} from './sharedPhraseRows';
 import {
   differingWords,
   highlightedVerse,
@@ -216,17 +224,27 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
     () => digitalKhattDataService.isRewayahReady(rewayah),
   );
 
-  const listed = !!shared && shared.phrases.length + shared.pairs.length > 0;
-  useQfContentTime(
-    listed
-      ? {name: 'shared_phrases_reading_time', props: {ayah_key: verseKey}}
-      : null,
-    useSheetFront(),
-  );
-
   const rows = useMemo(
     () => (shared ? sharedPhraseRows(shared, toggled) : []),
     [shared, toggled],
+  );
+
+  // Indexes, not rows: opening a phrase changes the rows at the same places.
+  const [visible, setVisible] = useState<readonly number[]>([]);
+  const handleViewable = useCallback(
+    ({viewableItems}: {viewableItems: ViewToken<SharedPhraseRow>[]}) =>
+      setVisible(viewableItems.flatMap(({index}) => index ?? [])),
+    [],
+  );
+  const listed = !!shared && shared.phrases.length + shared.pairs.length > 0;
+  useQfContentTime(
+    listed
+      ? {
+          name: 'shared_phrases_reading_time',
+          props: {ayah_key: verseKey, list: listOnScreen(rows, visible)},
+        }
+      : null,
+    useSheetFront(),
   );
 
   const handleLayout = useCallback((event: LayoutChangeEvent) => {
@@ -324,6 +342,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
         renderItem={renderItem}
         keyExtractor={item => item.key}
         getItemType={item => item.type}
+        onViewableItemsChanged={handleViewable}
         renderScrollComponent={SheetScrollView}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={
