@@ -319,6 +319,20 @@ describe('My reflections', () => {
     );
   });
 
+  it('offers no Edit where saving plain text would lose something, and Delete always', async () => {
+    mockInteractions.getMyReflections.mockResolvedValue(
+      page([
+        reflection('1', {editable: false}),
+        reflection('2', {editable: true}),
+        // A backend that does not say.
+        reflection('3'),
+      ]),
+    );
+    const {texts} = await render();
+    const actions = texts().filter(text => ['Edit', 'Delete'].includes(text));
+    expect(actions).toEqual(['Delete', 'Edit', 'Delete', 'Edit', 'Delete']);
+  });
+
   it('opens the edit form and shows the saved text and status in place', async () => {
     mockInteractions.getMyReflections.mockResolvedValue(
       page([reflection('1'), reflection('2')]),

@@ -249,6 +249,7 @@ describe('reflectionInteractions', () => {
       visibility: 'members',
       status: 'published',
       language: '',
+      editable: false,
     };
     const {api, fetchImpl} = setup(
       jsonResponse({
@@ -256,6 +257,7 @@ describe('reflectionInteractions', () => {
           mine,
           elsewhere,
           {...mine, status: 'draft'},
+          {...mine, editable: 'no'},
           {...mine, visibility: 'private'},
           {...mine, ranges: [{surah: 2}]},
           {id: '41236'},

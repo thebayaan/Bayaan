@@ -2,7 +2,7 @@
 /**
  * One of the reader's own reflections on the My reflections page: where it
  * is in the Quran, its text, date and counts, whether others see it, and
- * Edit and Delete.
+ * Edit (where QuranReflect takes one) and Delete.
  */
 import React, {useMemo} from 'react';
 import {Pressable, Text, View} from 'react-native';
@@ -102,13 +102,15 @@ export const MyReflectionCard: React.FC<MyReflectionCardProps> = ({
           <Text style={styles.muted}>{comments}</Text>
         </View>
         <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            hitSlop={moderateScale(8)}
-            onPress={() => onEdit(reflection)}
-            style={({pressed}) => [styles.action, pressed && styles.pressed]}>
-            <Text style={styles.actionText}>{t('common:actions.edit')}</Text>
-          </Pressable>
+          {reflection.editable !== false && (
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={moderateScale(8)}
+              onPress={() => onEdit(reflection)}
+              style={({pressed}) => [styles.action, pressed && styles.pressed]}>
+              <Text style={styles.actionText}>{t('common:actions.edit')}</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             hitSlop={moderateScale(8)}

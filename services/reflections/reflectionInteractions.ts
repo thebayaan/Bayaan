@@ -224,6 +224,12 @@ export interface MyReflection {
   /** ISO-8601. */
   createdAt: string;
   updatedAt: string;
+  /**
+   * False when saving plain text would lose something: it mentions people,
+   * has formatting, or a tag QuranReflect no longer takes. A backend that
+   * does not say takes the edit.
+   */
+  editable?: boolean;
 }
 
 export interface MyReflectionsPage {
@@ -428,7 +434,8 @@ function isMyReflection(value: unknown): value is MyReflection {
     typeof value.likesCount === 'number' &&
     typeof value.commentsCount === 'number' &&
     typeof value.createdAt === 'string' &&
-    typeof value.updatedAt === 'string'
+    typeof value.updatedAt === 'string' &&
+    (value.editable === undefined || typeof value.editable === 'boolean')
   );
 }
 
