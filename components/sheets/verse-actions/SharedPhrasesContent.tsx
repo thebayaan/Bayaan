@@ -1,10 +1,5 @@
 // @ai-generated
-import React, {
-  useCallback,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-} from 'react';
+import React, {useCallback, useMemo, useState} from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -19,8 +14,6 @@ import {
   type ViewToken,
 } from '@shopify/flash-list';
 import {useTranslation} from 'react-i18next';
-import {getHafsVerseText} from '@/components/share/rewayahVerseText';
-import {useRewayahVerseTexts} from '@/components/share/useRewayahVerseTexts';
 import {useHover} from '@/hooks/useHover';
 import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
 import {useSharedPhrases} from '@/hooks/useSharedPhrases';
@@ -52,6 +45,7 @@ import {
   verseLabel,
   type VerseListStyles,
 } from './verseList';
+import {pageOfVerse, useVerseListText} from './verseListText';
 
 interface SharedPhrasesContentProps {
   /** The Hafs verse whose phrases are listed. */
@@ -60,6 +54,18 @@ interface SharedPhrasesContentProps {
   rewayah: RewayahId;
   /** Opens a tapped verse (a Hafs key on `page`) in the mushaf. */
   onOpenVerse: (verseKey: string, page: number) => void;
+}
+
+/** How many verses name a phrase while its words cannot be shown. */
+const NAMING_VERSES = 2;
+
+/** "8:3 · Al-Anfal", or "Hafs 8:3 · Al-Anfal" in another rewayah's sheet. */
+function hafsVerseLabel(verseKey: string, hafsReference: boolean): string {
+  const [surah, ayah] = verseKey.split(':').map(Number);
+  return verseLabel(
+    relatedVerseRef({surah, from: ayah, to: ayah}, hafsReference),
+    surah,
+  );
 }
 
 /** A phrase as this verse writes it, and how many verses have it. */
@@ -90,12 +96,24 @@ const PhraseCard = React.memo(function PhraseCard({
     const verse = digitalKhattDataService.getVerseWords(verseKey, rewayah);
     return phraseWords(verse, verseKey, phrase.ranges[0]);
   }, [wordsReady, verseKey, rewayah, phrase]);
+  // Without its words, a phrase is named by the other verses that have it:
+  // "Found in 3 verses" alone would not tell two phrases apart.
+  const references = useMemo(() => {
+    const names = phrase.verses
+      .slice(0, NAMING_VERSES)
+      .map(({verseKey: key}, index) =>
+        hafsVerseLabel(key, index === 0 && rewayah !== 'hafs'),
+      );
+    const more = phrase.verses.length - names.length;
+    if (more) names.push(t('relatedVerses.more', {count: more}));
+    return names.join(t('wordReadings.listSeparator'));
+  }, [phrase, rewayah, t]);
   const found = t('sharedPhrases.foundIn', {count: phrase.verseCount});
   return (
     <Pressable
       accessibilityRole="button"
       // The words are drawn, so a screen reader cannot find them itself.
-      accessibilityLabel={words ? `${words}\n${found}` : found}
+      accessibilityLabel={`${words || references}\n${found}`}
       accessibilityState={{expanded}}
       onPress={() => onPress(phrase.key)}
       {...hoverProps}
@@ -103,13 +121,17 @@ const PhraseCard = React.memo(function PhraseCard({
         styles.card,
         (pressed || hovered) && styles.cardPressed,
       ]}>
-      <VerseText
-        text={words}
-        rewayah={rewayah}
-        width={width - CARD_INSET}
-        fontSize={moderateScale(18)}
-        color={theme.colors.text}
-      />
+      {words ? (
+        <VerseText
+          text={words}
+          rewayah={rewayah}
+          width={width - CARD_INSET}
+          fontSize={moderateScale(18)}
+          color={theme.colors.text}
+        />
+      ) : (
+        <Text style={styles.reference}>{references}</Text>
+      )}
       <View style={styles.phraseFooter}>
         <Text style={styles.phraseCount}>{found}</Text>
         <Feather
@@ -133,7 +155,6 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
   askedKey,
   rewayah,
   wordsReady,
-  textReady,
   width,
   styles,
   onPress,
@@ -145,43 +166,32 @@ const OtherVerseCard = React.memo(function OtherVerseCard({
   askedKey: string;
   rewayah: RewayahId;
   wordsReady: boolean;
-  textReady: boolean;
   width: number;
   styles: VerseListStyles;
   onPress: (verseKey: string) => void;
 }) {
   const {verseKey} = verse;
   const {text, highlights, marked} = useMemo(() => {
-    if (wordsReady) {
-      const wordsOf = (key: string) =>
-        digitalKhattDataService.getVerseWords(key, rewayah);
-      const words = wordsOf(verseKey);
-      return highlightedVerse(
-        words,
-        verseKey,
-        verse.ranges,
-        type === 'similar'
-          ? differingWords(verse, words, askedKey, wordsOf(askedKey))
-          : undefined,
-      );
+    if (!wordsReady) {
+      return {text: '', highlights: undefined, marked: undefined};
     }
-    // Ready without words only for Hafs, whose words could not be loaded. Its
-    // bundled text then serves, untinted: it can split words differently.
-    return {
-      text: textReady && rewayah === 'hafs' ? getHafsVerseText(verseKey) : '',
-      highlights: undefined,
-      marked: undefined,
-    };
-  }, [wordsReady, textReady, type, verse, verseKey, askedKey, rewayah]);
-  const [surah, ayah] = verseKey.split(':').map(Number);
+    const wordsOf = (key: string) =>
+      digitalKhattDataService.getVerseWords(key, rewayah);
+    const words = wordsOf(verseKey);
+    return highlightedVerse(
+      words,
+      verseKey,
+      verse.ranges,
+      type === 'similar'
+        ? differingWords(verse, words, askedKey, wordsOf(askedKey))
+        : undefined,
+    );
+  }, [wordsReady, type, verse, verseKey, askedKey, rewayah]);
   return (
     <View style={type === 'verse' && styles.nested}>
       <VerseCard
         // The data is per Hafs verse: named so in another rewayah's sheet.
-        label={verseLabel(
-          relatedVerseRef({surah, from: ayah, to: ayah}, rewayah !== 'hafs'),
-          surah,
-        )}
+        label={hafsVerseLabel(verseKey, rewayah !== 'hafs')}
         text={text}
         rewayah={rewayah}
         width={type === 'verse' ? width - NESTED_INSET : width}
@@ -213,16 +223,8 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
   const shared = useSharedPhrases(verseKey);
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [width, setWidth] = useState(0);
-  // Readiness is per rewayah, so the sheet's own verse is enough to track it.
-  const readinessKeys = useMemo(() => [verseKey], [verseKey]);
-  const text = useRewayahVerseTexts(readinessKeys, rewayah);
-  const textReady = text.status === 'ready';
-  // The text is ready without the words when those of Hafs could not be
-  // loaded. A phrase is found by its words, so the list says so.
-  const wordsReady = useSyncExternalStore(
-    digitalKhattDataService.subscribeCacheChanges,
-    () => digitalKhattDataService.isRewayahReady(rewayah),
-  );
+  const text = useVerseListText(verseKey, rewayah);
+  const wordsReady = text.status === 'ready';
 
   const rows = useMemo(
     () => (shared ? sharedPhraseRows(shared, toggled) : []),
@@ -253,7 +255,7 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
 
   const handleVersePress = useCallback(
     (target: string) => {
-      const page = digitalKhattDataService.getPageForVerse(target);
+      const page = pageOfVerse(target);
       if (page) onOpenVerse(target, page);
     },
     [onOpenVerse],
@@ -273,7 +275,6 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
         askedKey: verseKey,
         rewayah,
         wordsReady,
-        textReady,
         width,
         styles,
         onPress: handleVersePress,
@@ -314,7 +315,6 @@ export const SharedPhrasesContent: React.FC<SharedPhrasesContentProps> = ({
       verseKey,
       rewayah,
       wordsReady,
-      textReady,
       width,
       styles,
       togglePhrase,

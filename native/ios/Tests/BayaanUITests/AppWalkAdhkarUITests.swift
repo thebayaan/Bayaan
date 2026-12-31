@@ -160,6 +160,8 @@ final class AppWalkAdhkarUITests: AppWalkCase {
             counter.tap()
             require(waitUntil(5) { counter.label.contains("\(count) of 3") }, "\(count) of 3, not '\(counter.label)'")
         }
+        // The app saves a count a moment after the tap, and the next start ends it at once.
+        waitUntil(3) { false }
         open()
         require(waitUntil(10) { counter.label.contains("2 of 3") }, "2 of 3 after a restart, not '\(counter.label)'")
         shot("two-after-restart")
@@ -200,10 +202,7 @@ final class AppWalkAdhkarUITests: AppWalkCase {
     }
 
     private func flip(_ identifier: String) {
-        let toggle = element(identifier)
-        let before = toggle.value as? String ?? ""
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        require(waitUntil(10) { (toggle.value as? String ?? "") != before }, "\(identifier) to turn")
+        turnSwitch(element(identifier), at: 0.9, "\(identifier) to turn")
     }
 
     private func closeLayout() {
@@ -225,9 +224,13 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         // Pasted into the search, as a person would.
         launch(["-BayaanStartTab", "search", "-BayaanLanguage", "en"])
         tap(searchField, "the search field", timeout: 30)
-        searchField.press(forDuration: 1.2)
         let paste = app.menuItems["Paste"].firstMatch
-        if paste.waitForExistence(timeout: 8) { paste.tap() }
+        // A busy Mac can miss the press.
+        for _ in 0..<3 where !paste.exists {
+            searchField.press(forDuration: 1.2)
+            _ = paste.waitForExistence(timeout: 8)
+        }
+        if paste.exists { paste.tap() }
         let expected = letters(morningAdhkar().first { $0.id == "78" }?.arabic ?? "").prefix(40)
         require(waitUntil(8) { letters(searchField.value as? String ?? "").contains(expected) }, "the Arabic in the clipboard, not '\(searchField.value ?? "")'")
         shot("pasted")
@@ -267,10 +270,16 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         tap(element("adhkar_play_all_button"), "Play All of the morning adhkar", timeout: 45)
         launchedPlayerPlays()
         shot("playing")
-        // One dhikr by itself, paused and gone on with after a restart.
+        // One dhikr by itself, paused and gone on with after a restart. The session of Play All ends first: Play
+        // would otherwise move it to this dhikr, and the end of the clip would take it on to the next one.
+        openAdhkar()
+        tap(element("adhkar_session_player_close"), "the button that ends the session of Play All", timeout: 45)
+        gone(element("adhkar_session_player"), "the session of Play All to end")
         openMorning("78")
         var play: XCUIElement { element("dhikr_reader_play_button") }
         see(play, "Play of the dhikr")
+        // The clip takes seconds only and its end would end the session: Repeat, set before Play, keeps it going.
+        tap(element("dhikr_reader_repeat_toggle"), "Repeat")
         if play.label != "Pause audio" { play.tap() }
         require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to play, not '\(play.label)'")
         shot("one")
@@ -311,9 +320,17 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         see(element("adhkar_category_detail_morning-adhkar"), "the list beneath the reader")
         // In the middle of the page the same swipe turns it.
         openMorning("81")
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25))
-            .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.25)))
-        see(page("80"), "the page before after a swipe in the middle")
+        // The page before 81 can be there unseen beside it, so its place on the screen counts.
+        func isBeforeOnShow() -> Bool {
+            let before = page("80")
+            return before.exists && window.frame.contains(CGPoint(x: before.frame.midX, y: window.frame.midY))
+        }
+        for _ in 0..<3 where !isBeforeOnShow() {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.25))
+                .press(forDuration: 0.05, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.25)))
+            _ = waitUntil(8) { isBeforeOnShow() }
+        }
+        require(isBeforeOnShow(), "the page before after a swipe in the middle")
     }
 
     /// The Live Activity opens `bayaan://adhkar-playing`, also while the reader is open already.
@@ -326,6 +343,9 @@ final class AppWalkAdhkarUITests: AppWalkCase {
         require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to play, not '\(play.label)'")
         // It takes seconds only, and its end ends the session.
         tap(element("dhikr_reader_repeat_toggle"), "Repeat")
+        // Should the clip be over already, Repeat waits for the next Play.
+        if !waitUntil(3, { play.label == "Pause audio" }) { play.tap() }
+        require(waitUntil(30) { play.label == "Pause audio" }, "the dhikr to go on playing, not '\(play.label)'")
         for place in ["the reader", "Settings"] {
             if place == "Settings" {
                 openTab("Settings")

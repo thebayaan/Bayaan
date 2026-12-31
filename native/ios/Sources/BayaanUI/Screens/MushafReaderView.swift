@@ -314,7 +314,9 @@ public struct MushafReaderView: View {
 
                     // Subtle iOS 26 scroll-edge backdrop veil confined strictly inside the book card
                     // (softens top/bottom metadata labels without touching outer safe-area strips or Line 1..15).
-                    if store.readingMode == .classicPage && !isContinuousScroll && (showDualSpread || !isTabletLandscape) {
+                    // A phone's paged verse list has the top one too; its vertical list lies on plain paper.
+                    if (store.readingMode == .classicPage && !isContinuousScroll && (showDualSpread || !isTabletLandscape))
+                        || (store.readingMode == .verseByVerse && !store.isVerticalScroll && !BayaanScale.isTablet) {
                         classicScrollEdgeVeil(theme: theme, isSpread: showDualSpread)
                             .opacity(store.isChromeVisible && !store.isSearchMode ? 1 : 0)
                             .animation(.easeInOut(duration: 0.30), value: store.isChromeVisible)
@@ -449,10 +451,9 @@ public struct MushafReaderView: View {
         let safeTop = resolvedWindowSafeTop()
         let verticalAnchor = isBook ? max(safeTop, BayaanScale.isTablet ? 12 : 0) : 0
         let isRightPage = store.currentPage % 2 == 1
-        // Over two pages the fades run across both; beside them they have the backdrop's own colour.
+        // The top fade of a book page has the backdrop's own colour and runs the full width. The bottom
+        // one has the card's colour, so on a single page it keeps to the card and its rounded corner.
         let hasSideInsets = isBook && !isSpread
-        let leadingInset: CGFloat = hasSideInsets ? (isRightPage ? 2 : 14) : 0
-        let trailingInset: CGFloat = hasSideInsets ? (isRightPage ? 14 : 2) : 0
         let sideInset: CGFloat = hasSideInsets ? 14 : 0
         let isPad = MushafReaderLayout.isPad
         let heights = MushafReaderLayout.veilHeights(isPad: isPad, isTabletWindow: BayaanScale.isTablet)
@@ -486,19 +487,28 @@ public struct MushafReaderView: View {
             )
             .frame(height: heights.top)
             .padding(.top, verticalAnchor)
-            .padding(.leading, leadingInset)
-            .padding(.trailing, trailingInset)
 
             Spacer(minLength: 0)
 
-            LinearGradient(
-                stops: bottomStops,
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: heights.bottom)
-            .padding(.bottom, verticalAnchor)
-            .padding(.horizontal, sideInset)
+            // The verse list has its own bottom fade inside its card.
+            if store.readingMode != .verseByVerse {
+                LinearGradient(
+                    stops: bottomStops,
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(height: heights.bottom)
+                // The clip needs more than the fade's height to keep the card's 40pt corner.
+                .frame(height: 128, alignment: .bottom)
+                .clipShape(UnevenRoundedRectangle(
+                    bottomLeadingRadius: hasSideInsets && !isPad && !isRightPage ? 40 : 0,
+                    bottomTrailingRadius: hasSideInsets && !isPad && isRightPage ? 40 : 0,
+                    style: .continuous
+                ))
+                .padding(.bottom, verticalAnchor)
+                .padding(.leading, isPad || !hasSideInsets ? sideInset : (isRightPage ? 0 : 4))
+                .padding(.trailing, isPad || !hasSideInsets ? sideInset : (isRightPage ? 4 : 0))
+            }
         }
         .environment(\.layoutDirection, .leftToRight)
         .ignoresSafeArea()

@@ -63,7 +63,7 @@ public enum ReciterChoiceAction: String, CaseIterable, Hashable, Codable, Sendab
 /// `BayaanEngineProtocol` (`updateAppSettings`, `saveMushafSessionState`, `setPreference`).
 @MainActor
 @Observable
-public final class AppSettingsStore {
+public final class AppSettingsStore: Identifiable {
     public let engine: any BayaanEngineProtocol
     @ObservationIgnored var isHydrating = false
     @ObservationIgnored var isApplyingLanguagePreference = false

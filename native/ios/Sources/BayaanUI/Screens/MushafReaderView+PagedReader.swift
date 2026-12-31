@@ -324,9 +324,7 @@ private final class MushafPagedPageCell: UICollectionViewCell {
             cellState: state
         )
         let host = UIHostingController(rootView: rootView)
-        if #available(iOS 16.4, *) {
-            host.safeAreaRegions = []
-        }
+        host.safeAreaRegions = []
         host.view.backgroundColor = .clear
         host.view.insetsLayoutMarginsFromSafeArea = false
         host.view.translatesAutoresizingMaskIntoConstraints = false

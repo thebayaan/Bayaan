@@ -24,6 +24,12 @@ pub(super) struct MarkModel {
     /// Lift over a fatha written before the mark, in 1/1000 em, for a model that the
     /// line font anchors to the letter whether or not a fatha is there already.
     lift_over_fatha: f32,
+    /// Shift across the line, in 1/1000 em (`+x` right), when the mark is written after one
+    /// of the [`HIGH_VOWELS`], on a letter other than [`HAMZA`].
+    shift_off_vowel: f32,
+    /// For a sign drawn at one height whatever its letter carries: that height, in 1/1000 em
+    /// above the baseline. The model then only places it across the line.
+    fixed_y: Option<f32>,
 }
 
 impl MarkModel {
@@ -36,6 +42,8 @@ impl MarkModel {
             spacing: false,
             nudge: (0.0, 0.0),
             lift_over_fatha: 0.0,
+            shift_off_vowel: 0.0,
+            fixed_y: None,
         }
     }
 }
@@ -50,8 +58,19 @@ pub(super) const MARK_MODELS: [MarkModel; 8] = [
         spacing: true,
         ..MarkModel::above('\u{06E5}', '\u{06E6}', (538.0, 378.0))
     },
-    // Waqf sign "qaf-lam-alef maksura": "sad-lam-alef maksura".
-    MarkModel::above('\u{06D7}', '\u{06D6}', (373.0, 309.0)),
+    // Waqf sign "qaf-lam-alef maksura", drawn as the React Native app draws it: over the end
+    // of its word, without a width. The line font's own waqf signs are no model for it, as
+    // each gets a blank slot after the word. The small high rounded zero finds the letter,
+    // and 700 is about the height the React Native app gives the sign on page 293. Raised over
+    // a tall vowel it would reach into the line above on a tablet's two-page spread. So after a
+    // fatha or a damma it moves left instead, off the vowel, as the React Native app shows it.
+    // It stays after other marks and bare letters, as over an alef it would reach the next word,
+    // and over a hamza, whose vowel is low enough to stay clear.
+    MarkModel {
+        shift_off_vowel: -200.0,
+        fixed_y: Some(700.0),
+        ..MarkModel::above('\u{06D7}', '\u{06DF}', (191.0, 230.0))
+    },
     // Rectangular zero and filled dot: small high rounded zero. The dot also follows a
     // fatha (12:11), over which the font puts a madda 224 units higher.
     MarkModel::above('\u{06E0}', '\u{06DF}', (191.0, 230.0)),
@@ -82,6 +101,11 @@ pub(super) const MARK_MODELS: [MarkModel; 8] = [
 /// Madda, the one mark that stacks on a small waw.
 const MADDA: char = '\u{0653}';
 pub(super) const FATHA: char = '\u{064E}';
+/// Fatha, damma and the two forms of the doubled damma. The doubled fatha is left out: the
+/// open one at 7:187 would send the sign onto the next word.
+pub(super) const HIGH_VOWELS: [char; 4] = [FATHA, '\u{064F}', '\u{064C}', '\u{08F1}'];
+/// The hamza on the line, a low letter.
+pub(super) const HAMZA: char = '\u{0621}';
 
 /// A [`MarkModel`] measured for one line font and one fallback font, in the
 /// line font's design units (`+y` up).
@@ -97,6 +121,9 @@ pub(super) struct MeasuredModel {
     /// Displacement of a madda that the line font stacked on the model.
     pub(super) madda_shift: (i32, i32),
     pub(super) lift_over_fatha: i32,
+    pub(super) shift_off_vowel: i32,
+    /// [`MarkModel::fixed_y`] in design units.
+    pub(super) fixed_y: Option<i32>,
 }
 
 impl MeasuredModel {
@@ -150,6 +177,8 @@ impl MeasuredModel {
                 (f32::from(ink.y_max) * scale + dy - model_top).round() as i32,
             ),
             lift_over_fatha: (rule.lift_over_fatha * upem / 1000.0).round() as i32,
+            shift_off_vowel: (rule.shift_off_vowel * upem / 1000.0).round() as i32,
+            fixed_y: rule.fixed_y.map(|y| (y * upem / 1000.0).round() as i32),
         })
     }
 }

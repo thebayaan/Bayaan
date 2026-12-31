@@ -260,8 +260,8 @@ enum ReadingListRowBuilder {
         return spans
     }
 
-    /// The chosen translations, or Saheeh International when none of them has the verse
-    /// (`utils/enhancedVerseData.ts`: an edition that is not on the device).
+    /// The chosen translations, or The Clear Quran when none of them has the verse
+    /// (`utils/translationLookup.ts` `getEffectiveTranslationId`: an edition that is not on the device).
     static func translations(
         of hafsKeys: [VerseKey],
         key: ReadingListContentKey,
@@ -274,8 +274,8 @@ enum ReadingListRowBuilder {
             translations.contains { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         }
         let chosen = fetch(key.translationIds)
-        guard !hasText(chosen), !key.translationIds.contains("saheeh") else { return chosen }
-        let fallback = fetch(["saheeh"])
+        guard !hasText(chosen), !key.translationIds.contains(BayaanTranslationDefaults.editionId) else { return chosen }
+        let fallback = fetch([BayaanTranslationDefaults.editionId])
         return hasText(fallback) ? fallback : chosen
     }
 

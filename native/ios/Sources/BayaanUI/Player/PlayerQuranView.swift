@@ -79,7 +79,7 @@ public struct PlayerQuranView: View {
         showTranslation: Bool,
         showWordByWord: Bool = false,
         arabicFontSize: CGFloat = 26,
-        activeTranslationIds: [String] = ["saheeh"],
+        activeTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = false,
         topInset: CGFloat = 132,
         bottomInset: CGFloat = 276,

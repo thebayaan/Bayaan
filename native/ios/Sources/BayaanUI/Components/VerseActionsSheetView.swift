@@ -62,7 +62,6 @@ public struct VerseActionsSheetView: View {
     /// The reader's divine-name colour; `nil` when the highlight is off.
     @State private var divineNameStyle: AllahNameHighlightPalette?
     @State private var contentSettings: AppSettingsStore?
-    @State private var showsContentSettings = false
     @State private var cachedPreviewAttributed: AttributedString = AttributedString()
     @State private var cachedPreviewKey: String = ""
     @State var cachedWordTajweedByPosition: [UInt16: [LineTajweedSpanModel]] = [:]
@@ -76,7 +75,7 @@ public struct VerseActionsSheetView: View {
         pageNumber: UInt16? = nil,
         studyService: (any MushafStudyDataSource)? = nil,
         themeSpec: MushafReadingThemeSpec? = nil,
-        selectedTranslationIds: [String] = ["saheeh"],
+        selectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = true,
         rewayah: RewayahId = .hafs,
         mushafScript: MushafScript? = nil,
@@ -139,7 +138,7 @@ public struct VerseActionsSheetView: View {
         pageNumber: UInt16? = nil,
         studyService: (any MushafStudyDataSource)? = nil,
         themeSpec: MushafReadingThemeSpec? = nil,
-        selectedTranslationIds: [String] = ["saheeh"],
+        selectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = true,
         mushafScript: MushafScript? = nil,
         sharePresenter: (any ShareCardPresenter)? = nil,
@@ -237,8 +236,9 @@ public struct VerseActionsSheetView: View {
 
     public var body: some View {
         sheetContent
-            .sheet(isPresented: $showsContentSettings, onDismiss: { applyContentSettings() }) {
-                contentSettingsPage
+            // By item: a sheet told only to show could be built from the store of before, and stay blank.
+            .sheet(item: $contentSettings, onDismiss: { applyContentSettings() }) { settings in
+                contentSettingsPage(settings)
             }
     }
 
@@ -332,22 +332,20 @@ public struct VerseActionsSheetView: View {
         BayaanHaptics.impact(.light)
         #endif
         contentSettings = AppSettingsStore(engine: engine)
-        showsContentSettings = true
     }
 
     private func applyContentSettings() {
-        contentSettings = nil
         store.reloadContentEditions()
         onTranslationsChanged?(store.selectedTranslationIds)
     }
 
     @ViewBuilder
-    private var contentSettingsPage: some View {
-        if let contentSettings, let downloadExecutor = player.downloadExecutor {
+    private func contentSettingsPage(_ settings: AppSettingsStore) -> some View {
+        if let downloadExecutor = player.downloadExecutor {
             TranslationsSettingsView(
-                settingsStore: contentSettings,
+                settingsStore: settings,
                 downloadExecutor: downloadExecutor,
-                onClose: { showsContentSettings = false }
+                onClose: { contentSettings = nil }
             )
             .environment(\.bayaanTheme, theme)
             .environment(\.bayaanPalette, palette)

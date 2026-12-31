@@ -8,7 +8,7 @@ extension FullPlayerView {
 
     var activeTranslationIdsForDisplay: [String] {
         let nonEmpty = cachedActiveTranslationIds.filter { !$0.isEmpty }
-        return nonEmpty.isEmpty ? ["saheeh"] : nonEmpty
+        return nonEmpty.isEmpty ? [BayaanTranslationDefaults.editionId] : nonEmpty
     }
 
     @MainActor
@@ -17,7 +17,7 @@ extension FullPlayerView {
         cachedMushafScript = mushafScript ?? Self.readerScript(settings)
         if let settings {
             let ids = settings.activeTranslationIds.filter { !$0.isEmpty }
-            cachedActiveTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+            cachedActiveTranslationIds = ids.isEmpty ? [BayaanTranslationDefaults.editionId] : ids
             cachedTajweedEnabled = settings.tajweedEnabled
         }
         FullPlayerSessionCache.storeSettings(

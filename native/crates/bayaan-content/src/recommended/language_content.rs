@@ -9,8 +9,9 @@ use bayaan_models::LanguageCode;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
-/// Bundled English translation active by default for non-Arabic users before any download.
-pub const DEFAULT_TRANSLATION_ID: &str = "saheeh";
+/// The translation a new installation shows (`store/mushafSettingsStore.ts`): the bundled
+/// The Clear Quran. A translation someone already had is kept.
+pub const DEFAULT_TRANSLATION_ID: &str = "clear-quran";
 
 /// Bundled English tafseer imported offline on first launch (`ibn-kathir-tafseer-compact.json`).
 pub const BUNDLED_TAFSEER_ID: &str = "169";
@@ -19,7 +20,7 @@ pub const BUNDLED_TAFSEER_ID: &str = "169";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecommendedLanguageContent {
     pub language: LanguageCode,
-    /// Recommended translation ID (`"saheeh"` or an ID in `AVAILABLE_TRANSLATIONS`),
+    /// Recommended translation ID (`"clear-quran"` or an ID in `AVAILABLE_TRANSLATIONS`),
     /// or `None` for Arabic (`LanguageCode::Ar`) which needs no translation.
     pub translation_id: Option<&'static str>,
     /// Recommended native tafseer ID in `AVAILABLE_TAFASEER`, or `None` when none is hosted.
@@ -32,7 +33,7 @@ pub struct RecommendedLanguageContent {
 pub const RECOMMENDED_CONTENT_BY_LANGUAGE: [RecommendedLanguageContent; 20] = [
     RecommendedLanguageContent {
         language: LanguageCode::En,
-        translation_id: Some("saheeh"),
+        translation_id: Some(DEFAULT_TRANSLATION_ID),
         tafseer_id: Some("169"),
         needs_translation: true,
     },
@@ -208,7 +209,7 @@ pub fn is_recommended_tafseer(edition_id: &str, lang: LanguageCode) -> bool {
 ///
 /// - For Arabic (`LanguageCode::Ar`), returns an **empty** `Vec` (no translation shown by default).
 /// - For all other languages, activates the recommended edition if installed (or bundled),
-///   otherwise falls back to `"saheeh"` when installed.
+///   otherwise falls back to [`DEFAULT_TRANSLATION_ID`] when installed.
 pub fn default_active_translations(
     lang: LanguageCode,
     installed_ids: &HashSet<String>,

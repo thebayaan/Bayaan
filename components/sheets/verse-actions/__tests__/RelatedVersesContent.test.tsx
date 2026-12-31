@@ -73,18 +73,18 @@ let mockText: {status: string; retry: () => void};
 jest.mock('@/components/share/useRewayahVerseTexts', () => ({
   useRewayahVerseTexts: () => mockText,
 }));
-let mockPage: number | null = 42;
+let mockPage: number | undefined = 42;
 let mockWordsLoaded = true;
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     getVerseText: (key: string, rewayah: string) => `${rewayah}-${key}`,
     getPageForVerse: () => mockPage,
     isRewayahReady: () => mockWordsLoaded,
+    subscribeCacheChanges: () => () => undefined,
   },
 }));
-
-jest.mock('@/services/quran/quranText', () => ({
-  hafsText: (key: string) => `bundled-${key}`,
+jest.mock('@/services/mushaf/mushafLayout', () => ({
+  buildMushafLayout: () => ({verseToPage: new Map()}),
 }));
 
 import {RelatedVersesContent} from '../RelatedVersesContent';
@@ -214,7 +214,7 @@ it('opens the first verse of a tapped card', () => {
   render();
   press("26:100-103 · Ash-Shu'ara");
   expect(onOpenVerse).toHaveBeenCalledWith('26:100', 42);
-  mockPage = null;
+  mockPage = undefined;
   onOpenVerse.mockClear();
   press("3:2 · Ali 'Imran");
   expect(onOpenVerse).not.toHaveBeenCalled();
@@ -227,22 +227,17 @@ it('names Hafs references and draws the rewayah in another rewayah', () => {
 });
 
 it('says so while the text loads, and offers a retry when it cannot', () => {
+  mockWordsLoaded = false;
   mockText = {status: 'loading', retry: mockRetry};
   render('warsh');
   expect(mockSkia).toHaveLength(0);
   expect(texts()).toContain("Hafs 3:2 · Ali 'Imran");
   expect(texts()[0]).toContain('Warsh');
   act(() => renderer.unmount());
-  mockText = {status: 'error', retry: mockRetry};
+  mockText = {status: 'unavailable', retry: mockRetry};
   render('warsh');
   press('Try again');
   expect(mockRetry).toHaveBeenCalledTimes(1);
-});
-
-it('draws the bundled Hafs text when the Hafs words could not be loaded', () => {
-  mockWordsLoaded = false;
-  render();
-  expect(mockSkia.map(props => props.text)).toContain('bundled-3:2');
 });
 
 it('counts reading time only while verses are listed', () => {

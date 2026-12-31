@@ -20,7 +20,8 @@ class AppWalkReadingCase: AppWalkCase {
     /// Leaves the app as a person does, ends it, and starts it without naming a page.
     func restart() {
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
+        // A loaded runner can show the Home screen and go on saying for over 20 s that the app is in front.
+        require(waitUntil(60) { app.state != .runningForeground }, "the app to leave the screen")
         app.terminate()
         launch(["-BayaanSkipWhatsNew", "-BayaanLanguage", "en"])
         see(readerTitle, "the reader again after a restart", timeout: 60)
@@ -41,6 +42,8 @@ class AppWalkReadingCase: AppWalkCase {
 
     /// A picture of a drawn page, with a check that it has text and that no line runs off the screen.
     func pageShot(_ name: String) {
+        // A page of the printed mushaf downloads its font first, and a spinner turns meanwhile.
+        _ = waitUntil(60) { pageInk().share > 0.01 }
         waitForStillScreen()
         shot(name)
         let ink = pageInk()
@@ -93,6 +96,11 @@ class AppWalkReadingCase: AppWalkCase {
     // MARK: - Mushaf settings
 
     func openSettings() {
+        // A swipe that turns the page puts the toolbar away, and a tap on the page brings it back.
+        if !button("Mushaf settings").waitForExistence(timeout: 5) {
+            // Beside the middle: the gap between two facing pages takes no tap, as in the React Native app.
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+        }
         tap(button("Mushaf settings"), "the Mushaf settings button", timeout: 30)
         see(element("settings_view_classic"), "the Mushaf settings")
     }
@@ -112,6 +120,9 @@ class AppWalkReadingCase: AppWalkCase {
         gone(list, "the Mushaf settings to close")
     }
 
+    /// Where across the settings, from 0 to 1, the finger that scrolls them goes.
+    var settingsDragAcross: CGFloat { 0.5 }
+
     /// Scrolls the Mushaf settings, a sheet or a popover, until the element can be pressed.
     func bring(_ element: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let scroll = app.scrollViews["mushaf_settings_scroll"]
@@ -122,8 +133,8 @@ class AppWalkReadingCase: AppWalkCase {
             let middle = element.frame.midY
             if middle > shown.minY + 30, middle < shown.maxY - 60 { return }
             let down = middle >= shown.maxY - 60
-            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.75 : 0.3))
-            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: down ? 0.3 : 0.75))
+            let start = scroll.coordinate(withNormalizedOffset: CGVector(dx: settingsDragAcross, dy: down ? 0.75 : 0.3))
+            let end = scroll.coordinate(withNormalizedOffset: CGVector(dx: settingsDragAcross, dy: down ? 0.3 : 0.75))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0.15)
         }
         require(false, "\(what) on the screen after scrolling", file: file, line: line)
@@ -150,7 +161,7 @@ class AppWalkReadingCase: AppWalkCase {
         bring(control, identifier, file: file, line: line)
         func isOn() -> Bool { ["1", "ON"].contains(control.value as? String ?? "") }
         for offset in [0.5, 0.85] where isOn() != on {
-            control.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).tap()
+            control.coordinate(withNormalizedOffset: CGVector(dx: offset, dy: 0.5)).pressSwitch()
             _ = waitUntil(4) { isOn() == on }
         }
         require(isOn() == on, "\(identifier) to be \(on ? "on" : "off")", file: file, line: line)
@@ -185,7 +196,12 @@ class AppWalkReadingCase: AppWalkCase {
         let first = element("reading_list_badge_3:1")
         let height = app.windows.firstMatch.frame.height
         guard first.waitForExistence(timeout: 10) else { return note(false, "\(when) 3:1 is not in the list") }
-        let top = first.frame.minY
+        // The list puts the row in its place after it has made it, which takes a busy Mac a while.
+        var top: CGFloat = 0
+        _ = waitUntil(20) {
+            top = (try? first.snapshot())?.frame.minY ?? -1
+            return top > 0 && top < height * 0.45
+        }
         note(top > 0 && top < height * 0.45, "\(when) 3:1 lies at \(Int(top)) of \(Int(height)), not at the top")
     }
 
@@ -243,7 +259,8 @@ class AppWalkReadingCase: AppWalkCase {
     /// The verse being recited, which the Pause button tells VoiceOver.
     func recitedVerse() -> String {
         let pause = element("mushaf_toolbar_play_pause")
-        guard pause.exists, let value = pause.value as? String,
+        // One look: the button can go away between two questions.
+        guard pause.exists, let value = (try? pause.snapshot())?.value as? String,
               let verse = value.range(of: "[0-9]+:[0-9]+", options: .regularExpression)
         else { return "" }
         return String(value[verse])

@@ -53,11 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.bayaan.core.ffi.BayaanEngine
-import com.bayaan.core.ffi.FfiEditionInstallState
 import com.bayaan.core.ffi.FfiReadingThemePreviewContent
 import com.bayaan.core.ffi.FfiRewayahTaxonomyEntry
 import com.bayaan.nativeapp.core.BayaanRepository
 import com.bayaan.nativeapp.core.appSettingsPatch
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
 import com.bayaan.nativeapp.core.toFfi
@@ -66,6 +66,7 @@ import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.settings.SettingsConfirmDialog
 import com.bayaan.nativeapp.ui.settings.SettingsVectors
 import com.bayaan.nativeapp.ui.settings.mushafActualFontSizeSp
+import com.bayaan.nativeapp.ui.study.installedTranslationIds
 import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import kotlin.math.roundToInt
@@ -104,11 +105,7 @@ internal fun rememberMushafSettingsData(
     val data by produceState(MushafSettingsData(), engine, repository, rewayah, translationId) {
         val fromEngine = withContext(Dispatchers.IO) {
             MushafSettingsData(
-                installedTranslationIds = runCatching {
-                    engine?.listTranslationCatalog(null).orEmpty()
-                        .filter { it.installState != FfiEditionInstallState.AVAILABLE }
-                        .mapTo(mutableSetOf()) { it.identifier }
-                }.getOrDefault(emptySet()),
+                installedTranslationIds = engine.installedTranslationIds(),
                 unavailableRewayat = runCatching {
                     engine?.rewayahTaxonomy().orEmpty().filter { !it.hasTextData }
                 }.getOrDefault(emptyList()),
@@ -122,7 +119,7 @@ internal fun rememberMushafSettingsData(
             fromEngine.copy(
                 sampleTransliteration = repository.getVerseTransliteration(sampleVerse),
                 // The edition the line above the sample names, whichever one is read.
-                sampleTranslation = repository.getVerseTranslation(sampleVerse, FALLBACK_TRANSLATION_ID).text
+                sampleTranslation = repository.getVerseTranslation(sampleVerse, DEFAULT_TRANSLATION_ID).text
                     .replace(FOOTNOTE_MARK, "")
                     .replace(HTML_TAG, "")
                     .ifBlank { null },

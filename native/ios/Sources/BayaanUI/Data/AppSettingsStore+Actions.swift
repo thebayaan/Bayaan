@@ -23,7 +23,7 @@ extension AppSettingsStore {
     }
 
     public var activeTranslationId: String {
-        activeTranslationIds.first ?? "saheeh"
+        activeTranslationIds.first ?? BayaanTranslationDefaults.editionId
     }
 
     public var activeTafseerId: String? {

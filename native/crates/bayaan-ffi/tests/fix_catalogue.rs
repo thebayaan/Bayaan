@@ -11,8 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bayaan_ffi::{
-    BayaanEngine, FfiFavoriteReciter, FfiFavoriteSurah, FfiHomeShelfKind, FfiListeningHistoryEntry,
-    FfiLocalTimeContext, FfiMemoryTier, FfiPlaylistTrack, FfiUserPlaylist,
+    BayaanEngine, FfiCatalogReciter, FfiFavoriteReciter, FfiFavoriteSurah, FfiHomeFeedOptions,
+    FfiHomeShelfKind, FfiListeningHistoryEntry, FfiLocalTimeContext, FfiMemoryTier,
+    FfiPlaylistTrack, FfiUserPlaylist,
 };
 use bayaan_models::LanguageCode;
 
@@ -347,6 +348,37 @@ fn favourites_shelf(engine: &BayaanEngine) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The favorites shelf of the feed the Home screens draw.
+fn home_screen_favourite_reciters(engine: &BayaanEngine) -> Vec<FfiCatalogReciter> {
+    let options = FfiHomeFeedOptions {
+        session_seed: 1,
+        reciters_view_open_count: 1,
+        timestamps_registry_loaded: true,
+        active_adhkar_session: None,
+        is_audio_playing: false,
+        row_config: None,
+        last_completed_recitation: None,
+        custom_pinned_items: Vec::new(),
+        recent_limit: 12,
+    };
+    engine
+        .build_rich_home_feed(friday(), options)
+        .expect("home feed")
+        .shelves
+        .into_iter()
+        .find(|shelf| shelf.kind == FfiHomeShelfKind::Favorites)
+        .map(|shelf| shelf.reciters)
+        .unwrap_or_default()
+}
+
+/// The favorites of the Home screens: id, name and how many rewayat.
+fn home_screen_favourites(engine: &BayaanEngine) -> Vec<(String, String, usize)> {
+    home_screen_favourite_reciters(engine)
+        .into_iter()
+        .map(|r| (r.id, r.name, r.rewayat.len()))
+        .collect()
+}
+
 #[test]
 fn what_the_user_saved_of_a_withdrawn_reciter_stays_and_breaks_no_screen() {
     let app = App::install(&bundled());
@@ -366,7 +398,13 @@ fn what_the_user_saved_of_a_withdrawn_reciter_stays_and_breaks_no_screen() {
         None
     );
     assert_saved_data_is_whole(&engine, "withdrawn");
-    assert!(favourites_shelf(&engine).is_empty());
+    // The favourite stays on Home, as RN shows the copy it saved, named from the list the app came
+    // with and with nothing to play.
+    assert_eq!(favourites_shelf(&engine), ["withdrawn"]);
+    assert_eq!(
+        home_screen_favourites(&engine),
+        [("withdrawn".to_owned(), "Withdrawn".to_owned(), 0)]
+    );
     engine.build_widget_snapshot(friday()).expect("widgets");
     engine
         .car_voice_search(None, None, false, false, 10, friday())
@@ -388,6 +426,69 @@ fn what_the_user_saved_of_a_withdrawn_reciter_stays_and_breaks_no_screen() {
         .replace_reciters_from_api_pages(vec![list(&bundled())])
         .expect("sync");
     assert_eq!(favourites_shelf(&engine), ["withdrawn"]);
+    assert_eq!(
+        home_screen_favourites(&engine),
+        [("withdrawn".to_owned(), "Withdrawn".to_owned(), 1)]
+    );
+}
+
+// The apps title a recent's card with the name of the favourite on the same screen.
+#[test]
+fn a_withdrawn_favourite_the_shipped_list_lacks_takes_the_name_saved_with_a_recent() {
+    let app = App::install(&bundled());
+    let engine = app.launch();
+    engine
+        .replace_reciters_from_api_pages(vec![list(&[reciter("newcomer", "Newcomer")])])
+        .expect("sync");
+    save_everything_of(&engine, "newcomer");
+    let mut recent = engine.list_listening_history(1).expect("recents").remove(0);
+    // A newer upload is tagged with the reciter. Its artist is the tag of the file, not his name.
+    let mut upload = recent.clone();
+    upload.id = "upload-take".into();
+    upload.is_user_upload = true;
+    upload.user_recitation_id = Some("take".into());
+    upload.artist_override = Some("Tag of the file".into());
+    upload.updated_at_ms += 2;
+    recent.artist_override = Some("Sheikh Saved Name".into());
+    recent.updated_at_ms += 1;
+    engine
+        .record_listening_history(recent, false)
+        .expect("recent");
+    engine
+        .record_listening_history(upload, true)
+        .expect("upload");
+    engine
+        .replace_reciters_from_api_pages(vec![list(&[reciter("kept", "Kept")])])
+        .expect("sync");
+
+    assert_eq!(
+        home_screen_favourites(&engine),
+        [("newcomer".to_owned(), "Sheikh Saved Name".to_owned(), 0)]
+    );
+    // Arabic shows the saved name too.
+    assert_eq!(home_screen_favourite_reciters(&engine)[0].name_arabic, None);
+}
+
+#[test]
+fn a_listed_favourite_with_nothing_to_play_keeps_its_name() {
+    let app = App::install(&bundled());
+    let engine = app.launch();
+    let silent = r#"{"id":"silent","name":"Listed No Stream","rewayat":[]}"#.to_owned();
+    engine
+        .replace_reciters_from_api_pages(vec![list(&[reciter("kept", "Kept"), silent])])
+        .expect("sync");
+    engine
+        .add_favorite_reciter(FfiFavoriteReciter {
+            reciter_id: "silent".into(),
+            rewayat_id: None,
+            created_at_ms: 1,
+        })
+        .expect("favourite");
+
+    assert_eq!(
+        home_screen_favourites(&engine),
+        [("silent".to_owned(), "Listed No Stream".to_owned(), 0)]
+    );
 }
 
 /// The car's Jump back in line under a recent of `reciter_id`, once the catalogue no longer has him.

@@ -226,7 +226,7 @@ public struct SearchView: View {
     /// the native bottom glass search pill ready to tap.
     ///
     /// `[MINOR-1]` preservation:
-    /// - On `!isBottomGlassSearch` (iPad / iOS 17–18 / macOS), `.searchable(...)` remains mounted
+    /// - On `!isBottomGlassSearch` (iPad / iOS 18 / macOS), `.searchable(...)` remains mounted
     ///   unconditionally so `ConditionalSearchableModifier` never tears down content.
     /// - On `isBottomGlassSearch` (iOS 26/27 iPhone), if the user is deep-pushed inside Search's
     ///   `NavigationStack` (`navigationController.viewControllers.count > 1`), keep `.searchable(...)`

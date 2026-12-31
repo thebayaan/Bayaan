@@ -9,16 +9,11 @@ import {
 } from 'react-native';
 import {FlashList, type ListRenderItemInfo} from '@shopify/flash-list';
 import {useTranslation} from 'react-i18next';
-import {
-  getHafsVerseText,
-  readLoadedVerseTexts,
-} from '@/components/share/rewayahVerseText';
-import {useRewayahVerseTexts} from '@/components/share/useRewayahVerseTexts';
+import {readLoadedVerseTexts} from '@/components/share/rewayahVerseText';
 import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime';
 import {useRelatedVerses} from '@/hooks/useRelatedVerses';
 import {useTheme} from '@/hooks/useTheme';
 import type {VerseSpan} from '@/services/content/relatedVersesSnapshot';
-import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import type {RewayahId} from '@/store/mushafSettingsStore';
 import {
   relatedVerseRef,
@@ -33,6 +28,7 @@ import {
   verseLabel,
   type VerseListStyles,
 } from './verseList';
+import {pageOfVerse, useVerseListText} from './verseListText';
 
 /** Verses of a long range (a whole surah can be one) its card shows. */
 const PREVIEW_VERSES = 3;
@@ -67,11 +63,7 @@ const RelatedVerseCard = React.memo(function RelatedVerseCard({
     if (!textReady) return '';
     const keys: string[] = [];
     for (let ayah = from; ayah <= last; ayah++) keys.push(`${surah}:${ayah}`);
-    // Ready without the rewayah's words only for Hafs, whose words could not
-    // be loaded: its bundled text then serves.
-    const texts =
-      readLoadedVerseTexts(keys, rewayah) ??
-      (rewayah === 'hafs' ? keys.map(getHafsVerseText) : []);
+    const texts = readLoadedVerseTexts(keys, rewayah) ?? [];
     return texts.filter(Boolean).join(' ');
   }, [textReady, surah, from, last, rewayah]);
 
@@ -106,9 +98,7 @@ export const RelatedVersesContent: React.FC<RelatedVersesContentProps> = ({
   const related = useRelatedVerses(verseKey);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const [width, setWidth] = useState(0);
-  // Readiness is per rewayah, so the sheet's own verse is enough to track it.
-  const readinessKeys = useMemo(() => [verseKey], [verseKey]);
-  const text = useRewayahVerseTexts(readinessKeys, rewayah);
+  const text = useVerseListText(verseKey, rewayah);
   const textReady = text.status === 'ready';
 
   const listed = !!related && related.topics.length > 0;
@@ -131,7 +121,7 @@ export const RelatedVersesContent: React.FC<RelatedVersesContentProps> = ({
   const handleVersePress = useCallback(
     ({surah, from}: VerseSpan) => {
       const target = `${surah}:${from}`;
-      const page = digitalKhattDataService.getPageForVerse(target);
+      const page = pageOfVerse(target);
       if (page) onOpenVerse(target, page);
     },
     [onOpenVerse],

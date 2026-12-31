@@ -128,7 +128,7 @@ final class SearchViewState {
 /// Dynamically mounts `.searchable(...)` strictly on demand for iOS 26/27 `isBottomGlassSearch`.
 ///
 /// Architectural rationale (Bug #1 on iOS 27.2.1 & `[MINOR-1]`):
-/// SwiftUI's `.searchable(...)` exposes no `isEnabled` toggle on iOS 17–27, and iOS 27's
+/// SwiftUI's `.searchable(...)` exposes no `isEnabled` toggle on iOS 18–27, and iOS 27's
 /// `Tab(..., role: .search)` + `.tabViewSearchActivation(.searchTabSelection)` synchronously
 /// activates `navigationItem.searchController` (raising the keyboard over `ExploreBentoView`) if
 /// `.searchable(...)` is already attached at tab-selection time. Keeping this deferred focus-mount
@@ -233,7 +233,7 @@ struct SearchScrollPreservationModifier: ViewModifier {
     let state: SearchViewState
 
     func body(content: Content) -> some View {
-        if isEnabled, #available(iOS 18.0, macOS 15.0, *) {
+        if isEnabled, #available(macOS 15.0, *) {
             content.modifier(
                 IOS18SearchScrollPreservationModifier(
                     isEnabled: isEnabled,
@@ -257,7 +257,7 @@ struct SearchScrollPreservationModifier: ViewModifier {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, *)
+@available(macOS 15.0, *)
 private struct IOS18SearchScrollPreservationModifier: ViewModifier {
     let isEnabled: Bool
     let canRecord: Bool

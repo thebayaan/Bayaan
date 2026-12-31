@@ -371,10 +371,10 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
         }
     }
 
-    // ── 10. Exhaustive EN+AR Localization of All 24 Categories, 10 Stages, Statuses & Failures ─
+    // ── 10. Exhaustive EN+AR Localization of All 25 Categories, 10 Stages, Statuses & Failures ─
 
     @Test
-    fun all24VerificationCategories10StagesJournalStatusesAndFailuresLocalizeCleanlyInEnAndAr() {
+    fun all25VerificationCategories10StagesJournalStatusesAndFailuresLocalizeCleanlyInEnAndAr() {
         val assetsDir = tempFolder.newFolder("bayaan_data_i18n_labels")
         val userDbFile = File(tempFolder.newFolder("v4_db_i18n_labels"), "bayaan_user.db")
 
@@ -392,7 +392,7 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
                 initialChoice = AppLanguageChoice.EN,
             )
 
-            val all24Categories = listOf(
+            val allCategories = listOf(
                 "bookmarks",
                 "notes",
                 "highlights",
@@ -412,6 +412,7 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
                 "tafaseer_verses",
                 "translation_editions",
                 "translation_verses",
+                "translation_footnotes",
                 "favorite_reciters",
                 "favorite_surahs",
                 "listening_history",
@@ -435,7 +436,7 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
 
             // Pass 1: English LTR (engine active language = EN)
             val enStrings = ctrl.strings.value
-            for (slug in all24Categories) {
+            for (slug in allCategories) {
                 val enLabel = localizedVerificationCategoryLabel(slug, enStrings)
                 assertTrue(
                     "EN label for '$slug' must not be blank or snake_case: '$enLabel'",
@@ -473,7 +474,7 @@ class AndroidRnV2MigrationStartupTest : AndroidRnV2MigrationTestBase() {
             // Pass 2: Arabic RTL (switch single Rust engine to AR before translating)
             ctrl.setLanguageChoice(AppLanguageChoice.AR, syncSystemLocale = false)
             val arStrings = ctrl.strings.value
-            for (slug in all24Categories) {
+            for (slug in allCategories) {
                 val arLabel = localizedVerificationCategoryLabel(slug, arStrings)
                 assertTrue(
                     "AR label for '$slug' must not be blank, snake_case, or ASCII: '$arLabel'",

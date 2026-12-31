@@ -203,7 +203,7 @@ public final class VerseStudyStore {
     public init(
         initialVerseKey: VerseKey,
         initialWordPosition: UInt16? = nil,
-        initialSelectedTranslationIds: [String] = ["saheeh"],
+        initialSelectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         rewayah: RewayahId = .hafs,
         initialScreen: VerseActionsInitialScreen? = nil,
         wordStudyOnly: Bool = false,
@@ -223,7 +223,7 @@ public final class VerseStudyStore {
         self.hafsKeys = hafsKeys.isEmpty ? [initialVerseKey] : hafsKeys
         self.rangeLabel = rangeLabel ?? initialVerseKey.keyString
         self.selectedWordPosition = initialWordPosition
-        self.selectedTranslationIds = initialSelectedTranslationIds.isEmpty ? ["saheeh"] : initialSelectedTranslationIds
+        self.selectedTranslationIds = initialSelectedTranslationIds.isEmpty ? [BayaanTranslationDefaults.editionId] : initialSelectedTranslationIds
         self.engine = engine
         self.dataSource = dataSource
         self.surahs = engine.surahs()
@@ -259,7 +259,7 @@ public final class VerseStudyStore {
 
     public convenience init(
         payload: VerseSelectionPayload,
-        initialSelectedTranslationIds: [String] = ["saheeh"],
+        initialSelectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         engine: any BayaanEngineProtocol,
         dataSource: (any MushafStudyDataSource)? = nil
     ) {
@@ -327,7 +327,7 @@ public final class VerseStudyStore {
         // 2. Translations & Tafaseer catalogs + active entries aggregated across all selected Hafs keys
         availableTranslations = dataSource?.getAvailableTranslations() ?? []
         availableTafaseer = dataSource?.getAvailableTafaseer() ?? []
-        translations = loadAggregatedTranslations(for: keysToRead, editionIds: selectedTranslationIds)
+        translations = loadSelectedTranslations(for: keysToRead)
         reloadTafseer()
 
         // 3. Word Study `'words'` tab payload directly from Rust (`getWordStudyWordsTab`)
@@ -667,18 +667,27 @@ public final class VerseStudyStore {
         }
     }
 
+    /// The chosen editions. When none of them is on the phone, the default one stands in
+    /// (`getEffectiveTranslationId`).
+    private func loadSelectedTranslations(for keys: [VerseKey]) -> [VerseTranslationModel] {
+        let chosen = loadAggregatedTranslations(for: keys, editionIds: selectedTranslationIds)
+        guard !chosen.contains(where: { !$0.text.isEmpty }) else { return chosen }
+        return loadAggregatedTranslations(for: keys, editionIds: [BayaanTranslationDefaults.editionId])
+    }
+
     func reloadTranslations() {
-        translations = loadAggregatedTranslations(for: effectiveSelectionKeys, editionIds: selectedTranslationIds)
+        translations = loadSelectedTranslations(for: effectiveSelectionKeys)
         if let page = pagerPage {
             loadTranslations(of: page)
         }
     }
 
     private func loadTranslations(of page: VersePagerPage) {
-        pagerTranslations = loadAggregatedTranslations(for: page.hafsKeys, editionIds: selectedTranslationIds)
+        pagerTranslations = loadSelectedTranslations(for: page.hafsKeys)
         // Only the Translation screen lists the other editions (`otherTranslationIds`).
+        let shown = Set(selectedTranslationIds).union(pagerTranslations.map(\.editionId))
         let others = activeScreen == .translation
-            ? availableTranslations.map(\.identifier).filter { !selectedTranslationIds.contains($0) }
+            ? availableTranslations.map(\.identifier).filter { !shown.contains($0) }
             : []
         shownOtherTranslations = others.isEmpty
             ? []

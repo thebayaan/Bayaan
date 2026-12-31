@@ -595,8 +595,22 @@ public final class BayaanDownloadExecutor {
         return data
     }
 
-    /// Fetches Follow-Along timestamps JSON using Rust's `buildTimestampsCdnUrl`.
+    /// Fetches Follow-Along timestamps JSON using Rust's `buildTimestampsCdnUrl`. As in RN (`r2HasSurah` in
+    /// `TimestampFetchService.ts`), timings the catalogue does not list are not asked for: they count as a file
+    /// the server does not have.
     public func fetchTimestampsJSON(rewayahId: String, surah: UInt16) async throws -> String {
+        let reciters = (try? engine.searchReciters(
+            query: nil,
+            rewayahFilter: nil,
+            styleFilter: nil,
+            favoritesOnly: false
+        )) ?? []
+        // A recitation the catalogue does not know is asked for, as `catalogueHasTimings` has it.
+        if let stream = reciters.flatMap(\.rewayat).first(where: { $0.id == rewayahId }),
+           !stream.hasTimestamps
+           || !(stream.timestampsSurahList.isEmpty || stream.timestampsSurahList.contains(surah)) {
+            throw ExecutorError.httpStatus(404)
+        }
         let urlString = try engine.buildTimestampsCdnUrl(rewayahId: rewayahId, surah: surah)
         let data = try await fetchData(from: urlString)
         return String(decoding: data, as: UTF8.self)

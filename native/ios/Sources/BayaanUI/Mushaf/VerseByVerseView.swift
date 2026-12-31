@@ -100,7 +100,7 @@ public struct VerseByVerseView: View {
             isDark: store.themeSpec.isDark,
             tajweedEnabled: store.effectiveTajweedEnabled,
             showThemes: store.showThemes,
-            translationIds: selectedIds.isEmpty ? ["saheeh"] : selectedIds,
+            translationIds: selectedIds.isEmpty ? [BayaanTranslationDefaults.editionId] : selectedIds,
             language: store.language,
             showTransliteration: isHafs && (store.wbwShowTransliteration || store.showTransliterationInVerseMode),
             showInlineWords: store.wbwInlineEnabled,

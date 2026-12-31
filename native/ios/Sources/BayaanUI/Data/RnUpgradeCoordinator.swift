@@ -500,7 +500,11 @@ public final class RnUpgradeCoordinator {
         laterImportError = nil
         // The widget keys belong to the native widgets and share extension by now.
         let result = await runMigration(engine: engine, paths: migrationPaths(appGroupDefaultsJson: nil))
-        guard case let .failure(error) = result else { return }
+        guard case let .failure(error) = result else {
+            // The old app's reminder choices came with it.
+            BayaanReminders.current?.sync()
+            return
+        }
         // The app was opened without this data before, so the next launch must not wait for it either.
         Self.saveImportState(Self.importSkipped, engine)
         laterImportError = error

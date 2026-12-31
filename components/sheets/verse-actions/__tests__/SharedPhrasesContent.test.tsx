@@ -87,7 +87,7 @@ let mockText: {status: string; retry: () => void};
 jest.mock('@/components/share/useRewayahVerseTexts', () => ({
   useRewayahVerseTexts: () => mockText,
 }));
-let mockPage: number | null = 42;
+let mockPage: number | undefined = 42;
 let mockWordsLoaded = true;
 let mockCacheChanged = () => undefined as void;
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
@@ -111,8 +111,8 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
     },
   },
 }));
-jest.mock('@/services/quran/quranText', () => ({
-  hafsText: (key: string) => `bundled-${key}`,
+jest.mock('@/services/mushaf/mushafLayout', () => ({
+  buildMushafLayout: () => ({verseToPage: new Map()}),
 }));
 
 import {SharedPhrasesContent} from '../SharedPhrasesContent';
@@ -282,7 +282,7 @@ it('opens a tapped verse', () => {
   render();
   press('8:3 · Al-Anfal');
   expect(onOpenVerse).toHaveBeenCalledWith('8:3', 42);
-  mockPage = null;
+  mockPage = undefined;
   onOpenVerse.mockClear();
   press('8:3 · Al-Anfal');
   expect(onOpenVerse).not.toHaveBeenCalled();
@@ -308,20 +308,26 @@ it('says so while the text loads, and offers a retry when it cannot', () => {
   expect(mockRetry).toHaveBeenCalledTimes(1);
 });
 
-it('says so when the Hafs words could not be loaded, and shows the phrases once they are', () => {
+it('names a phrase by its other verses while its words are not there', () => {
+  const [phrase] = SHARED.phrases;
+  const verses = ['8:3', '22:35', '31:4', '32:16', '42:38'].map(verseKey => ({
+    verseKey,
+    ranges: [{from: 1, to: 2}],
+  }));
+  mockShared = {...SHARED, phrases: [{...phrase, verseCount: 6, verses}]};
   mockWordsLoaded = false;
-  render();
-  expect(texts()[0]).toContain('Hafs');
-  // The bundled text of the verses serves, without a tint.
-  expect(mockSkia.map(props => props.text)).toContain('bundled-8:3');
-  for (const props of mockSkia) expect(props.highlightRanges).toBeUndefined();
-  press('Try again');
-  expect(mockRetry).toHaveBeenCalledTimes(1);
-  mockSkia = [];
+  mockText = {status: 'unavailable', retry: mockRetry};
+  render('warsh');
+  expect(texts()).toContain('Hafs 8:3 · Al-Anfal, 22:35 · Al-Hajj, +3 more');
+  // All of the card that a screen reader says.
+  expect(pressable('Found in 6 verses').props.accessibilityLabel).toBe(
+    'Hafs 8:3 · Al-Anfal, 22:35 · Al-Hajj, +3 more\nFound in 6 verses',
+  );
   mockWordsLoaded = true;
   act(() => mockCacheChanged());
-  expect(texts()[0]).toBe('Found in 2 verses');
-  expect(mockSkia.map(props => props.text)).toContain('2:3-4 2:3-5 2:3-6');
+  expect(texts()).not.toContain(
+    'Hafs 8:3 · Al-Anfal, 22:35 · Al-Hajj, +3 more',
+  );
 });
 
 it('counts reading time only while phrases are listed', () => {
@@ -416,22 +422,5 @@ describe('similar wording', () => {
       'shubah20:70-3 shubah20:70-4 same',
     ]);
     expect(marked(drawn('20:70'))).toEqual(['shubah20:70-3']);
-  });
-
-  it('shows the verses without marks when the words could not be loaded, with a retry', () => {
-    mockShared = {phrases: [], pairs: PAIRS, sources: ['Quran Foundation']};
-    mockWordsLoaded = false;
-    render();
-    expect(mockSkia.map(props => props.text)).toContain('bundled-20:70');
-    for (const props of mockSkia) {
-      expect(props.highlightRanges).toBeUndefined();
-      expect(props.markRanges).toBeUndefined();
-    }
-    press('Try again');
-    expect(mockRetry).toHaveBeenCalledTimes(1);
-    mockSkia = [];
-    mockWordsLoaded = true;
-    act(() => mockCacheChanged());
-    expect(marked(drawn('20:70'))).toEqual(['20:70-3', '20:70-5']);
   });
 });

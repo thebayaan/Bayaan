@@ -475,7 +475,7 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
         let thumbCenterX = (thumbDiameter / 2) + usableWidth * progress
         let fillWidth: CGFloat = isScrubbing
             ? thumbCenterX
-            : (progress > 0 ? max(barHeight, w * progress) : 0)
+            : (progress > 0 ? max(2, w * progress) : 0)
         let midY = h / 2
 
         CATransaction.begin()
@@ -489,7 +489,7 @@ internal final class BayaanNativeScrubberUIView: UIView, UIGestureRecognizerDele
             width: fillWidth,
             height: barHeight
         )
-        trackFillLayer.cornerRadius = barHeight / 2
+        trackFillLayer.cornerRadius = min(barHeight, fillWidth) / 2
         trackFillLayer.opacity = fillWidth > 0 ? 1.0 : 0.0
 
         thumbLayer.frame = CGRect(

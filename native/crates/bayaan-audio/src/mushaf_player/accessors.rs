@@ -44,6 +44,7 @@ impl MushafPlaybackController {
             available_surahs: None,
             ignored_start_verse_key: None,
             in_basmala_intro: false,
+            seek_on_resume: false,
             seek_settle_ticks: 0,
             pending_seek_target_ms: None,
             pending_seek_trigger_ms: None,
@@ -154,7 +155,7 @@ impl MushafPlaybackController {
         self.current_ayah
     }
 
-    /// Returns the active playback speed multiplier (`0.5..=2.0`).
+    /// Returns the active playback speed multiplier (`0.25..=2.0`).
     pub const fn rate(&self) -> f32 {
         self.rate
     }

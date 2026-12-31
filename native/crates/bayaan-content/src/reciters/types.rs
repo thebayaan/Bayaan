@@ -120,6 +120,20 @@ pub struct CatalogReciter {
 }
 
 impl CatalogReciter {
+    /// A saved reciter the catalogue no longer lists: nothing to play, and the name and photo of
+    /// `known`, an older copy, when there is one.
+    pub fn departed(id: &str, known: Option<&CatalogReciter>) -> Self {
+        Self {
+            id: id.to_owned(),
+            name: known.map_or_else(|| "Reciter".to_owned(), |r| r.name.clone()),
+            name_arabic: known.map_or_else(|| Some("القارئ".to_owned()), |r| r.name_arabic.clone()),
+            slug: known.map_or_else(|| id.to_owned(), |r| r.slug.clone()),
+            image_url: known.and_then(|r| r.image_url.clone()),
+            date: None,
+            rewayat: Vec::new(),
+        }
+    }
+
     /// Returns the first Hafs stream of any style, else the first stream.
     pub fn default_rewayah(&self) -> Option<&CatalogRewayahStream> {
         self.hafs_first_rewayat().first().copied()
