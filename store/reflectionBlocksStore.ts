@@ -52,11 +52,6 @@ export interface BlockedAuthor {
   blockedAt: number;
   /** From the old list of the whole device, until an account has it. */
   fromDeviceList?: true;
-  /**
-   * Whose list it was made in (an account id or `SIGNED_OUT`), until the
-   * saved lists are read. Without it: the owner of the saved list in force.
-   */
-  madeIn?: string;
 }
 
 export interface ReflectionAuthorRef {
@@ -81,7 +76,10 @@ interface ReflectionBlocksData {
 }
 
 interface ReflectionBlocksState extends ReflectionBlocksData {
-  /** False when the list is full: nobody was blocked. */
+  /**
+   * False when the list is full: nobody was blocked. Call it only once
+   * `blocksRead` is true.
+   */
   block: (author: ReflectionAuthorRef) => boolean;
   unblock: (author: BlockedAuthor) => void;
 }
@@ -176,22 +174,6 @@ function inForce(
   };
 }
 
-/**
- * The list of the account signed in, as last known: a session being restored
- * or renewed keeps it, and at start nothing is known.
- */
-let knownList: string | undefined;
-function noteAccount(): void {
-  const {status} = useBayaanAuthStore.getState();
-  if (status === 'initializing' || status === 'signing_in') return;
-  knownList = accountInForce(null) ?? SIGNED_OUT;
-}
-noteAccount();
-useBayaanAuthStore.subscribe(noteAccount);
-
-/** Whether the saved lists are in the store. */
-let listsRead = false;
-
 export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
   persist(
     (set, get) => ({
@@ -215,9 +197,6 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
             handle: author.handle,
             name: author.name,
             blockedAt: Date.now(),
-            ...(!listsRead && knownList !== undefined
-              ? {madeIn: knownList}
-              : {}),
           }),
         });
         return true;
@@ -248,35 +227,19 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
         // Version 1 had one list for the device.
         if (version < 2) {
           return {
+            owner: null,
+            kept: {},
+            synced: {},
+            sending: {},
             blocked: (saved.blocked ?? []).map(entry => ({
               ...entry,
               fromDeviceList: true,
             })),
-          } as ReflectionBlocksData;
+          };
         }
         // Version 2 kept synced copies in a form no account has: without
         // them the next sync joins the account's list and the device's.
         return {...saved, synced: {}, sending: {}} as ReflectionBlocksData;
-      },
-      // The saved lists can be read late (services/rehydrateOnForeground).
-      // A block made meanwhile joins the list it was made in, whoever is
-      // signed in by now.
-      merge: (persisted, current) => {
-        const saved: ReflectionBlocksData = {
-          owner: null,
-          blocked: [],
-          kept: {},
-          synced: {},
-          sending: {},
-          ...(persisted as Partial<ReflectionBlocksData> | undefined),
-        };
-        const lists = listsOf(saved);
-        for (const {madeIn, ...entry} of current.blocked) {
-          const id = madeIn ?? saved.owner ?? SIGNED_OUT;
-          lists[id] = joined(lists[id] ?? [], [entry]);
-        }
-        listsRead = true;
-        return {...current, ...saved, ...inForce(lists, saved.owner)};
       },
     },
   ),
@@ -311,10 +274,18 @@ function followAccount(): void {
 }
 
 useBayaanAuthStore.subscribe(followAccount);
-useReflectionBlocksStore.persist.onHydrate(() => {
-  listsRead = false;
-});
 useReflectionBlocksStore.persist.onFinishHydration(followAccount);
+
+/**
+ * Whether the saved lists are there to add to. They can be missing when the
+ * device could not be read at start; then this reads them once more. A block
+ * made without them would belong to nobody in particular.
+ */
+export async function blocksRead(): Promise<boolean> {
+  const {persist} = useReflectionBlocksStore;
+  if (!persist.hasHydrated()) await persist.rehydrate();
+  return persist.hasHydrated();
+}
 
 /** The blocks of one account, in force or not. */
 export function blocksOfAccount(accountId: string): {

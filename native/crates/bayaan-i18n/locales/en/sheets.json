@@ -345,6 +345,7 @@
     "blocked": "{{name}} is blocked",
     "blockListFullTitle": "Your block list is full",
     "blockListFullMessage": "You can block up to {{max}} people. Unblock someone in Settings first, then try again.",
+    "blockFailed": "Couldn't block. Please try again.",
     "likeFailed": "Couldn't save your like",
     "offline": "You're offline",
     "rateLimited": "Too many requests. Try again later.",

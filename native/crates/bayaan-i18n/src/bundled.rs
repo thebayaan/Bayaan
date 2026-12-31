@@ -32,13 +32,13 @@ pub const CORE_NAMESPACES: [&str; 8] = [
 pub const NATIVE_NAMESPACE: &str = "native";
 
 /// Authoritative M8 total base key count across all 8 core namespaces (`en`/`ar`).
-pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_904;
+pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_905;
 
 /// Authoritative M8 total English leaf key count across all 8 core namespaces.
-pub const EXPECTED_EN_LEAF_KEYS: usize = 1_956;
+pub const EXPECTED_EN_LEAF_KEYS: usize = 1_957;
 
 /// Authoritative M8 total Arabic leaf key count across all 8 core namespaces.
-pub const EXPECTED_AR_LEAF_KEYS: usize = 2_164;
+pub const EXPECTED_AR_LEAF_KEYS: usize = 2_165;
 
 /// Expected `(namespace, base_keys, en_leaf_keys, ar_leaf_keys)` counts pinned by
 /// `settings_i18n_contract_reference.json`.
@@ -47,7 +47,7 @@ pub const EXPECTED_NAMESPACE_COUNTS: [(&str, usize, usize, usize); 8] = [
     ("home", 206, 215, 251),
     ("collection", 103, 111, 143),
     ("settings", 365, 369, 385),
-    ("sheets", 466, 479, 531),
+    ("sheets", 467, 480, 532),
     ("player", 113, 118, 138),
     ("content", 424, 426, 434),
     ("reader", 105, 110, 130),
@@ -79,7 +79,7 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "sheets",
-        "ca96d343321d91d730443b6b7360acf084d6ef38ee8cd3c2941f4b5d7dadd973",
+        "ad033abb426e2c6f3e28cf34087054dc82e6e7bcb6568885756d2a9d0e3f5855",
     ),
     (
         LanguageCode::En,
@@ -119,7 +119,7 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::Ar,
         "sheets",
-        "b9d1995d7bb417d6e14ae96b541b33125016a7a96659683537749d601ef793d6",
+        "e22cb2c2e4ebbab76fccaa4afd0b3acbc3006647e29f160c91f3cbea1a5ca515",
     ),
     (
         LanguageCode::Ar,
