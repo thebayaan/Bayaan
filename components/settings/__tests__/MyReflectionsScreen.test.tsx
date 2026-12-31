@@ -397,12 +397,12 @@ describe('My reflections', () => {
   });
 
   it('skips none after deleting more than a page of them', async () => {
-    const all = Array.from({length: 45}, (_, index) => reflection(`${index}`));
+    const all = Array.from({length: 35}, (_, index) => reflection(`${index}`));
     const server = [...all];
     mockInteractions.getMyReflections.mockImplementation(async asked =>
       page(
-        server.slice((asked - 1) * 20, asked * 20),
-        Math.ceil(server.length / 20),
+        server.slice((asked - 1) * 10, asked * 10),
+        Math.ceil(server.length / 10),
       ),
     );
     mockInteractions.deleteReflection.mockImplementation(async id => {
@@ -413,7 +413,7 @@ describe('My reflections', () => {
     });
     const {texts, bodies, press} = await render();
     await press('Show more');
-    for (let deleted = 0; deleted < 21; deleted += 1) {
+    for (let deleted = 0; deleted < 11; deleted += 1) {
       await press('Delete');
       await confirm();
     }

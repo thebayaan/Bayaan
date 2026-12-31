@@ -269,7 +269,7 @@ describe('reflectionInteractions', () => {
       pages: 3,
     });
     expect(fetchImpl.mock.calls[0][0]).toBe(
-      'https://api.bayaan.test/v1/qf/reflect/posts/mine?page=2&limit=20',
+      'https://api.bayaan.test/v1/qf/reflect/posts/mine?page=2&limit=10',
     );
   });
 

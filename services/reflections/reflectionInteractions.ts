@@ -69,7 +69,7 @@ export function likedLookupTimeoutMs(count: number): number {
   const rounds = Math.ceil(Math.max(1, count) / BACKEND_LIKED_CONCURRENCY);
   return 2 * (1 + rounds) * UPSTREAM_TIMEOUT_MS + TIMEOUT_MARGIN_MS;
 }
-/** 20 reflections of at most 10,000 characters, up to 3 bytes each. */
+/** 20 comments of at most 8,000 characters, up to 3 bytes each, and room. */
 const MAX_RESPONSE_BYTES = 640 * 1024;
 /** QuranReflect's bounds, which the backend checks too. */
 export const MIN_REFLECTION_LENGTH = 6;
@@ -80,7 +80,8 @@ export const MAX_REPORT_NOTE_LENGTH = 10_000;
 /** The backend asks QuranReflect for at most this many liked states at once. */
 export const MAX_LIKED_IDS = 10;
 export const COMMENTS_PAGE_SIZE = 20;
-export const MY_REFLECTIONS_PAGE_SIZE = 20;
+/** The backend gives no more: a larger page could skip some after deletes. */
+export const MY_REFLECTIONS_PAGE_SIZE = 10;
 /**
  * Where the backend tells the signed-in reader's own author key. One small
  * getter (getOwnAuthorKey) reads it, so it can move to another route.
@@ -613,11 +614,9 @@ export function createReflectionInteractions(
 
     async updateReflection(postId, text) {
       // Only the text: a verse would replace all the reflection's ranges.
-      const body = await call(
-        'PATCH',
-        `/posts/${encodeURIComponent(postId)}`,
-        {body: text},
-      );
+      const body = await call('PATCH', `/posts/${encodeURIComponent(postId)}`, {
+        body: text,
+      });
       return isMyReflection(body.post) ? body.post : null;
     },
 
