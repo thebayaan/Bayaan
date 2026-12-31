@@ -1,0 +1,370 @@
+// @ai-generated
+/**
+ * Writing a reflection: it posts the verse and says it awaits review. A
+ * reflection is sent once per press, with one Idempotency-Key per text; one
+ * whose outcome is unknown locks, so a retry cannot post twice, and editing
+ * it asks first. While the session is still being restored, the form waits.
+ */
+import React from 'react';
+import {Alert} from 'react-native';
+import {act} from 'react-test-renderer';
+import * as mockForms from '@/test-utils/reflectionForms';
+
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('@/services/reflections/reflectionInteractions', () =>
+  mockForms.interactionsModule(),
+);
+jest.mock('@/services/reflections/reflectSignIn', () => mockForms.signInModule);
+jest.mock('../ReflectionSignInCard', () => mockForms.signInCardModule);
+jest.mock('@/utils/toastUtils', () => ({showToast: jest.fn()}));
+jest.mock(
+  '@/services/analytics/qf/qfReflectEvents',
+  () => mockForms.eventsModule,
+);
+jest.mock('@/hooks/useTheme', () => mockForms.themeModule);
+jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
+
+import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
+import {showToast} from '@/utils/toastUtils';
+import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
+import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
+import {WriteReflectionForm} from '../WriteReflectionForm';
+
+const {
+  deferred,
+  interactions,
+  pressText,
+  render,
+  resetKeys,
+  setStatus,
+  signIn,
+  textInput,
+  texts,
+  unmountAll,
+} = mockForms;
+
+afterEach(unmountAll);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  act(() => signIn('account-1'));
+  resetKeys();
+  forgetHeldIdempotencyKeys();
+});
+
+describe('WriteReflectionForm', () => {
+  it('posts the verse and says QuranReflect reviews it first', async () => {
+    interactions.createReflection.mockResolvedValue({id: '555'});
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      textInput(tree).props.onChangeText('  A test reflection  ');
+    });
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(interactions.createReflection).toHaveBeenCalledWith(
+      '2:255',
+      'A test reflection',
+      'key-1',
+    );
+    expect(texts(tree).join(' ')).toMatch(/review/i);
+    expect(qfReflectCreated).toHaveBeenCalledWith(
+      '555',
+      '2:255',
+      'A test reflection',
+      'reflection_community',
+    );
+  });
+
+  it('does not post fewer than 6 characters', async () => {
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      textInput(tree).props.onChangeText('short');
+    });
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(interactions.createReflection).not.toHaveBeenCalled();
+  });
+
+  it('shows the sign-in card when posting needs the new scopes', async () => {
+    interactions.createReflection.mockRejectedValue(
+      new ReflectActionError('scope_required', 403),
+    );
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      textInput(tree).props.onChangeText('Long enough text');
+    });
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(
+      tree.root.findByProps({testID: 'sign-in-scope_required'}),
+    ).toBeTruthy();
+    expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  async function writeReady() {
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    await act(async () => {
+      textInput(tree).props.onChangeText('Long enough text');
+    });
+    return tree;
+  }
+
+  it('posts a fast double tap once', async () => {
+    let release!: (value: unknown) => void;
+    interactions.createReflection.mockImplementation(
+      () => new Promise(resolve => (release = resolve)),
+    );
+    const tree = await writeReady();
+    await act(async () => {
+      pressText(tree, 'Post');
+      pressText(tree, 'Post');
+    });
+    await act(async () => release({id: '555'}));
+    expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a timed-out post may be posted, and posts it again with the same key', async () => {
+    interactions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce({id: '555'});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    const maybe =
+      "It may already be posted. Posting it again won't post it twice.";
+    expect(texts(tree)).toContain(maybe);
+    expect(showToast).toHaveBeenCalledWith(
+      "Couldn't confirm your reflection was posted",
+      maybe,
+      'error',
+    );
+    expect(textInput(tree).props.value).toBe('Long enough text');
+    // Locked: an edit would get a new key and could post it twice.
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(texts(tree)).toContain('Edit anyway');
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(interactions.createReflection.mock.calls).toEqual([
+      ['2:255', 'Long enough text', 'key-1'],
+      ['2:255', 'Long enough text', 'key-1'],
+    ]);
+    expect(qfReflectCreated).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a resent post is still being checked, without a new key', async () => {
+    interactions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('unavailable', 503))
+      .mockRejectedValueOnce(new ReflectActionError('in_progress', 409));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(showToast).toHaveBeenLastCalledWith(
+      'Still checking',
+      "We're still checking whether your reflection was posted. Try again in a few minutes.",
+      'none',
+    );
+    expect(
+      interactions.createReflection.mock.calls.map(call => call[2]),
+    ).toEqual(['key-1', 'key-1']);
+  });
+
+  // @ai-start
+  it('after outcome_unknown offers only Edit anyway, which gives a new key', async () => {
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    interactions.createReflection
+      .mockRejectedValueOnce(new ReflectActionError('outcome_unknown', 409))
+      .mockResolvedValueOnce({id: '77'});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    const unknown =
+      'This reflection may already be posted. Check on QuranReflect before you write it again.';
+    expect(showToast).toHaveBeenLastCalledWith(
+      "Couldn't confirm your reflection was posted",
+      unknown,
+      'error',
+    );
+    expect(textInput(tree).props.editable).toBe(false);
+    expect(texts(tree)).toContain(unknown);
+    expect(texts(tree)).not.toContain('Send again');
+    await act(async () => {
+      await pressText(tree, 'Edit anyway');
+    });
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(
+      interactions.createReflection.mock.calls.map(call => call[2]),
+    ).toEqual(['key-1', 'key-2']);
+  });
+  // @ai-end
+
+  // @ai-start
+  it("clears the previous account's locked text for another account", async () => {
+    interactions.createReflection
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockRejectedValueOnce(new ReflectActionError('signed_out', 401));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(textInput(tree).props.editable).toBe(false);
+    await act(async () => setStatus('signed_out'));
+    await act(async () => signIn('account-2'));
+    expect(texts(tree)).not.toContain('Send again');
+    expect(textInput(tree).props.value).toBe('');
+    expect(textInput(tree).props.editable).toBe(true);
+  });
+
+  it('keeps the locked text when the same account signs in again', async () => {
+    interactions.createReflection
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    await act(async () => setStatus('signed_out'));
+    await act(async () => signIn('account-1'));
+    expect(texts(tree)).toContain('Send again');
+    expect(textInput(tree).props.value).toBe('Long enough text');
+  });
+
+  it('drops the answer to a post the previous account sent', async () => {
+    const answer = deferred<unknown>();
+    interactions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise);
+    const tree = await writeReady();
+    await act(async () => {
+      pressText(tree, 'Post');
+    });
+    await act(async () => signIn('account-2'));
+    await act(async () => answer.resolve({id: '555'}));
+    // The empty form, not "Thank you", and no event for the new account.
+    expect(textInput(tree).props.value).toBe('');
+    expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  it('posts the same text with the same key while its first send still runs', async () => {
+    interactions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => new Promise(() => undefined))
+      .mockResolvedValue({id: '555'});
+    const closed = await writeReady();
+    await act(async () => {
+      pressText(closed, 'Post');
+    });
+    act(() => closed.unmount());
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(interactions.createReflection.mock.calls.map(c => c[2])).toEqual([
+      'key-1',
+      'key-1',
+    ]);
+  });
+
+  it('keeps the key of a post whose answer is lost after the form closed', async () => {
+    const answer = deferred<unknown>();
+    interactions.createReflection
+      .mockReset()
+      .mockImplementationOnce(() => answer.promise)
+      .mockResolvedValue({id: '555'});
+    const closed = await writeReady();
+    await act(async () => {
+      pressText(closed, 'Post');
+    });
+    act(() => closed.unmount());
+    await act(async () => signIn('account-2'));
+    await act(async () => answer.reject(new ReflectActionError('timeout')));
+    await act(async () => signIn('account-1'));
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(interactions.createReflection).toHaveBeenLastCalledWith(
+      '2:255',
+      'Long enough text',
+      'key-1',
+    );
+  });
+  // @ai-end
+
+  it('counts a post saved without an id as posted, with no event', async () => {
+    interactions.createReflection.mockResolvedValue({id: null});
+    const tree = await writeReady();
+    await act(async () => {
+      await pressText(tree, 'Post');
+    });
+    expect(texts(tree).join(' ')).toMatch(/review/i);
+    expect(qfReflectCreated).not.toHaveBeenCalled();
+  });
+
+  it('waits while the session is still being restored', async () => {
+    setStatus('initializing');
+    const tree = await render(
+      <WriteReflectionForm
+        verseKey="2:255"
+        label="2:255"
+        surface="reflection_community"
+        onDone={jest.fn()}
+      />,
+    );
+    expect(tree.root.findAllByProps({testID: 'sign-in-signed_out'})).toEqual(
+      [],
+    );
+    expect(
+      tree.root.findAll(node => typeof node.props.onChangeText === 'function'),
+    ).toEqual([]);
+  });
+});

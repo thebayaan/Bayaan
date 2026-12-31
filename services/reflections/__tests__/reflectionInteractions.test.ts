@@ -33,6 +33,7 @@ import {
   likedLookupTimeoutMs,
   ReflectActionError,
   reflectionInteractionsAvailable,
+  writeMayHaveLanded,
 } from '../reflectionInteractions';
 import {useReflectCapabilityStore} from '../reflectionCapability';
 import type {BayaanOpaqueSession} from '@/types/bayaan-auth';
@@ -382,5 +383,27 @@ describe('reflectionInteractions', () => {
     expect(reflectionInteractionsAvailable()).toBe(false);
     mockProvider = undefined;
     expect(reflectionInteractionsAvailable()).toBe(false);
+  });
+});
+
+describe('writeMayHaveLanded', () => {
+  it('counts every answer that may hide a saved write, a 409 included', () => {
+    for (const code of [
+      'timeout',
+      'network',
+      'in_progress',
+      'outcome_unknown',
+    ] as const) {
+      expect(writeMayHaveLanded(new ReflectActionError(code, 409))).toBe(true);
+    }
+    expect(writeMayHaveLanded(new ReflectActionError('unavailable', 503))).toBe(
+      true,
+    );
+    expect(writeMayHaveLanded(new ReflectActionError('unavailable', 401))).toBe(
+      false,
+    );
+    expect(writeMayHaveLanded(new ReflectActionError('rejected', 400))).toBe(
+      false,
+    );
   });
 });
