@@ -137,7 +137,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 let renderer: TestRenderer.ReactTestRenderer;
 const onOpenVerse = jest.fn();
 
-async function render(screen: React.ReactElement) {
+async function render(screen: React.JSX.Element) {
   await act(async () => {
     renderer = TestRenderer.create(screen);
   });
