@@ -355,6 +355,7 @@
     "foundIn_few": "وردت في {{count}} آيات",
     "foundIn_many": "وردت في {{count}} آيةً",
     "foundIn_other": "وردت في {{count}} آية",
+    "similarWording": "صياغة متشابهة",
     "empty": "لم يُعثر على آيات متشابهة لهذه الآية."
   },
   "tafseerContent": {
