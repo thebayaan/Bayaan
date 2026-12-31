@@ -6,17 +6,17 @@
  * The view that opens it keeps the draft too: when the session ends, the
  * sign-in card takes the form's place until the reader is back.
  */
-import React, {useCallback, useEffect, useRef, useState} from 'react';
+import React, {useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {
   MAX_COMMENT_LENGTH,
   reflectionInteractions,
   type ReflectionComment,
 } from '@/services/reflections/reflectionInteractions';
-import {sameAccountSince} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showEditFailure} from './editFailure';
 import {TextEditForm} from './TextEditForm';
+import {useGuardedWrite} from './useGuardedWrite';
 
 interface EditCommentFormProps {
   comment: ReflectionComment;
@@ -43,49 +43,19 @@ export const EditCommentForm: React.FC<EditCommentFormProps> = ({
 }) => {
   const {t} = useTranslation('sheets');
   const [draft, setDraft] = useState(initialDraft ?? comment.body);
-  const [saving, setSaving] = useState(false);
-  // The save running: blocks a second press before `saving` renders.
-  const inFlight = useRef<object | null>(null);
-  // Leaving the form ends it for this view: its answer must not close
-  // whatever opened since.
-  useEffect(
-    () => () => {
-      inFlight.current = null;
+  const write = useGuardedWrite<ReflectionComment | null>({
+    send: text => reflectionInteractions.updateComment(comment.id, text),
+    // Saved is saved, even when the form was left meanwhile.
+    onSent: (saved, {open}) => {
+      onSaved(saved);
+      if (open) onDone();
     },
-    [],
-  );
+    onFailed: (error, {open}) => {
+      if (open) showEditFailure(error);
+    },
+  });
   const restoring = useBayaanAuthStore(
     state => state.status === 'initializing',
-  );
-
-  const save = useCallback(
-    async (text: string) => {
-      if (inFlight.current) return;
-      const request = {};
-      inFlight.current = request;
-      const sameAccount = sameAccountSince();
-      setSaving(true);
-      try {
-        const saved = await reflectionInteractions.updateComment(
-          comment.id,
-          text,
-        );
-        if (!sameAccount()) return;
-        // Saved is saved, even when the form was left meanwhile.
-        onSaved(saved);
-        if (inFlight.current === request) onDone();
-      } catch (error) {
-        if (sameAccount() && inFlight.current === request) {
-          showEditFailure(error);
-        }
-      } finally {
-        if (inFlight.current === request) {
-          inFlight.current = null;
-          setSaving(false);
-        }
-      }
-    },
-    [comment.id, onDone, onSaved],
   );
 
   return (
@@ -100,9 +70,9 @@ export const EditCommentForm: React.FC<EditCommentFormProps> = ({
       }}
       minLength={1}
       maxLength={MAX_COMMENT_LENGTH}
-      saving={saving}
+      saving={write.sending}
       disabled={restoring}
-      onSave={save}
+      onSave={write.send}
       onCancel={onCancel}
       onDirtyChange={onDirtyChange}
     />

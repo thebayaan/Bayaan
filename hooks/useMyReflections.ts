@@ -14,6 +14,7 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {useTranslation} from 'react-i18next';
 import {useAppForeground} from '@/hooks/useAppForeground';
+import {useLatestRequest} from '@/hooks/useLatestRequest';
 import {useScreenFocusEffect} from '@/hooks/useScreenFocusEffect';
 import {useCurrentAccount} from '@/services/reflections/accountSwitch';
 import {
@@ -82,14 +83,14 @@ export function useMyReflections() {
   const [attempt, setAttempt] = useState(0);
   /** The refresh or "Show more" running, one at a time. */
   const [busy, setBusy] = useState<'refresh' | 'more' | null>(null);
-  const running = useRef<object | null>(null);
+  const running = useLatestRequest();
   /** The quiet refresh running; anything the reader does ends it. */
-  const quiet = useRef<object | null>(null);
+  const quiet = useLatestRequest();
   const drop = useCallback(() => {
-    running.current = null;
-    quiet.current = null;
+    running.drop();
+    quiet.drop();
     setBusy(null);
-  }, []);
+  }, [quiet, running]);
 
   useEffect(() => {
     if (!restoring && account === null) {
@@ -127,22 +128,21 @@ export function useMyReflections() {
       page: number,
       show: (result: MyReflectionsPage) => void,
     ) => {
-      const request = {};
-      running.current = request;
-      quiet.current = null;
+      const isLatest = running.start();
+      quiet.drop();
       setBusy(kind);
       try {
         const result = await reflectionInteractions.getMyReflections(page);
-        if (running.current === request) show(result);
+        if (isLatest()) show(result);
       } catch (error) {
-        if (running.current === request) {
+        if (isLatest()) {
           showReflectActionFailure(error, t('myReflections.loadFailed'));
         }
       } finally {
-        if (running.current === request) drop();
+        if (isLatest()) drop();
       }
     },
-    [drop, t],
+    [drop, quiet, running, t],
   );
 
   const refresh = useCallback(
@@ -155,22 +155,21 @@ export function useMyReflections() {
   const foreground = useAppForeground();
   useScreenFocusEffect(
     useCallback(() => {
-      if (!foreground || running.current) return;
+      if (!foreground || running.isRunning()) return;
       if (stateRef.current.kind === 'error') reload();
       // Opening the page loads it already.
       if (stateRef.current.kind !== 'ready') return;
-      const request = {};
-      quiet.current = request;
+      const isLatest = quiet.start();
       reflectionInteractions.getMyReflections(1).then(
         result => {
-          if (quiet.current !== request) return;
-          quiet.current = null;
+          if (!isLatest()) return;
+          quiet.drop();
           setState(previous => refreshed(previous, result));
         },
         // Nobody asked for it: the list stays as it is.
         () => undefined,
       );
-    }, [foreground, reload]),
+    }, [foreground, quiet, reload, running]),
   );
 
   const next =
@@ -178,7 +177,7 @@ export function useMyReflections() {
       ? Math.floor(state.covered / MY_REFLECTIONS_PAGE_SIZE) + 1
       : 1;
   const loadMore = useCallback(() => {
-    if (running.current) return;
+    if (running.isRunning()) return;
     ask('more', next, result =>
       setState(previous => {
         if (previous.kind !== 'ready') return previous;
@@ -194,7 +193,7 @@ export function useMyReflections() {
         };
       }),
     );
-  }, [ask, next]);
+  }, [ask, next, running]);
 
   /** `saved` is what QuranReflect holds now, or null when unread. */
   const showSaved = useCallback(

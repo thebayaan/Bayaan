@@ -8,8 +8,9 @@
  * The reader opened the popup (or pressed Try again or Show more), so every
  * request skips the pause the provider keeps for the passive inline cards.
  */
-import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import {useCallback, useEffect, useMemo, useState} from 'react';
 import branding from '@/config/branding';
+import {useLatestRequest} from '@/hooks/useLatestRequest';
 import {
   isFinalReflectionsFailure,
   type CommunityReflection,
@@ -39,7 +40,7 @@ export type ReflectionFeedState =
 
 export interface ReflectionFeed {
   state: ReflectionFeedState;
-  /** The posts to list: not those of authors blocked on this device. */
+  /** The posts to list: not those of authors the reader blocked. */
   shown: CommunityReflection[];
   retry: () => void;
   loadMore: () => void;
@@ -64,8 +65,7 @@ export function useReflectionFeed({
 }): ReflectionFeed {
   const [state, setState] = useState<ReflectionFeedState>({kind: 'loading'});
   const [attempt, setAttempt] = useState(0);
-  /** The "Show more" request running. */
-  const moreRequest = useRef<object | null>(null);
+  const moreRequest = useLatestRequest();
 
   const load = useCallback(
     (page: number, locale = language): Promise<CommunityReflectionsPage> => {
@@ -108,21 +108,21 @@ export function useReflectionFeed({
     );
     return () => {
       current = false;
-      moreRequest.current = null;
+      moreRequest.drop();
     };
-  }, [load, enabled, attempt]);
+  }, [load, enabled, attempt, moreRequest]);
 
   const retry = useCallback(() => setAttempt(value => value + 1), []);
 
   const loadMore = useCallback(() => {
-    if (state.kind !== 'loaded' || !state.more || moreRequest.current) return;
-    const request = {};
+    if (state.kind !== 'loaded' || !state.more || moreRequest.isRunning())
+      return;
     const page = state.page + 1;
-    moreRequest.current = request;
+    const isLatest = moreRequest.start();
     setState({...state, next: 'loading'});
     const settle = (next: ReflectionFeedState) => {
-      if (moreRequest.current !== request) return;
-      moreRequest.current = null;
+      if (!isLatest()) return;
+      moreRequest.drop();
       setState(next);
     };
     // In page 1's language, even if the ayah now has posts in another one.
@@ -147,7 +147,7 @@ export function useReflectionFeed({
           next: isFinalReflectionsFailure(cause) ? 'unavailable' : 'failed',
         }),
     );
-  }, [load, state]);
+  }, [load, moreRequest, state]);
 
   const blocked = useReflectionBlocksStore(store => store.blocked);
   const shown = useMemo(

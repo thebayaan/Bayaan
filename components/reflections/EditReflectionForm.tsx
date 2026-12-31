@@ -12,17 +12,14 @@
  * signing in closes it, and the answer to the previous one's save is
  * dropped.
  */
-import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {ActivityIndicator, Text, View} from 'react-native';
 import {useTranslation} from 'react-i18next';
 import {useTheme} from '@/hooks/useTheme';
 import {formatNumber} from '@/i18n/format';
 import type {QfReflectEditSurface} from '@/services/analytics/qf/qfEventCatalog';
 import {qfReflectUpdated} from '@/services/analytics/qf/qfReflectEvents';
-import {
-  sameAccountSince,
-  useAccountSwitch,
-} from '@/services/reflections/accountSwitch';
+import {useAccountSwitch} from '@/services/reflections/accountSwitch';
 import {
   MAX_REFLECTION_LENGTH,
   MIN_REFLECTION_LENGTH,
@@ -37,6 +34,7 @@ import type {Theme} from '@/utils/themeUtils';
 import {showEditFailure} from './editFailure';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 import {TextEditForm} from './TextEditForm';
+import {useGuardedWrite} from './useGuardedWrite';
 
 interface EditReflectionFormProps {
   reflection: MyReflection;
@@ -62,56 +60,25 @@ export const EditReflectionForm: React.FC<EditReflectionFormProps> = ({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const status = useBayaanAuthStore(state => state.status);
   const [draft, setDraft] = useState(reflection.body);
-  const [saving, setSaving] = useState(false);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
-  // The save running: blocks a second press before `saving` renders.
-  const inFlight = useRef<object | null>(null);
-  // Leaving the form ends it for this view: its answer must not close
-  // whatever opened since.
-  useEffect(
-    () => () => {
-      inFlight.current = null;
+  const write = useGuardedWrite<MyReflection | null>({
+    send: text => reflectionInteractions.updateReflection(reflection.id, text),
+    // Saved is saved, even when the form was left meanwhile.
+    onSent: (saved, {open}) => {
+      qfReflectUpdated(saved ?? reflection, surface);
+      onSaved(saved);
+      if (open) onDone();
     },
-    [],
-  );
-  useAccountSwitch(() => {
-    inFlight.current = null;
-    onDone();
-  });
-
-  const save = useCallback(
-    async (text: string) => {
-      if (inFlight.current) return;
-      const request = {};
-      inFlight.current = request;
-      const sameAccount = sameAccountSince();
-      setSaving(true);
-      try {
-        const saved = await reflectionInteractions.updateReflection(
-          reflection.id,
-          text,
-        );
-        if (!sameAccount()) return;
-        // Saved is saved, even when the form was left meanwhile.
-        qfReflectUpdated(saved ?? reflection, surface);
-        onSaved(saved);
-        if (inFlight.current === request) onDone();
-      } catch (error) {
-        if (!sameAccount() || inFlight.current !== request) return;
-        if (error instanceof ReflectActionError && error.needsSignIn) {
-          setSignIn(error.code as SignInReason);
-          return;
-        }
-        showEditFailure(error);
-      } finally {
-        if (inFlight.current === request) {
-          inFlight.current = null;
-          setSaving(false);
-        }
+    onFailed: (error, {open}) => {
+      if (!open) return;
+      if (error instanceof ReflectActionError && error.needsSignIn) {
+        setSignIn(error.code as SignInReason);
+        return;
       }
+      showEditFailure(error);
     },
-    [onDone, onSaved, reflection, surface],
-  );
+  });
+  useAccountSwitch(onDone);
 
   if (status === 'initializing') {
     return <ActivityIndicator size="small" color={theme.colors.text} />;
@@ -141,8 +108,8 @@ export const EditReflectionForm: React.FC<EditReflectionFormProps> = ({
       onDraftChange={setDraft}
       minLength={MIN_REFLECTION_LENGTH}
       maxLength={MAX_REFLECTION_LENGTH}
-      saving={saving}
-      onSave={save}
+      saving={write.sending}
+      onSave={write.send}
       onDirtyChange={onDirtyChange}
       tall>
       <View style={styles.meta}>
