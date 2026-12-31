@@ -16,7 +16,8 @@
  * (services/library/qfBlockedAuthorsSync.ts). `synced` holds each account's
  * list as last synced. It is saved here, in one write with the lists: a copy
  * saved without the list it describes would read as the reader unblocking
- * people.
+ * people. `sending` is the list on its way to the account: when its answer
+ * is lost, it tells what this device sent from what another one did.
  *
  * Authors are matched by `key` first: an opaque, stable string the backend
  * sends for each author on reflections and comments (raw QuranReflect ids
@@ -65,6 +66,8 @@ interface ReflectionBlocksData {
   kept: Record<string, BlockedAuthor[]>;
   /** By account id. */
   synced: Record<string, SyncedBlocks>;
+  /** By account id, until the answer. */
+  sending: Record<string, SyncedBlocks>;
 }
 
 interface ReflectionBlocksState extends ReflectionBlocksData {
@@ -136,6 +139,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
       blocked: [],
       kept: {},
       synced: {},
+      sending: {},
       block: author => {
         if (!canBlockAuthor(author)) return true;
         const {blocked} = get();
@@ -169,12 +173,13 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
       name: 'reflection-blocks-store',
       version: 2,
       storage: persistStorage(),
-      partialize: ({owner, blocked, kept, synced}): ReflectionBlocksData => ({
+      partialize: ({
         owner,
         blocked,
         kept,
         synced,
-      }),
+        sending,
+      }): ReflectionBlocksData => ({owner, blocked, kept, synced, sending}),
       // Version 1 had one list for the device: the signed-out one, which
       // moves to the account signed in now, or to the next one.
       migrate: persisted => persisted as ReflectionBlocksData,
@@ -186,6 +191,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
           blocked: [],
           kept: {},
           synced: {},
+          sending: {},
           ...(persisted as Partial<ReflectionBlocksData> | undefined),
         };
         if (current.blocked.length === 0) return {...current, ...saved};
@@ -251,27 +257,33 @@ useReflectionBlocksStore.persist.onFinishHydration(followAccount);
 export function blocksOfAccount(accountId: string): {
   list: readonly BlockedAuthor[];
   synced: SyncedBlocks;
+  sending?: SyncedBlocks;
 } {
-  const {owner, blocked, kept, synced} = useReflectionBlocksStore.getState();
+  const {owner, blocked, kept, synced, sending} =
+    useReflectionBlocksStore.getState();
   return {
     list: owner === accountId ? blocked : (kept[accountId] ?? []),
     synced: synced[accountId] ?? {},
+    sending: sending[accountId],
   };
 }
 
-/** What sync writes: the account's list and its synced copy, together. */
+/** What sync writes: the account's list and its synced copies, together. */
 export function setBlocksOfAccount(
   accountId: string,
   list: BlockedAuthor[],
   syncedCopy: SyncedBlocks,
+  sendingCopy?: SyncedBlocks,
 ): void {
   useReflectionBlocksStore.setState(state => {
     const {[accountId]: _list, ...kept} = state.kept;
     const {[accountId]: _copy, ...synced} = state.synced;
+    const {[accountId]: _sending, ...sending} = state.sending;
     if (Object.keys(syncedCopy).length > 0) synced[accountId] = syncedCopy;
-    if (state.owner === accountId) return {blocked: list, synced};
+    if (sendingCopy) sending[accountId] = sendingCopy;
+    if (state.owner === accountId) return {blocked: list, synced, sending};
     if (list.length > 0) kept[accountId] = list;
-    return {kept, synced};
+    return {kept, synced, sending};
   });
 }
 

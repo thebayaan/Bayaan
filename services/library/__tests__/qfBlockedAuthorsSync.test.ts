@@ -89,10 +89,16 @@ function server() {
 
 type Data = Pick<
   ReturnType<typeof useReflectionBlocksStore.getState>,
-  'owner' | 'blocked' | 'kept' | 'synced'
+  'owner' | 'blocked' | 'kept' | 'synced' | 'sending'
 >;
 const store = () => useReflectionBlocksStore.getState();
-const EMPTY: Data = {owner: ACCOUNT, blocked: [], kept: {}, synced: {}};
+const EMPTY: Data = {
+  owner: ACCOUNT,
+  blocked: [],
+  kept: {},
+  synced: {},
+  sending: {},
+};
 
 /** One phone's saved lists: the store holds one phone at a time. */
 function phone(initial: Partial<Data> = {}) {
@@ -101,8 +107,8 @@ function phone(initial: Partial<Data> = {}) {
     use: async <T>(work: () => T | Promise<T>): Promise<T> => {
       useReflectionBlocksStore.setState(data);
       const result = await work();
-      const {owner, blocked, kept, synced} = store();
-      data = {owner, blocked, kept, synced};
+      const {owner, blocked, kept, synced, sending} = store();
+      data = {owner, blocked, kept, synced, sending};
       return result;
     },
     names: () => data.blocked.map(entry => entry.handle).sort(),
@@ -234,6 +240,31 @@ describe('syncBlockedAuthors', () => {
     await one.use(() => sync(api));
     expect(names()).toEqual(['meanwhile', 'one']);
   });
+
+  it.each([true, false])(
+    'keeps an unblock made after the answer to the block was lost (saved: %s)',
+    async saved => {
+      const {api, names} = server();
+      const one = phone({blocked: [author('one')]});
+      await one.use(() => sync(api));
+      const put = api.putDocument.getMockImplementation()!;
+      api.putDocument.mockImplementationOnce(async (token, input) => {
+        if (saved) await put(token, input);
+        throw new TypeError('timeout');
+      });
+      await one.use(async () => {
+        store().block(author('mistake'));
+        await expect(sync(api)).rejects.toThrow('timeout');
+        store().unblock(
+          store().blocked.find(entry => entry.handle === 'mistake')!,
+        );
+        await sync(api);
+      });
+      expect(one.names()).toEqual(['one']);
+      expect(names()).toEqual(['one']);
+      expect(one.data().sending).toEqual({});
+    },
+  );
 
   it('writes the list again when the account has none any more', async () => {
     const {api} = server();
@@ -375,6 +406,27 @@ describe('leaving the account', () => {
     expect(one.data().synced).toEqual({});
     await one.use(() => sync(api));
     expect(one.names()).toEqual(['old', 'synced', 'unsent']);
+  });
+
+  it('keeps an unblock that did not sync before the sign-out', async () => {
+    const {api, names} = server();
+    const one = phone({blocked: [author('stays'), author('goes')]});
+    await one.use(() => sync(api));
+    await one.use(() => {
+      store().unblock(author('goes'));
+      purgeSyncedBlocks(ACCOUNT);
+      // Purging again (another account's rounds do) changes nothing.
+      const purged = store();
+      purgeSyncedBlocks(ACCOUNT);
+      expect(store()).toBe(purged);
+    });
+    expect(one.names()).toEqual([]);
+    expect(Object.keys(one.data().synced[ACCOUNT])).toEqual([
+      `k:${authorKey('goes')}`,
+    ]);
+    await one.use(() => sync(api));
+    expect(one.names()).toEqual(['stays']);
+    expect(names()).toEqual(['stays']);
   });
 
   it("never sends one account's blocks to another, and drops its synced ones", async () => {

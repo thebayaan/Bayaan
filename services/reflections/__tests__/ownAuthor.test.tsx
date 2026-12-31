@@ -18,6 +18,7 @@ jest.mock('@/hooks/useReflectionInteractionsAvailable', () => ({
 }));
 
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore';
 import {
   createOwnAuthor,
   useIsOwnReflection,
@@ -105,6 +106,25 @@ describe('useIsOwnReflection', () => {
     expect(useOwnAuthorStore.getState()).toEqual(
       expect.objectContaining({account: 'account-2', key: 'second-key'}),
     );
+  });
+});
+
+describe("a block of the reader's own reflections", () => {
+  it('is dropped, whether it was there before their key is known or came after', async () => {
+    const blocks = () => useReflectionBlocksStore.getState();
+    await useReflectionBlocksStore.persist.rehydrate();
+    useReflectionBlocksStore.setState({owner: null, blocked: [], kept: {}});
+    // Someone else, signed out on the same phone.
+    blocks().block({key: 'own-key', handle: 'me', name: 'Me'});
+    blocks().block({key: 'other-key', handle: 'other', name: 'Other'});
+    useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
+    mockGetOwnKey.mockResolvedValue('own-key');
+    await isOwn({key: 'other-key'});
+    expect(blocks().blocked.map(entry => entry.key)).toEqual(['other-key']);
+    act(() => {
+      blocks().block({key: 'own-key', handle: 'me', name: 'Me'});
+    });
+    expect(blocks().blocked.map(entry => entry.key)).toEqual(['other-key']);
   });
 });
 

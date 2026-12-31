@@ -115,6 +115,25 @@ function documentEntries(value: Record<string, unknown> | undefined) {
   return entries;
 }
 
+/**
+ * The copy to merge against. When the answer to the last write was lost,
+ * an entry the account has just as this device sent it did arrive, so it is
+ * this device's, and an unblock since then counts.
+ */
+function mergeBase(
+  synced: SyncedBlocks,
+  sending: SyncedBlocks | undefined,
+  remote: SyncedBlocks,
+): SyncedBlocks {
+  if (!sending) return synced;
+  const base: Record<string, string> = {};
+  for (const key of Object.keys({...synced, ...sending})) {
+    const entry = remote[key] === sending[key] ? sending[key] : synced[key];
+    if (entry !== undefined) base[key] = entry;
+  }
+  return base;
+}
+
 /** Two devices together can pass the limit: the newest blocks stay. */
 function capped(entries: Record<string, string>): Record<string, string> {
   const keys = Object.keys(entries);
@@ -171,25 +190,33 @@ export async function syncBlockedAuthors(
     if (remote?.readOnly) return settled;
 
     const remoteEntries = documentEntries(remote?.value);
-    const {list, synced} = blocksOfAccount(accountId);
+    const {list, synced, sending} = blocksOfAccount(accountId);
     // No document is an account without a list yet, not one that unblocked
     // everybody.
     const merged = capped(
       mergeEntries(
-        remote ? synced : EMPTY_ENTRIES,
+        remote ? mergeBase(synced, sending, remoteEntries) : EMPTY_ENTRIES,
         encodeList(list),
         remoteEntries,
       ),
     );
+    const toSend = sameEntries(merged, remoteEntries) ? undefined : merged;
     // In one step with the reads above, so no block made meanwhile is lost.
     // What the device still has to send is the difference to `remoteEntries`.
     if (
+      toSend ||
+      sending ||
       !sameEntries(merged, encodeList(list)) ||
       !sameEntries(remoteEntries, synced)
     ) {
-      setBlocksOfAccount(accountId, mergedList(list, merged), remoteEntries);
+      setBlocksOfAccount(
+        accountId,
+        mergedList(list, merged),
+        remoteEntries,
+        toSend,
+      );
     }
-    if (sameEntries(merged, remoteEntries)) return settled;
+    if (!toSend) return settled;
 
     await api.putDocument(sessionToken, {
       key: DOCUMENT_KEY,
@@ -227,16 +254,26 @@ export async function syncBlockedAuthors(
 
 /**
  * On explicit sign-out, removes the blocks the account has a copy of, as the
- * library does. A block that never synced stays, for the same account.
+ * library does. What it does not have yet stays, for the same account: a
+ * block that never synced, and which entries an unblock removes.
  */
 export function purgeSyncedBlocks(accountId: string): void {
-  const {list, synced} = blocksOfAccount(accountId);
+  const {list, synced, sending} = blocksOfAccount(accountId);
+  const own = encodeList(list);
+  const changed = (copy: SyncedBlocks): SyncedBlocks =>
+    Object.fromEntries(
+      Object.entries(copy).filter(([key, entry]) => own[key] !== entry),
+    );
+  const unsent = changed(synced);
+  // Purged before, with nothing synced since.
+  if (sameEntries(unsent, synced)) return;
   setBlocksOfAccount(
     accountId,
     list.filter(author => {
       const key = entryKey(author);
-      return key === null || synced[key] !== encodeEntry(author);
+      return key === null || synced[key] !== own[key];
     }),
-    EMPTY_ENTRIES,
+    unsent,
+    sending && changed(sending),
   );
 }
