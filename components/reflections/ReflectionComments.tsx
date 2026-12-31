@@ -65,7 +65,6 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
 import {confirmDiscardDraft} from './draftGuards';
-import {forgetIdempotencyKey} from './idempotencyKeys';
 import {useGuardedWrite} from './useGuardedWrite';
 import {useSheetBack} from '@/components/sheets/sheetBack';
 import {ReflectionReportForm} from './ReflectionReportForm';
@@ -135,9 +134,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const stateRef = useRef(state);
   stateRef.current = state;
   const reload = useCallback(() => setAttempt(value => value + 1), []);
-  const scope = commentScope(postId);
   const write = useGuardedWrite<ReflectionComment | null>({
-    scope,
+    scope: commentScope(postId),
     messages: {
       title: t('reflectionActions.commentUnconfirmed'),
       maybeSent: t('reflectionActions.commentMaybeSent'),
@@ -174,7 +172,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     onFailed: error =>
       showReflectActionFailure(error, t('reflectionActions.commentFailed')),
   });
-  const {sending, unconfirmed, confirmPosted} = write;
+  const {sending, unconfirmed, confirmPosted, forgetPosted} = write;
   const locked = unconfirmed !== null;
   const unconfirmedText = useRef<string | null>(null);
   unconfirmedText.current = unconfirmed?.text ?? null;
@@ -355,7 +353,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
               const drop = () => {
                 if (sameAccount()) {
                   // The reader deleted it: the same text can be posted anew.
-                  forgetIdempotencyKey(scope, comment.body.trim());
+                  forgetPosted(comment.body.trim());
                 }
                 postedHere.current = postedHere.current.filter(
                   item => item.id !== comment.id,
@@ -417,7 +415,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         {cancelable: true},
       );
     },
-    [scope, t],
+    [forgetPosted, t],
   );
 
   const openCommentMenu = useCallback(

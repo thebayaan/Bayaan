@@ -50,6 +50,7 @@ import {
   forgetIdempotencyKey,
   holdIdempotencyKey,
   idempotencyKeyFor,
+  isHeldKeyForgotten,
 } from './idempotencyKeys';
 
 /** A text that may be posted already. */
@@ -62,6 +63,8 @@ export interface UnconfirmedText {
 /** An unconfirmed text of an earlier form, with the key it was sent with. */
 export interface RestoredText extends UnconfirmedText {
   idempotencyKey: string;
+  /** When it was first sent, epoch ms. */
+  sentAt: number;
 }
 
 export type WriteState =
@@ -146,6 +149,12 @@ export interface GuardedWrite {
   editAnyway: () => void;
   /** The unconfirmed text turned out to be posted (a reload lists it). */
   confirmPosted: () => void;
+  /**
+   * The reader removed or rewrote a post of theirs with this text: it can be
+   * posted anew. Not while this form sends that text or does not know its
+   * outcome: that may be another post, and only its key keeps it single.
+   */
+  forgetPosted: (text: string) => void;
 }
 
 function showUnconfirmed(error: unknown, messages: UnconfirmedMessages): void {
@@ -171,6 +180,8 @@ export function useGuardedWrite<Result>(
   const latestOptions = useRef(options);
   latestOptions.current = options;
   const request = useLatestRequest();
+  /** The text of the request, while it runs. */
+  const sendingText = useRef<string | null>(null);
   const [state, setState] = useState<WriteState>(IDLE_WRITE);
   // Written with every event, so an answer reads where the write stands now
   // and not where it stood when it last rendered.
@@ -205,7 +216,12 @@ export function useGuardedWrite<Result>(
   );
   useEffect(() => {
     if (!restored || ownScope === undefined) return;
-    holdIdempotencyKey(ownScope, restored.text, restored.idempotencyKey);
+    holdIdempotencyKey(
+      ownScope,
+      restored.text,
+      restored.idempotencyKey,
+      restored.sentAt,
+    );
   }, [ownScope, restored]);
 
   const send = useCallback(
@@ -220,7 +236,15 @@ export function useGuardedWrite<Result>(
         onSent,
         onFailed,
       } = latestOptions.current;
+      // The form stayed open until the backend forgot the key: with it or a
+      // new one, sending again could post twice.
+      if (again && scope !== undefined && isHeldKeyForgotten(scope, text)) {
+        dispatch({type: 'unknown', text, final: true});
+        showToast(messages.title, messages.outcomeUnknown, 'error');
+        return;
+      }
       const isLatest = request.start();
+      sendingText.current = text;
       const sameAccount = sameAccountSince();
       dispatch({type: 'send', again});
       let result: Result;
@@ -280,6 +304,18 @@ export function useGuardedWrite<Result>(
     dispatch({type: 'reset'});
   }, [dispatch, request, unconfirmedNow]);
 
+  const forgetPosted = useCallback(
+    (text: string) => {
+      const {scope} = latestOptions.current;
+      const pending = request.isRunning()
+        ? sendingText.current
+        : unconfirmedNow()?.text;
+      if (scope === undefined || text === pending) return;
+      forgetIdempotencyKey(scope, text);
+    },
+    [request, unconfirmedNow],
+  );
+
   const unconfirmed = state.phase === 'idle' ? restored : state.unconfirmed;
   return useMemo(
     () => ({
@@ -289,7 +325,8 @@ export function useGuardedWrite<Result>(
       send,
       editAnyway,
       confirmPosted,
+      forgetPosted,
     }),
-    [confirmPosted, editAnyway, send, state.phase, unconfirmed],
+    [confirmPosted, editAnyway, forgetPosted, send, state.phase, unconfirmed],
   );
 }

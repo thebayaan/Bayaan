@@ -15,18 +15,8 @@ import {
   type SentDraft,
 } from '@/store/reflectionDraftsStore';
 import {writeOutcomeUnknown} from './draftGuards';
-import {holdIdempotencyKey} from './idempotencyKeys';
+import {holdIdempotencyKey, isKeyRemembered} from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
-
-/**
- * The backend remembers an Idempotency-Key for 7 days, and a text sent again
- * later would be posted again. A day's margin for a phone's clock.
- */
-const KEY_REMEMBERED_MS = 6 * 24 * 60 * 60 * 1000;
-
-function isKeyRemembered(sentAt: number): boolean {
-  return Date.now() - sentAt <= KEY_REMEMBERED_MS;
-}
 
 /** Where a reflection is posted, for its Idempotency-Key. */
 export function reflectionScope(verseKey: string): string {
@@ -65,9 +55,7 @@ async function postDraft<Result>(
   const draft = draftOf(accountId, verseKey);
   const before = draft?.sent ?? null;
   // Sent before with this key: the backend counts from the first time.
-  const first = [before, draft?.earlier].find(
-    item => item?.key === key && isKeyRemembered(item.at),
-  );
+  const first = [before, draft?.earlier].find(item => item?.key === key);
   const sent: SentDraft = {key, at: first?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
   const isStillSent = () => draftOf(accountId, verseKey)?.sent?.key === key;
@@ -117,8 +105,9 @@ export function useReflectionDraft(verseKey: string): {
   );
   const earlier = draft?.earlier;
   useEffect(() => {
-    if (!earlier || !isKeyRemembered(earlier.at)) return;
-    holdIdempotencyKey(reflectionScope(verseKey), earlier.text, earlier.key);
+    if (!earlier) return;
+    const {text, key, at} = earlier;
+    holdIdempotencyKey(reflectionScope(verseKey), text, key, at);
   }, [earlier, verseKey]);
   const post = useCallback(
     <Result>(key: string, send: () => Promise<Result>) =>
@@ -132,6 +121,7 @@ export function useReflectionDraft(verseKey: string): {
       text: draft.text.trim(),
       final: final === true || !isKeyRemembered(at),
       idempotencyKey: key,
+      sentAt: at,
     };
   }, [draft]);
   return {text: draft?.text ?? '', setText, unlock, restored, post};

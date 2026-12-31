@@ -895,6 +895,49 @@ describe('ReflectionComments', () => {
     ]);
   });
 
+  it('keeps the key of an unconfirmed comment when an older one with its text is deleted', async () => {
+    const older = {...comment('9', 'me', true), body: 'Salam'};
+    interactions.addComment
+      .mockReset()
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValue(comment('20', 'me', true));
+    interactions.deleteComment.mockReset().mockResolvedValue(undefined);
+    interactions.listComments.mockResolvedValue({
+      comments: [older],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    const tree = await render(<ReflectionComments postId="10023" />);
+    await act(async () => {
+      textInput(tree).props.onChangeText('Salam');
+    });
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    const trash = tree.root.find(
+      node =>
+        typeof node.props.onPress === 'function' &&
+        node.props.accessibilityLabel === 'Delete',
+    );
+    await act(async () => trash.props.onPress());
+    await act(async () => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    expect(interactions.deleteComment).toHaveBeenCalledWith('9');
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(interactions.addComment.mock.calls.map(c => c[2])).toEqual([
+      'key-1',
+      'key-1',
+    ]);
+  });
+
   it('gives a text posted again on purpose a new key, although its first send fails late', async () => {
     const first = deferred<unknown>();
     interactions.addComment
