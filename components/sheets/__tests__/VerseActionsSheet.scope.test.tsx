@@ -62,9 +62,8 @@ jest.mock('@/components/Icons', () => ({
   StackedVolumesIcon: () => null,
   PageQuillIcon: () => null,
   MirrorWavesIcon: () => null,
+  ChainLinksIcon: () => null, // @ai
   HighlightIcon: () => null,
-  ChainLinksIcon: () => null,
-  GroupedLinesIcon: () => null,
   BreakdownIcon: () => null,
   CopyIcon: () => null,
   ShareIcon: () => null,
@@ -78,11 +77,11 @@ jest.mock('@/utils/translationLookup', () => ({
 jest.mock('expo-clipboard', () => ({setStringAsync: jest.fn()}));
 jest.mock('expo-router', () => ({router: {push: jest.fn()}}));
 
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: async () => false,
-    hasSharedPhrases: async () => false,
-  },
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => false,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
@@ -150,8 +149,11 @@ jest.mock('../verse-actions/HighlightContent', () => ({
 }));
 jest.mock('../verse-actions/NoteContent', () => ({NoteContent: () => null}));
 jest.mock('../verse-actions/ShareContent', () => ({ShareContent: () => null}));
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: () => null,
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: () => null,
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
 }));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: () => null,
@@ -159,7 +161,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: () => null,
 }));
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 
 import React from 'react';

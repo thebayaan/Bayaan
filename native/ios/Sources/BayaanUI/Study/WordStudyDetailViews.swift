@@ -54,7 +54,7 @@ public struct SimilarVersesStudyView: View {
     /// "+11 more" (`SimilarVersesContent.tsx`, `similar.more`), under both lists.
     static func moreLabel(_ remaining: Int, engine: (any BayaanEngineProtocol)?, language: LanguageCode) -> String {
         BayaanPlayerStudyL10n.tPlural(
-            "sheets:similar.more",
+            "native:similar.more",
             count: remaining,
             engine: engine,
             language: language,
@@ -75,13 +75,13 @@ public struct SimilarVersesStudyView: View {
         let all = filteredMatches
         if all.isEmpty {
             EmptyStudyStateCard(
-                title: tr("sheets:verseActions.similarVerses", en: "Similar Verses", ar: "آيات متشابهة"),
-                message: tr("sheets:similar.empty", en: "No similar verses found for this ayah.", ar: "لم يُعثر على آيات متشابهة لهذه الآية."),
+                title: tr("native:verseActions.similarVerses", en: "Similar Verses", ar: "آيات متشابهة"),
+                message: tr("native:similar.empty", en: "No similar verses found for this ayah.", ar: "لم يُعثر على آيات متشابهة لهذه الآية."),
                 themeSpec: themeSpec
             )
         } else {
             let visible = showAll ? all : Array(all.prefix(20))
-            let sectionLabel = tr("sheets:similar.similarWording", en: "SIMILAR WORDING", ar: "صياغة متشابهة")
+            let sectionLabel = tr("native:similar.similarWording", en: "SIMILAR WORDING", ar: "صياغة متشابهة")
             VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                 Text(sectionLabel)
                     .font(BayaanFont.ui(size: BayaanScale.ms(10), weight: .semibold, language: language))
@@ -240,13 +240,13 @@ public struct SharedPhrasesStudyView: View {
 
         if nonEmptyGroups.isEmpty {
             EmptyStudyStateCard(
-                title: tr("sheets:verseActions.sharedPhrases", en: "Shared Phrases", ar: "عبارات مشتركة"),
-                message: tr("sheets:similar.empty", en: "No similar verses found for this ayah.", ar: "لم يُعثر على آيات متشابهة لهذه الآية."),
+                title: tr("native:verseActions.sharedPhrases", en: "Shared Phrases", ar: "عبارات مشتركة"),
+                message: tr("native:similar.empty", en: "No similar verses found for this ayah.", ar: "لم يُعثر على آيات متشابهة لهذه الآية."),
                 themeSpec: themeSpec
             )
         } else {
-            let sectionLabel = tr("sheets:similar.sharedPhrases", en: "SHARED PHRASES", ar: "عبارات مشتركة")
-            let goToVerseLabel = tr("sheets:similar.goToVerse", en: "Go to verse", ar: "الانتقال إلى الآية")
+            let sectionLabel = tr("native:similar.sharedPhrases", en: "SHARED PHRASES", ar: "عبارات مشتركة")
+            let goToVerseLabel = tr("native:similar.goToVerse", en: "Go to verse", ar: "الانتقال إلى الآية")
 
             VStack(alignment: .leading, spacing: BayaanScale.ms(12)) {
                 Text(sectionLabel)
@@ -261,7 +261,7 @@ public struct SharedPhrasesStudyView: View {
                     let visibleOthers = showAllInPhrase ? others : Array(others.prefix(10))
                     let occurrencesCount = max(Int(group.totalOccurrences), others.count + 1)
                     let foundInText = BayaanPlayerStudyL10n.tPlural(
-                        "sheets:similar.foundIn",
+                        "native:similar.foundIn",
                         count: occurrencesCount,
                         engine: engine,
                         language: language,

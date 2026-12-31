@@ -18,7 +18,6 @@ import {
 const PLAY = 'play';
 const SELECT = 'select';
 const BOOKMARK = 'bookmark';
-const THEME = 'theme';
 const DIFF = 'diff';
 const COLORS: Record<string, string> = {yellow: 'Y', green: 'G'};
 
@@ -70,7 +69,6 @@ function input(
   return {
     getVerseSegments: page.getVerseSegments,
     diffHighlights: new Map(),
-    themes: null,
     bookmarkedVerseKeys: new Set(),
     bookmarkColor: BOOKMARK,
     persistentHighlights: {},
@@ -115,11 +113,6 @@ describe('follow-along highlight with several Hafs verses', () => {
         playbackVerseKeys: ['2:1', '2:2'],
         bookmarkedVerseKeys: new Set(['2:2', '2:4']),
         persistentHighlights: {'2:2': 'green', '2:5': 'yellow'},
-        themes: {
-          verseKeys: page.order,
-          color: THEME,
-          themeIndexOf: () => 0,
-        },
       }),
     );
     for (const line of [0, 1]) {
@@ -132,9 +125,6 @@ describe('follow-along highlight with several Hafs verses', () => {
       {start: 9, end: 33, color: BOOKMARK},
     ]);
     expect(byColor(map, 2, 'Y')).toEqual([{start: 35, end: 44, color: 'Y'}]);
-    expect(byColor(map, 1, THEME)).toEqual([
-      {start: 13, end: 42, color: THEME},
-    ]);
   });
 
   it('a selected verse is painted as selected and splits the run', () => {
@@ -174,7 +164,6 @@ describe('follow-along highlight with several Hafs verses', () => {
 // ── Oracle: the inline implementation this helper replaced ─────────────────
 
 interface LegacyArgs {
-  pageVerseKeys: string[];
   getVerseSegments: (vk: string) => readonly VerseLineSegment[];
   persistentHighlights: Record<string, string>;
   bookmarkedVerseKeys: Set<string>;
@@ -183,13 +172,14 @@ interface LegacyArgs {
   selectedVerseKeys: string[];
   selectedPageNumber: number | null;
   pageNumber: number;
-  showThemes: boolean;
-  themeIndexOf: (vk: string) => number | undefined;
 }
 
 const EMPTY = new Map<number, LineHighlight[]>();
 
-/** SkiaPage's previous lineBackgroundHighlightsMap body, verbatim logic. */
+/**
+ * SkiaPage's previous lineBackgroundHighlightsMap body, verbatim logic (without
+ * the thematic highlighting it also had, since removed).
+ */
 function legacy(a: LegacyArgs): Map<number, LineHighlight[]> {
   const hasAnnotations = Object.keys(a.persistentHighlights).length > 0;
   const hasBookmarks = a.bookmarkedVerseKeys.size > 0;
@@ -205,7 +195,6 @@ function legacy(a: LegacyArgs): Map<number, LineHighlight[]> {
     !hasBookmarks &&
     !hasPlayback &&
     !selectedSet &&
-    !a.showThemes &&
     !hasRewayahDiffs
   )
     return EMPTY;
@@ -232,18 +221,6 @@ function legacy(a: LegacyArgs): Map<number, LineHighlight[]> {
         map.set(lineIndex, arr);
       }
       for (const entry of entries) arr.push(entry);
-    }
-  }
-  if (a.showThemes) {
-    for (const vk of a.pageVerseKeys) {
-      if (a.persistentHighlights[vk]) continue;
-      if (a.bookmarkedVerseKeys.has(vk)) continue;
-      if (a.playbackVerseKey === vk) continue;
-      if (selectedSet?.has(vk)) continue;
-      const themeIndex = a.themeIndexOf(vk);
-      if (themeIndex === undefined) continue;
-      if (themeIndex % 2 !== 0) continue;
-      addVerseHighlight(vk, THEME);
     }
   }
   for (const verseKey of a.bookmarkedVerseKeys) {
@@ -309,20 +286,12 @@ describe('single playback verse (Hafs): identical to the previous code', () => {
       const bookmarks = new Set(subset(keys, 0.2));
       const selected = rand() < 0.4 ? subset(keys, 0.3) : [];
       const selectionOnPage = rand() < 0.8;
-      const showThemes = rand() < 0.4;
-      const themeIndex = new Map(keys.map(k => [k, Math.floor(rand() * 4)]));
-      const themeIndexOf = (k: string) =>
-        rand() < 0.1 ? undefined : themeIndex.get(k);
       const diff = new Map<number, LineHighlight[]>();
       if (rand() < 0.3) {
         diff.set(0, [{start: 0, end: 2, color: DIFF}]);
       }
-      // the theme lookup is random per call: fix one answer per key so both
-      // implementations see the same themes
-      const themeAnswer = new Map(keys.map(k => [k, themeIndexOf(k)]));
 
       const expected = legacy({
-        pageVerseKeys: keys,
         getVerseSegments: p.getVerseSegments,
         persistentHighlights: persistent,
         bookmarkedVerseKeys: bookmarks,
@@ -331,19 +300,10 @@ describe('single playback verse (Hafs): identical to the previous code', () => {
         selectedVerseKeys: selected,
         selectedPageNumber: selectionOnPage ? 7 : 8,
         pageNumber: 7,
-        showThemes,
-        themeIndexOf: k => themeAnswer.get(k),
       });
       const actual = computePageHighlightLayers({
         getVerseSegments: p.getVerseSegments,
         diffHighlights: diff,
-        themes: showThemes
-          ? {
-              verseKeys: keys,
-              color: THEME,
-              themeIndexOf: k => themeAnswer.get(k),
-            }
-          : null,
         bookmarkedVerseKeys: bookmarks,
         bookmarkColor: BOOKMARK,
         persistentHighlights: persistent,

@@ -64,5 +64,43 @@
   "analytics": {
     "title": "مشاركة بيانات استخدام مجهولة الهوية",
     "description": "ساعد في تحسين {{appName}} بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا."
+  },
+  "verseActions": {
+    "similarVerses": "آيات متشابهة",
+    "sharedPhrases": "عبارات مشتركة",
+    "theme": "الموضوع"
+  },
+  "mushafSettings": {
+    "thematicHighlighting": "التمييز الموضوعي",
+    "thematicHelper": "تمييز متناوب للمقاطع حسب موضوعاتها"
+  },
+  "themeContent": {
+    "empty": "لا توجد بيانات موضوعية لهذه الآية.",
+    "passage": "المقطع",
+    "verses": "الآيات"
+  },
+  "similar": {
+    "sharedPhrases": "عبارات مشتركة",
+    "similarWording": "صياغة متشابهة",
+    "foundIn_zero": "لا توجد في أي آية",
+    "foundIn_one": "وردت في آية واحدة",
+    "foundIn_two": "وردت في آيتين",
+    "foundIn_few": "وردت في {{count}} آيات",
+    "foundIn_many": "وردت في {{count}} آيةً",
+    "foundIn_other": "وردت في {{count}} آية",
+    "goToVerse": "الانتقال إلى الآية",
+    "more_zero": "+{{count}} أخرى",
+    "more_one": "+{{count}} أخرى",
+    "more_two": "+{{count}} أخرى",
+    "more_few": "+{{count}} أخرى",
+    "more_many": "+{{count}} أخرى",
+    "more_other": "+{{count}} أخرى",
+    "empty": "لم يُعثر على آيات متشابهة لهذه الآية."
+  },
+  "onboarding": {
+    "themes": {
+      "title": "التظليل الموضوعي",
+      "description": "تُلوَّن الآيات حسب موضوعاتها لترى بنية كل سورة وموضوعاتها بنظرة واحدة."
+    }
   }
 }

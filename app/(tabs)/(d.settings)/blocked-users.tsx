@@ -30,12 +30,17 @@ export default function BlockedUsersScreen() {
     [blocked],
   );
 
+  const nameOf = useCallback(
+    (author: BlockedAuthor) =>
+      author.name.trim() || author.handle || t('blockedUsers.unnamed'),
+    [t],
+  );
   const handleUnblock = useCallback(
     (author: BlockedAuthor) => {
       unblock(author);
-      showToast(t('blockedUsers.unblocked', {name: author.name}));
+      showToast(t('blockedUsers.unblocked', {name: nameOf(author)}));
     },
-    [t, unblock],
+    [nameOf, t, unblock],
   );
 
   return (
@@ -61,9 +66,9 @@ export default function BlockedUsersScreen() {
                 <View style={styles.row}>
                   <View style={styles.rowContent}>
                     <Text style={styles.name} numberOfLines={1}>
-                      {author.name}
+                      {nameOf(author)}
                     </Text>
-                    {author.handle ? (
+                    {author.handle && author.name.trim() ? (
                       <Text style={styles.handle} numberOfLines={1}>
                         @{author.handle}
                       </Text>
@@ -72,7 +77,7 @@ export default function BlockedUsersScreen() {
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={t('blockedUsers.unblockLabel', {
-                      name: author.name,
+                      name: nameOf(author),
                     })}
                     hitSlop={moderateScale(8)}
                     onPress={() => handleUnblock(author)}

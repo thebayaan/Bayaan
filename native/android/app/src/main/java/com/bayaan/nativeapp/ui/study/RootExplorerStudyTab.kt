@@ -243,7 +243,7 @@ fun RootExplorerStudyTab(
                     ) {
                         Text(
                             text = strings.plural(
-                                "sheets:similar.more",
+                                "native:similar.more",
                                 count = remaining.toLong(),
                                 params = mapOf("count" to strings.formatNumber(remaining)),
                                 fallback = "+$remaining more",
@@ -482,7 +482,7 @@ private fun RootOccurrenceCard(
                 }
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                    contentDescription = strings.get("sheets:similar.goToVerse", "Go to verse"),
+                    contentDescription = strings.get("native:similar.goToVerse", "Go to verse"),
                     tint = palette.accent,
                     modifier = Modifier.size(14.dp),
                 )

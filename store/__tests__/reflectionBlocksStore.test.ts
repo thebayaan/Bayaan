@@ -9,9 +9,11 @@ jest.mock('@react-native-async-storage/async-storage', () =>
 );
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import {rehydrateUnhydratedStores} from '@/services/rehydrateOnForeground';
 import {useBayaanAuthStore} from '../bayaanAuthStore';
 import {
   blocksOfAccount,
+  blocksRead,
   canBlockAuthor,
   isAuthorBlocked,
   MAX_BLOCKED_AUTHORS,
@@ -120,19 +122,22 @@ describe('reflectionBlocksStore', () => {
       expect(names()).toEqual(['blocked-by-b']);
     });
 
-    it('moves the blocks made while signed out to the next account only', () => {
+    it('keeps the blocks made while signed out there, whoever signs in', () => {
       signIn('a');
-      block('both');
+      block('blocked-by-a');
       auth().setSignedOut();
       block('guest');
-      block('both');
-      expect(names()).toEqual(['guest', 'both']);
+      for (const account of ['a', 'b']) {
+        signIn(account);
+        expect(names()).not.toContain('guest');
+        expect(
+          blocksOfAccount(account).list.map(entry => entry.name),
+        ).not.toContain('guest');
+        auth().setSignedOut();
+        expect(names()).toEqual(['guest']);
+      }
       signIn('a');
-      expect(names()).toEqual(['both', 'guest']);
-      auth().setSignedOut();
-      expect(names()).toEqual([]);
-      signIn('b');
-      expect(names()).toEqual([]);
+      expect(names()).toEqual(['blocked-by-a']);
     });
 
     it('keeps the list in force while a session is restored or renewed', () => {
@@ -146,44 +151,72 @@ describe('reflectionBlocksStore', () => {
       expect(names()).toEqual([]);
     });
 
-    it('gives the list of a version before accounts to the account signed in', async () => {
-      const entry = {handle: 'old', name: 'Old', blockedAt: 5};
-      await AsyncStorage.setItem(
+    const save = (version: number, state: object) =>
+      AsyncStorage.setItem(
         'reflection-blocks-store',
-        JSON.stringify({version: 1, state: {blocked: [entry]}}),
+        JSON.stringify({version, state}),
       );
+    const old = {handle: 'old', name: 'Old', blockedAt: 5};
+
+    it('moves the list of a version before accounts to the first account, once', async () => {
+      await save(1, {blocked: [old]});
       await useReflectionBlocksStore.persist.rehydrate();
-      // Until the session is restored it stays in force for whoever reads.
-      expect(names()).toEqual(['Old']);
+      // Until then it stays in force for whoever reads, next to a new block.
+      block('guest');
+      expect(names()).toEqual(['Old', 'guest']);
       signIn('a');
-      expect(blocksOfAccount('a').list).toEqual([entry]);
+      expect(blocksOfAccount('a').list).toEqual([old]);
       auth().setSignedOut();
+      expect(names()).toEqual(['guest']);
+      signIn('b');
       expect(names()).toEqual([]);
     });
 
-    it('keeps a block made before the saved lists could be read', async () => {
-      const entry = {key: 'k', handle: 'saved', name: 'Saved', blockedAt: 5};
-      signIn('a');
-      useReflectionBlocksStore.setState({
+    it('drops the synced copies of version 2, and moves nothing of it', async () => {
+      const own = {key: 'k', handle: 'own', name: 'Own', blockedAt: 5};
+      const copy = {a: {'k:k': '["own","Own",5]'}};
+      await save(2, {
         owner: null,
-        blocked: [{handle: 'early', name: 'Early', blockedAt: 9}],
+        blocked: [old],
+        kept: {a: [own]},
+        synced: copy,
+        sending: copy,
       });
-      await AsyncStorage.setItem(
-        'reflection-blocks-store',
-        JSON.stringify({
-          version: 2,
-          state: {owner: 'a', blocked: [entry], kept: {}, synced: {}},
-        }),
-      );
       await useReflectionBlocksStore.persist.rehydrate();
-      expect(names()).toEqual(['Saved', 'Early']);
-      expect(useReflectionBlocksStore.getState().kept).toEqual({});
+      expect(blocksOfAccount('a')).toEqual({list: [own], synced: {}});
+      signIn('a');
+      expect(names()).toEqual(['Own']);
+      auth().setSignedOut();
+      expect(names()).toEqual(['Old']);
+    });
+
+    it('reads the saved lists again before a block when they could not be read', async () => {
+      const {persist} = useReflectionBlocksStore;
+      const saved = {key: 'k', handle: 'saved', name: 'Saved', blockedAt: 5};
+      const log = jest.spyOn(console, 'error').mockImplementation();
+      const fail = () =>
+        jest
+          .mocked(AsyncStorage.getItem)
+          .mockRejectedValueOnce(new Error('locked'));
+      fail();
+      await persist.rehydrate();
+      signIn('a');
+      fail();
+      expect(await blocksRead()).toBe(false);
+      await save(3, {owner: 'a', blocked: [saved], kept: {}, synced: {}});
+      // At the same moment as the app's own retry: one read for both.
+      const reads = jest.mocked(AsyncStorage.getItem).mock.calls.length;
+      rehydrateUnhydratedStores([useReflectionBlocksStore]);
+      expect(await blocksRead()).toBe(true);
+      expect(AsyncStorage.getItem).toHaveBeenCalledTimes(reads + 1);
+      expect(names()).toEqual(['Saved']);
+      log.mockRestore();
     });
 
     it('writes the list of an account that is not in force without showing it', () => {
       signIn('b');
       const entry = {key: 'k', handle: 'x', name: 'X', blockedAt: 1};
-      setBlocksOfAccount('a', [entry], {'k:k': '["x","X",1]'});
+      setBlocksOfAccount('a', [entry], {'k:k': '["X",1]'});
       expect(names()).toEqual([]);
       expect(blocksOfAccount('a').list).toEqual([entry]);
     });

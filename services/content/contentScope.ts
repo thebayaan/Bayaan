@@ -21,6 +21,9 @@ export function managedKinds(): ContentKind[] {
     'wbw_translation',
     'wbw_transliteration',
     'chapter_info',
+    'related_verses',
+    'mutashabihat',
+    'similar_wording',
   ];
   // Keep off until every surface uses the same launch edition. Bind Mushaf
   // word layouts and Second Look scoring to that edition, and fall back to

@@ -110,15 +110,19 @@ function withSaved(
   return earlier ? {...typed, earlier} : typed;
 }
 
-/** The newest drafts, up to the limit. */
+/**
+ * The newest drafts, up to the limit. Those without a text only remember one
+ * sent earlier and are counted apart, so neither kind costs the other.
+ */
 function capped(drafts: DraftsByVerse): DraftsByVerse {
   const entries = Object.entries(drafts);
   if (entries.length <= MAX_DRAFTS_PER_ACCOUNT) return drafts;
-  return Object.fromEntries(
+  entries.sort(([, a], [, b]) => b.updatedAt - a.updatedAt);
+  const newest = (withText: boolean) =>
     entries
-      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
-      .slice(0, MAX_DRAFTS_PER_ACCOUNT),
-  );
+      .filter(([, draft]) => (draft.text !== '') === withText)
+      .slice(0, MAX_DRAFTS_PER_ACCOUNT);
+  return Object.fromEntries([...newest(true), ...newest(false)]);
 }
 
 export const useReflectionDraftsStore = create<ReflectionDraftsState>()(

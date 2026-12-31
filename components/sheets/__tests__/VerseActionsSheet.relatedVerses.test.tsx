@@ -1,21 +1,29 @@
 // @ai-generated
 /**
- * The verse actions sheet opens its Similar Verses and Shared Phrases
- * screens in the rewayah it resolved for the selection (the payload's, e.g.
- * the rewayah of the track playing in the player, else the mushaf's): the
- * same rewayah its copy, share, translation and word-by-word screens use.
+ * The verse actions sheet offers Related Verses and Shared Phrases for a verse
+ * that has some installed, and opens the screen in the rewayah it resolved for
+ * the selection (the payload's, e.g. the rewayah of the track playing in the
+ * player, else the mushaf's): the same rewayah its copy, share, translation
+ * and word-by-word screens use.
  */
 
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 
-const mockSimilarProps: Array<Record<string, unknown>> = [];
+const mockRelatedProps: Array<Record<string, unknown>> = [];
+const mockPhrasesProps: Array<Record<string, unknown>> = [];
 
 // The sheet's lists and footers as plain views: no sheet here.
 jest.mock('../verse-actions/sheetGestures');
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: (props: Record<string, unknown>) => {
-    mockSimilarProps.push(props);
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: (props: Record<string, unknown>) => {
+    mockRelatedProps.push(props);
+    return null;
+  },
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: (props: Record<string, unknown>) => {
+    mockPhrasesProps.push(props);
     return null;
   },
 }));
@@ -40,7 +48,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: () => null,
 }));
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 jest.mock('../verse-actions/WordStudyContent', () => ({
   WordStudyContent: () => null, // @ai
@@ -79,9 +86,8 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -150,11 +156,13 @@ jest.mock('@/services/player/store/playerStore', () => ({
 jest.mock('@/store/timestampStore', () => ({
   useTimestampStore: {getState: () => ({supportedRewayatIds: new Set()})},
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: jest.fn(async () => true),
-    hasSharedPhrases: jest.fn(async () => true),
-  },
+let mockHasRelated = true;
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => mockHasRelated,
+}));
+let mockHasPhrases = true;
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => mockHasPhrases,
 }));
 // Every rewayah's words are in memory; the sheet's own text is not under
 // test here.
@@ -248,7 +256,7 @@ async function openSheet(
   await act(async () => {
     renderer = TestRenderer.create(<VerseActionsSheet {...props} />);
   });
-  // The QUL availability lookups resolve on the next microtasks.
+  // Let the sheet's own lookups resolve.
   await act(async () => {
     await Promise.resolve();
   });
@@ -268,10 +276,19 @@ function press(label: string) {
   });
 }
 
-const lastSimilarProps = () => mockSimilarProps[mockSimilarProps.length - 1];
+/** The texts drawn in the sheet's rows. */
+const rowLabels = () =>
+  root()
+    .findAll(n => typeof n.props.children === 'string')
+    .map(n => n.props.children as string);
+
+const lastRelatedProps = () => mockRelatedProps[mockRelatedProps.length - 1];
 
 beforeEach(() => {
-  mockSimilarProps.length = 0;
+  mockRelatedProps.length = 0;
+  mockPhrasesProps.length = 0;
+  mockHasRelated = true;
+  mockHasPhrases = true;
   useMushafSettingsStore.setState({rewayah: 'warsh', mushafRenderer: 'dk_v2'});
   mockSetSheetMode.mockClear();
   (router.push as jest.Mock).mockClear();
@@ -289,31 +306,57 @@ afterEach(() => {
   renderer = null;
 });
 
-it('opens Similar Verses in the payload rewayah, not the mushaf one', async () => {
+it('opens Related Verses in the payload rewayah, not the mushaf one', async () => {
   await openSheet('hafs');
-  press('Similar Verses');
-  expect(lastSimilarProps()).toMatchObject({
+  press('Related Verses');
+  expect(lastRelatedProps()).toMatchObject({
     verseKey: '2:5',
-    section: 'similar',
     rewayah: 'hafs',
   });
 });
 
-it('opens Shared Phrases in the payload rewayah, not the mushaf one', async () => {
+it('opens Shared Phrases in the payload rewayah, and a verse of it as a related verse', async () => {
   await openSheet('hafs');
   press('Shared Phrases');
-  expect(lastSimilarProps()).toMatchObject({
-    verseKey: '2:5',
-    section: 'phrases',
-    rewayah: 'hafs',
+  const props = mockPhrasesProps[mockPhrasesProps.length - 1];
+  expect(props).toMatchObject({verseKey: '2:5', rewayah: 'hafs'});
+  expect(mockRelatedProps).toHaveLength(0);
+  const open = props.onOpenVerse as (key: string, page: number) => unknown;
+  await act(async () => {
+    await open('31:5', 411);
   });
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: '/mushaf',
+    params: {page: '411', surah: '31', ayah: '5'},
+  });
+});
+
+it('has a row only for what the verse has, and not the older rows', async () => {
+  await openSheet('hafs');
+  expect(rowLabels()).toEqual(
+    expect.arrayContaining(['Related Verses', 'Shared Phrases']),
+  );
+  for (const old of ['Theme', 'Similar Verses']) {
+    expect(rowLabels()).not.toContain(old);
+  }
+  act(() => renderer?.unmount());
+  mockHasRelated = false;
+  await openSheet('hafs');
+  expect(rowLabels()).not.toContain('Related Verses');
+  expect(rowLabels()).toContain('Shared Phrases');
+  act(() => renderer?.unmount());
+  mockHasRelated = true;
+  mockHasPhrases = false;
+  await openSheet('hafs');
+  expect(rowLabels()).toContain('Related Verses');
+  expect(rowLabels()).not.toContain('Shared Phrases');
+  expect(rowLabels()).toContain('Translation');
 });
 
 it('uses the mushaf rewayah when the payload names none', async () => {
   await openSheet(undefined);
-  press('Similar Verses');
-  expect(lastSimilarProps()).toMatchObject({
-    section: 'similar',
+  press('Related Verses');
+  expect(lastRelatedProps()).toMatchObject({
     rewayah: 'warsh',
   });
 });
@@ -323,11 +366,11 @@ it('uses the mushaf rewayah when the payload names none', async () => {
 // happened, and the request replayed the next time the reader opened. From
 // the mushaf the page jumped, but the sheet's closing (which clears the
 // selection) came after the verse had been lit and put it out again.
-describe('a result tapped in Similar Verses', () => {
-  /** Taps the result 2:255 (on page 42), as the Similar Verses screen does. */
+describe('a result tapped in Related Verses', () => {
+  /** Taps the result 2:255 (on page 42), as the Related Verses screen does. */
   async function tapResult(): Promise<void> {
-    press('Similar Verses');
-    const open = lastSimilarProps().onOpenVerse as (
+    press('Related Verses');
+    const open = lastRelatedProps().onOpenVerse as (
       verseKey: string,
       page: number,
     ) => Promise<void>;
@@ -423,8 +466,8 @@ describe('a result tapped in Similar Verses', () => {
         }),
     );
     await openSheet('hafs');
-    press('Similar Verses');
-    const open = lastSimilarProps().onOpenVerse as (
+    press('Related Verses');
+    const open = lastRelatedProps().onOpenVerse as (
       verseKey: string,
       page: number,
     ) => Promise<void>;

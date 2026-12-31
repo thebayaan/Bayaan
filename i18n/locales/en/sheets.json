@@ -20,11 +20,6 @@
   "mushafLayout": {
     "readingTheme": "Reading Theme"
   },
-  "themeContent": {
-    "empty": "No thematic data for this verse.",
-    "passage": "Passage",
-    "verses": "Verses"
-  },
   "note": {
     "title": "Note for {{ref}}",
     "editTitle": "Edit Note for {{ref}}",
@@ -204,12 +199,11 @@
   "verseActions": {
     "highlight": "Highlight",
     "addNote": "Add Note",
-    "similarVerses": "Similar Verses",
+    "relatedVerses": "Related Verses",
     "sharedPhrases": "Shared Phrases",
     "translation": "Translation",
     "tafseer": "Tafseer",
     "contentSettings": "Translation and tafseer settings",
-    "theme": "Theme",
     "wordByWord": "Word by Word",
     "playSelection": "Play Selection",
     "playFromHere": "Play from Here",
@@ -308,16 +302,16 @@
       "wind": "Wind"
     }
   },
-  "similar": {
-    "sharedPhrases": "SHARED PHRASES",
-    "sharedPhrasesTitle": "Shared Phrases",
-    "similarWording": "SIMILAR WORDING",
-    "similarWordingTitle": "Similar Wording",
-    "foundIn_one": "Found in {{count}} verse",
-    "foundIn_other": "Found in {{count}} verses",
-    "goToVerse": "Go to verse",
+  "relatedVerses": {
     "more_one": "+{{count}} more",
     "more_other": "+{{count}} more",
+    "empty": "No related verses found for this ayah.",
+    "source": "Source: {{source}}"
+  },
+  "sharedPhrases": {
+    "foundIn_one": "Found in {{count}} verse",
+    "foundIn_other": "Found in {{count}} verses",
+    "similarWording": "Similar Wording",
     "empty": "No similar verses found for this ayah."
   },
   "tafseerContent": {
@@ -361,6 +355,7 @@
     "blocked": "{{name}} is blocked",
     "blockListFullTitle": "Your block list is full",
     "blockListFullMessage": "You can block up to {{max}} people. Unblock someone in Settings first, then try again.",
+    "blockFailed": "Couldn't block. Please try again.",
     "likeFailed": "Couldn't save your like",
     "offline": "You're offline",
     "rateLimited": "Too many requests. Try again later.",

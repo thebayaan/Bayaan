@@ -322,8 +322,6 @@
     "divineNamesHeader": "لفظ الجلالة",
     "highlightAllah": "تمييز لفظ الجلالة والرب",
     "highlightAllahHelper": "يميّز اسم الله وصيغ الربوبية مثل «رب» في المصحف.",
-    "thematicHighlighting": "التمييز الموضوعي",
-    "thematicHelper": "تمييز متناوب للمقاطع حسب موضوعاتها",
     "fontHeader": "الخط",
     "tajweedColoring": "تلوين التجويد",
     "tajweedDescription": "تمييز أحكام التجويد بالألوان",
@@ -560,11 +558,12 @@
   },
   "blockedUsers": {
     "intro": "تدبّرات هؤلاء الكتّاب وتعليقاتهم من QuranReflect مخفية. تتبع هذه القائمة حسابك في Quran ID على أجهزتك الأخرى.",
-    "introSignedOut": "تدبّرات هؤلاء الكتّاب وتعليقاتهم من QuranReflect مخفية على هذا الجهاز. عند تسجيل الدخول باستخدام Quran ID تُضاف إلى قائمة حسابك.",
+    "introSignedOut": "تدبّرات هؤلاء الكتّاب وتعليقاتهم من QuranReflect مخفية على هذا الجهاز ما دمت لم تسجّل الدخول. لحسابك قائمة خاصة به.",
     "empty": "لم تحظر أحدًا.",
     "unblock": "إلغاء الحظر",
     "unblockLabel": "إلغاء حظر {{name}}",
-    "unblocked": "تم إلغاء حظر {{name}}"
+    "unblocked": "تم إلغاء حظر {{name}}",
+    "unnamed": "كاتب في QuranReflect"
   },
   "myReflections": {
     "signIn": "سجّل الدخول باستخدام Quran ID لعرض تدبّراتك.",

@@ -82,9 +82,7 @@ These run simultaneously. A failure logs a warning but does not block startup:
 | 6        | `Uploads Service`   | Loads user-uploaded recitations, runs orphan cleanup            |
 | 7        | `Verse Annotations` | Opens verse annotations DB, warms bookmark cache                |
 | 9        | `Timestamps`        | Opens timestamp cache DB, loads follow-along registry           |
-| 10       | `Theme Data`        | Builds verse→theme lookup map for thematic highlighting         |
 | 10       | `Arabic Fonts`      | Loads Scheherazade, Uthmani, DigitalKhatt fonts via `expo-font` |
-| 10       | `QUL Data`          | Opens ayah-themes, similar-ayah, mutashabihat databases         |
 | 10       | `Translation DB`    | Opens downloaded translations database                          |
 | 10       | `Tafseer DB`        | Opens downloaded tafaseer database, imports bundled Ibn Kathir  |
 | 10       | `WBW Data`          | Opens word-by-word translation database                         |
@@ -235,7 +233,9 @@ All persistent structured data beyond simple key-value uses **SQLite via expo-sq
 | Translations      | `translations.db` | `TranslationDbService`           | Downloaded translation texts              |
 | Tafaseer          | `tafaseer.db`     | `TafseerDbService`               | Downloaded tafseer texts                  |
 | Word-by-word      | `wbw-en.db`       | `WBWDataService`                 | English WBW translations                  |
-| QUL themes        | (bundled assets)  | `QulDataService`                 | Verse themes, similar ayahs, mutashabihat |
+| Related verses    | `related-verses.db` | `relatedVersesInstaller`       | Verses related by topic, from Content Sync |
+| Shared phrases    | `mutashabihat.db` | `mutashabihatInstaller`          | Phrases found word for word in several verses, from Content Sync |
+| Similar wording   | `similar-wording.db` | `similarWordingInstaller`     | Pairs of verses with almost the same wording, from Content Sync |
 | Mushaf uploads    | `uploads.db`      | `UploadsDatabaseService`         | User-uploaded recitation metadata         |
 
 

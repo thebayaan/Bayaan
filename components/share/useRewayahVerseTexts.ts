@@ -17,7 +17,7 @@ import {
 } from './rewayahVerseText';
 
 export type UseRewayahVerseTextsResult = VerseTextsResult & {
-  /** Start another load attempt after an 'unavailable' result. */
+  /** Loads the rewayah's text again after it failed. */
   retry: () => void;
 };
 
@@ -83,9 +83,14 @@ export function useRewayahVerseTexts(
   }, [waiting, rewayah, requestKey, attempt, loadTick]);
 
   const retry = useCallback(() => {
+    // `retry` forgets the last failure. Without it the mushaf's own rewayah
+    // would only report that failure again.
+    digitalKhattDataService
+      .ensureRewayahLoaded(rewayah, {retry: true})
+      .catch(() => undefined); // the watch above reports it
     setFailedRequest(null);
     setAttempt(a => a + 1);
-  }, []);
+  }, [rewayah]);
 
   return useMemo((): UseRewayahVerseTextsResult => {
     if (texts) return {status: 'ready', rewayah, texts, retry};

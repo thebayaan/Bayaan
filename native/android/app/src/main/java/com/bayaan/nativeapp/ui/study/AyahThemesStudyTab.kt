@@ -43,8 +43,8 @@ fun AyahThemesStudyTab(
 
     if (themes.isEmpty()) {
         EmptyStudyState(
-            title = strings.get("sheets:verseActions.theme", "Theme"),
-            message = strings.get("sheets:themeContent.empty", "No thematic data for this verse."),
+            title = strings.get("native:verseActions.theme", "Theme"),
+            message = strings.get("native:themeContent.empty", "No thematic data for this verse."),
             palette = palette,
             modifier = modifier,
         )
@@ -86,7 +86,7 @@ fun AyahThemesStudyTab(
                         modifier = Modifier.padding(horizontal = 14.dp),
                     )
                     ThemeInfoRow(
-                        label = strings.get("sheets:themeContent.passage", "Passage"),
+                        label = strings.get("native:themeContent.passage", "Passage"),
                         value = strings.localizeDigits(passage.passageRangeLabel),
                         palette = palette,
                         onClick = { onJumpToVerse(passage.startVerseKey) },
@@ -96,7 +96,7 @@ fun AyahThemesStudyTab(
                         modifier = Modifier.padding(horizontal = 14.dp),
                     )
                     ThemeInfoRow(
-                        label = strings.get("sheets:themeContent.verses", "Verses"),
+                        label = strings.get("native:themeContent.verses", "Verses"),
                         value = strings.formatNumber(passage.verseCount),
                         palette = palette,
                     )

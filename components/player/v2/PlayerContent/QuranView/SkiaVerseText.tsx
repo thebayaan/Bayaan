@@ -3,11 +3,13 @@ import {
   Canvas,
   Paragraph,
   Group,
+  Rect, // @ai
   RoundedRect,
   Skia,
   TextHeightBehavior,
   TextDirection,
   TextAlign, // @ai
+  type SkParagraph, // @ai
   type SkParagraphStyle, // @ai
   type SkTypefaceFontProvider,
   type SkTextStyle,
@@ -65,6 +67,37 @@ const DIFF_BG_RADIUS = 4;
 
 const EMPTY_WORDS: DKWordInfo[] = [];
 
+// @ai-start
+interface CharRange {
+  start: number;
+  end: number;
+}
+
+/** Where inclusive character ranges are drawn; null when nowhere. */
+function rectsOf(paragraph: SkParagraph, ranges: readonly CharRange[]) {
+  const rects: {x: number; y: number; width: number; height: number}[] = [];
+  for (const range of ranges) {
+    try {
+      // getRectsForRange uses a half-open range [start, end).
+      for (const rect of paragraph.getRectsForRange(
+        range.start,
+        range.end + 1,
+      )) {
+        rects.push({
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        });
+      }
+    } catch {
+      // One bad range must not hide the others.
+    }
+  }
+  return rects.length > 0 ? rects : null;
+}
+// @ai-end
+
 interface SkiaVerseTextProps {
   verseKey?: string;
   text?: string;
@@ -97,8 +130,12 @@ interface SkiaVerseTextProps {
   // @ai-start
   /** Inclusive character ranges of the rendered text to tint (the words a
    *  search matched), drawn under the text like the rewayah-diff tint. */
-  highlightRanges?: readonly {start: number; end: number}[];
+  highlightRanges?: readonly CharRange[];
   highlightColor?: string;
+  /** Inclusive character ranges that stand out among the tinted ones: tinted
+   *  once more, with a line under them in the color of the text, so that they
+   *  are not told apart by color alone. Needs `highlightColor`. */
+  markRanges?: readonly CharRange[];
   // @ai-end
 }
 
@@ -121,6 +158,7 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
   textAlign, // @ai
   highlightRanges, // @ai
   highlightColor, // @ai
+  markRanges, // @ai
 }) => {
   // When no explicit prop, follow the mushaf setting. This is the mushaf
   // list-mode / preview case; the player passes an explicit prop.
@@ -343,30 +381,22 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
   ]);
 
   // @ai-start
-  // Search-hit tint: the given character ranges, under the text.
-  const highlightRects = useMemo(() => {
-    if (!paragraph || !highlightColor || !highlightRanges?.length) return null;
-    const rects: {x: number; y: number; width: number; height: number}[] = [];
-    for (const range of highlightRanges) {
-      try {
-        // getRectsForRange uses a half-open range [start, end).
-        for (const rect of paragraph.getRectsForRange(
-          range.start,
-          range.end + 1,
-        )) {
-          rects.push({
-            x: rect.x,
-            y: rect.y,
-            width: rect.width,
-            height: rect.height,
-          });
-        }
-      } catch {
-        // One bad range must not hide the others.
-      }
-    }
-    return rects.length > 0 ? rects : null;
-  }, [paragraph, highlightRanges, highlightColor]);
+  // The given character ranges, under the text.
+  const highlightRects = useMemo(
+    () =>
+      paragraph && highlightColor && highlightRanges
+        ? rectsOf(paragraph, highlightRanges)
+        : null,
+    [paragraph, highlightRanges, highlightColor],
+  );
+  const markRects = useMemo(
+    () =>
+      paragraph && highlightColor && markRanges
+        ? rectsOf(paragraph, markRanges)
+        : null,
+    [paragraph, markRanges, highlightColor],
+  );
+  const markLine = Math.max(2, fontSize / 8);
   // @ai-end
 
   if (!paragraph || width <= 0) {
@@ -388,6 +418,29 @@ const SkiaVerseText: React.FC<SkiaVerseTextProps> = ({
               r={DIFF_BG_RADIUS}
               color={highlightColor}
             />
+          ))}
+        </Group>
+      )}
+      {markRects && highlightColor && (
+        <Group>
+          {markRects.map((rect, i) => (
+            <Group key={i}>
+              <RoundedRect
+                x={rect.x}
+                y={rect.y + yOffset}
+                width={rect.width}
+                height={rect.height}
+                r={DIFF_BG_RADIUS}
+                color={highlightColor}
+              />
+              <Rect
+                x={rect.x}
+                y={rect.y + yOffset + rect.height - markLine}
+                width={rect.width}
+                height={markLine}
+                color={textColor}
+              />
+            </Group>
           ))}
         </Group>
       )}

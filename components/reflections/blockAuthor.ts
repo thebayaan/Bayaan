@@ -3,6 +3,7 @@
 import {Alert} from 'react-native';
 import i18n from '@/i18n';
 import {
+  blocksRead,
   MAX_BLOCKED_AUTHORS,
   useReflectionBlocksStore,
   type ReflectionAuthorRef,
@@ -26,7 +27,16 @@ export function confirmBlockAuthor(
         {
           text: i18n.t('sheets:reflectionActions.blockConfirm'),
           style: 'destructive',
-          onPress: () => {
+          onPress: async () => {
+            if (!(await blocksRead())) {
+              showToast(
+                i18n.t('sheets:reflectionActions.blockFailed'),
+                undefined,
+                'error',
+              );
+              resolve(false);
+              return;
+            }
             if (!useReflectionBlocksStore.getState().block(author)) {
               Alert.alert(
                 i18n.t('sheets:reflectionActions.blockListFullTitle'),

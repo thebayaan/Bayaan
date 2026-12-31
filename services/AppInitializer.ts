@@ -4,7 +4,6 @@ import {adhkarService} from '@/services/adhkar/AdhkarService';
 import {playlistService} from '@/services/playlist/PlaylistService';
 import {uploadsService} from '@/services/uploads/UploadsService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
-import {qulDataService} from '@/services/mushaf/QulDataService';
 import {translationDbService} from '@/services/translation/TranslationDbService';
 import {followSelectedTranslation} from '@/services/translation/selectedTranslation'; // @ai
 import {useTranslationStore} from '@/store/translationStore'; // @ai
@@ -14,7 +13,6 @@ import {useTafseerStore} from '@/store/tafseerStore';
 import {startWbwEditionController} from '@/services/wbw/wbwEditionController'; // @ai
 import {warmBookmarkCache} from '@/components/mushaf/BookmarkChips';
 import {timestampService} from '@/services/timestamps/TimestampService';
-import {themeDataService} from '@/services/mushaf/ThemeDataService';
 import {useTimestampStore} from '@/store/timestampStore';
 import {useAdhkarStore} from '@/store/adhkarStore';
 import {usePlaylistsStore} from '@/store/playlistsStore';
@@ -361,20 +359,6 @@ appInitializer.registerService({
 });
 
 /**
- * Theme Data (Priority 10)
- * Pre-builds verse→theme lookup map for thematic highlighting.
- * Non-critical - lazy init on first access if this fails.
- */
-appInitializer.registerService({
-  name: 'Theme Data',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    themeDataService.init();
-  },
-});
-
-/**
  * Arabic Fonts (Priority 10)
  * Loads Arabic/Quran fonts during initialization (while splash is showing)
  * instead of after splash hides, preventing text flashes.
@@ -395,21 +379,6 @@ appInitializer.registerService({
       DigitalKhattV1: require('@/data/mushaf/legacy/DigitalKhattQuranicV1.otf'),
       DigitalKhattV2: require('@/data/mushaf/digitalkhatt/DigitalKhattFont.otf'),
     });
-  },
-});
-
-/**
- * QUL Data Service (Priority 10)
- * Opens ayah-themes, matching-ayah, and mutashabihat SQLite databases.
- * Used for verse themes, similar ayahs, and shared phrases in mushaf sheets.
- * Non-critical - similar verses features degrade gracefully without it.
- */
-appInitializer.registerService({
-  name: 'QUL Data',
-  priority: 10,
-  critical: false,
-  initialize: async () => {
-    await qulDataService.initialize();
   },
 });
 

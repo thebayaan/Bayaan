@@ -42,12 +42,11 @@ function accepts(body: string): boolean {
       ([key, entry]) =>
         /^k:[A-Za-z0-9_-]{43}$/.test(key) &&
         Array.isArray(entry) &&
-        entry.length === 3 &&
+        entry.length === 2 &&
         typeof entry[0] === 'string' &&
-        typeof entry[1] === 'string' &&
-        Number.isInteger(entry[2]) &&
-        entry[2] >= 0 &&
-        Buffer.byteLength(JSON.stringify(entry)) <= 112,
+        Buffer.byteLength(JSON.stringify(entry[0])) - 2 <= 48 &&
+        Number.isInteger(entry[1]) &&
+        entry[1] >= 0,
     )
   );
 }
@@ -82,7 +81,7 @@ function server() {
       Object.values(
         (stored?.value.blockedAuthors ?? {}) as Record<string, string[]>,
       )
-        .map(entry => entry[0])
+        .map(entry => entry[0].replace('Name of ', ''))
         .sort(),
   };
 }
@@ -111,7 +110,8 @@ function phone(initial: Partial<Data> = {}) {
       data = {owner, blocked, kept, synced, sending};
       return result;
     },
-    names: () => data.blocked.map(entry => entry.handle).sort(),
+    names: () =>
+      data.blocked.map(entry => entry.name.replace('Name of ', '')).sort(),
     data: () => data,
   };
 }
@@ -142,11 +142,7 @@ describe('syncBlockedAuthors', () => {
       schemaVersion: 1,
       value: {
         blockedAuthors: {
-          [`k:${authorKey('aisha')}`]: [
-            'aisha',
-            'Name of aisha',
-            1798740000000,
-          ],
+          [`k:${authorKey('aisha')}`]: ['Name of aisha', 1798740000000],
         },
       },
     });
@@ -216,7 +212,7 @@ describe('syncBlockedAuthors', () => {
       };
       // The other phone unblocks "both" right after this read.
       write({
-        blockedAuthors: {[`k:${authorKey('one')}`]: ['one', 'Name of one', 1]},
+        blockedAuthors: {[`k:${authorKey('one')}`]: ['Name of one', 1]},
       });
       return stale;
     });
@@ -286,26 +282,120 @@ describe('syncBlockedAuthors', () => {
     const one = phone({blocked: [long]});
     await one.use(() => sync(api));
     const [entry] = Object.values(
-      value()!.blockedAuthors as Record<string, [string, string, number]>,
+      value()!.blockedAuthors as Record<string, [string, number]>,
     );
-    expect(long.name.startsWith(entry[1])).toBe(true);
-    expect(entry[1]).not.toMatch(/[\uD800-\uDBFF]$/);
-    expect(entry[1].length).toBeGreaterThan(30);
+    expect(long.name.startsWith(entry[0])).toBe(true);
+    expect(entry[0]).not.toMatch(/[\uD800-\uDBFF]$/);
+    expect(entry[0].length).toBeGreaterThan(20);
     expect(one.data().blocked[0].name).toBe(long.name);
     api.putDocument.mockClear();
     await one.use(() => sync(api));
     expect(api.putDocument).not.toHaveBeenCalled();
   });
 
+  it('unblocks on both phones an author whose name was cut after a space', async () => {
+    const {api, names} = server();
+    const long = {...author('long'), name: `${'a'.repeat(47)} second`};
+    const one = phone({blocked: [long]});
+    const two = phone();
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    await one.use(() => {
+      store().unblock(store().blocked[0]);
+    });
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    expect(names()).toEqual([]);
+    expect(two.names()).toEqual([]);
+  });
+
+  it('sends the username for an author without a name, and shows a synced one by name only', async () => {
+    const {api, names} = server();
+    const one = phone({blocked: [{...author('nameless'), name: ' '}]});
+    const two = phone();
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    expect(names()).toEqual(['nameless']);
+    expect(two.data().blocked).toEqual([
+      {...author('nameless'), handle: '', name: 'nameless'},
+    ]);
+  });
+
+  it('stays under the size of a document with the longest entries', async () => {
+    const {api} = server();
+    const long = Array.from({length: 100}, (_, index) => ({
+      ...author(`long${index}`, 1798740000000),
+      name: '"'.repeat(99),
+    }));
+    await phone({blocked: long}).use(() => sync(api));
+    const {body} = api.putDocument.mock.calls[0][1];
+    expect(Buffer.byteLength(body)).toBeLessThan(12_000);
+  });
+
+  describe('an entry this version can not read', () => {
+    const key = (name: string) => `k:${authorKey(name)}`;
+    it.each([
+      ['of three parts', ['one', 'Name of one', 1]],
+      ['without a time', ['Name of one']],
+      ['of another kind', {name: 'Name of one'}],
+    ])('removes no block of the device (%s)', async (_name, unreadable) => {
+      const {api, write, value} = server();
+      const one = phone({blocked: [author('one')]});
+      await one.use(() => sync(api));
+      write({
+        blockedAuthors: {[key('one')]: unreadable, [key('two')]: unreadable},
+      });
+      api.putDocument.mockClear();
+      await one.use(() => sync(api));
+      expect(one.names()).toEqual(['one']);
+      expect(api.putDocument).not.toHaveBeenCalled();
+      await one.use(() => {
+        store().block(author('new'));
+      });
+      await one.use(() => sync(api));
+      expect(value()!.blockedAuthors).toEqual({
+        [key('one')]: ['Name of one', 1],
+        [key('new')]: ['Name of new', expect.any(Number)],
+      });
+      expect(one.names()).toEqual(['new', 'one']);
+    });
+
+    it.each([[{}], [{blockedAuthors: []}], [{blockedAuthors: 'x'}]])(
+      'removes no block when the document has no list it can read: %j',
+      async value => {
+        const {api, write, names} = server();
+        const one = phone({blocked: [author('one')]});
+        await one.use(() => sync(api));
+        write(value);
+        await one.use(() => sync(api));
+        expect(one.names()).toEqual(['one']);
+        expect(names()).toEqual(['one']);
+      },
+    );
+
+    it('still unblocks an author whose entry it can not read', async () => {
+      const {api, write, value} = server();
+      const one = phone({blocked: [author('one')]});
+      await one.use(() => sync(api));
+      write({blockedAuthors: {[key('one')]: ['one', 'Name of one', 1]}});
+      await one.use(() => {
+        store().unblock(store().blocked[0]);
+      });
+      await one.use(() => sync(api));
+      expect(one.names()).toEqual([]);
+      expect(value()!.blockedAuthors).toEqual({});
+    });
+  });
+
   it('keeps a block without a usable key on the phone until it has one', async () => {
     const {api, names} = server();
-    const keyless = {handle: 'old', name: 'Old', blockedAt: 1};
+    const keyless = {handle: 'old', name: 'old', blockedAt: 1};
     const one = phone({blocked: [author('one'), keyless]});
     await one.use(() => sync(api));
     expect(names()).toEqual(['one']);
     expect(one.names()).toEqual(['old', 'one']);
     await one.use(() => {
-      store().block({...author('old'), name: 'Old'});
+      store().block({...author('old'), name: 'old'});
     });
     await one.use(() => sync(api));
     expect(names()).toEqual(['old', 'one']);
@@ -380,7 +470,7 @@ describe('syncBlockedAuthors', () => {
   it('changes nothing when the account changed during the request', async () => {
     const {api, write} = server();
     write({
-      blockedAuthors: {[`k:${authorKey('one')}`]: ['one', 'One', 1]},
+      blockedAuthors: {[`k:${authorKey('one')}`]: ['One', 1]},
     });
     await syncBlockedAuthors(api, {
       accountId: ACCOUNT,
@@ -395,7 +485,7 @@ describe('syncBlockedAuthors', () => {
 describe('leaving the account', () => {
   it('removes what the account has a copy of on sign-out, and gets it back', async () => {
     const {api} = server();
-    const keyless = {handle: 'old', name: 'Old', blockedAt: 1};
+    const keyless = {handle: 'old', name: 'old', blockedAt: 1};
     const one = phone({blocked: [author('synced'), keyless]});
     await one.use(() => sync(api));
     await one.use(() => {

@@ -8,9 +8,12 @@
  * signed-in account's, or this device's own while signed out. Signing in or
  * out switches it; the other lists wait in `kept` and are never shown.
  * - Signed out, a reader sees only what was blocked here while signed out,
- *   and can block (Community Reflections are open to everyone).
- * - Those blocks move to the account that signs in next. So does the list a
- *   version before accounts kept for the whole device.
+ *   and can block (Community Reflections are open to everyone). Those blocks
+ *   stay with the signed-out state: they never join an account, and never
+ *   sync.
+ * - A version before accounts kept one list for the whole device. It moves
+ *   to the first account that signs in, once, and is in force while signed
+ *   out until then (`fromDeviceList`).
  *
  * An account's list syncs to its other devices as `settings/reflections`
  * (services/library/qfBlockedAuthorsSync.ts). `synced` holds each account's
@@ -29,6 +32,7 @@
  */
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
+import {rehydrateUnhydratedStore} from '@/services/rehydrateOnForeground';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {persistStorage} from '@/utils/storage';
 
@@ -41,12 +45,14 @@ const SIGNED_OUT = '';
 export interface BlockedAuthor {
   /** The author's opaque key, when the answer carried one. */
   key?: string;
-  /** QuranReflect username. */
+  /** QuranReflect username; empty for a block that arrived by sync. */
   handle: string;
-  /** Display name when blocked, for the Settings list. */
+  /** Display name when blocked, for the Settings list. Can be empty. */
   name: string;
   /** Epoch ms. */
   blockedAt: number;
+  /** From the old list of the whole device, until an account has it. */
+  fromDeviceList?: true;
 }
 
 export interface ReflectionAuthorRef {
@@ -71,7 +77,10 @@ interface ReflectionBlocksData {
 }
 
 interface ReflectionBlocksState extends ReflectionBlocksData {
-  /** False when the list is full: nobody was blocked. */
+  /**
+   * False when the list is full: nobody was blocked. Call it only once
+   * `blocksRead` is true.
+   */
   block: (author: ReflectionAuthorRef) => boolean;
   unblock: (author: BlockedAuthor) => void;
 }
@@ -132,6 +141,40 @@ function joined(
     .slice(0, MAX_BLOCKED_AUTHORS);
 }
 
+/**
+ * Whose list is in force: the account signed in now, or null. A session still
+ * being restored or renewed keeps the `current` one.
+ */
+function accountInForce(current: string | null): string | null {
+  const {status, profile} = useBayaanAuthStore.getState();
+  if (status === 'initializing' || status === 'signing_in') return current;
+  return status === 'authenticated' ? (profile?.accountId ?? null) : null;
+}
+
+/** Every list, by account id or `SIGNED_OUT`. */
+function listsOf({
+  owner,
+  blocked,
+  kept,
+}: ReflectionBlocksData): Record<string, BlockedAuthor[]> {
+  return {...kept, [owner ?? SIGNED_OUT]: blocked};
+}
+
+/** `lists` with the one of `owner` in force. */
+function inForce(
+  lists: Record<string, BlockedAuthor[]>,
+  owner: string | null,
+): Pick<ReflectionBlocksData, 'owner' | 'blocked' | 'kept'> {
+  const {[owner ?? SIGNED_OUT]: blocked = [], ...others} = lists;
+  return {
+    owner,
+    blocked,
+    kept: Object.fromEntries(
+      Object.entries(others).filter(([, list]) => list.length > 0),
+    ),
+  };
+}
+
 export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
   persist(
     (set, get) => ({
@@ -171,7 +214,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
     }),
     {
       name: 'reflection-blocks-store',
-      version: 2,
+      version: 3,
       storage: persistStorage(),
       partialize: ({
         owner,
@@ -180,36 +223,24 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
         synced,
         sending,
       }): ReflectionBlocksData => ({owner, blocked, kept, synced, sending}),
-      // Version 1 had one list for the device: the signed-out one, which
-      // moves to the account signed in now, or to the next one.
-      migrate: persisted => persisted as ReflectionBlocksData,
-      // The saved lists can be read late (services/rehydrateOnForeground).
-      // Whoever blocked someone meanwhile is known once `followAccount` runs.
-      merge: (persisted, current) => {
-        const saved: ReflectionBlocksData = {
-          owner: null,
-          blocked: [],
-          kept: {},
-          synced: {},
-          sending: {},
-          ...(persisted as Partial<ReflectionBlocksData> | undefined),
-        };
-        if (current.blocked.length === 0) return {...current, ...saved};
-        return {
-          ...current,
-          ...saved,
-          ...(saved.owner === null
-            ? {blocked: joined(saved.blocked, current.blocked)}
-            : {
-                kept: {
-                  ...saved.kept,
-                  [SIGNED_OUT]: joined(
-                    saved.kept[SIGNED_OUT] ?? [],
-                    current.blocked,
-                  ),
-                },
-              }),
-        };
+      migrate: (persisted, version) => {
+        const saved = persisted as Partial<ReflectionBlocksData>;
+        // Version 1 had one list for the device.
+        if (version < 2) {
+          return {
+            owner: null,
+            kept: {},
+            synced: {},
+            sending: {},
+            blocked: (saved.blocked ?? []).map(entry => ({
+              ...entry,
+              fromDeviceList: true,
+            })),
+          };
+        }
+        // Version 2 kept synced copies in a form no account has: without
+        // them the next sync joins the account's list and the device's.
+        return {...saved, synced: {}, sending: {}} as ReflectionBlocksData;
       },
     },
   ),
@@ -220,38 +251,41 @@ function switchedTo(
   state: ReflectionBlocksData,
   owner: string | null,
 ): Partial<ReflectionBlocksData> {
-  if (owner === state.owner && !state.kept[SIGNED_OUT]) return {};
-  const lists = {...state.kept, [state.owner ?? SIGNED_OUT]: state.blocked};
-  const own = lists[owner ?? SIGNED_OUT] ?? [];
-  const blocked = owner === null ? own : joined(own, lists[SIGNED_OUT] ?? []);
-  delete lists[SIGNED_OUT];
-  delete lists[owner ?? SIGNED_OUT];
-  return {
-    owner,
-    blocked,
-    kept: Object.fromEntries(
-      Object.entries(lists).filter(([, list]) => list.length > 0),
-    ),
-  };
+  if (owner === state.owner) return {};
+  const lists = listsOf(state);
+  if (owner !== null) {
+    const signedOut = lists[SIGNED_OUT] ?? [];
+    lists[SIGNED_OUT] = signedOut.filter(entry => !entry.fromDeviceList);
+    lists[owner] = joined(
+      lists[owner] ?? [],
+      signedOut
+        .filter(entry => entry.fromDeviceList)
+        .map(({fromDeviceList: _moved, ...entry}) => entry),
+    );
+  }
+  return inForce(lists, owner);
 }
 
-/**
- * Puts the list of the account signed in now in force. A session still being
- * restored or renewed keeps the list there is.
- */
+/** Puts the list of the account signed in now in force. */
 function followAccount(): void {
   if (!useReflectionBlocksStore.persist.hasHydrated()) return;
-  const {status, profile} = useBayaanAuthStore.getState();
-  if (status === 'initializing' || status === 'signing_in') return;
-  const owner =
-    status === 'authenticated' ? (profile?.accountId ?? null) : null;
   const state = useReflectionBlocksStore.getState();
-  const next = switchedTo(state, owner);
+  const next = switchedTo(state, accountInForce(state.owner));
   if (Object.keys(next).length > 0) useReflectionBlocksStore.setState(next);
 }
 
 useBayaanAuthStore.subscribe(followAccount);
 useReflectionBlocksStore.persist.onFinishHydration(followAccount);
+
+/**
+ * Whether the saved lists are there to add to. They can be missing when the
+ * device could not be read at start; then this reads them once more. A block
+ * made without them would belong to nobody in particular.
+ */
+export async function blocksRead(): Promise<boolean> {
+  await rehydrateUnhydratedStore(useReflectionBlocksStore);
+  return useReflectionBlocksStore.persist.hasHydrated();
+}
 
 /** The blocks of one account, in force or not. */
 export function blocksOfAccount(accountId: string): {

@@ -114,9 +114,12 @@ describe("a block of the reader's own reflections", () => {
     const blocks = () => useReflectionBlocksStore.getState();
     await useReflectionBlocksStore.persist.rehydrate();
     useReflectionBlocksStore.setState({owner: null, blocked: [], kept: {}});
-    // Someone else, signed out on the same phone.
+    // From the old list of the whole phone, someone else's blocks.
     blocks().block({key: 'own-key', handle: 'me', name: 'Me'});
     blocks().block({key: 'other-key', handle: 'other', name: 'Other'});
+    useReflectionBlocksStore.setState(state => ({
+      blocked: state.blocked.map(entry => ({...entry, fromDeviceList: true})),
+    }));
     useBayaanAuthStore.getState().setAuthenticated({accountId: 'account-1'});
     mockGetOwnKey.mockResolvedValue('own-key');
     await isOwn({key: 'other-key'});

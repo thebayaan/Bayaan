@@ -59,7 +59,7 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
         case .tafseer:
             return BayaanPlayerStudyL10n.t("sheets:verseActions.tafseer", engine: engine, language: language, en: "Tafseer", ar: "التفسير")
         case .theme:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.theme", engine: engine, language: language, en: "Theme", ar: "الموضوع")
+            return BayaanPlayerStudyL10n.t("native:verseActions.theme", engine: engine, language: language, en: "Theme", ar: "الموضوع")
         case .wordByWord:
             return BayaanPlayerStudyL10n.t("sheets:verseActions.wordByWord", engine: engine, language: language, en: "Word by Word", ar: "كلمة بكلمة")
         case .wordStudy:
@@ -67,9 +67,9 @@ public enum VerseSheetScreen: String, CaseIterable, Hashable, Sendable, Identifi
         case .rootSearch:
             return BayaanPlayerStudyL10n.t("sheets:verseActions.rootSearch", engine: engine, language: language, en: "Root search", ar: "البحث بالجذر")
         case .similarVerses:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.similarVerses", engine: engine, language: language, en: "Similar Verses", ar: "آيات متشابهة")
+            return BayaanPlayerStudyL10n.t("native:verseActions.similarVerses", engine: engine, language: language, en: "Similar Verses", ar: "آيات متشابهة")
         case .sharedPhrases:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.sharedPhrases", engine: engine, language: language, en: "Shared Phrases", ar: "عبارات مشتركة")
+            return BayaanPlayerStudyL10n.t("native:verseActions.sharedPhrases", engine: engine, language: language, en: "Shared Phrases", ar: "عبارات مشتركة")
         }
     }
 

@@ -32,13 +32,13 @@ pub const CORE_NAMESPACES: [&str; 8] = [
 pub const NATIVE_NAMESPACE: &str = "native";
 
 /// Authoritative M8 total base key count across all 8 core namespaces (`en`/`ar`).
-pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_943;
+pub const EXPECTED_EN_AR_BASE_KEYS: usize = 1_935;
 
 /// Authoritative M8 total English leaf key count across all 8 core namespaces.
-pub const EXPECTED_EN_LEAF_KEYS: usize = 1_996;
+pub const EXPECTED_EN_LEAF_KEYS: usize = 1_988;
 
 /// Authoritative M8 total Arabic leaf key count across all 8 core namespaces.
-pub const EXPECTED_AR_LEAF_KEYS: usize = 2_208;
+pub const EXPECTED_AR_LEAF_KEYS: usize = 2_200;
 
 /// Expected `(namespace, base_keys, en_leaf_keys, ar_leaf_keys)` counts pinned by
 /// `settings_i18n_contract_reference.json`.
@@ -46,15 +46,15 @@ pub const EXPECTED_NAMESPACE_COUNTS: [(&str, usize, usize, usize); 8] = [
     ("common", 122, 128, 152),
     ("home", 206, 215, 251),
     ("collection", 103, 111, 143),
-    ("settings", 381, 385, 401),
-    ("sheets", 487, 501, 557),
+    ("settings", 380, 384, 400),
+    ("sheets", 482, 496, 552),
     ("player", 113, 118, 138),
-    ("content", 426, 428, 436),
+    ("content", 424, 426, 434),
     ("reader", 105, 110, 130),
 ];
 
-/// Pinned SHA-256 digests for all 16 embedded `en`/`ar` locale JSON files from
-/// the React Native app's `main` at `b4f6b26ea`.
+/// Pinned SHA-256 digests for all 16 embedded `en`/`ar` locale JSON files, copied from
+/// the React Native app's `i18n/locales`.
 pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
@@ -74,12 +74,12 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "settings",
-        "e9667123d4ade71994997ed505b75ccaa10b7fe73975a3f4684f0af7e36459a1",
+        "094bea70a1a4b730ca9031a8c66827fd6124e20c1a2fe2e6a68937b304d0abef",
     ),
     (
         LanguageCode::En,
         "sheets",
-        "1383a71990fda45e3dcefdd271623b79f6b7f81b1c18d7f49a184766afc6ab4b",
+        "9bf26eec17d294065f423535f6d24334e4c7e823e0b1bf2c8a731844972d479f",
     ),
     (
         LanguageCode::En,
@@ -89,7 +89,7 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::En,
         "content",
-        "ae5723b9504936530a31f1770e7684236f70987b021ef4a7bf05ae5dd84b19f2",
+        "dee0dee4a38557add943ea19d7a72cac060c9c9157fbd2c6a6b4bf1238185a7f",
     ),
     (
         LanguageCode::En,
@@ -114,12 +114,12 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::Ar,
         "settings",
-        "eefe021ac0e225eb79d0d32311a1ebcc53fd8569efa50d92fed6152507a0e547",
+        "fc55868dc873d5c428a836bd5490afc983e9f517209e4857a9fa2f64216fc5cf",
     ),
     (
         LanguageCode::Ar,
         "sheets",
-        "d0d16425f29da5504cad19404d6f9da99d065ccac56b03519a412424bdd1e7c8",
+        "3f2c2bd2ed90b5a6bed0d54f8934e388b004461f10730a151a7a84781b8b726b",
     ),
     (
         LanguageCode::Ar,
@@ -129,7 +129,7 @@ pub const BUNDLED_LOCALE_SHA256: [(LanguageCode, &str, &str); 16] = [
     (
         LanguageCode::Ar,
         "content",
-        "8fb4968eb78df3899dc60f28a959e18db5cc61f58ab9a5900014f8d644fe4a9f",
+        "fb5bc0200f3969bd953f80bb6febc38b5b99c6e2fbd68ec71c72a1f4315d4194",
     ),
     (
         LanguageCode::Ar,

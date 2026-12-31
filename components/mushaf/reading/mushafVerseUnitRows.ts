@@ -318,11 +318,3 @@ export function buildUnitListModel(
     pageOfRow: rowKey => startPages()?.get(rowKey),
   };
 }
-
-/**
- * The theme (Hafs-aligned) a row's background follows: the Hafs verse its
- * first word is in, as the mushaf pages take a verse unit's theme.
- */
-export function themeHafsKeyOfRow(row: VerseUnitRow): string | undefined {
-  return row.anchor?.hafsKey ?? row.parts[0]?.hafsKey;
-}

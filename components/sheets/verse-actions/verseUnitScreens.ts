@@ -3,8 +3,8 @@
  * What the verse actions sheet's screens show for a verse of a rewayah in
  * its OWN numbering (Release 1, decision 3; verse-units contract 4.3, 4.6).
  *
- * Translations, tafsir, word by word, themes and QUL similar verses are keyed
- * by Hafs verses. A rewayah verse is shown with every Hafs verse holding its
+ * Translations, tafsir, word by word and related verses are keyed by Hafs
+ * verses. A rewayah verse is shown with every Hafs verse holding its
  * words (RewayahVerseUnits.translationParts): a verse spanning several Hafs
  * verses shows all of them in order; a Hafs verse the rewayah divides between
  * neighbouring verses is shown whole, once, with a note saying so. A Hafs
@@ -16,7 +16,6 @@
  * a caption, a note or a prefix for it.
  */
 import {
-  formatUnitRangeLabel,
   hafsKeysOfUnits, // @ai
   type RewayahVerseUnits,
   type VerseUnit,
@@ -261,40 +260,3 @@ export interface WordStudySubject {
   parts: readonly WordStudyPart[];
 }
 // @ai-end
-
-/**
- * A theme's passage (Hafs verses from..to of one surah) in the shown
- * rewayah's numbering: the rewayah verses holding its words, as
- * "S:A – S:B" and their count. Null when no verse of the rewayah holds them.
- */
-export function rewayahThemePassage(
-  model: RewayahVerseUnits,
-  surah: number,
-  ayahFrom: number,
-  ayahTo: number,
-): {range: string; count: number} | null {
-  const hafsKeys: string[] = [];
-  for (let ayah = ayahFrom; ayah <= ayahTo; ayah++) {
-    hafsKeys.push(`${surah}:${ayah}`);
-  }
-  const units = model.unitsForHafsKeys(hafsKeys);
-  if (units.length === 0) return null;
-  const first = units[0];
-  const last = units[units.length - 1];
-  return {
-    range: `${formatUnitRangeLabel(first)} – ${formatUnitRangeLabel(last)}`,
-    count: units.length,
-  };
-}
-
-/**
- * The reference of a QUL similar-verse result (a Hafs verse). QUL similarity
- * is computed on Hafs verses, so in another rewayah's sheet the result keeps
- * its Hafs reference, prefixed: "Hafs 2:255" (contract 4.3). Hafs: "2:255".
- */
-export function similarVerseRef(
-  hafsKey: string,
-  hafsReferences: boolean,
-): string {
-  return hafsReferences ? `Hafs ${hafsKey}` : hafsKey;
-}

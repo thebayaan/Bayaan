@@ -172,9 +172,9 @@ pub const WHATS_NEW_PAGES: [WhatsNewPageSpec; WHATS_NEW_TOTAL_PAGES] = [
         is_custom_icon: true,
         custom_icon_name: Some("GroupedLinesIcon"),
         gradient_colors: Some(("#F43F5E", "#E11D48")),
-        title_i18n_key: "content:onboarding.themes.title",
+        title_i18n_key: "native:onboarding.themes.title",
         subtitle_i18n_key: None,
-        description_i18n_key: "content:onboarding.themes.description",
+        description_i18n_key: "native:onboarding.themes.description",
         interpolates_app_name: false,
     },
     WhatsNewPageSpec {

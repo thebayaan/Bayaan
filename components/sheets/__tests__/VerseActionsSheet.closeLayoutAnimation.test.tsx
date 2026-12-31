@@ -22,8 +22,11 @@ const mockSheetProps: Array<Record<string, unknown>> = [];
 
 // The sheet's lists and footers as plain views: no sheet here.
 jest.mock('../verse-actions/sheetGestures');
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: () => null,
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: () => null,
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
 }));
 // The iPad translations picker is not under test. @ai
 jest.mock('../verse-actions/TranslationsDialog', () => ({
@@ -40,7 +43,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: () => null,
 }));
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 jest.mock('../verse-actions/WordStudyContent', () => ({
   WordStudyContent: () => null,
@@ -91,9 +93,8 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -154,11 +155,11 @@ jest.mock('@/services/player/store/playerStore', () => ({
 jest.mock('@/store/timestampStore', () => ({
   useTimestampStore: {getState: () => ({supportedRewayatIds: new Set()})},
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: jest.fn(async () => true),
-    hasSharedPhrases: jest.fn(async () => true),
-  },
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => true,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
@@ -202,7 +203,7 @@ async function openSheet() {
   await act(async () => {
     renderer = TestRenderer.create(<VerseActionsSheet {...props} />);
   });
-  // The QUL availability lookups resolve on the next microtasks.
+  // Let the sheet's own lookups resolve.
   await act(async () => {
     await Promise.resolve();
   });
@@ -261,7 +262,7 @@ it('configures no LayoutAnimation when the sheet closes', async () => {
 
 it('configures none when it closes on an inner screen, which it leaves', async () => {
   await openSheet();
-  press('Similar Verses');
+  press('Related Verses');
   // Inside the open sheet, the screen change still animates.
   expect(configureNext).toHaveBeenCalledTimes(1);
   expect(hasText('Play from Here')).toBe(false);

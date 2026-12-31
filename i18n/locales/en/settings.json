@@ -322,8 +322,6 @@
     "divineNamesHeader": "Divine Names",
     "highlightAllah": "Highlight Allah / Rabb",
     "highlightAllahHelper": "Highlights Allah's name and divine title forms like Rabb in the mushaf.",
-    "thematicHighlighting": "Thematic Highlighting",
-    "thematicHelper": "Alternating highlights by thematic passage",
     "fontHeader": "Font",
     "tajweedColoring": "Tajweed Coloring",
     "tajweedDescription": "Highlight rules with colors",
@@ -544,11 +542,12 @@
   },
   "blockedUsers": {
     "intro": "Reflections and comments from these QuranReflect authors are hidden. The list follows your Quran ID account to your other devices.",
-    "introSignedOut": "Reflections and comments from these QuranReflect authors are hidden on this device. When you sign in with Quran ID, they are added to your account's list.",
+    "introSignedOut": "Reflections and comments from these QuranReflect authors are hidden on this device while you're signed out. Your account has a list of its own.",
     "empty": "You haven't blocked anyone.",
     "unblock": "Unblock",
     "unblockLabel": "Unblock {{name}}",
-    "unblocked": "{{name}} is unblocked"
+    "unblocked": "{{name}} is unblocked",
+    "unnamed": "QuranReflect author"
   },
   "myReflections": {
     "signIn": "Sign in with Quran ID to see your reflections.",

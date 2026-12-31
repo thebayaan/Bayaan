@@ -226,7 +226,7 @@ describe('ReflectionActionBar', () => {
     const confirm = alert.mock.calls
       .at(-1)?.[2]
       ?.find(item => item.style === 'destructive');
-    act(() => confirm?.onPress?.());
+    await act(async () => confirm?.onPress?.());
     expect(useReflectionBlocksStore.getState().blocked).toEqual([
       expect.objectContaining({key: 'author-key', handle: 'asidd'}),
     ]);
@@ -243,9 +243,9 @@ describe('ReflectionActionBar', () => {
     const {tree} = await renderBar();
     await act(async () => button(tree, 'More actions').props.onPress());
     const press = (match: (item: AlertButton) => boolean) =>
-      act(() => alert.mock.calls.at(-1)?.[2]?.find(match)?.onPress?.());
-    press(item => item.text === 'Block A Siddiqui');
-    press(item => item.style === 'destructive');
+      act(async () => alert.mock.calls.at(-1)?.[2]?.find(match)?.onPress?.());
+    await press(item => item.text === 'Block A Siddiqui');
+    await press(item => item.style === 'destructive');
     expect(alert).toHaveBeenLastCalledWith(
       'Your block list is full',
       'You can block up to 100 people. Unblock someone in Settings first, then try again.',

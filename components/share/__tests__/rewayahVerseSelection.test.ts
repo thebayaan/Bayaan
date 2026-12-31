@@ -58,7 +58,7 @@ import {
   formatVerseCopyText,
   hafsReferenceLabel,
   joinTranslationParts,
-  qulVerseKey,
+  hafsLookupKey,
   readUnitTexts,
   requestHafsKeys,
   resolveSelectionTexts,
@@ -237,7 +237,7 @@ describe('Hafs: the payload is the selection (unchanged)', () => {
         previous.translationKeys.map(hafsKey => ({hafsKey, note: null})),
       );
       expect(
-        qulVerseKey(selection, {
+        hafsLookupKey(selection, {
           surahNumber: previous.linkVerse.surah,
           ayahNumber: previous.linkVerse.ayah,
         }),
@@ -678,29 +678,31 @@ describe('text formats', () => {
 describe('QUL and playback inputs', () => {
   it('uses QUL only for one whole Hafs verse', () => {
     const hafsOne = selectVerses(hafsRequest('hafs', ['1:7']), null, 'ready');
-    expect(qulVerseKey(hafsOne, {surahNumber: 1, ayahNumber: 7})).toBe('1:7');
+    expect(hafsLookupKey(hafsOne, {surahNumber: 1, ayahNumber: 7})).toBe('1:7');
     const hafsRange = selectVerses(
       hafsRequest('hafs', ['1:6', '1:7']),
       null,
       'ready',
     );
-    expect(qulVerseKey(hafsRange, {surahNumber: 1, ayahNumber: 6})).toBeNull();
-    expect(qulVerseKey(hafsOne, {surahNumber: 0, ayahNumber: 7})).toBeNull();
+    expect(
+      hafsLookupKey(hafsRange, {surahNumber: 1, ayahNumber: 6}),
+    ).toBeNull();
+    expect(hafsLookupKey(hafsOne, {surahNumber: 0, ayahNumber: 7})).toBeNull();
     // Warsh: an undivided verse equal to one Hafs verse.
     expect(
-      qulVerseKey(select('warsh', ['1:5']), {surahNumber: 1, ayahNumber: 6}),
+      hafsLookupKey(select('warsh', ['1:5']), {surahNumber: 1, ayahNumber: 6}),
     ).toBe('1:6');
     expect(
-      qulVerseKey(select('warsh', ['1:6']), {surahNumber: 1, ayahNumber: 7}),
+      hafsLookupKey(select('warsh', ['1:6']), {surahNumber: 1, ayahNumber: 7}),
     ).toBeNull();
     expect(
-      qulVerseKey(select('warsh', ['103:1']), {
+      hafsLookupKey(select('warsh', ['103:1']), {
         surahNumber: 103,
         ayahNumber: 1,
       }),
     ).toBeNull();
     expect(
-      qulVerseKey(
+      hafsLookupKey(
         {status: 'loading', rewayah: 'warsh', surahNumber: 1},
         {surahNumber: 1, ayahNumber: 7},
       ),

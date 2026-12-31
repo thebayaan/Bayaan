@@ -90,8 +90,8 @@ fun SharedPhrasesStudyTab(
 
     if (nonEmptyGroups.isEmpty()) {
         EmptyStudyState(
-            title = strings.get("sheets:verseActions.sharedPhrases", "Shared Phrases"),
-            message = strings.get("sheets:similar.empty", "No shared phrases found for this ayah."),
+            title = strings.get("native:verseActions.sharedPhrases", "Shared Phrases"),
+            message = strings.get("native:similar.empty", "No shared phrases found for this ayah."),
             palette = palette,
             modifier = modifier,
         )
@@ -105,7 +105,7 @@ fun SharedPhrasesStudyTab(
         }
 
         Text(
-            text = strings.get("sheets:similar.sharedPhrases", "SHARED PHRASES"),
+            text = strings.get("native:similar.sharedPhrases", "SHARED PHRASES"),
             fontSize = 10.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = if (strings.allowsLetterSpacing) 1.1.sp else 0.sp,
@@ -154,7 +154,7 @@ fun SharedPhrasesStudyTab(
 
                     Text(
                         text = strings.plural(
-                            "sheets:similar.foundIn",
+                            "native:similar.foundIn",
                             count = group.totalOccurrences.toLong(),
                             params = mapOf("count" to strings.formatNumber(group.totalOccurrences)),
                             fallback = "Found in ${group.totalOccurrences} verses",
@@ -341,7 +341,7 @@ private fun GoToVerseLink(palette: StudyPalette, onClick: () -> Unit, modifier: 
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Text(
-            text = strings.get("sheets:similar.goToVerse", "Go to verse"),
+            text = strings.get("native:similar.goToVerse", "Go to verse"),
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = palette.text,

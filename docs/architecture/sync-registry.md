@@ -67,25 +67,31 @@ Code: `services/library/qfInstalledContentSync.ts`. BFF allowlist:
 
 | Local source | Document | Merge |
 | --- | --- | --- |
-| `store/reflectionBlocksStore.ts` | `settings/reflections`: `{blockedAuthors: {"k:<author key>": [handle, name, blockedAt]}}` | Per author, against the copy last synced: a block on one phone and an unblock on another both survive. The first sync on a device joins the account's list and the device's own. Nobody is asked which to keep. |
+| `store/reflectionBlocksStore.ts` | `settings/reflections`: `{blockedAuthors: {"k:<author key>": [name, blockedAt]}}` | Per author, against the copy last synced: a block on one phone and an unblock on another both survive. The first sync on a device joins the account's list and what the device has for that account. Nobody is asked which to keep. |
 
 The list belongs to the account, and signing in or out switches it:
 
 - **Signed out**, only what was blocked on this device while signed out is
-  hidden. Those blocks move to the account that signs in next, and so does the
-  one list per device that earlier versions kept.
+  hidden. Those blocks stay with the signed-out state: they never join an
+  account and never sync, and are in force again after a sign-out. Only the
+  one list per device that earlier versions kept moves, once, to the first
+  account that signs in.
 - **Explicit sign-out** removes the blocks QF has a copy of. A block or an
   unblock that did not sync yet stays on the device for the same account,
   unseen until it signs in again. After an expired session the whole list
   stays that way until another account syncs, which removes the synced part.
 - **A lost answer:** the list being sent is kept until its answer, so an
   unblock made after a write whose answer never came is not undone.
-- **The reader themselves:** a block of their own author key (made by someone
-  else on the same phone while signed out) is dropped once the key is known.
+- **The reader themselves:** a block of their own author key (from the old list
+  of the whole device) is dropped once the key is known.
+- **An entry the app can't read** (not `[name, blockedAt]`) never removes a
+  block on the device. It is not written back.
 - **Limits:** 100 authors. A new block is refused when the list is full (the
   reader unblocks someone first), and only a merge of two devices drops the
-  oldest. A name is cut so that its entry stays within 112 bytes, which keeps
-  a full list under 16 KB.
+  oldest. A name (the username when there is none) is cut to 48 bytes of
+  JSON, which keeps a full list under 12,000 bytes. It is only for the
+  Settings list, which says "QuranReflect author" when it is empty. The
+  username stays on the device that blocked.
 - **No author key** (a block made from an older answer): it can't be matched
   elsewhere, so it stays on the device until the key is known.
 - **An older backend** answers 400 for the document. The list then stays on the
@@ -223,6 +229,9 @@ the first pull, offline after the update, is replaced by the account's value.
 | `translations`, `translation_footnotes`, `tafaseer`, `translation_metadata`, `tafseer_metadata`, `schema_version` | Downloaded text and its metadata. Only the list of editions syncs (see above). |
 | `hafs-text` (MMKV) | Device-only Hafs verse cache (`services/quran/quranText.ts`). With `EXPO_PUBLIC_QPC_HAFS_ENABLED=true`, Content Sync installs `qf:quran_core:1` for the next launch. Disabled, missing or invalid copies use bundled `data/quran.json`. Second Look always scores against the bundled text because its word numbers, alternatives and splits were verified against that edition. No user setting or account state. |
 | `chapter_infos` | Device-only introductions in `chapter-info.db`, installed and withdrawn through Content Sync (`services/content/chapterInfoInstaller.ts`). No synced preference or payload. Reads installed editions in preferred language order, then English, then bundled English, crediting the displayed source. |
+| `related_verse_groups`, `related_verse_spans` | Device-only related verses by topic in `related-verses.db`, installed, updated and withdrawn through Content Sync (`services/content/relatedVersesInstaller.ts`). Every device installs them by itself; no user setting or account state. |
+| `shared_phrases`, `shared_phrase_verses` | Device-only phrases that several verses have word for word (Quran Foundation's mutashabihat) in `mutashabihat.db`, installed, updated and withdrawn through Content Sync (`services/content/mutashabihatInstaller.ts`). Every device installs them by itself; no user setting or account state. |
+| `similar_wording` | Device-only pairs of verses with almost the same wording, and the words that differ, in `similar-wording.db`, installed, updated and withdrawn through Content Sync (`services/content/similarWordingInstaller.ts`). Every device installs them by itself; no user setting or account state. |
 | `wbw_synced_editions`, `wbw_synced_words` | Word-by-word meanings and transliterations installed by content sync (`services/wbw/WbwContentDbService.ts`, `wbw-content.db`, versioned with `PRAGMA user_version` and migrated there). Only the chosen meanings edition syncs, in `settings/mushaf`; each device installs it itself. |
 | `ayah_timestamps`, `cached_surahs` | Audio timing cache |
 | `content_local`, `content_state` | Installed content packs and the state of the content manifest check |
@@ -264,6 +273,11 @@ Do these in the same change as the feature.
    (`services/settings/qfSettingsNewFields.ts`); older baselines and account
    snapshots lack it. Switching accounts restores it to that default, so only
    the account that made a choice before its first sync keeps it.
+   To **retire** a field, take it out of `qfSettingsSnapshot.ts` and the store,
+   add it to `RETIRED_FIELDS` (`services/settings/qfSettingsNewFields.ts`) and
+   leave it in the BFF allowlist: other versions still send it, and the
+   account's value stays in the document, as for `showThemes`. A field that is
+   not in that list is removed from the account's document.
 6. **Merge, sign-out and accounts.** Decide how two devices' edits merge (per
    field, per item, union) and write it here. Remove synced copies on explicit
    sign-out and keep unsynced ones. Make sure another account's data on the

@@ -132,7 +132,6 @@ interface MushafSettingsState {
   showTranslation: boolean;
   showTransliteration: boolean;
   showTajweed: boolean;
-  showThemes: boolean;
 
   // RFC-018 — inline community reflections under each ayah. Opt-in,
   // default off. The toggle row only renders when branding supplies
@@ -220,7 +219,6 @@ interface MushafSettingsState {
   toggleTranslation: () => void;
   toggleTransliteration: () => void;
   toggleTajweed: () => void;
-  toggleThemes: () => void;
   toggleCommunityReflections: () => void;
   toggleRecitationHideText: () => void;
   toggleRecitationCheckMistakes: () => void;
@@ -301,7 +299,6 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
       showTranslation: defaultShowEnglishReadingAids, // @ai
       showTransliteration: false,
       showTajweed: false,
-      showThemes: false,
       showCommunityReflections: DEFAULT_SHOW_COMMUNITY_REFLECTIONS,
       ...RECITATION_PRACTICE_DEFAULTS, // @ai
       recitationCancelMayCancel: null,
@@ -348,7 +345,6 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
         qfSettingChanged('tajweed', get().showTajweed);
       },
       // @ai-end
-      toggleThemes: () => set(state => ({showThemes: !state.showThemes})),
       // @ai-start
       toggleCommunityReflections: () => {
         set(state => ({
@@ -530,7 +526,7 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
     {
       name: 'mushaf-settings',
       storage: persistStorage(), // @ai
-      version: 23,
+      version: 24, // @ai
       // @ai-start
       // A startup fallback lasts one session: persist the reader's saved
       // rewayah rather than the Hafs shown in its place, and never the
@@ -597,9 +593,6 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
             state.viewMode = 'list';
           }
           state.scrollDirection = 'horizontal';
-        }
-        if (version < 10) {
-          state.showThemes = false;
         }
         if (version < 11) {
           state.lightThemeId = 'default';
@@ -689,6 +682,12 @@ export const useMushafSettingsStore = create<MushafSettingsState>()(
             state.selectedTranslationId,
           );
         }
+        // @ai-start
+        if (version < 24) {
+          // Thematic highlighting was removed.
+          delete state.showThemes;
+        }
+        // @ai-end
         return state as unknown as PersistedMushafSettings;
       },
     },

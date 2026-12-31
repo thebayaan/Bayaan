@@ -308,10 +308,10 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
       Map<number, Array<{start: number; end: number; color: string}>>
     >(() => {
       // @ai-start
-      // Same layers as SkiaPage (shared helper), without the theme zebra:
-      // rewayah diff tints < bookmarks < colour highlights < playback <
-      // selection. Every verse layer paints whole verse units of the shown
-      // text: the stores' values are mapped to unit keys.
+      // Same layers as SkiaPage (shared helper): rewayah diff tints <
+      // bookmarks < colour highlights < playback < selection. Every verse
+      // layer paints whole verse units of the shown text: the stores' values
+      // are mapped to unit keys.
       const layers = computeUnitPageHighlightLayers({
         pageNumber,
         shown: mushafVerseMapService.getShownVerseUnits(),
@@ -320,7 +320,6 @@ const MushafPageContent: React.FC<MushafPageContentProps> = React.memo(
           pageNumber,
           rewayahDiffPaintEnabled,
         ),
-        themes: null,
         playbackBasmalaLines: basmalaPlaybackLines(
           pageLines,
           basmalaSurah,

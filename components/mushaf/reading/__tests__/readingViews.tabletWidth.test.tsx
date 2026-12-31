@@ -102,9 +102,6 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     .requireActual('@/services/mushaf/__fixtures__/verseUnitsServiceStub')
     .verseUnitsServiceStub({peek: () => null}),
 }));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {getThemeForVerse: () => undefined},
-}));
 jest.mock('@/utils/translationLookup', () => ({
   ...jest.requireActual('@/utils/translationLookup'),
   getTranslationName: () => 'Translation',

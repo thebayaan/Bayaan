@@ -2045,6 +2045,170 @@ describe('QfSettingsSyncCoordinator', () => {
     await resumed.value.deactivate();
   });
 
+  // @ai-start
+  describe('a field this version no longer syncs (showThemes)', () => {
+    // What the version that still had the setting saved on this phone.
+    const saved = {showTranslation: true, showThemes: true, showWBW: false};
+    const current = {showTranslation: true, showWBW: false};
+
+    function upgradedPhone(cloud: Record<string, unknown> = saved) {
+      const remote = {
+        mushaf: {key: 'mushaf' as const, value: {...cloud}, etag: 'saved'},
+      };
+      const state = emptyState();
+      state.initialized = true;
+      state.localDocuments = documents();
+      state.localDocuments.mushaf = {...saved};
+      state.syncedLocalDocuments.mushaf = {...saved};
+      state.syncedDocuments.mushaf = {...saved};
+      state.etags.mushaf = 'saved';
+      state.localPreferences = preferences();
+      state.localPreferenceFingerprint = JSON.stringify(state.localPreferences);
+      const storage = new MemoryStorage();
+      storage.states.set('account-a', state);
+      storage.deviceContext = {
+        version: 1,
+        ownerAccountId: 'account-a',
+        baselineDocuments: {...documents(), mushaf: {...saved}},
+        baselinePreferences: preferences(),
+      };
+      const bridge = new MemoryBridge();
+      bridge.currentDocuments.mushaf = {...current};
+      bridge.sanitizeDocument = sanitizeRemoteDocument;
+      bridge.applyDocuments = incoming => {
+        for (const key of KEYS) {
+          const document = incoming[key];
+          if (!document) continue;
+          Object.assign(
+            bridge.currentDocuments[key],
+            sanitizeRemoteDocument(key, document),
+          );
+        }
+      };
+      return {remote, api: fakeApi(remote), storage, bridge};
+    }
+
+    test('upgrading does not remove it from the cloud record', async () => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      expect(storage.requireState('account-a').pending.mushaf).toBeUndefined();
+
+      await subject.value.syncRemote('account-a', 'session-a');
+      expect(api.puts.filter(call => call.key === 'mushaf')).toEqual([]);
+      expect(remote.mushaf.value).toEqual(saved);
+      expect(bridge.currentDocuments.mushaf).toEqual(current);
+      await subject.value.deactivate();
+    });
+
+    test.each([
+      ['before the first pull', false],
+      ['after a pull', true],
+    ])('an edit made %s uploads with it unchanged', async (_when, pulled) => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      if (pulled) await subject.value.syncRemote('account-a', 'session-a');
+      bridge.changeDocument('mushaf', {...current, showWBW: true});
+      await subject.value.syncRemote('account-a', 'session-a');
+
+      const puts = api.puts.filter(call => call.key === 'mushaf');
+      expect(puts).toHaveLength(1);
+      expect(JSON.parse(puts[0].body).value).toEqual({...saved, showWBW: true});
+      expect(remote.mushaf.value).toEqual({...saved, showWBW: true});
+      expect(bridge.currentDocuments.mushaf).toEqual({
+        ...current,
+        showWBW: true,
+      });
+      await subject.value.deactivate();
+    });
+
+    test('any other field that goes missing is still removed', async () => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      bridge.changeDocument('mushaf', {showTranslation: true});
+      await subject.value.syncRemote('account-a', 'session-a');
+      expect(remote.mushaf.value).toEqual({
+        showTranslation: true,
+        showThemes: true,
+      });
+      await subject.value.deactivate();
+    });
+
+    test('a value another device changes meanwhile survives a 412', async () => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      bridge.changeDocument('mushaf', {...current, showWBW: true});
+      const normalPut = api.putDocument.getMockImplementation()!;
+      let conflicted = false;
+      api.putDocument.mockImplementation(async (token, input) => {
+        if (input.key === 'mushaf' && !conflicted) {
+          conflicted = true;
+          remote.mushaf = {
+            key: 'mushaf',
+            value: {...saved, showThemes: false},
+            etag: 'other-device',
+          };
+          throw new BayaanSettingsApiError(412, 'QF_SETTINGS_CONFLICT');
+        }
+        return normalPut(token, input);
+      });
+      await subject.value.syncRemote('account-a', 'session-a');
+      expect(conflicted).toBe(true);
+      expect(remote.mushaf.value).toEqual({
+        ...saved,
+        showThemes: false,
+        showWBW: true,
+      });
+      await subject.value.deactivate();
+    });
+
+    test.each(['local', 'cloud'] as const)(
+      'a first sync that chooses %s keeps it',
+      async choice => {
+        const {remote, api, bridge} = upgradedPhone({
+          ...saved,
+          showWBW: true,
+        });
+        const subject = coordinator(api, new MemoryStorage(), bridge, choice);
+        await subject.value.activateLocal('account-a');
+        await subject.value.syncRemote('account-a', 'session-a');
+        expect(remote.mushaf.value).toEqual({
+          ...saved,
+          showWBW: choice === 'cloud',
+        });
+        expect(bridge.currentDocuments.mushaf).not.toHaveProperty('showThemes');
+        await subject.value.deactivate();
+      },
+    );
+
+    test('a change the older version could not send is delivered as saved', async () => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const state = storage.requireState('account-a');
+      const local = {...saved, showThemes: false};
+      state.localDocuments.mushaf = local;
+      state.pending.mushaf = {
+        changes: [{path: ['showThemes'], value: false}],
+        localSnapshot: local,
+        attempted: true,
+        body: JSON.stringify({value: local, schemaVersion: 1}),
+        idempotencyKey: 'older-version',
+        etag: 'saved',
+      };
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      await subject.value.syncRemote('account-a', 'session-a');
+      const puts = api.puts.filter(call => call.key === 'mushaf');
+      expect(puts.map(call => call.idempotencyKey)).toEqual(['older-version']);
+      expect(remote.mushaf.value).toEqual(local);
+      expect(bridge.currentDocuments.mushaf).toEqual(current);
+      await subject.value.deactivate();
+    });
+  });
+  // @ai-end
+
   test('rebases only B showWBW onto A pageLayout and new unknown fields after 412', async () => {
     const baseline = {
       showTranslation: true,

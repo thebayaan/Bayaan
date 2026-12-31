@@ -157,6 +157,18 @@ describe('reflectionDraftsStore', () => {
       });
     });
 
+    it('is counted apart from the drafts with a text', () => {
+      for (let verse = 1; verse < MAX_DRAFTS_PER_ACCOUNT; verse += 1) {
+        store().write('account-1', `3:${verse}`, 'Kept');
+      }
+      edited();
+      store().write('account-1', '2:255', '');
+      store().write('account-1', '4:1', 'New');
+      const drafts = store().drafts['account-1'];
+      expect(Object.keys(drafts)).toHaveLength(MAX_DRAFTS_PER_ACCOUNT + 1);
+      expect(drafts['2:255']).toMatchObject({text: '', earlier});
+    });
+
     it('is forgotten once it is posted or discarded', () => {
       edited();
       store().removePosted('account-1', '2:255');

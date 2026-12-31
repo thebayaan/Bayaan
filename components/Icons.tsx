@@ -1865,65 +1865,6 @@ export const SettingsIcon: React.FC<IconProps> = ({color, size, filled}) => (
   </Svg>
 );
 
-export const GroupedLinesIcon: React.FC<IconProps> = ({color, size}) => (
-  <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
-    <Rect
-      x={3}
-      y={2}
-      width={3}
-      height={8}
-      rx={1.5}
-      fill={color}
-      opacity={0.15}
-    />
-    <Line
-      x1={9}
-      y1={4}
-      x2={20}
-      y2={4}
-      stroke={color}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-    />
-    <Line
-      x1={9}
-      y1={8}
-      x2={17}
-      y2={8}
-      stroke={color}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-    />
-    <Rect
-      x={3}
-      y={14}
-      width={3}
-      height={8}
-      rx={1.5}
-      fill={color}
-      opacity={0.15}
-    />
-    <Line
-      x1={9}
-      y1={16}
-      x2={20}
-      y2={16}
-      stroke={color}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-    />
-    <Line
-      x1={9}
-      y1={20}
-      x2={15}
-      y2={20}
-      stroke={color}
-      strokeWidth={1.5}
-      strokeLinecap="round"
-    />
-  </Svg>
-);
-
 export const BreakdownIcon: React.FC<IconProps> = ({color, size}) => (
   <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
     <Rect

@@ -64,5 +64,35 @@
   "analytics": {
     "title": "Share anonymous usage data",
     "description": "Help improve {{appName}} with anonymous, non-personal analytics. Your name and account are never shared."
+  },
+  "verseActions": {
+    "similarVerses": "Similar Verses",
+    "sharedPhrases": "Shared Phrases",
+    "theme": "Theme"
+  },
+  "mushafSettings": {
+    "thematicHighlighting": "Thematic Highlighting",
+    "thematicHelper": "Alternating highlights by thematic passage"
+  },
+  "themeContent": {
+    "empty": "No thematic data for this verse.",
+    "passage": "Passage",
+    "verses": "Verses"
+  },
+  "similar": {
+    "sharedPhrases": "SHARED PHRASES",
+    "similarWording": "SIMILAR WORDING",
+    "foundIn_one": "Found in {{count}} verse",
+    "foundIn_other": "Found in {{count}} verses",
+    "goToVerse": "Go to verse",
+    "more_one": "+{{count}} more",
+    "more_other": "+{{count}} more",
+    "empty": "No similar verses found for this ayah."
+  },
+  "onboarding": {
+    "themes": {
+      "title": "Thematic Highlighting",
+      "description": "Verses are color-coded by theme so you can see the structure and topics of each surah at a glance."
+    }
   }
 }
