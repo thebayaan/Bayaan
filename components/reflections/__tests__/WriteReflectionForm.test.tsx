@@ -615,9 +615,17 @@ describe('WriteReflectionForm', () => {
         ).toEqual(['key-1', 'key-2']);
       });
 
-      it('stays locked with its key when that one is older', async () => {
+      it('is not sent again when the clocks are too close to tell', async () => {
         const sentAt = await lost();
         forgetPostedReflection('2:255', posted(sentAt - 1000));
+        const shown = texts(await openForm());
+        expect(shown).not.toContain('Send again');
+        expect(shown).toContain('Edit anyway');
+      });
+
+      it('stays locked with its key when that one is older', async () => {
+        const sentAt = await lost();
+        forgetPostedReflection('2:255', posted(sentAt - 60 * 60 * 1000));
         const tree = await openForm();
         await act(async () => {
           await pressText(tree, 'Send again');

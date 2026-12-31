@@ -41,12 +41,17 @@ export function discardReflectionDraft(verseKey: string): void {
   useReflectionDraftsStore.getState().remove(accountId, verseKey);
 }
 
+/** How far a phone's clock may be ahead of QuranReflect's. */
+const CLOCK_MARGIN_MS = 10 * 60 * 1000;
+
 /**
  * The reader deleted or rewrote their reflection `posted` on this verse: its
  * text can be posted anew. When it is the one a saved draft was sent as, the
  * draft was posted, so it goes too. An older one with the same text says
  * nothing about the one sent since: that keeps its key and stays locked, or
- * it could be posted twice.
+ * it could be posted twice. When the clocks are too close to tell, the
+ * draft's outcome is unknown for good: sending it again could report the
+ * removed one as sent.
  */
 export function forgetPostedReflection(
   verseKey: string,
@@ -61,10 +66,17 @@ export function forgetPostedReflection(
     : draft?.earlier?.text === text
       ? draft.earlier
       : undefined;
-  if (sent && !(Date.parse(posted.createdAt) >= sent.at)) return;
+  const {markSent, remove, forgetEarlier} = useReflectionDraftsStore.getState();
+  if (accountId !== null && sent) {
+    const age = sent.at - Date.parse(posted.createdAt);
+    if (!(age <= CLOCK_MARGIN_MS)) return;
+    if (isDraft && age > 0) {
+      markSent(accountId, verseKey, {...sent, final: true});
+      return;
+    }
+  }
   forgetIdempotencyKey(reflectionScope(verseKey), text);
   if (accountId === null || !sent) return;
-  const {remove, forgetEarlier} = useReflectionDraftsStore.getState();
   if (isDraft) remove(accountId, verseKey);
   else forgetEarlier(accountId, verseKey);
 }
