@@ -9,7 +9,8 @@
  * session, in memory, by the account sending it, where it is posted
  * (`scope`: a post's comments, an ayah) and its text: sending it again
  * after an edit back to it, or from a form opened again while the first
- * send still runs, uses the same key. The backend holds such a key per
+ * send still runs, uses the same key. A saved draft brings its key back
+ * after a restart (reflectionDraftsStore). The backend holds such a key per
  * account too and never writes with it twice; after a refusal it lets the
  * same key write again.
  *
@@ -37,6 +38,16 @@ export function idempotencyKeyFor(scope: string, text: string): string {
   const key = heldKeys.get(id) ?? newIdempotencyKey();
   heldKeys.set(id, key);
   return key;
+}
+
+/** Holds the key `text` was sent with before the app was restarted. */
+export function holdIdempotencyKey(
+  scope: string,
+  text: string,
+  key: string,
+): void {
+  const id = heldId(scope, text);
+  if (!heldKeys.has(id)) heldKeys.set(id, key);
 }
 
 /** The next send of `text` gets a new key. */

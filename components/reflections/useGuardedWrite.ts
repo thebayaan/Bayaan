@@ -17,6 +17,9 @@
  * (`final`), sending it again cannot tell more: it is refused here, and
  * editing starts with a new key.
  *
+ * A text that was sent before the form opened, and may be posted, comes in as
+ * `restored` (a draft saved on the device): it starts out unconfirmed.
+ *
  * Without a `scope`, sending twice is harmless (a report counts once, an
  * edit saves the same text), so nothing locks and every error is a failure.
  *
@@ -43,13 +46,22 @@ import {
 } from '@/services/reflections/reflectionInteractions';
 import {showToast} from '@/utils/toastUtils';
 import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
-import {forgetIdempotencyKey, idempotencyKeyFor} from './idempotencyKeys';
+import {
+  forgetIdempotencyKey,
+  holdIdempotencyKey,
+  idempotencyKeyFor,
+} from './idempotencyKeys';
 
 /** A text that may be posted already. */
 export interface UnconfirmedText {
   text: string;
   /** Its outcome can no longer be told: sending it again cannot help. */
   final: boolean;
+}
+
+/** An unconfirmed text of an earlier form, with the key it was sent with. */
+export interface RestoredText extends UnconfirmedText {
+  idempotencyKey: string;
 }
 
 export type WriteState =
@@ -59,7 +71,8 @@ export type WriteState =
   | {phase: 'unconfirmed'; unconfirmed: UnconfirmedText};
 
 export type WriteEvent =
-  | {type: 'send'}
+  /** `again`: the unconfirmed text, when that is what is sent. */
+  | {type: 'send'; again: UnconfirmedText | null}
   | {type: 'sent'}
   | {type: 'refused'}
   | {type: 'unknown'; text: string; final: boolean}
@@ -71,7 +84,7 @@ export const IDLE_WRITE: WriteState = {phase: 'idle', unconfirmed: null};
 export function writeReducer(state: WriteState, event: WriteEvent): WriteState {
   switch (event.type) {
     case 'send':
-      return {phase: 'sending', unconfirmed: state.unconfirmed};
+      return {phase: 'sending', unconfirmed: event.again};
     case 'sent':
       return {phase: 'sent', unconfirmed: null};
     case 'refused':
@@ -110,8 +123,16 @@ export type GuardedWriteOptions<Result> = WriteOptions<Result> &
         /** Where the text is posted, for its Idempotency-Key. */
         scope: string;
         messages: UnconfirmedMessages;
+        restored?: RestoredText | null;
+        /** The reader chose to edit this unconfirmed text. */
+        onEdit?: (text: string) => void;
       }
-    | {scope?: undefined; messages?: undefined}
+    | {
+        scope?: undefined;
+        messages?: undefined;
+        restored?: undefined;
+        onEdit?: undefined;
+      }
   );
 
 export interface GuardedWrite {
@@ -172,9 +193,25 @@ export function useGuardedWrite<Result>(
     dispatch({type: 'reset'});
   });
 
+  // Until this form sends something itself, a text sent before it opened is
+  // the unconfirmed one.
+  const {scope: ownScope, restored = null} = options;
+  const unconfirmedNow = useCallback(
+    () =>
+      current.current.phase === 'idle'
+        ? (latestOptions.current.restored ?? null)
+        : current.current.unconfirmed,
+    [],
+  );
+  useEffect(() => {
+    if (!restored || ownScope === undefined) return;
+    holdIdempotencyKey(ownScope, restored.text, restored.idempotencyKey);
+  }, [ownScope, restored]);
+
   const send = useCallback(
     async (text: string) => {
-      if (request.isRunning() || current.current.unconfirmed?.final) return;
+      const again = unconfirmedNow();
+      if (request.isRunning() || again?.final) return;
       // Those of this press: a form can be given another post meanwhile.
       const {
         scope,
@@ -185,7 +222,7 @@ export function useGuardedWrite<Result>(
       } = latestOptions.current;
       const isLatest = request.start();
       const sameAccount = sameAccountSince();
-      dispatch({type: 'send'});
+      dispatch({type: 'send', again});
       let result: Result;
       try {
         result = await write(
@@ -213,45 +250,46 @@ export function useGuardedWrite<Result>(
       }
       onSent(result, {text, open});
     },
-    [dispatch, request],
+    [dispatch, request, unconfirmedNow],
   );
 
   const editAnyway = useCallback(() => {
-    const asked = current.current.unconfirmed;
+    const asked = unconfirmedNow();
     if (!asked) return;
     confirmEditUnconfirmed(() => {
       // Answered, or another account's, while the question was open.
-      const now = current.current;
-      if (now.phase !== 'unconfirmed' || now.unconfirmed !== asked) return;
-      const {scope} = latestOptions.current;
+      if (request.isRunning() || unconfirmedNow() !== asked) return;
+      const {scope, onEdit} = latestOptions.current;
       // The same text keeps its key: only an edited one is new. Once the
       // outcome can no longer be told, the key is dropped: the reader chose
       // to write it again.
       if (asked.final && scope !== undefined) {
         forgetIdempotencyKey(scope, asked.text);
       }
+      onEdit?.(asked.text);
       dispatch({type: 'reset'});
     }, asked.final);
-  }, [dispatch]);
+  }, [dispatch, request, unconfirmedNow]);
 
   const confirmPosted = useCallback(() => {
     const {scope} = latestOptions.current;
-    const posted = current.current.unconfirmed;
+    const posted = unconfirmedNow();
     if (posted && scope !== undefined) forgetIdempotencyKey(scope, posted.text);
     // A "Send again" still running no longer owns the form.
     request.drop();
     dispatch({type: 'reset'});
-  }, [dispatch, request]);
+  }, [dispatch, request, unconfirmedNow]);
 
+  const unconfirmed = state.phase === 'idle' ? restored : state.unconfirmed;
   return useMemo(
     () => ({
       phase: state.phase,
       sending: state.phase === 'sending',
-      unconfirmed: state.unconfirmed,
+      unconfirmed,
       send,
       editAnyway,
       confirmPosted,
     }),
-    [confirmPosted, editAnyway, send, state],
+    [confirmPosted, editAnyway, send, state.phase, unconfirmed],
   );
 }

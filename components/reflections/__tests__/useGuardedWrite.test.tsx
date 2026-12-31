@@ -129,17 +129,24 @@ describe('writeReducer', () => {
   const unknown = {type: 'unknown', text: 'Salam', final: false} as const;
 
   it('goes from sending to sent, failed or unconfirmed', () => {
-    expect(after({type: 'send'}).phase).toBe('sending');
-    expect(after({type: 'send'}, {type: 'sent'}).phase).toBe('sent');
-    expect(after({type: 'send'}, {type: 'refused'}).phase).toBe('failed');
-    expect(after({type: 'send'}, unknown)).toEqual({
+    expect(after({type: 'send', again: null}).phase).toBe('sending');
+    expect(after({type: 'send', again: null}, {type: 'sent'}).phase).toBe(
+      'sent',
+    );
+    expect(after({type: 'send', again: null}, {type: 'refused'}).phase).toBe(
+      'failed',
+    );
+    expect(after({type: 'send', again: null}, unknown)).toEqual({
       phase: 'unconfirmed',
       unconfirmed: {text: 'Salam', final: false},
     });
   });
 
   it('holds an unconfirmed text while it is sent again, and when that is refused', () => {
-    const resending = after({type: 'send'}, unknown, {type: 'send'});
+    const resending = after({type: 'send', again: null}, unknown, {
+      type: 'send',
+      again: {text: 'Salam', final: false},
+    });
     expect(resending).toEqual({
       phase: 'sending',
       unconfirmed: {text: 'Salam', final: false},

@@ -29,7 +29,9 @@ jest.mock('@expo/vector-icons', () => ({Feather: () => null}));
 import {ReflectActionError} from '@/services/reflections/reflectionInteractions';
 import {showToast} from '@/utils/toastUtils';
 import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
+import {useReflectionDraftsStore} from '@/store/reflectionDraftsStore';
 import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
+import {discardReflectionDraft} from '../useReflectionDraft';
 import {WriteReflectionForm} from '../WriteReflectionForm';
 
 const {
@@ -52,6 +54,7 @@ beforeEach(() => {
   act(() => signIn('account-1'));
   resetKeys();
   forgetHeldIdempotencyKeys();
+  act(() => useReflectionDraftsStore.setState({drafts: {}}));
 });
 
 describe('WriteReflectionForm', () => {
@@ -337,6 +340,228 @@ describe('WriteReflectionForm', () => {
       'Long enough text',
       'key-1',
     );
+  });
+  // @ai-end
+
+  // @ai-start
+  describe('the draft saved on the device', () => {
+    const draft = (accountId = 'account-1') =>
+      useReflectionDraftsStore.getState().drafts[accountId]?.['2:255'];
+
+    async function openForm() {
+      return render(
+        <WriteReflectionForm
+          verseKey="2:255"
+          label="2:255"
+          surface="reflection_community"
+          onDone={jest.fn()}
+        />,
+      );
+    }
+
+    /** The app is killed: only what is saved on the device is left. */
+    function killApp(tree: Awaited<ReturnType<typeof openForm>>) {
+      act(() => tree.unmount());
+      forgetHeldIdempotencyKeys();
+    }
+
+    it('is there again after the app was killed', async () => {
+      killApp(await writeReady());
+      const tree = await openForm();
+      expect(textInput(tree).props.value).toBe('Long enough text');
+      expect(textInput(tree).props.editable).toBe(true);
+      expect(texts(tree)).toContain('Post');
+    });
+
+    it('goes once the reflection is posted', async () => {
+      interactions.createReflection.mockResolvedValue({id: '555'});
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      expect(texts(tree)).toContain('Done');
+      expect(draft()).toBeUndefined();
+    });
+
+    it('goes when the post goes through after the form closed and another account signed in', async () => {
+      const answer = deferred<unknown>();
+      interactions.createReflection
+        .mockReset()
+        .mockImplementationOnce(() => answer.promise);
+      const tree = await writeReady();
+      await act(async () => {
+        pressText(tree, 'Post');
+      });
+      act(() => tree.unmount());
+      await act(async () => signIn('account-2'));
+      await act(async () => answer.resolve({id: '555'}));
+      expect(draft()).toBeUndefined();
+    });
+
+    it('goes when the reader discards it', async () => {
+      const tree = await writeReady();
+      act(() => discardReflectionDraft('2:255'));
+      expect(textInput(tree).props.value).toBe('');
+      expect(draft()).toBeUndefined();
+    });
+
+    it('is never shown to another account, and is there for its own again', async () => {
+      const tree = await writeReady();
+      await act(async () => signIn('account-2'));
+      expect(textInput(tree).props.value).toBe('');
+      await act(async () => {
+        textInput(tree).props.onChangeText('From the second account');
+      });
+      await act(async () => signIn('account-1'));
+      expect(textInput(tree).props.value).toBe('Long enough text');
+      act(() => discardReflectionDraft('2:255'));
+      expect(draft('account-2')?.text).toBe('From the second account');
+      // Signed out, nobody sees either.
+      await act(async () => setStatus('signed_out'));
+      expect(
+        tree.root.findAll(
+          node => typeof node.props.onChangeText === 'function',
+        ),
+      ).toEqual([]);
+    });
+
+    it('opens as one that may be posted when the app was killed while sending', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockImplementationOnce(() => new Promise(() => undefined))
+        .mockResolvedValue({id: '555'});
+      const killed = await writeReady();
+      await act(async () => {
+        pressText(killed, 'Post');
+      });
+      killApp(killed);
+      const tree = await openForm();
+      expect(textInput(tree).props.value).toBe('Long enough text');
+      expect(textInput(tree).props.editable).toBe(false);
+      expect(texts(tree)).toContain(
+        "It may already be posted. Posting it again won't post it twice.",
+      );
+      await act(async () => {
+        await pressText(tree, 'Send again');
+      });
+      expect(
+        interactions.createReflection.mock.calls.map(call => call[2]),
+      ).toEqual(['key-1', 'key-1']);
+      expect(draft()).toBeUndefined();
+    });
+
+    it('keeps the key after Edit anyway, for the same text only', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('timeout'))
+        .mockRejectedValueOnce(new ReflectActionError('rejected', 400))
+        .mockResolvedValue({id: '555'});
+      const killed = await writeReady();
+      await act(async () => {
+        await pressText(killed, 'Post');
+      });
+      killApp(killed);
+      const tree = await openForm();
+      await act(async () => pressText(tree, 'Edit anyway'));
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+      expect(textInput(tree).props.editable).toBe(true);
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      await act(async () => {
+        textInput(tree).props.onChangeText('Another long text');
+      });
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      const keys = interactions.createReflection.mock.calls.map(c => c[2]);
+      expect(keys[1]).toBe(keys[0]);
+      expect(keys[2]).not.toBe(keys[0]);
+    });
+
+    it('stays unlocked after a refusal, and locked after one of a second try', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('rejected', 400))
+        .mockRejectedValueOnce(new ReflectActionError('timeout'))
+        .mockRejectedValueOnce(new ReflectActionError('rate_limited', 429));
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      expect(draft()?.sent).toBeUndefined();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      await act(async () => {
+        await pressText(tree, 'Send again');
+      });
+      // The first try may still have gone through.
+      expect(draft()?.sent?.key).toBe('key-1');
+      expect(textInput(tree).props.editable).toBe(false);
+    });
+
+    it.each([
+      ['the backend no longer knows the outcome', 0, true],
+      ['its key is too old for the backend to know', 6.5, undefined],
+    ])('offers no second send when %s', async (_name, daysAgo, final) => {
+      useReflectionDraftsStore.setState({
+        drafts: {
+          'account-1': {
+            '2:255': {
+              text: 'Long enough text',
+              updatedAt: 1,
+              sent: {
+                key: 'old-key',
+                at: Date.now() - daysAgo * 24 * 60 * 60 * 1000,
+                final,
+              },
+            },
+          },
+        },
+      });
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      interactions.createReflection.mockReset().mockResolvedValue({id: '555'});
+      const tree = await openForm();
+      expect(texts(tree)).not.toContain('Send again');
+      await act(async () => pressText(tree, 'Edit anyway'));
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      expect(interactions.createReflection).toHaveBeenCalledWith(
+        '2:255',
+        'Long enough text',
+        'key-1',
+      );
+    });
+
+    it('is remembered as unknown for good once the backend says so', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('outcome_unknown', 409));
+      const killed = await writeReady();
+      await act(async () => {
+        await pressText(killed, 'Post');
+      });
+      killApp(killed);
+      const tree = await openForm();
+      expect(texts(tree)).not.toContain('Send again');
+      expect(texts(tree)).toContain('Edit anyway');
+    });
   });
   // @ai-end
 

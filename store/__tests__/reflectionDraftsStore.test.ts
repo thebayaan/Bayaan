@@ -1,0 +1,97 @@
+// @ai-generated
+jest.mock('@react-native-async-storage/async-storage', () =>
+  require('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  MAX_DRAFTS_PER_ACCOUNT,
+  useReflectionDraftsStore,
+} from '../reflectionDraftsStore';
+
+const KEY = 'reflection-drafts-store';
+const store = () => useReflectionDraftsStore.getState();
+const saved = async () =>
+  JSON.parse((await AsyncStorage.getItem(KEY)) ?? '{}').state?.drafts;
+
+beforeEach(async () => {
+  await useReflectionDraftsStore.persist.rehydrate();
+  useReflectionDraftsStore.setState({drafts: {}});
+});
+
+describe('reflectionDraftsStore', () => {
+  it('saves a draft on the device as it is typed, by account and verse', async () => {
+    store().write('account-1', '2:255', 'Throne');
+    store().write('account-1', '1:1', 'Opening');
+    store().write('account-2', '2:255', 'Mine');
+    expect(await saved()).toMatchObject({
+      'account-1': {'2:255': {text: 'Throne'}, '1:1': {text: 'Opening'}},
+      'account-2': {'2:255': {text: 'Mine'}},
+    });
+  });
+
+  it('leaves nothing behind once a draft is removed or emptied', async () => {
+    store().write('account-1', '2:255', 'Throne');
+    store().write('account-1', '1:1', 'Opening');
+    store().remove('account-1', '2:255');
+    store().write('account-1', '1:1', '');
+    expect(await saved()).toEqual({});
+  });
+
+  it('is on its way until it is known not to be, or typed again', () => {
+    store().write('account-1', '2:255', 'Throne');
+    store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+    expect(store().drafts['account-1']['2:255'].sent).toEqual({
+      key: 'key-1',
+      at: 5,
+    });
+    store().markSent('account-1', '2:255', null);
+    expect(store().drafts['account-1']['2:255']).not.toHaveProperty('sent');
+    store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+    store().write('account-1', '2:255', 'Throne verse');
+    expect(store().drafts['account-1']['2:255']).not.toHaveProperty('sent');
+  });
+
+  it('never brings a removed draft back', () => {
+    store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+    expect(store().drafts).toEqual({});
+  });
+
+  it('drops the oldest drafts of an account past the limit', () => {
+    const now = jest.spyOn(Date, 'now');
+    for (let ayah = 0; ayah <= MAX_DRAFTS_PER_ACCOUNT; ayah += 1) {
+      now.mockReturnValue(1000 + ayah);
+      store().write('account-1', `2:${ayah}`, `Draft ${ayah}`);
+    }
+    now.mockRestore();
+    const verses = Object.keys(store().drafts['account-1']);
+    expect(verses).toHaveLength(MAX_DRAFTS_PER_ACCOUNT);
+    expect(verses).not.toContain('2:0');
+  });
+
+  it('keeps what was typed before the saved drafts could be read', async () => {
+    useReflectionDraftsStore.setState({
+      drafts: {'account-1': {'2:255': {text: 'Typed', updatedAt: 9}}},
+    });
+    // What an earlier session saved, read only now.
+    await AsyncStorage.setItem(
+      KEY,
+      JSON.stringify({
+        version: 1,
+        state: {
+          drafts: {
+            'account-1': {
+              '2:255': {text: 'Old', updatedAt: 1},
+              '1:1': {text: 'Kept', updatedAt: 1},
+            },
+          },
+        },
+      }),
+    );
+    await useReflectionDraftsStore.persist.rehydrate();
+    expect(store().drafts['account-1']).toEqual({
+      '2:255': {text: 'Typed', updatedAt: 9},
+      '1:1': {text: 'Kept', updatedAt: 1},
+    });
+  });
+});

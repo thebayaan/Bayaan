@@ -1,0 +1,133 @@
+// @ai-generated
+/**
+ * Reflections the reader started and has not posted, saved on this device so
+ * a killed app keeps them (device-only in docs/architecture/sync-registry.md).
+ * One draft per account and verse: another account on the same phone never
+ * sees it, and the same account finds it again, also after signing out and
+ * in. It goes once the reflection is posted or the reader discards it. The
+ * text is the reader's own and unpublished: it is only ever sent to
+ * QuranReflect when they post it, never to analytics or logs.
+ *
+ * `sent` marks a text that is on its way or whose answer never came. It is
+ * saved before the text is sent, so when the app is killed in between, the
+ * draft opens as one that may be posted already, with the Idempotency-Key
+ * it was sent with, and cannot be posted twice.
+ */
+import {create} from 'zustand';
+import {persist} from 'zustand/middleware';
+import {persistStorage} from '@/utils/storage';
+
+/** Older drafts of an account go first. A draft is at most 10,000 letters. */
+export const MAX_DRAFTS_PER_ACCOUNT = 20;
+
+export interface SentDraft {
+  /** The Idempotency-Key it was first sent with. */
+  key: string;
+  /** When it was first sent, epoch ms. */
+  at: number;
+  /** The backend can no longer tell whether it was posted. */
+  final?: boolean;
+}
+
+export interface ReflectionDraft {
+  text: string;
+  /** Epoch ms. */
+  updatedAt: number;
+  sent?: SentDraft;
+}
+
+type DraftsByVerse = Record<string, ReflectionDraft>;
+
+interface ReflectionDraftsState {
+  /** By account id, then by Hafs verse key ("2:255"). */
+  drafts: Record<string, DraftsByVerse>;
+  /** What the reader typed; an empty text removes the draft. */
+  write: (accountId: string, verseKey: string, text: string) => void;
+  /** `sent`: null once it is known not to be posted. */
+  markSent: (
+    accountId: string,
+    verseKey: string,
+    sent: SentDraft | null,
+  ) => void;
+  remove: (accountId: string, verseKey: string) => void;
+}
+
+function without(drafts: DraftsByVerse, verseKey: string): DraftsByVerse {
+  const {[verseKey]: _removed, ...rest} = drafts;
+  return rest;
+}
+
+/** The newest drafts, up to the limit. */
+function capped(drafts: DraftsByVerse): DraftsByVerse {
+  const entries = Object.entries(drafts);
+  if (entries.length <= MAX_DRAFTS_PER_ACCOUNT) return drafts;
+  return Object.fromEntries(
+    entries
+      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+      .slice(0, MAX_DRAFTS_PER_ACCOUNT),
+  );
+}
+
+export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
+  persist(
+    set => {
+      const update = (
+        accountId: string,
+        change: (drafts: DraftsByVerse) => DraftsByVerse,
+      ) =>
+        set(state => {
+          const current = state.drafts[accountId] ?? {};
+          const next = change(current);
+          if (next === current) return state;
+          const {[accountId]: _replaced, ...others} = state.drafts;
+          return {
+            drafts:
+              Object.keys(next).length > 0
+                ? {...others, [accountId]: next}
+                : others,
+          };
+        });
+      return {
+        drafts: {},
+        write: (accountId, verseKey, text) =>
+          update(accountId, drafts =>
+            text === ''
+              ? without(drafts, verseKey)
+              : capped({...drafts, [verseKey]: {text, updatedAt: Date.now()}}),
+          ),
+        markSent: (accountId, verseKey, sent) =>
+          update(accountId, drafts => {
+            const draft = drafts[verseKey];
+            if (!draft) return drafts;
+            const {text, updatedAt} = draft;
+            return {
+              ...drafts,
+              [verseKey]: sent ? {text, updatedAt, sent} : {text, updatedAt},
+            };
+          }),
+        remove: (accountId, verseKey) =>
+          update(accountId, drafts =>
+            verseKey in drafts ? without(drafts, verseKey) : drafts,
+          ),
+      };
+    },
+    {
+      name: 'reflection-drafts-store',
+      version: 1,
+      storage: persistStorage(),
+      partialize: state => ({drafts: state.drafts}),
+      // The saved drafts can be read late (services/rehydrateOnForeground):
+      // what was typed meanwhile is newer than the saved draft of its verse.
+      merge: (persisted, current) => {
+        const saved =
+          (persisted as Partial<ReflectionDraftsState> | undefined)?.drafts ??
+          {};
+        const drafts = {...saved};
+        for (const [accountId, typed] of Object.entries(current.drafts)) {
+          drafts[accountId] = capped({...saved[accountId], ...typed});
+        }
+        return {...current, drafts};
+      },
+    },
+  ),
+);

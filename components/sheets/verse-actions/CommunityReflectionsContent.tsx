@@ -44,6 +44,7 @@ import {ReflectionComments} from '@/components/reflections/ReflectionComments';
 import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
 import {WriteReflectionForm} from '@/components/reflections/WriteReflectionForm';
 import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
+import {discardReflectionDraft} from '@/components/reflections/useReflectionDraft';
 import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
 import {
   useSheetBack,
@@ -108,10 +109,20 @@ export const CommunityReflectionsContent: React.FC<
   }, []);
   // Back (the row below, the sheet's own, Android's) steps back to the list,
   // and asks first when that would throw away a draft.
+  const discardDraft = useCallback(() => {
+    // Only a reflection being written is saved on the device.
+    if (screen.kind === 'write') discardReflectionDraft(verseKey);
+  }, [screen.kind, verseKey]);
   const leave = useCallback(() => {
-    if (dirty.current) confirmDiscardDraft(backToList);
-    else backToList();
-  }, [backToList]);
+    if (!dirty.current) {
+      backToList();
+      return;
+    }
+    confirmDiscardDraft(() => {
+      discardDraft();
+      backToList();
+    });
+  }, [backToList, discardDraft]);
   useSheetBack(() => {
     if (screen.kind === 'list') return false;
     leave();
@@ -124,7 +135,10 @@ export const CommunityReflectionsContent: React.FC<
     if (!pressSheetBack()) leave();
   }, [pressSheetBack, leave]);
   // A swipe or a backdrop tap asks before closing over a draft.
-  useSheetDraftGuard(() => screen.kind !== 'list' && dirty.current);
+  useSheetDraftGuard(
+    () => screen.kind !== 'list' && dirty.current,
+    discardDraft,
+  );
   const canWrite = useReflectionInteractionsAvailable();
   const blocked = useReflectionBlocksStore(s => s.blocked);
   // Authors the reader blocked are hidden on this device.

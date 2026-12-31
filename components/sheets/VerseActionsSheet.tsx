@@ -1007,7 +1007,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
       if (type !== SHEET_CLOSE.BACK_PRESS || closes) {
         // @ai-start
         if (screenBack.hasDraft()) {
-          confirmDiscardDraft(() => hide());
+          confirmDiscardDraft(() => {
+            screenBack.discardDrafts();
+            hide();
+          });
           return false;
         }
         // @ai-end

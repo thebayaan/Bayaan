@@ -8,8 +8,14 @@
  * It is sent through useGuardedWrite: a reflection whose outcome is unknown
  * locks, with "Send again" and "Edit anyway", or only the latter once its
  * outcome can no longer be told. While the session is still being restored,
- * the form waits. When another account signs in, the form starts empty for
- * it, and the answer to a post the previous account sent is dropped.
+ * the form waits. When another account signs in, the form shows that
+ * account's own draft, or starts empty, and the answer to a post the
+ * previous account sent is dropped.
+ *
+ * What the reader types is saved on the device (useReflectionDraft) until it
+ * is posted or they discard it, so it is there again after the app was
+ * killed. Leaving the form asks; the screen that shows it then discards the
+ * draft (discardReflectionDraft).
  */
 import React, {useEffect, useMemo, useState} from 'react';
 import {
@@ -41,6 +47,7 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 import {useGuardedWrite} from './useGuardedWrite';
+import {useReflectionDraft} from './useReflectionDraft';
 
 interface WriteReflectionFormProps {
   /** The Hafs verse the reflection is about, e.g. "2:255". */
@@ -66,7 +73,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const styles = useMemo(() => createStyles(theme), [theme]);
   const status = useBayaanAuthStore(state => state.status);
   const signedIn = status === 'authenticated';
-  const [draft, setDraft] = useState('');
+  const draft = useReflectionDraft(verseKey);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
   const write = useGuardedWrite<{id: string | null}>({
     scope: `reflection:${verseKey}`,
@@ -76,8 +83,13 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       stillChecking: t('reflectionActions.writeStillChecking'),
       outcomeUnknown: t('reflectionActions.writeOutcomeUnknown'),
     },
+    restored: draft.restored,
+    // Unlocked: from now on a draft like any other.
+    onEdit: draft.setText,
     send: (text, key) =>
-      reflectionInteractions.createReflection(verseKey, text, key),
+      draft.post(key, () =>
+        reflectionInteractions.createReflection(verseKey, text, key),
+      ),
     onSent: (post, {text}) => {
       // Only once QuranReflect accepted the post, and only with its id.
       if (post.id) qfReflectCreated(post.id, verseKey, text, surface);
@@ -93,12 +105,11 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const {sending, unconfirmed} = write;
   const locked = unconfirmed !== null;
   const sent = write.phase === 'sent';
-  // Another account signing in here: the previous one's text is not theirs.
-  useAccountSwitch(() => {
-    setSignIn(null);
-    setDraft('');
-  });
-  const length = draft.trim().length;
+  useAccountSwitch(() => setSignIn(null));
+  // The locked text is the one that was sent, whatever became of its draft.
+  const shown = unconfirmed?.text ?? draft.text;
+  const text = shown.trim();
+  const length = text.length;
   const tooShort = length < MIN_REFLECTION_LENGTH;
   const canSend =
     !tooShort &&
@@ -158,8 +169,8 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       </Text>
       <TextInput
         style={styles.input}
-        value={draft}
-        onChangeText={setDraft}
+        value={shown}
+        onChangeText={draft.setText}
         placeholder={t('reflectionActions.writePlaceholder')}
         placeholderTextColor={theme.colors.textSecondary}
         multiline
@@ -194,7 +205,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
           accessibilityRole="button"
           accessibilityState={{disabled: !canSend}}
           disabled={!canSend}
-          onPress={() => (canSend ? write.send(draft.trim()) : undefined)}
+          onPress={() => (canSend ? write.send(text) : undefined)}
           style={({pressed}) => [
             styles.button,
             !canSend && styles.buttonDisabled,

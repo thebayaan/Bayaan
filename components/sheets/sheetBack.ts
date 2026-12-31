@@ -23,14 +23,21 @@ export type SheetBackHandler = () => boolean;
 
 type Unregister = () => void;
 
+interface SheetDraft {
+  has: () => boolean;
+  discard: () => void;
+}
+
 export interface SheetBackStack {
   register: (handler: SheetBackHandler) => Unregister;
   /** Asks the handlers, newest first; true when one handled it. */
   handle: () => boolean;
   /** Registers whether a view holds a draft closing would throw away. */
-  registerDraft: (hasDraft: () => boolean) => Unregister;
+  registerDraft: (draft: SheetDraft) => Unregister;
   /** Whether any view holds such a draft. */
   hasDraft: () => boolean;
+  /** The reader chose to throw them away. */
+  discardDrafts: () => void;
 }
 
 export const SheetBackContext = createContext<SheetBackStack | null>(null);
@@ -68,14 +75,23 @@ export function useSheetBackPress(): () => boolean {
   return useMemo(() => () => stack?.handle() ?? false, [stack]);
 }
 
-/** Tells the sheet whether this view holds a draft closing would lose. */
-export function useSheetDraftGuard(hasDraft: () => boolean): void {
+/**
+ * Tells the sheet whether this view holds a draft closing would lose.
+ * `onDiscard`: the reader chose to; for a draft that is saved.
+ */
+export function useSheetDraftGuard(
+  hasDraft: () => boolean,
+  onDiscard?: () => void,
+): void {
   const stack = useContext(SheetBackContext);
-  const latest = useRef(hasDraft);
-  latest.current = hasDraft;
+  const latest = useRef({hasDraft, onDiscard});
+  latest.current = {hasDraft, onDiscard};
   useEffect(() => {
     if (!stack) return undefined;
-    return stack.registerDraft(() => latest.current());
+    return stack.registerDraft({
+      has: () => latest.current.hasDraft(),
+      discard: () => latest.current.onDiscard?.(),
+    });
   }, [stack]);
 }
 
@@ -88,7 +104,7 @@ function removeFrom<T>(list: T[], item: T): void {
 export function useSheetBackStack(): SheetBackStack {
   return useMemo(() => {
     const handlers: SheetBackHandler[] = [];
-    const drafts: Array<() => boolean> = [];
+    const drafts: SheetDraft[] = [];
     return {
       register: handler => {
         handlers.push(handler);
@@ -100,11 +116,13 @@ export function useSheetBackStack(): SheetBackStack {
         }
         return false;
       },
-      registerDraft: hasDraft => {
-        drafts.push(hasDraft);
-        return () => removeFrom(drafts, hasDraft);
+      registerDraft: draft => {
+        drafts.push(draft);
+        return () => removeFrom(drafts, draft);
       },
-      hasDraft: () => drafts.some(hasDraft => hasDraft()),
+      hasDraft: () => drafts.some(draft => draft.has()),
+      discardDrafts: () =>
+        drafts.filter(draft => draft.has()).forEach(draft => draft.discard()),
     };
   }, []);
 }
