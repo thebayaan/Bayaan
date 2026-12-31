@@ -42,17 +42,13 @@ import {
   MAX_COMMENT_LENGTH,
   ReflectActionError,
   reflectionInteractions,
-  writeMayHaveLanded,
   type ReflectionComment,
 } from '@/services/reflections/reflectionInteractions';
 import {
   showReflectActionFailure,
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
-import {
-  sameAccountSince,
-  useAccountSwitch,
-} from '@/services/reflections/accountSwitch';
+import {useAccountSwitch} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useLatestRequest} from '@/hooks/useLatestRequest';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
@@ -67,6 +63,7 @@ import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
 import {confirmDelete} from './confirmDelete';
 import {confirmDiscardDraft} from './draftGuards';
+import {heldKeyOf, isOlderThanSend} from './idempotencyKeys';
 import {useGuardedWrite} from './useGuardedWrite';
 import {useSheetBack} from '@/components/sheets/sheetBack';
 import {EditCommentForm} from './EditCommentForm';
@@ -124,13 +121,6 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const [loadingMore, setLoadingMore] = useState(false);
   const moreRequest = useLatestRequest();
   const [draft, setDraft] = useState('');
-  // The comments listed when the text was sent; null when the list had not
-  // loaded. Then, or when the sent one was listed by a later send, a reload
-  // cannot tell it from an older one with the same text, and the text stays
-  // locked on purpose: unlocking it wrongly could post it twice.
-  const listedBefore = useRef<ReadonlySet<string> | null>(null);
-  /** The text last sent here, unless it was refused or went through. */
-  const unsettled = useRef<string | null>(null);
   /**
    * Comments the reader posted here, newest first: a page loaded meanwhile
    * may not have them yet.
@@ -148,11 +138,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       outcomeUnknown: t('reflectionActions.commentOutcomeUnknown'),
     },
     send: (text, key) => reflectionInteractions.addComment(postId, text, key),
+    listed: () =>
+      stateRef.current.kind === 'ready' ? stateRef.current.comments : null,
+    postedId: comment => comment?.id ?? null,
     onSent: (comment, {open}) => {
       // Not when a reload found it posted meanwhile: that cleared the box,
       // and what is in it now is a new text.
       if (open) setDraft('');
-      unsettled.current = null;
       if (!comment) {
         reload();
         return;
@@ -175,11 +167,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       }
       // While loading, the page on its way adds it (postedHere).
     },
-    onFailed: error => {
-      // Refused, and no earlier try may have been posted.
-      if (unconfirmedText.current === null) unsettled.current = null;
-      showReflectActionFailure(error, t('reflectionActions.commentFailed'));
-    },
+    onFailed: error =>
+      showReflectActionFailure(error, t('reflectionActions.commentFailed')),
   });
   const {sending, unconfirmed, confirmPosted, forgetPosted} = write;
   const locked = unconfirmed !== null;
@@ -267,21 +256,24 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           comments: mergeComments(postedHere.current, result.comments),
         });
         // The comment whose outcome was unknown is there, and was not when it
-        // was sent: it was posted.
+        // was sent: it was posted. When nothing was listed then, a reload
+        // cannot tell it from an older one with the same text, and the text
+        // stays locked on purpose: unlocking it wrongly could post it twice.
         const pending = unconfirmedText.current;
-        const before = listedBefore.current;
+        const held =
+          pending === null
+            ? undefined
+            : heldKeyOf(commentScope(postId), pending);
         if (
-          pending !== null &&
-          before !== null &&
+          held?.listed &&
           result.comments.some(
             item =>
               item.isOwn &&
               item.body.trim() === pending &&
-              !before.has(item.id),
+              !isOlderThanSend(held, item),
           )
         ) {
           confirmPosted();
-          unsettled.current = null;
           setDraft('');
         }
       },
@@ -350,25 +342,11 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     // A reload may be about to show that the text was posted.
     !(unconfirmed && (unconfirmed.final || state.kind === 'loading'));
 
-  const send = () => {
-    if (!canSend) return undefined;
-    if (!locked) {
-      // Sent before and not settled: that send may be in the list by now.
-      if (unsettled.current !== body) {
-        listedBefore.current =
-          state.kind === 'ready'
-            ? new Set(state.comments.map(item => item.id))
-            : null;
-      }
-      unsettled.current = body;
-    }
-    return write.send(body);
-  };
+  const send = () => (canSend ? write.send(body) : undefined);
 
   /** The text of a comment deleted or rewritten here can be posted anew. */
   const forgetPostedComment = useCallback(
-    ({id, body: text}: ReflectionComment) =>
-      forgetPosted(text.trim(), listedBefore.current?.has(id) ?? false),
+    (comment: ReflectionComment) => forgetPosted(comment.body.trim(), comment),
     [forgetPosted],
   );
 

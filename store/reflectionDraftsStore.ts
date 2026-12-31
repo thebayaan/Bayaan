@@ -37,7 +37,13 @@ export interface ReflectionDraft {
   updatedAt: number;
   sent?: SentDraft;
   /** The text last sent that may be posted, from before it was edited. */
-  earlier?: {text: string; key: string; at: number};
+  earlier?: {
+    text: string;
+    key: string;
+    at: number;
+    /** A reflection removed since may be the one it was posted as. */
+    doubt?: boolean;
+  };
 }
 
 type DraftsByVerse = Record<string, ReflectionDraft>;
@@ -66,6 +72,8 @@ interface ReflectionDraftsState {
     sent: SentDraft | null,
   ) => void;
   remove: (accountId: string, verseKey: string) => void;
+  /** The reader is asked before the text sent earlier goes out again. */
+  doubtEarlier: (accountId: string, verseKey: string) => void;
   /** The text sent before the draft was edited is a new one again. */
   forgetEarlier: (accountId: string, verseKey: string) => void;
 }
@@ -139,6 +147,13 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
             if (!draft) return drafts;
             const {sent: _replaced, ...unsent} = draft;
             return {...drafts, [verseKey]: sent ? {...unsent, sent} : unsent};
+          }),
+        doubtEarlier: (accountId, verseKey) =>
+          update(accountId, drafts => {
+            const draft = drafts[verseKey];
+            if (!draft?.earlier) return drafts;
+            const earlier = {...draft.earlier, doubt: true};
+            return {...drafts, [verseKey]: {...draft, earlier}};
           }),
         forgetEarlier: (accountId, verseKey) =>
           update(accountId, drafts => {

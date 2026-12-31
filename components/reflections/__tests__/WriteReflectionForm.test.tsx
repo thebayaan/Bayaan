@@ -579,6 +579,20 @@ describe('WriteReflectionForm', () => {
       await act(async () => {
         await pressText(tree, 'Post');
       });
+      // It may be posted, and its key can no longer tell: asked first.
+      expect(interactions.createReflection).not.toHaveBeenCalled();
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      await act(async () => pressText(tree, 'Edit anyway'));
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
       expect(interactions.createReflection.mock.calls[0][2]).toBe('key-1');
       // The new attempt can be sent again, also after a restart.
       killApp(tree);
@@ -586,7 +600,8 @@ describe('WriteReflectionForm', () => {
     });
 
     describe('when a reflection with its text is deleted or rewritten in My reflections', () => {
-      const posted = (createdAt: number) => ({
+      const posted = (createdAt: number, id = '41234') => ({
+        id,
         body: 'Long enough text',
         createdAt: new Date(createdAt).toISOString(),
       });
@@ -637,6 +652,47 @@ describe('WriteReflectionForm', () => {
         expect(texts(tree)).not.toContain('Send again');
       });
 
+      it('still asks after a restart', async () => {
+        const sentAt = await lost();
+        const {unlock} = useReflectionDraftsStore.getState();
+        unlock('account-1', '2:255', {text: 'Long enough text', final: false});
+        forgetPostedReflection('2:255', posted(sentAt - 1000));
+        forgetHeldIdempotencyKeys();
+        const tree = await openForm();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+        expect(texts(tree)).toContain('Edit anyway');
+      });
+
+      it.each([
+        [
+          'is a new one again when the answer named the removed one',
+          '555',
+          'key-2',
+        ],
+        ['keeps its key when the answer named another one', '41234', 'key-1'],
+      ])('%s', async (_name, removed, key) => {
+        const answer = deferred<unknown>();
+        interactions.createReflection
+          .mockReset()
+          .mockImplementationOnce(() => answer.promise)
+          .mockResolvedValue({id: '556'});
+        const closed = await writeReady();
+        await act(async () => {
+          pressText(closed, 'Post');
+        });
+        act(() => closed.unmount());
+        await act(async () => answer.resolve({id: '555'}));
+        forgetPostedReflection('2:255', posted(Date.now(), removed));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(interactions.createReflection.mock.calls[1][2]).toBe(key);
+      });
+
       it('stays locked with its key when that one is older', async () => {
         const sentAt = await lost();
         forgetPostedReflection('2:255', posted(sentAt - 60 * 60 * 1000));
@@ -648,6 +704,29 @@ describe('WriteReflectionForm', () => {
           interactions.createReflection.mock.calls.map(call => call[2]),
         ).toEqual(['key-1', 'key-1']);
       });
+    });
+
+    it('stays unknown for good when that became known while a second try was refused', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('timeout'));
+      const again = deferred<unknown>();
+      interactions.createReflection.mockImplementationOnce(() => again.promise);
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      await act(async () => {
+        pressText(tree, 'Send again');
+      });
+      const {markSent} = useReflectionDraftsStore.getState();
+      act(() =>
+        markSent('account-1', '2:255', {...draft()!.sent!, final: true}),
+      );
+      await act(async () =>
+        again.reject(new ReflectActionError('rate_limited', 429)),
+      );
+      expect(draft()?.sent).toMatchObject({key: 'key-1', final: true});
     });
 
     it('counts the age of a key from its first send, also when it is sent again', async () => {
