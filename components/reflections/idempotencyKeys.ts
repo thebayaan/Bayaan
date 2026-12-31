@@ -62,10 +62,27 @@ export function idempotencyKeyFor(scope: string, text: string): string {
   return key;
 }
 
-/** Whether `text` was sent with a key the backend has forgotten since. */
-export function isHeldKeyForgotten(scope: string, text: string): boolean {
+/** Whether `text` was sent and is not settled. */
+export function isKeyHeld(scope: string, text: string): boolean {
+  return heldKeys.has(heldId(scope, text));
+}
+
+/**
+ * Whether `text` was sent with a key that is of no use any more: the backend
+ * has forgotten it, or what it posted may be removed (spendIdempotencyKey).
+ */
+export function isHeldKeySpent(scope: string, text: string): boolean {
   const held = heldKeys.get(heldId(scope, text));
   return held !== undefined && !isKeyRemembered(held.at);
+}
+
+/**
+ * The reader removed a post that may be the one sent with this key. Sent
+ * again, the key could only report that one as posted.
+ */
+export function spendIdempotencyKey(scope: string, text: string): void {
+  const held = heldKeys.get(heldId(scope, text));
+  if (held) held.at = 0;
 }
 
 /** Holds the key `text` was sent with before the app was restarted. */

@@ -403,4 +403,24 @@ describe('forgetPosted', () => {
     await form.send('Salam');
     expect(answers).toHaveLength(1);
   });
+
+  it('knows it too when the post is removed while the text is still being sent', async () => {
+    const form = open();
+    await form.send('Salam');
+    act(() => form.write.forgetPosted('Salam', false));
+    await settle(0, timeout());
+    await form.send('Salam');
+    expect(answers).toHaveLength(1);
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+  });
+
+  it('gives the text a new key when it is written again in another form', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    await settle(0, timeout());
+    act(() => closed.write.forgetPosted('Salam', false));
+    closed.close();
+    await open().send('Salam');
+    expect(answers[1].key).not.toBe(answers[0].key);
+  });
 });

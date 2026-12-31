@@ -67,6 +67,7 @@ import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
 import {confirmDelete} from './confirmDelete';
 import {confirmDiscardDraft} from './draftGuards';
+import {isKeyHeld} from './idempotencyKeys';
 import {useGuardedWrite} from './useGuardedWrite';
 import {useSheetBack} from '@/components/sheets/sheetBack';
 import {EditCommentForm} from './EditCommentForm';
@@ -128,7 +129,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   // loaded. Then, or when the sent one was listed by a later send, a reload
   // cannot tell it from an older one with the same text, and the text stays
   // locked on purpose: unlocking it wrongly could post it twice.
-  const listedBefore = useRef<ReadonlySet<string> | null>(null);
+  const listedBefore = useRef<Set<string> | null>(null);
   /**
    * Comments the reader posted here, newest first: a page loaded meanwhile
    * may not have them yet.
@@ -308,6 +309,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       .then(
         result => {
           if (!isLatest()) return;
+          // Later pages hold older comments than the one being sent.
+          for (const {id} of result.comments) listedBefore.current?.add(id);
           setState(previous =>
             previous.kind === 'ready'
               ? {
@@ -346,10 +349,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const send = () => {
     if (!canSend) return undefined;
     if (!locked) {
-      listedBefore.current =
-        state.kind === 'ready'
-          ? new Set(state.comments.map(item => item.id))
-          : null;
+      // Sent before and not settled: that send may be in the list by now.
+      if (!isKeyHeld(commentScope(postId), body)) {
+        listedBefore.current =
+          state.kind === 'ready'
+            ? new Set(state.comments.map(item => item.id))
+            : null;
+      }
     }
     return write.send(body);
   };

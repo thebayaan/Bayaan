@@ -50,7 +50,8 @@ import {
   forgetIdempotencyKey,
   holdIdempotencyKey,
   idempotencyKeyFor,
-  isHeldKeyForgotten,
+  isHeldKeySpent,
+  spendIdempotencyKey,
 } from './idempotencyKeys';
 
 /** A text that may be posted already. */
@@ -239,9 +240,9 @@ export function useGuardedWrite<Result>(
         onSent,
         onFailed,
       } = latestOptions.current;
-      // The form stayed open until the backend forgot the key: with it or a
-      // new one, sending again could post twice.
-      if (again && scope !== undefined && isHeldKeyForgotten(scope, text)) {
+      // The backend has forgotten the key, so sending again could post twice,
+      // or a post removed since may be the one it would report.
+      if (again && scope !== undefined && isHeldKeySpent(scope, text)) {
         dispatch({type: 'unknown', text, final: true});
         showToast(messages.title, messages.outcomeUnknown, 'error');
         return;
@@ -311,12 +312,13 @@ export function useGuardedWrite<Result>(
     (text: string, isAnother: boolean) => {
       const {scope} = latestOptions.current;
       if (scope === undefined) return;
-      if (request.isRunning()) {
-        if (text !== sendingText.current) forgetIdempotencyKey(scope, text);
-      } else if (text !== unconfirmedNow()?.text) {
+      const running = request.isRunning();
+      const pending = running ? sendingText.current : unconfirmedNow()?.text;
+      if (text !== pending) {
         forgetIdempotencyKey(scope, text);
       } else if (!isAnother) {
-        dispatch({type: 'unknown', text, final: true});
+        spendIdempotencyKey(scope, text);
+        if (!running) dispatch({type: 'unknown', text, final: true});
       }
     },
     [dispatch, request, unconfirmedNow],
