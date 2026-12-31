@@ -22,8 +22,16 @@
  * posted a second time there even when the reader means to; telling the two
  * apart is not worth the risk of posting twice by accident.
  *
- * A key is held with the time it was first sent: the backend forgets it after
- * a while, and would then write with it again (isKeyRemembered).
+ * All that is known about a sent text is held with its key, and not in the
+ * form that sent it, so it holds for every form, and for one account only:
+ * - `open`: a send may have posted it. A refusal closes only its own send.
+ * - `listed`: what was there before it was first sent, so an older post with
+ *   the same text is not taken for it.
+ * - `made`: the post it made, once an answer said so.
+ * - `doubt`: the reader removed a post that may be the one it made. The key
+ *   could then only report that one as posted, and a new key could post
+ *   twice, so the reader is asked first. The same goes for a key so old that
+ *   the backend has forgotten it.
  */
 import {lastSignedInAccount} from '@/services/reflections/accountSwitch';
 import {newIdempotencyKey} from '@/services/reflections/reflectionInteractions';
@@ -39,66 +47,122 @@ export function isKeyRemembered(sentAt: number): boolean {
   return Date.now() - sentAt <= KEY_REMEMBERED_MS;
 }
 
-interface HeldKey {
-  key: string;
-  /** When it was first sent, epoch ms. */
-  at: number;
+/** A post of the reader's own, as QuranReflect has it. */
+export interface PostRef {
+  id: string;
+  /** ISO-8601, by QuranReflect's clock. */
+  createdAt: string;
 }
 
-/** Keys of texts sent and not settled, by account, scope and text. */
+export interface HeldKey {
+  readonly key: string;
+  /** When it was first sent, epoch ms. */
+  readonly at: number;
+  open: boolean;
+  /** Null when nothing was listed yet. */
+  listed: readonly PostRef[] | null;
+  made: string | null;
+  doubt: boolean;
+  /** The removed posts that raised the doubt. */
+  removed: string[];
+}
+
+/** By account, scope and text. */
 const heldKeys = new Map<string, HeldKey>();
 
 function heldId(scope: string, text: string): string {
   return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
 }
 
-/** The key to send `text` with; it is held from now on. */
-export function idempotencyKeyFor(scope: string, text: string): string {
+function hold(id: string, key: string, at: number): HeldKey {
+  const held: HeldKey = {
+    key,
+    at,
+    open: false,
+    listed: null,
+    made: null,
+    doubt: false,
+    removed: [],
+  };
+  heldKeys.set(id, held);
+  return held;
+}
+
+export function heldKeyOf(scope: string, text: string): HeldKey | undefined {
+  return heldKeys.get(heldId(scope, text));
+}
+
+/** Whether sending `text` again needs the reader's word first. */
+export function isKeyUncertain(scope: string, text: string): boolean {
+  const held = heldKeyOf(scope, text);
+  return !!held?.open && (held.doubt || !isKeyRemembered(held.at));
+}
+
+/**
+ * Starts a send of `text`; its key is held from now on. `listed`: what is
+ * listed now. The result closes the send again when it was refused.
+ */
+export function startSend(
+  scope: string,
+  text: string,
+  listed: readonly PostRef[] | null,
+): {held: HeldKey; refused: () => void} {
   const id = heldId(scope, text);
-  const held = heldKeys.get(id);
-  if (held && isKeyRemembered(held.at)) return held.key;
-  const key = newIdempotencyKey();
-  heldKeys.set(id, {key, at: Date.now()});
-  return key;
-}
-
-/**
- * Whether `text` was sent with a key that is of no use any more: the backend
- * has forgotten it, or what it posted may be removed (doubtIdempotencyKey).
- */
-export function isHeldKeySpent(scope: string, text: string): boolean {
-  const held = heldKeys.get(heldId(scope, text));
-  return held !== undefined && !isKeyRemembered(held.at);
-}
-
-/**
- * The reader removed a post that may be the one sent with this key. Sent
- * again, the key could only report that one as posted, and a new key could
- * post twice: the reader is asked first (isHeldKeyInDoubt).
- */
-export function doubtIdempotencyKey(scope: string, text: string): void {
-  const held = heldKeys.get(heldId(scope, text));
-  if (held) held.at = 0;
-}
-
-export function isHeldKeyInDoubt(scope: string, text: string): boolean {
-  return heldKeys.get(heldId(scope, text))?.at === 0;
+  let held = heldKeys.get(id);
+  if (!held || !isKeyRemembered(held.at)) {
+    held = hold(id, newIdempotencyKey(), Date.now());
+  }
+  const current = held;
+  const wasOpen = current.open;
+  if (!wasOpen) current.listed = listed;
+  current.open = true;
+  return {
+    held: current,
+    refused: () => {
+      if (wasOpen) return;
+      current.open = false;
+      current.doubt = false;
+    },
+  };
 }
 
 /** Holds the key `text` was sent with before the app was restarted. */
 export function holdIdempotencyKey(
   scope: string,
   text: string,
-  key: string,
-  sentAt: number,
+  {key, at, doubt = false}: {key: string; at: number; doubt?: boolean},
 ): void {
-  const id = heldId(scope, text);
-  if (!heldKeys.has(id)) heldKeys.set(id, {key, at: sentAt});
+  if (heldKeyOf(scope, text)) return;
+  const held = hold(heldId(scope, text), key, at);
+  held.open = true;
+  held.doubt = doubt;
 }
 
 /** The next send of `text` gets a new key. */
 export function forgetIdempotencyKey(scope: string, text: string): void {
   heldKeys.delete(heldId(scope, text));
+}
+
+/** The reader removed `post`, which may be the one this key made. */
+export function doubtHeldKey(held: HeldKey, post: PostRef): void {
+  held.doubt = true;
+  held.removed.push(post.id);
+}
+
+/** Whether the post an answer reports (null: it names none) is removed. */
+export function isRemovedSince(held: HeldKey, id: string | null): boolean {
+  return held.doubt && (id === null || held.removed.includes(id));
+}
+
+/**
+ * Whether `post` was there before the text was first sent. One listed then
+ * was; so was one older than any of those, by QuranReflect's own clock.
+ */
+export function isOlderThanSend(held: HeldKey, post: PostRef): boolean {
+  const created = Date.parse(post.createdAt);
+  return !!held.listed?.some(
+    item => item.id === post.id || created < Date.parse(item.createdAt),
+  );
 }
 
 /** Forgets every held key (tests). */

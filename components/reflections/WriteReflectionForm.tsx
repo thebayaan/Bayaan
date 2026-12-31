@@ -85,6 +85,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
     },
     restored: draft.restored,
     onEdit: draft.unlock,
+    postedId: post => post.id,
     send: (text, key) =>
       draft.post(key, () =>
         reflectionInteractions.createReflection(verseKey, text, key),

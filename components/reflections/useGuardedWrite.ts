@@ -47,12 +47,15 @@ import {
 import {showToast} from '@/utils/toastUtils';
 import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
 import {
-  doubtIdempotencyKey,
+  doubtHeldKey,
   forgetIdempotencyKey,
+  heldKeyOf,
   holdIdempotencyKey,
-  idempotencyKeyFor,
-  isHeldKeyInDoubt,
-  isHeldKeySpent,
+  isKeyUncertain,
+  isOlderThanSend,
+  isRemovedSince,
+  startSend,
+  type PostRef,
 } from './idempotencyKeys';
 
 /** A text that may be posted already. */
@@ -129,6 +132,10 @@ export type GuardedWriteOptions<Result> = WriteOptions<Result> &
         scope: string;
         messages: UnconfirmedMessages;
         restored?: RestoredText | null;
+        /** The posts listed now, to tell an older one from the one sent. */
+        listed?: () => readonly PostRef[] | null;
+        /** The post an answer reports, when it names one. */
+        postedId?: (result: Result) => string | null;
         /** The reader chose to edit this unconfirmed text. */
         onEdit?: (unconfirmed: UnconfirmedText) => void;
       }
@@ -136,6 +143,8 @@ export type GuardedWriteOptions<Result> = WriteOptions<Result> &
         scope?: undefined;
         messages?: undefined;
         restored?: undefined;
+        listed?: undefined;
+        postedId?: undefined;
         onEdit?: undefined;
       }
   );
@@ -152,14 +161,11 @@ export interface GuardedWrite {
   /** The unconfirmed text turned out to be posted (a reload lists it). */
   confirmPosted: () => void;
   /**
-   * The reader removed or rewrote a post of theirs with this text: it can be
-   * posted anew. Not while this form sends that text or does not know its
-   * outcome: that may be another post, and only its key keeps it single.
-   * `isAnother`: it surely is another. If not, sending the unconfirmed text
-   * again could report the removed post as sent, so its outcome is unknown
-   * from then on.
+   * The reader removed or rewrote `post`, a post of theirs with this text: it
+   * can be posted anew. Not when it is another one than the text sent since;
+   * and when that is unclear, the reader is asked before the text goes out.
    */
-  forgetPosted: (text: string, isAnother: boolean) => void;
+  forgetPosted: (text: string, post: PostRef) => void;
 }
 
 function showUnconfirmed(error: unknown, messages: UnconfirmedMessages): void {
@@ -185,8 +191,6 @@ export function useGuardedWrite<Result>(
   const latestOptions = useRef(options);
   latestOptions.current = options;
   const request = useLatestRequest();
-  /** The text of the request, while it runs. */
-  const sendingText = useRef<string | null>(null);
   const [state, setState] = useState<WriteState>(IDLE_WRITE);
   // Written with every event, so an answer reads where the write stands now
   // and not where it stood when it last rendered.
@@ -221,12 +225,10 @@ export function useGuardedWrite<Result>(
   );
   useEffect(() => {
     if (!restored || ownScope === undefined) return;
-    holdIdempotencyKey(
-      ownScope,
-      restored.text,
-      restored.idempotencyKey,
-      restored.sentAt,
-    );
+    holdIdempotencyKey(ownScope, restored.text, {
+      key: restored.idempotencyKey,
+      at: restored.sentAt,
+    });
   }, [ownScope, restored]);
 
   const send = useCallback(
@@ -238,35 +240,32 @@ export function useGuardedWrite<Result>(
         scope,
         messages,
         send: write,
+        listed,
+        postedId,
         onSent,
         onFailed,
       } = latestOptions.current;
-      // The backend has forgotten the key, so sending again could post twice,
-      // or a post removed since may be the one it would report.
-      if (
-        scope !== undefined &&
-        (again ? isHeldKeySpent(scope, text) : isHeldKeyInDoubt(scope, text))
-      ) {
+      if (scope !== undefined && isKeyUncertain(scope, text)) {
         dispatch({type: 'unknown', text, final: true});
         showToast(messages.title, messages.outcomeUnknown, 'error');
         return;
       }
       const isLatest = request.start();
-      sendingText.current = text;
       const sameAccount = sameAccountSince();
       dispatch({type: 'send', again});
+      const sending =
+        scope === undefined ? null : startSend(scope, text, listed?.() ?? null);
       let result: Result;
       try {
-        result = await write(
-          text,
-          scope === undefined ? '' : idempotencyKeyFor(scope, text),
-        );
+        result = await write(text, sending?.held.key ?? '');
       } catch (error) {
+        const mayHaveLanded = writeMayHaveLanded(error);
+        if (!mayHaveLanded) sending?.refused();
         if (!sameAccount() || !isLatest()) return;
         request.drop();
-        if (scope !== undefined && writeMayHaveLanded(error)) {
+        if (scope !== undefined && mayHaveLanded) {
           const final =
-            writeOutcomeUnknown(error) || isHeldKeySpent(scope, text);
+            writeOutcomeUnknown(error) || isKeyUncertain(scope, text);
           dispatch({type: 'unknown', text, final});
           showUnconfirmed(error, messages);
         } else {
@@ -275,6 +274,18 @@ export function useGuardedWrite<Result>(
         }
         return;
       }
+      const id = postedId?.(result) ?? null;
+      if (sending && scope !== undefined && isRemovedSince(sending.held, id)) {
+        // The answer reports a post the reader removed meanwhile.
+        if (!sameAccount() || !isLatest()) return;
+        request.drop();
+        dispatch({type: 'unknown', text, final: true});
+        if (messages) {
+          showToast(messages.title, messages.outcomeUnknown, 'error');
+        }
+        return;
+      }
+      if (sending && id !== null) sending.held.made = id;
       if (!sameAccount()) return;
       const open = isLatest() && mounted.current;
       if (isLatest()) {
@@ -293,7 +304,7 @@ export function useGuardedWrite<Result>(
     const {scope: askedScope} = latestOptions.current;
     const final =
       asked.final ||
-      (askedScope !== undefined && isHeldKeySpent(askedScope, asked.text));
+      (askedScope !== undefined && isKeyUncertain(askedScope, asked.text));
     confirmEditUnconfirmed(() => {
       // Answered, or another account's, while the question was open.
       if (request.isRunning() || unconfirmedNow() !== asked) return;
@@ -319,16 +330,20 @@ export function useGuardedWrite<Result>(
   }, [dispatch, request, unconfirmedNow]);
 
   const forgetPosted = useCallback(
-    (text: string, isAnother: boolean) => {
+    (text: string, post: PostRef) => {
       const {scope} = latestOptions.current;
-      if (scope === undefined) return;
-      const running = request.isRunning();
-      const pending = running ? sendingText.current : unconfirmedNow()?.text;
-      if (text !== pending) {
+      const held = scope === undefined ? undefined : heldKeyOf(scope, text);
+      if (scope === undefined || !held) return;
+      if (!held.open || held.made === post.id) {
+        // A send still running with this key reports the removed post.
+        doubtHeldKey(held, post);
         forgetIdempotencyKey(scope, text);
-      } else if (!isAnother) {
-        doubtIdempotencyKey(scope, text);
-        if (!running) dispatch({type: 'unknown', text, final: true});
+        return;
+      }
+      if (held.made !== null || isOlderThanSend(held, post)) return;
+      doubtHeldKey(held, post);
+      if (!request.isRunning() && unconfirmedNow()?.text === text) {
+        dispatch({type: 'unknown', text, final: true});
       }
     },
     [dispatch, request, unconfirmedNow],

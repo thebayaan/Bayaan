@@ -576,10 +576,47 @@ describe('WriteReflectionForm', () => {
       await act(async () => {
         await pressText(tree, 'Post');
       });
+      // It may be posted, and its key can no longer tell: asked first.
+      expect(interactions.createReflection).not.toHaveBeenCalled();
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      await act(async () => pressText(tree, 'Edit anyway'));
+      await act(async () => {
+        alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!
+          .onPress!();
+      });
+      alert.mockRestore();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
       expect(interactions.createReflection.mock.calls[0][2]).toBe('key-1');
       // The new attempt can be sent again, also after a restart.
       killApp(tree);
       expect(texts(await openForm())).toContain('Send again');
+    });
+
+    it('stays unknown for good when that became known while a second try was refused', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('timeout'));
+      const again = deferred<unknown>();
+      interactions.createReflection.mockImplementationOnce(() => again.promise);
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      await act(async () => {
+        pressText(tree, 'Send again');
+      });
+      const {markSent} = useReflectionDraftsStore.getState();
+      act(() =>
+        markSent('account-1', '2:255', {...draft()!.sent!, final: true}),
+      );
+      await act(async () =>
+        again.reject(new ReflectActionError('rate_limited', 429)),
+      );
+      expect(draft()?.sent).toMatchObject({key: 'key-1', final: true});
     });
 
     it('counts the age of a key from its first send, also when it is sent again', async () => {

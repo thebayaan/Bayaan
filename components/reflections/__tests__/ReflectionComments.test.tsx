@@ -257,6 +257,59 @@ describe('ReflectionComments', () => {
     ]);
   });
 
+  describe('a reload that lists an own comment with the text sent', () => {
+    const own = (id: string, day: number) => ({
+      ...comment(id, 'me', true),
+      body: 'Salam',
+      createdAt: new Date(Date.UTC(2026, 11, day)).toISOString(),
+    });
+    const lists = (...comments: unknown[]) =>
+      interactions.listComments.mockResolvedValue({
+        comments,
+        page: 1,
+        pages: 1,
+        total: comments.length,
+      });
+    const press = (tree: Parameters<typeof pressText>[0], label: string) =>
+      act(async () => {
+        await pressText(tree, label);
+      });
+
+    it('keeps the text when that one is older than any listed before', async () => {
+      interactions.addComment.mockRejectedValue(
+        new ReflectActionError('timeout'),
+      );
+      const tree = await commentsReady();
+      await press(tree, 'Send');
+      // It was on a later page before.
+      lists(own('9', -5));
+      await press(tree, 'Reload comments');
+      expect(textInput(tree).props.value).toBe('Salam');
+      expect(texts(tree)).toContain('Send again');
+    });
+
+    it("does not judge it by the previous account's list", async () => {
+      interactions.addComment.mockRejectedValue(
+        new ReflectActionError('timeout'),
+      );
+      const tree = await commentsReady();
+      await press(tree, 'Send');
+      lists(own('9', 5));
+      await act(async () => signIn('account-2'));
+      await act(async () => {
+        textInput(tree).props.onChangeText('Salam');
+      });
+      await press(tree, 'Send');
+      await press(tree, 'Reload comments');
+      expect(textInput(tree).props.value).toBe('Salam');
+      expect(texts(tree)).toContain('Send again');
+      expect(interactions.addComment.mock.calls.map(c => c[2])).toEqual([
+        'key-1',
+        'key-2',
+      ]);
+    });
+  });
+
   it('clears the draft when a reload shows the comment was posted', async () => {
     interactions.addComment.mockRejectedValueOnce(
       new ReflectActionError('timeout'),

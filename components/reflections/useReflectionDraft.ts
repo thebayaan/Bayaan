@@ -15,7 +15,12 @@ import {
   type SentDraft,
 } from '@/store/reflectionDraftsStore';
 import {writeOutcomeUnknown} from './draftGuards';
-import {holdIdempotencyKey, isKeyRemembered} from './idempotencyKeys';
+import {
+  heldKeyOf,
+  holdIdempotencyKey,
+  isKeyRemembered,
+  isRemovedSince,
+} from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
 
 /** Where a reflection is posted, for its Idempotency-Key. */
@@ -44,7 +49,7 @@ export function discardReflectionDraft(verseKey: string): void {
  * form is closed. A draft that was discarded or changed meanwhile is left
  * alone.
  */
-async function postDraft<Result>(
+async function postDraft<Result extends {id: string | null}>(
   verseKey: string,
   key: string,
   post: () => Promise<Result>,
@@ -54,20 +59,28 @@ async function postDraft<Result>(
   const {markSent, remove} = useReflectionDraftsStore.getState();
   const draft = draftOf(accountId, verseKey);
   const before = draft?.sent ?? null;
-  // Sent before with this key: the backend counts from the first time.
-  const first = [before, draft?.earlier].find(item => item?.key === key);
-  const sent: SentDraft = {key, at: first?.at ?? Date.now()};
+  const held = heldKeyOf(reflectionScope(verseKey), draft?.text.trim() ?? '');
+  // The backend counts from the first time the key was sent.
+  const sent: SentDraft = {key, at: held?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
-  const isStillSent = () => draftOf(accountId, verseKey)?.sent?.key === key;
+  const stillSent = () => {
+    const now = draftOf(accountId, verseKey)?.sent;
+    return now?.key === key ? now : null;
+  };
   try {
     const result = await post();
-    if (isStillSent()) remove(accountId, verseKey);
+    // Unless it reports a reflection the reader removed meanwhile.
+    if (stillSent() && !(held && isRemovedSince(held, result.id))) {
+      remove(accountId, verseKey);
+    }
     return result;
   } catch (error) {
-    if (isStillSent()) {
+    const now = stillSent();
+    if (now) {
       if (!writeMayHaveLanded(error)) {
-        // Refused: not posted now. A first attempt may still have been.
-        markSent(accountId, verseKey, before);
+        // Refused: not posted now. A first attempt may still have been, and
+        // its outcome may have become unknown for good meanwhile.
+        markSent(accountId, verseKey, before && {...before, final: now.final});
       } else if (writeOutcomeUnknown(error)) {
         markSent(accountId, verseKey, {...sent, final: true});
       }
@@ -83,7 +96,10 @@ export function useReflectionDraft(verseKey: string): {
   unlock: (sent: UnconfirmedText) => void;
   /** The text when it was sent before and may be posted; null otherwise. */
   restored: RestoredText | null;
-  post: <Result>(key: string, post: () => Promise<Result>) => Promise<Result>;
+  post: <Result extends {id: string | null}>(
+    key: string,
+    post: () => Promise<Result>,
+  ) => Promise<Result>;
 } {
   const accountId = useCurrentAccount();
   const draft = useReflectionDraftsStore(state =>
@@ -107,11 +123,13 @@ export function useReflectionDraft(verseKey: string): {
   useEffect(() => {
     if (!earlier) return;
     const {text, key, at} = earlier;
-    holdIdempotencyKey(reflectionScope(verseKey), text, key, at);
+    holdIdempotencyKey(reflectionScope(verseKey), text, {key, at});
   }, [earlier, verseKey]);
   const post = useCallback(
-    <Result>(key: string, send: () => Promise<Result>) =>
-      postDraft(verseKey, key, send),
+    <Result extends {id: string | null}>(
+      key: string,
+      send: () => Promise<Result>,
+    ) => postDraft(verseKey, key, send),
     [verseKey],
   );
   const restored = useMemo(() => {

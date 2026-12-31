@@ -46,6 +46,11 @@ const answers: Array<{
   resolve: (value: string) => void;
   reject: (error: unknown) => void;
 }> = [];
+const at = (day: number) => new Date(Date.UTC(2026, 11, day)).toISOString();
+/** The posts listed when a text is sent. */
+let listed: {id: string; createdAt: string}[] | null = null;
+const older = {id: 'older', createdAt: at(1)};
+const newer = {id: 'newer', createdAt: at(20)};
 const onSent = jest.fn();
 const onFailed = jest.fn();
 const mounted: TestRenderer.ReactTestRenderer[] = [];
@@ -62,8 +67,12 @@ function open(scope: string | null = 'comment:1') {
       onSent,
       onFailed,
     };
+    const posts = {
+      listed: () => listed,
+      postedId: (id: string) => id,
+    };
     result.current = useGuardedWrite<string>(
-      scope === null ? options : {...options, scope, messages},
+      scope === null ? options : {...options, ...posts, scope, messages},
     );
     return null;
   };
@@ -115,6 +124,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockKeys = 0;
   answers.length = 0;
+  listed = null;
   signIn('account-1');
   forgetHeldIdempotencyKeys();
 });
@@ -377,19 +387,20 @@ describe('forgetPosted', () => {
     const closed = open();
     await closed.send('Salam');
     closed.close();
-    await settle(0, 'saved');
+    await settle(0, 'newer');
     const form = open();
-    act(() => form.write.forgetPosted('Salam', true));
+    act(() => form.write.forgetPosted('Salam', newer));
     await form.send('Salam');
     expect(answers[1].key).not.toBe(answers[0].key);
   });
 
   it('keeps the key of the text being sent, or whose outcome is unknown', async () => {
+    listed = [older];
     const form = open();
     await form.send('Salam');
-    act(() => form.write.forgetPosted('Salam', true));
+    act(() => form.write.forgetPosted('Salam', older));
     await settle(0, timeout());
-    act(() => form.write.forgetPosted('Salam', true));
+    act(() => form.write.forgetPosted('Salam', older));
     await form.send('Salam');
     expect(answers[1].key).toBe(answers[0].key);
   });
@@ -398,7 +409,7 @@ describe('forgetPosted', () => {
     const form = open();
     await form.send('Salam');
     await settle(0, timeout());
-    act(() => form.write.forgetPosted('Salam', false));
+    act(() => form.write.forgetPosted('Salam', newer));
     expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
     await form.send('Salam');
     expect(answers).toHaveLength(1);
@@ -407,7 +418,7 @@ describe('forgetPosted', () => {
   it('knows it too when the post is removed while the text is still being sent', async () => {
     const form = open();
     await form.send('Salam');
-    act(() => form.write.forgetPosted('Salam', false));
+    act(() => form.write.forgetPosted('Salam', newer));
     await settle(0, timeout());
     expect(answers).toHaveLength(1);
     expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
@@ -417,7 +428,7 @@ describe('forgetPosted', () => {
     const closed = open();
     await closed.send('Salam');
     await settle(0, timeout());
-    act(() => closed.write.forgetPosted('Salam', false));
+    act(() => closed.write.forgetPosted('Salam', newer));
     closed.close();
     const form = open();
     await form.send('Salam');
@@ -433,5 +444,70 @@ describe('forgetPosted', () => {
     alert.mockRestore();
     await form.send('Salam');
     expect(answers[1].key).not.toBe(answers[0].key);
+  });
+
+  it('takes a post older than any listed one for another, also when it was not listed', async () => {
+    listed = [{id: 'top', createdAt: at(10)}];
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    act(() => form.write.forgetPosted('Salam', older));
+    await form.send('Salam');
+    expect(answers[1].key).toBe(answers[0].key);
+  });
+
+  it('remembers in a reopened form what was listed at the first send', async () => {
+    listed = [older];
+    const closed = open();
+    await closed.send('Salam');
+    await settle(0, timeout());
+    closed.close();
+    listed = [newer, older];
+    const form = open();
+    await form.send('Salam');
+    await settle(1, timeout());
+    act(() => form.write.forgetPosted('Salam', newer));
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+  });
+
+  it('keeps the key of a send of a closed form when an older post is removed', async () => {
+    listed = [older];
+    const closed = open();
+    await closed.send('Salam');
+    closed.close();
+    const form = open();
+    act(() => form.write.forgetPosted('Salam', older));
+    await form.send('Salam');
+    expect(answers[1].key).toBe(answers[0].key);
+  });
+
+  it('does not report a post removed while it was sent again', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    await form.send('Salam');
+    act(() => form.write.forgetPosted('Salam', newer));
+    await settle(1, 'newer');
+    expect(onSent).not.toHaveBeenCalled();
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+  });
+
+  it('reports the one sent when another was removed meanwhile', async () => {
+    const form = open();
+    await form.send('Salam');
+    act(() => form.write.forgetPosted('Salam', newer));
+    await settle(0, 'sent');
+    expect(onSent).toHaveBeenCalledWith('sent', {text: 'Salam', open: true});
+  });
+
+  it('lists anew for a text that was only refused before', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, refused());
+    listed = [older];
+    await form.send('Salam');
+    await settle(1, timeout());
+    act(() => form.write.forgetPosted('Salam', older));
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: false});
   });
 });
