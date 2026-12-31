@@ -67,25 +67,31 @@ Code: `services/library/qfInstalledContentSync.ts`. BFF allowlist:
 
 | Local source | Document | Merge |
 | --- | --- | --- |
-| `store/reflectionBlocksStore.ts` | `settings/reflections`: `{blockedAuthors: {"k:<author key>": [handle, name, blockedAt]}}` | Per author, against the copy last synced: a block on one phone and an unblock on another both survive. The first sync on a device joins the account's list and the device's own. Nobody is asked which to keep. |
+| `store/reflectionBlocksStore.ts` | `settings/reflections`: `{blockedAuthors: {"k:<author key>": [name, blockedAt]}}` | Per author, against the copy last synced: a block on one phone and an unblock on another both survive. The first sync on a device joins the account's list and what the device has for that account. Nobody is asked which to keep. |
 
 The list belongs to the account, and signing in or out switches it:
 
 - **Signed out**, only what was blocked on this device while signed out is
-  hidden. Those blocks move to the account that signs in next, and so does the
-  one list per device that earlier versions kept.
+  hidden. Those blocks stay with the signed-out state: they never join an
+  account and never sync, and are in force again after a sign-out. Only the
+  one list per device that earlier versions kept moves, once, to the first
+  account that signs in.
 - **Explicit sign-out** removes the blocks QF has a copy of. A block or an
   unblock that did not sync yet stays on the device for the same account,
   unseen until it signs in again. After an expired session the whole list
   stays that way until another account syncs, which removes the synced part.
 - **A lost answer:** the list being sent is kept until its answer, so an
   unblock made after a write whose answer never came is not undone.
-- **The reader themselves:** a block of their own author key (made by someone
-  else on the same phone while signed out) is dropped once the key is known.
+- **The reader themselves:** a block of their own author key (from the old list
+  of the whole device) is dropped once the key is known.
+- **An entry the app can't read** (not `[name, blockedAt]`) never removes a
+  block on the device, and is written back unchanged.
 - **Limits:** 100 authors. A new block is refused when the list is full (the
   reader unblocks someone first), and only a merge of two devices drops the
-  oldest. A name is cut so that its entry stays within 112 bytes, which keeps
-  a full list under 16 KB.
+  oldest. A name (the username when there is none) is cut to 48 bytes of
+  JSON, which keeps a full list under 12,000 bytes. It is only for the
+  Settings list, which says "QuranReflect author" when it is empty. The
+  username stays on the device that blocked.
 - **No author key** (a block made from an older answer): it can't be matched
   elsewhere, so it stays on the device until the key is known.
 - **An older backend** answers 400 for the document. The list then stays on the

@@ -26,8 +26,9 @@ import type {QfLibraryRoundInput} from './qfLibrarySync';
 
 /**
  * The `settings/reflections` App State document: the QuranReflect authors an
- * account blocked, `{blockedAuthors: {"k:<author key>": [handle, name,
- * blockedAt]}}`.
+ * account blocked, `{blockedAuthors: {"k:<author key>": [name, blockedAt]}}`.
+ * The name is for the Settings list only, and the username stays on the
+ * device that blocked.
  *
  * Each round merges it per author against the copy last synced, as the
  * library does (qfLibraryMerge.ts): a block on one phone and an unblock on
@@ -37,12 +38,16 @@ import type {QfLibraryRoundInput} from './qfLibrarySync';
  * A block without an author key (made from an old answer) can't be matched
  * elsewhere. It stays on the device, for the same account, until the store
  * learns the key.
+ *
+ * An entry this version can't read says nothing: it never removes a block of
+ * this device, and is written back as it was.
  */
 const DOCUMENT_KEY = 'reflections';
 const FIELD = 'blockedAuthors';
 /** The backend refuses the whole document over one entry outside these. */
 const ENTRY_KEY = /^k:[A-Za-z0-9_-]{43}$/;
-const MAX_ENTRY_BYTES = 112;
+/** Of the name as JSON, without its quotes. */
+const MAX_NAME_BYTES = 48;
 
 export interface QfBlockedAuthorsApi {
   getDocument(
@@ -62,13 +67,11 @@ export interface QfBlockedAuthorsApi {
 
 /** The author's entry as JSON, its name cut to what the document takes. */
 function encodeEntry({handle, name, blockedAt}: BlockedAuthor): string {
+  const letters = Array.from(name.trim() || handle);
+  const bytes = () => utf8Length(JSON.stringify(letters.join(''))) - 2;
+  while (bytes() > MAX_NAME_BYTES) letters.pop();
   const time = Math.max(0, Math.round(blockedAt)) || 0;
-  const texts = [Array.from(handle), Array.from(name)];
-  for (;;) {
-    const entry = JSON.stringify([texts[0].join(''), texts[1].join(''), time]);
-    if (utf8Length(entry) <= MAX_ENTRY_BYTES) return entry;
-    (texts[1].length > 0 ? texts[1] : texts[0]).pop();
-  }
+  return JSON.stringify([letters.join(''), time]);
 }
 
 function entryKey(author: BlockedAuthor): string | null {
@@ -86,30 +89,35 @@ function encodeList(list: readonly BlockedAuthor[]): Record<string, string> {
 }
 
 function decodeAuthor(key: string, entry: string): BlockedAuthor {
-  const [handle, name, blockedAt] = JSON.parse(entry) as [
-    string,
-    string,
-    number,
-  ];
-  return {key: key.slice(2), handle, name, blockedAt};
+  const [name, blockedAt] = JSON.parse(entry) as [string, number];
+  return {key: key.slice(2), handle: '', name, blockedAt};
 }
 
-/** The document's entries; anything else in it is left out. */
-function documentEntries(value: Record<string, unknown> | undefined) {
+interface DocumentEntries {
+  /** As JSON. */
+  readable: Record<string, string>;
+  unreadable: Record<string, unknown>;
+}
+
+/** Null when there is no list in the document, or none this version reads. */
+function documentEntries(
+  value: Record<string, unknown> | undefined,
+): DocumentEntries | null {
   const map = value?.[FIELD];
-  const entries: Record<string, string> = {};
-  if (!map || typeof map !== 'object') return entries;
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
+  const entries: DocumentEntries = {readable: {}, unreadable: {}};
   for (const [key, entry] of Object.entries(map)) {
     if (
       ENTRY_KEY.test(key) &&
       Array.isArray(entry) &&
-      entry.length === 3 &&
+      entry.length === 2 &&
       typeof entry[0] === 'string' &&
-      typeof entry[1] === 'string' &&
-      Number.isSafeInteger(entry[2]) &&
-      entry[2] >= 0
+      Number.isSafeInteger(entry[1]) &&
+      entry[1] >= 0
     ) {
-      entries[key] = JSON.stringify(entry);
+      entries.readable[key] = JSON.stringify(entry);
+    } else {
+      entries.unreadable[key] = entry;
     }
   }
   return entries;
@@ -156,9 +164,8 @@ function mergedList(
   const synced = Object.entries(entries).map(([key, entry]) => {
     const author = own.get(key);
     // The device may have the whole of a name the document has cut.
-    return author && encodeEntry(author) === entry
-      ? author
-      : decodeAuthor(key, entry);
+    if (author && encodeEntry(author) === entry) return author;
+    return {...decodeAuthor(key, entry), handle: author?.handle ?? ''};
   });
   return [
     ...synced,
@@ -189,13 +196,20 @@ export async function syncBlockedAuthors(
     // A newer schema elsewhere is left alone, never downgraded.
     if (remote?.readOnly) return settled;
 
-    const remoteEntries = documentEntries(remote?.value);
     const {list, synced, sending} = blocksOfAccount(accountId);
-    // No document is an account without a list yet, not one that unblocked
-    // everybody.
+    const found = documentEntries(remote?.value);
+    const remoteEntries: Record<string, string> = {...found?.readable};
+    const unreadable = {...found?.unreadable};
+    for (const key of Object.keys(unreadable)) {
+      // Unchanged since it was synced, as far as this version can tell.
+      if (synced[key] === undefined) continue;
+      remoteEntries[key] = synced[key];
+      delete unreadable[key];
+    }
+    // No list is an account without one yet, not one that unblocked everybody.
     const merged = capped(
       mergeEntries(
-        remote ? mergeBase(synced, sending, remoteEntries) : EMPTY_ENTRIES,
+        found ? mergeBase(synced, sending, remoteEntries) : EMPTY_ENTRIES,
         encodeList(list),
         remoteEntries,
       ),
@@ -225,12 +239,15 @@ export async function syncBlockedAuthors(
         value: {
           // A field a later version added stays.
           ...remote?.value,
-          [FIELD]: Object.fromEntries(
-            Object.entries(merged).map(([key, entry]) => [
-              key,
-              JSON.parse(entry) as unknown,
-            ]),
-          ),
+          [FIELD]: {
+            ...unreadable,
+            ...Object.fromEntries(
+              Object.entries(merged).map(([key, entry]) => [
+                key,
+                JSON.parse(entry) as unknown,
+              ]),
+            ),
+          },
         },
       }),
       idempotencyKey: Crypto.randomUUID(),
