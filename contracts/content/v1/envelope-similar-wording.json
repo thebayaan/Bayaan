@@ -37,6 +37,37 @@
       },
       {
         "record_type": "mutashabihat_group",
+        "id": 20047,
+        "kind": "similar_wording",
+        "differences": [
+          {
+            "kind": "prefix",
+            "words": [
+              {"verse_key": "2:28", "positions": [12]},
+              {"verse_key": "3:83", "positions": [13]}
+            ]
+          },
+          {
+            "kind": "form_or_vowel",
+            "words": [
+              {"verse_key": "2:28", "positions": [13]},
+              {"verse_key": "3:83", "positions": [14]}
+            ]
+          }
+        ],
+        "members": [
+          {
+            "verse_key": "2:28",
+            "phrase_ranges": [{"word_from": 12, "word_to": 13}]
+          },
+          {
+            "verse_key": "3:83",
+            "phrase_ranges": [{"word_from": 13, "word_to": 14}]
+          }
+        ]
+      },
+      {
+        "record_type": "mutashabihat_group",
         "id": 20222,
         "kind": "similar_wording",
         "differences": [

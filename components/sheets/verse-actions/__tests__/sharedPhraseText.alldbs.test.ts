@@ -12,7 +12,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {normalizeForMatch} from '@/services/wbw/wordAlignment';
-import {highlightedVerse, phraseWords} from '../sharedPhraseText';
+import {
+  differingWords,
+  highlightedVerse,
+  phraseWords,
+} from '../sharedPhraseText';
 
 interface SqliteDb {
   prepare(sql: string): {all(): Record<string, unknown>[]};
@@ -119,17 +123,20 @@ run('the phrases in the words of the mushaf', () => {
 });
 
 interface Pair extends Phrase {
-  differences: {words: {verse_key: string; positions: number[]}[]}[];
+  differences: {
+    kind: string;
+    words: {verse_key: string; positions: number[]}[];
+  }[];
 }
 
 run('the words that differ in the words of the mushaf', () => {
-  const sides = (records('similar-wording') as Pair[]).map(
-    ({members, differences}) =>
-      members.map(({verse_key: verseKey, phrase_ranges: [range]}, side) => ({
-        verseKey,
-        range: {from: range.word_from, to: range.word_to},
-        marks: differences.flatMap(({words}) => words[side].positions),
-      })),
+  const pairs = records('similar-wording') as Pair[];
+  const sides = pairs.map(({members, differences}) =>
+    members.map(({verse_key: verseKey, phrase_ranges: [range]}, side) => ({
+      verseKey,
+      range: {from: range.word_from, to: range.word_to},
+      marks: differences.flatMap(({words}) => words[side].positions),
+    })),
   );
   type Side = (typeof sides)[number][number];
 
@@ -139,12 +146,11 @@ run('the words that differ in the words of the mushaf', () => {
 
   function read(words: Words, {verseKey, range, marks}: Side) {
     const verse = words.get(verseKey) ?? [];
-    const {text, highlights, marked} = highlightedVerse(
-      verse,
-      verseKey,
-      [range],
-      marks,
-    );
+    const {
+      text,
+      highlights,
+      marked = [],
+    } = highlightedVerse(verse, verseKey, [range], marks);
     return {text, highlights, marked};
   }
 
@@ -186,5 +192,38 @@ run('the words that differ in the words of the mushaf', () => {
       });
       expect([file, wrong]).toEqual([file, []]);
     }
+  });
+
+  it('marks no word that the rewayah reads alike in both verses', () => {
+    // تُرْجَعُونَ in 2:28; 3:83 has يُرْجَعُونَ in Hafs, and the same in Warsh.
+    const pair = pairs.find(({members}) => members[1].verse_key === '3:83');
+    if (!pair) throw new Error('no pair for 3:83');
+    const [asked, other] = [0, 1].map(side => ({
+      verseKey: pair.members[side].verse_key,
+      differences: pair.differences.map(({kind, words}) => ({
+        kind,
+        positions: words[side].positions,
+      })),
+    }));
+    const marks = (file: string) => {
+      const words = wordsOf(file);
+      return differingWords(
+        {
+          ...other,
+          key: 'x',
+          ranges: [],
+          askedDifferences: asked.differences,
+        },
+        words.get(other.verseKey) ?? [],
+        asked.verseKey,
+        words.get(asked.verseKey) ?? [],
+      );
+    };
+    const hafs = marks('digital-khatt-v2.db');
+    expect(hafs).toEqual(other.differences.flatMap(one => one.positions));
+    const word = pair.differences.find(({kind}) => kind === 'form_or_vowel');
+    expect(marks('dk_words_warsh.db')).toEqual(
+      hafs.filter(mark => !word?.words[1].positions.includes(mark)),
+    );
   });
 });

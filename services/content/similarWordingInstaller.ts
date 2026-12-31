@@ -8,7 +8,10 @@ import {contentDatabase, insertRows, slots} from './contentTables';
 import {installedKeys} from './installedKeys';
 import type {WordRange} from './mutashabihatSnapshot';
 import {parseVerseKey} from './qfSnapshot';
-import {parseSimilarWording} from './similarWordingSnapshot';
+import {
+  parseSimilarWording,
+  type VerseDifference,
+} from './similarWordingSnapshot';
 
 /** The one source today; every device installs it by itself. */
 export const SIMILAR_WORDING_KEY = keyFor('similar_wording', '1');
@@ -20,7 +23,7 @@ const database = contentDatabase('similar-wording.db', [
   `CREATE TABLE IF NOT EXISTS similar_wording (
     resource_key TEXT NOT NULL, pair_id INTEGER NOT NULL,
     surah INTEGER NOT NULL, ayah INTEGER NOT NULL,
-    ranges TEXT NOT NULL, marks TEXT NOT NULL, source TEXT NOT NULL,
+    ranges TEXT NOT NULL, differences TEXT NOT NULL, source TEXT NOT NULL,
     PRIMARY KEY (resource_key, pair_id, surah, ayah))`,
   `CREATE INDEX IF NOT EXISTS similar_wording_verse
     ON similar_wording (surah, ayah)`,
@@ -40,8 +43,10 @@ export interface SimilarVerse {
   verseKey: string;
   /** The part of it that is alike. */
   ranges: WordRange[];
-  /** Positions of the words in that part that differ; can be empty. */
-  marks: number[];
+  /** Its words that differ. */
+  differences: VerseDifference[];
+  /** The same differences, in the verse that was asked for. */
+  askedDifferences: VerseDifference[];
 }
 
 export interface SimilarWording {
@@ -56,7 +61,8 @@ interface PairRow {
   surah: number;
   ayah: number;
   ranges: string;
-  marks: string;
+  differences: string;
+  asked: string;
   source: string;
 }
 
@@ -86,24 +92,28 @@ export async function getSimilarWording(
   const verse = parseVerseKey(verseKey);
   const keys = verse ? await installedKeys(registry, 'similar_wording') : [];
   if (!verse || !keys.length) return {pairs: [], sources: []};
+  // CROSS JOIN makes SQLite look up the verse first, and not go through all
+  // the pairs.
   const rows = await (
     await database()
   ).getAllAsync<PairRow>(
-    `SELECT resource_key, pair_id, surah, ayah, ranges, marks, source
-     FROM similar_wording
-     WHERE (resource_key, pair_id) IN (
-       SELECT resource_key, pair_id FROM similar_wording
-       WHERE surah = ? AND ayah = ? AND resource_key IN (${slots(keys)}))
-     AND NOT (surah = ? AND ayah = ?)
-     ORDER BY surah, ayah, resource_key, pair_id`,
-    [verse.surah, verse.ayah, ...keys, verse.surah, verse.ayah],
+    `SELECT other.*, asked.differences AS asked
+     FROM similar_wording asked CROSS JOIN similar_wording other
+       ON other.resource_key = asked.resource_key
+       AND other.pair_id = asked.pair_id
+       AND (other.surah != asked.surah OR other.ayah != asked.ayah)
+     WHERE asked.surah = ? AND asked.ayah = ?
+       AND asked.resource_key IN (${slots(keys)})
+     ORDER BY other.surah, other.ayah, other.resource_key, other.pair_id`,
+    [verse.surah, verse.ayah, ...keys],
   );
   return {
     pairs: rows.map(row => ({
       key: `${row.resource_key}:${row.pair_id}`,
       verseKey: `${row.surah}:${row.ayah}`,
       ranges: JSON.parse(row.ranges) as WordRange[],
-      marks: JSON.parse(row.marks) as number[],
+      differences: JSON.parse(row.differences) as VerseDifference[],
+      askedDifferences: JSON.parse(row.asked) as VerseDifference[],
     })),
     sources: [...new Set(rows.map(row => row.source))],
   };
@@ -133,15 +143,15 @@ export const similarWordingInstaller: ContentInstaller = {
       await txn.runAsync(DELETE_ROWS, [key]);
       await insertRows(
         txn,
-        'similar_wording (resource_key, pair_id, surah, ayah, ranges, marks, source)',
+        'similar_wording (resource_key, pair_id, surah, ayah, ranges, differences, source)',
         pairs.flatMap(({id, verses}) =>
-          verses.map(({surah, ayah, ranges, marks}) => [
+          verses.map(({surah, ayah, ranges, differences}) => [
             key,
             id,
             surah,
             ayah,
             JSON.stringify(ranges),
-            JSON.stringify(marks),
+            JSON.stringify(differences),
             source,
           ]),
         ),

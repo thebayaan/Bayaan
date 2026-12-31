@@ -44,9 +44,10 @@ it('says which phrases are open', () => {
 });
 
 it('lists the similar verses under the phrases, or alone, before the credit', () => {
+  const none = {differences: [], askedDifferences: []};
   const pairs = [
-    {key: 'x', verseKey: '20:70', ranges, marks: [1]},
-    {key: 'y', verseKey: '26:48', ranges, marks: []},
+    {key: 'x', verseKey: '20:70', ranges, ...none},
+    {key: 'y', verseKey: '26:48', ranges, ...none},
   ];
   const rows = (shared: SharedWording) =>
     sharedPhraseRows(shared, new Set()).map(row => row.key);

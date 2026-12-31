@@ -1,5 +1,9 @@
 // @ai-generated
-import {highlightedVerse, phraseWords} from '../sharedPhraseText';
+import {
+  differingWords,
+  highlightedVerse,
+  phraseWords,
+} from '../sharedPhraseText';
 
 /** Hafs words of the mushaf, with the verse's number after them. */
 const verse = (text: string) =>
@@ -71,7 +75,7 @@ it('tints nothing where a rewayah does not read the words', () => {
 it('marks each word that differs by its position, not by its text', () => {
   const marked = (...args: Parameters<typeof highlightedVerse>) => {
     const {text, marked: found} = highlightedVerse(...args);
-    return found.map(({start, end}) => [start, text.slice(start, end + 1)]);
+    return found?.map(({start, end}) => [start, text.slice(start, end + 1)]);
   };
   // The second "a" and the last word, whose verse number is not marked.
   const words = verse('a b a').concat({text: 'c ۝١', wordPositionInVerse: 4});
@@ -81,8 +85,47 @@ it('marks each word that differs by its position, not by its text', () => {
   ]);
   // Two words of the mushaf for one of the data, and the word after them.
   expect(
-    marked(WORDS_8_6, '8:6', [{from: 3, to: 6}], [4, 6]).map(
+    marked(WORDS_8_6, '8:6', [{from: 3, to: 6}], [4, 6])?.map(
       ([, text]) => text,
     ),
   ).toEqual(['بَعْدَ مَا', 'كَأَنَّمَا']);
+});
+
+describe('differingWords', () => {
+  const marksOf = (kind: string, other: string, asked: string) =>
+    differingWords(
+      {
+        key: 'x',
+        verseKey: '2:28',
+        ranges: [{from: 1, to: 2}],
+        differences: [{kind, positions: [2]}],
+        askedDifferences: [{kind, positions: [1]}],
+      },
+      verse(other),
+      '3:83',
+      verse(asked),
+    );
+
+  it('marks a word the rewayah reads in another way in each verse', () => {
+    expect(
+      marksOf('form_or_vowel', 'إِلَيْهِ تُرْجَعُونَ', 'يُرْجَعُونَ'),
+    ).toEqual([2]);
+    expect(marksOf('replaced', 'a b', 'c')).toEqual([2]);
+  });
+
+  it('does not mark one it reads alike, whatever pause or word follows', () => {
+    // The tanween before two different words: 17:92 and 52:44 in al-Duri.
+    expect(marksOf('form_or_vowel', 'a كِسْف\u08f0ا', 'كِسْف\u064bا')).toEqual(
+      [],
+    );
+    expect(
+      marksOf('form_or_vowel', 'إِلَيْهِ تُرْجَعُونَۖ', 'تُرْجَعُونَ'),
+    ).toEqual([]);
+    expect(marksOf('prefix', 'a b', 'b')).toEqual([]);
+  });
+
+  it('marks the same word in another place, and any kind it does not know', () => {
+    expect(marksOf('order', 'a b', 'b')).toEqual([2]);
+    expect(marksOf('later', 'a b', 'b')).toEqual([2]);
+  });
 });

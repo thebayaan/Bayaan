@@ -8,6 +8,8 @@
  * all of them.
  */
 import type {WordRange} from '@/services/content/mutashabihatSnapshot';
+import type {SimilarVerse} from '@/services/content/similarWordingInstaller';
+import {quotableWord} from '@/services/irab/irabFormat';
 import {joinWholeWords, layoutWords} from '@/services/mushaf/lineWordSpans';
 import {dkPositionsForWbwWord} from '@/services/mushaf/wordReadingsFormat';
 
@@ -33,6 +35,41 @@ export function phraseWords(
   return joinWholeWords(words.filter(isIn(verseKey, range)));
 }
 
+// Kinds of difference where the words themselves are not the same. Not "order"
+// (the same words, elsewhere), and not a kind this version does not know.
+const OTHER_WORDS = ['replaced', 'form_or_vowel', 'prefix'];
+// The same tanween is written open or not, by the word that follows.
+const TANWEEN: Record<string, string> = {
+  '\u08f0': '\u064b',
+  '\u08f1': '\u064c',
+  '\u08f2': '\u064d',
+};
+
+/**
+ * Positions of the words to mark in a similar verse: those that differ from
+ * the verse that was asked for. The data compares the verses in Hafs, and a
+ * few words that differ there are the same in another rewayah (Warsh reads
+ * تُرْجَعُونَ in both 2:28 and 3:83): those are not marked in it.
+ */
+export function differingWords(
+  {verseKey, differences, askedDifferences}: SimilarVerse,
+  words: readonly VerseWord[],
+  askedKey: string,
+  askedWords: readonly VerseWord[],
+): number[] {
+  const read = (verse: readonly VerseWord[], key: string, at: number[]) =>
+    quotableWord(
+      at.map(word => phraseWords(verse, key, {from: word, to: word})).join(' '),
+    ).replace(/[\u08f0-\u08f2]/g, sign => TANWEEN[sign]);
+  return differences.flatMap(({kind, positions}, index) =>
+    OTHER_WORDS.includes(kind) &&
+    read(words, verseKey, positions) ===
+      read(askedWords, askedKey, askedDifferences[index].positions)
+      ? []
+      : positions,
+  );
+}
+
 interface CharRange {
   start: number;
   end: number;
@@ -46,8 +83,8 @@ export function highlightedVerse(
   words: readonly VerseWord[],
   verseKey: string,
   ranges: readonly WordRange[],
-  marks: readonly number[] = [],
-): {text: string; highlights: CharRange[]; marked: CharRange[]} {
+  marks?: readonly number[],
+): {text: string; highlights: CharRange[]; marked?: CharRange[]} {
   const {text, spans} = layoutWords(words);
   const charsOf = (range: WordRange): CharRange[] => {
     const inRange = isIn(verseKey, range);
@@ -58,6 +95,6 @@ export function highlightedVerse(
   return {
     text,
     highlights: ranges.flatMap(charsOf),
-    marked: marks.flatMap(mark => charsOf({from: mark, to: mark})),
+    marked: marks?.flatMap(mark => charsOf({from: mark, to: mark})),
   };
 }

@@ -3,13 +3,23 @@ import type {QfSnapshot} from '@/types/content';
 import {isPosition, readVerses, type PhraseVerse} from './mutashabihatSnapshot';
 import {isRecord} from './qfSnapshot';
 
-/** A verse of a pair: its similar part, and the words in it that differ. */
-export interface PairVerse extends PhraseVerse {
+/** Words of a verse that differ from those of the other verse of its pair. */
+export interface VerseDifference {
+  /** Why, as Quran Foundation names it. Can be one this version does not know. */
+  kind: string;
   /**
    * Positions of the words, counted as in `ranges`. Empty when only the other
-   * verse has more words.
+   * verse has them.
    */
-  marks: number[];
+  positions: number[];
+}
+
+/**
+ * A verse of a pair: its similar part, and the words in it that differ. Both
+ * verses have the same differences in the same order.
+ */
+export interface PairVerse extends PhraseVerse {
+  differences: VerseDifference[];
 }
 
 /** Two verses with almost the same wording. */
@@ -22,26 +32,31 @@ function invalid(): Error {
   return new Error('invalid_similar_wording');
 }
 
-/** The positions a difference has in each of the two verses, in their order. */
+/** One difference as each of the two verses has it, in their order. */
 function readDifference(
   value: unknown,
   verses: readonly PhraseVerse[],
-): number[][] {
+): VerseDifference[] {
   if (!isRecord(value) || !Array.isArray(value.words)) throw invalid();
-  const {words} = value;
+  const {kind, words} = value;
+  if (typeof kind !== 'string' || !kind) throw invalid();
   if (words.length !== verses.length) throw invalid();
-  const sides = verses.map(({surah, ayah}, side) => {
+  const sides = verses.map(({surah, ayah, ranges}, side) => {
     const entry: unknown = words[side];
     if (
       !isRecord(entry) ||
       entry.verse_key !== `${surah}:${ayah}` ||
       !Array.isArray(entry.positions) ||
-      !entry.positions.every(isPosition)
+      !entry.positions.every(
+        position =>
+          isPosition(position) &&
+          ranges.some(({from, to}) => position >= from && position <= to),
+      )
     )
       throw invalid();
-    return entry.positions;
+    return {kind, positions: entry.positions as number[]};
   });
-  if (!sides.some(side => side.length)) throw invalid();
+  if (!sides.some(({positions}) => positions.length)) throw invalid();
   return sides;
 }
 
@@ -53,20 +68,13 @@ function readPair(row: Record<string, unknown>): PairVerse[] {
     !row.differences.length
   )
     throw invalid();
-  // Why two words differ (another word, another order, or a kind added later)
-  // makes no difference here: they are all marked.
   const differences = row.differences.map(difference =>
     readDifference(difference, verses),
   );
-  return verses.map((verse, side) => {
-    const marks = differences
-      .flatMap(positions => positions[side])
-      .sort((a, b) => a - b);
-    const inPart = (mark: number) =>
-      verse.ranges.some(({from, to}) => mark >= from && mark <= to);
-    if (!marks.every(inPart)) throw invalid();
-    return {...verse, marks};
-  });
+  return verses.map((verse, side) => ({
+    ...verse,
+    differences: differences.map(sides => sides[side]),
+  }));
 }
 
 /**

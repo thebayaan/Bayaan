@@ -84,9 +84,14 @@ const mockLoad = jest.fn(async (..._args: unknown[]) => undefined);
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
   digitalKhattDataService: {
     // Six words a verse: "2:3-1" to "2:3-6".
+    // In shubah the fourth of 2:3 and the fifth of 20:70 are one word.
     getVerseWords: (key: string, rewayah: string) =>
       [1, 2, 3, 4, 5, 6].map(word => ({
-        text: `${rewayah === 'hafs' ? '' : rewayah}${key}-${word}`,
+        text:
+          rewayah === 'shubah' &&
+          ['2:3-4', '20:70-5'].includes(`${key}-${word}`)
+            ? 'same'
+            : `${rewayah === 'hafs' ? '' : rewayah}${key}-${word}`,
         wordPositionInVerse: word,
       })),
     getPageForVerse: () => mockPage,
@@ -136,15 +141,33 @@ const SHARED: SharedWording = {
 };
 
 const PAIRS: SharedWording['pairs'] = [
-  {key: 's1', verseKey: '20:70', ranges: [{from: 3, to: 5}], marks: [3, 5]},
+  {
+    key: 's1',
+    verseKey: '20:70',
+    ranges: [{from: 3, to: 5}],
+    differences: [
+      {kind: 'order', positions: [3]},
+      {kind: 'replaced', positions: [5]},
+    ],
+    askedDifferences: [
+      {kind: 'order', positions: [6]},
+      {kind: 'replaced', positions: [4]},
+    ],
+  },
   // Its word is only in the verse that was asked for.
-  {key: 's2', verseKey: '26:48', ranges: [{from: 1, to: 2}], marks: []},
+  {
+    key: 's2',
+    verseKey: '26:48',
+    ranges: [{from: 1, to: 2}],
+    differences: [{kind: 'added_or_missing', positions: []}],
+    askedDifferences: [{kind: 'added_or_missing', positions: [2]}],
+  },
 ];
 
 let renderer: TestRenderer.ReactTestRenderer;
 const onOpenVerse = jest.fn();
 
-function render(rewayah: 'hafs' | 'warsh' = 'hafs') {
+function render(rewayah: 'hafs' | 'warsh' | 'shubah' = 'hafs') {
   act(() => {
     renderer = TestRenderer.create(
       <SharedPhrasesContent
@@ -360,6 +383,15 @@ describe('similar wording', () => {
     render('warsh');
     expect(texts()).toContain('Hafs 20:70 · Taha');
     expect(marked(drawn('20:70'))).toEqual(['warsh20:70-3', 'warsh20:70-5']);
+  });
+
+  it('leaves a word unmarked that both verses read alike in this rewayah', () => {
+    mockShared = {...SHARED, pairs: PAIRS};
+    render('shubah');
+    expect(tinted(drawn('20:70'))).toEqual([
+      'shubah20:70-3 shubah20:70-4 same',
+    ]);
+    expect(marked(drawn('20:70'))).toEqual(['shubah20:70-3']);
   });
 
   it('shows the verses without marks when the words could not be loaded, with a retry', () => {

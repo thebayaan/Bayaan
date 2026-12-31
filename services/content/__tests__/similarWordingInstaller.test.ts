@@ -80,27 +80,38 @@ it('gives the other verse of each pair, its similar part and the words that diff
         key: expect.stringMatching(/^qf:similar_wording:1:\d+$/),
         verseKey: '20:70',
         ranges: [{from: 6, to: 8}],
-        marks: [6, 7, 8],
+        differences: [
+          {kind: 'prefix', positions: [6]},
+          {kind: 'order', positions: [8]},
+          {kind: 'prefix', positions: [7]},
+        ],
+        askedDifferences: [
+          {kind: 'prefix', positions: [1]},
+          {kind: 'order', positions: [2]},
+          {kind: 'prefix', positions: [3]},
+        ],
       },
     ],
     sources: ['Quran Foundation'],
   });
   const {pairs} = await getSimilarWording('20:70');
   expect(pairs.map(({verseKey}) => verseKey)).toEqual(['7:122', '26:48']);
-  expect(pairs[0]).toMatchObject({
-    ranges: [{from: 1, to: 3}],
-    marks: [1, 2, 3],
-  });
+  expect(pairs[0].ranges).toEqual([{from: 1, to: 3}]);
+  expect(pairs[0].differences.map(({positions}) => positions)).toEqual([
+    [1],
+    [2],
+    [3],
+  ]);
 });
 
-it('marks nothing in a verse that only lacks a word the other has', async () => {
+it('has no positions in a verse that only lacks a word the other has', async () => {
   await install();
   const {getSimilarWording} = load();
   expect((await getSimilarWording('16:119')).pairs).toMatchObject([
-    {verseKey: '2:160', marks: []},
+    {verseKey: '2:160', differences: [{positions: []}]},
   ]);
   expect((await getSimilarWording('2:160')).pairs).toMatchObject([
-    {verseKey: '16:119', marks: [10, 11, 12]},
+    {verseKey: '16:119', differences: [{positions: [10, 11, 12]}]},
   ]);
 });
 
@@ -150,12 +161,12 @@ it('shows nothing once removed, and nothing whose install never completed', asyn
   expect(await hasSimilarWording('7:122')).toBe(false);
 });
 
-it('marks the words of a kind of difference it does not know', async () => {
+it('takes a kind of difference it does not know', async () => {
   const pack = envelope();
   for (const difference of pair(pack).differences) difference.kind = 'later';
   await install(pack);
   expect((await load().getSimilarWording('7:122')).pairs).toMatchObject([
-    {marks: [6, 7, 8]},
+    {differences: [{kind: 'later'}, {kind: 'later'}, {kind: 'later'}]},
   ]);
 });
 
@@ -175,6 +186,7 @@ it.each<[string, (pack: ContentEnvelope) => void]>([
   ['no differences', p => (pair(p).row.differences = [])],
   ['differences that are no list', p => (pair(p).row.differences = null)],
   ['a difference without words', p => (pair(p).row.differences = [{}])],
+  ['a difference without a kind', p => (pair(p).differences[0].kind = '')],
   ['a difference in one verse', p => pair(p).differences[0].words.splice(1)],
   [
     'a difference with the verses the other way round',
