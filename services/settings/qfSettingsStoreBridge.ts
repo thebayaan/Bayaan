@@ -113,7 +113,6 @@ export const qfSettingsStoreBridge: QfSettingsStoreBridge = {
           state.showTranslation,
           state.showTransliteration,
           state.showTajweed,
-          state.showThemes,
           state.showWBW,
           state.wbwShowTranslation,
           state.wbwShowTransliteration,

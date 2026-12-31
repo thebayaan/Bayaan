@@ -65,12 +65,12 @@ public struct AyahThemesStudyView: View {
                     infoRow(label: tr("common:terms.surah", en: "Surah", ar: "سورة"), value: surahName)
                     Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1).padding(.horizontal, 14)
                     infoRow(
-                        label: tr("sheets:themeContent.passage", en: "Passage", ar: "المقطع"),
+                        label: tr("native:themeContent.passage", en: "Passage", ar: "المقطع"),
                         value: ListeningFormatting.localizeDigits(shownPassage.rangeLabel, language: language)
                     )
                     Rectangle().fill(themeSpec.text.opacity(0.06)).frame(height: 1).padding(.horizontal, 14)
                     infoRow(
-                        label: tr("sheets:themeContent.verses", en: "Verses", ar: "الآيات"),
+                        label: tr("native:themeContent.verses", en: "Verses", ar: "الآيات"),
                         value: ListeningFormatting.localizeDigits("\(shownPassage.verseCount)", language: language)
                     )
                 }
@@ -82,8 +82,8 @@ public struct AyahThemesStudyView: View {
             }
         } else {
             EmptyStudyStateCard(
-                title: tr("sheets:verseActions.theme", en: "Theme", ar: "الموضوع"),
-                message: tr("sheets:themeContent.empty", en: "No thematic data for this verse.", ar: "لا توجد بيانات موضوعية لهذه الآية."),
+                title: tr("native:verseActions.theme", en: "Theme", ar: "الموضوع"),
+                message: tr("native:themeContent.empty", en: "No thematic data for this verse.", ar: "لا توجد بيانات موضوعية لهذه الآية."),
                 themeSpec: themeSpec
             )
         }

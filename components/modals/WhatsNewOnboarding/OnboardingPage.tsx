@@ -13,7 +13,6 @@ import {
   BreakdownIcon,
   AmbientIcon,
   StackedVolumesIcon,
-  GroupedLinesIcon,
   TasbihIcon,
   MushafiIcon,
   DualPagesIcon,
@@ -31,7 +30,6 @@ const CUSTOM_ICONS: Record<
   ambient: {component: AmbientIcon, size: moderateScale(56)},
   adhkar: {component: TasbihIcon, size: moderateScale(56)},
   translations: {component: StackedVolumesIcon, size: moderateScale(56)},
-  themes: {component: GroupedLinesIcon, size: moderateScale(56)},
   'mushaf-1440': {component: MushafiIcon, size: moderateScale(52)},
   ipad: {component: DualPagesIcon, size: moderateScale(56)},
 };

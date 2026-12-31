@@ -37,7 +37,6 @@ const mockRecorded = {
   surahDividers: [] as number[],
   flashList: null as MockFlashListProps | null,
   scrolls: [] as {index: number; animated?: boolean}[],
-  themeKeys: [] as string[],
   annotationSurahs: [] as number[],
   // Page / surah reports of the vertical list.
   pages: [] as number[],
@@ -141,14 +140,6 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
       peek: (rewayah: string) => mockUnits.byRewayah.get(rewayah) ?? null,
       status: () => mockUnits.status,
     }),
-}));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {
-    getThemeForVerse: (key: string) => {
-      mockRecorded.themeKeys.push(key);
-      return {themeIndex: 0};
-    },
-  },
 }));
 jest.mock('@/utils/translationLookup', () => ({
   ...jest.requireActual('@/utils/translationLookup'),
@@ -319,13 +310,11 @@ beforeEach(() => {
   mockRecorded.surahDividers.length = 0;
   mockRecorded.flashList = null;
   mockRecorded.scrolls.length = 0;
-  mockRecorded.themeKeys.length = 0;
   mockRecorded.annotationSurahs.length = 0;
   mockRecorded.pages.length = 0;
   mockRecorded.surahs.length = 0;
   mockUnits.status = 'loading';
   onFirstContent.mockClear();
-  useMushafSettingsStore.setState({showThemes: false});
   useMushafPlayerStore.setState({
     playbackState: 'idle',
     currentVerseKey: null,
@@ -413,22 +402,6 @@ describe('ReadingPageView: a page of the rewayah as its own verses', () => {
     });
     expect(payload('1:6')).toMatchObject({verseKey: '1:7', unitKeys: ['1:6']});
     expect(payload(BASMALA)).toBeNull();
-  });
-
-  it('themes follow the Hafs verse a row starts in', () => {
-    show('warsh');
-    useMushafSettingsStore.setState({showThemes: true});
-    render('ReadingPageView', 1);
-    expect(mockRecorded.themeKeys).toEqual([
-      '1:1', // the basmala row
-      '1:2',
-      '1:3',
-      '1:4',
-      '1:5',
-      '1:6',
-      '1:7', // Warsh 1:6
-      '1:7', // Warsh 1:7
-    ]);
   });
 });
 

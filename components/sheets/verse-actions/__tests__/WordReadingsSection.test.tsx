@@ -4,7 +4,7 @@
  * (wordReadingsFixture.json): groups, readers and texts in English and
  * Arabic, the Current badge, not read, notes, a word with no row, loading,
  * error and retry. ReadingText is replaced by a recorder, as
- * SimilarVersesContent's tests replace SkiaVerseText: every Quran text goes
+ * RelatedVersesContent's tests replace SkiaVerseText: every Quran text goes
  * through it and none through a Text node.
  */
 import React, {act} from 'react';

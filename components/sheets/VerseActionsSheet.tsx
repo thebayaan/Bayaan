@@ -29,7 +29,7 @@ import ActionSheet, {
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
-import {qulDataService} from '@/services/mushaf/QulDataService';
+import {useHasRelatedVerses} from '@/hooks/useRelatedVerses'; // @ai
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {digitalKhattDataService} from '@/services/mushaf/DigitalKhattDataService';
 import {lightHaptics} from '@/utils/haptics';
@@ -40,8 +40,6 @@ import {
   PageQuillIcon,
   MirrorWavesIcon,
   HighlightIcon,
-  ChainLinksIcon,
-  GroupedLinesIcon,
   BreakdownIcon,
   CopyIcon,
   ShareIcon,
@@ -82,7 +80,7 @@ import {
 import {
   formatVerseCopyText,
   joinTranslationParts,
-  qulVerseKey,
+  hafsLookupKey,
   requestHafsKeys, // @ai
   resolveSelectionTexts,
   selectionPlaybackKeys,
@@ -107,11 +105,10 @@ import branding from '@/config/branding';
 import {HighlightContent} from './verse-actions/HighlightContent';
 import {NoteContent} from './verse-actions/NoteContent';
 import {ShareContent} from './verse-actions/ShareContent';
-import {SimilarVersesContent} from './verse-actions/SimilarVersesContent';
+import {RelatedVersesContent} from './verse-actions/RelatedVersesContent'; // @ai
 import {TranslationContent} from './verse-actions/TranslationContent';
 import {TranslationsDialog} from './verse-actions/TranslationsDialog'; // @ai
 import {TafseerContent} from './verse-actions/TafseerContent';
-import {ThemeContent} from './verse-actions/ThemeContent';
 import {WBWContent} from './verse-actions/WBWContent';
 // @ai-start
 import {WordStudyContent} from './verse-actions/WordStudyContent';
@@ -146,11 +143,9 @@ type ActiveScreen =
   | 'highlight'
   | 'note'
   | 'share'
-  | 'similar'
-  | 'phrases'
+  | 'related' // @ai
   | 'translation'
   | 'tafseer'
-  | 'theme'
   | 'wbw'
   | 'words' // @ai: Word Study (was the I'rab screen)
   | 'root' // @ai: root search from Word Study
@@ -162,11 +157,9 @@ const SCREEN_TITLE_KEYS = {
   highlight: 'verseActions.highlight',
   note: 'verseActions.addNote',
   share: 'common:actions.share',
-  similar: 'verseActions.similarVerses',
-  phrases: 'verseActions.sharedPhrases',
+  related: 'verseActions.relatedVerses',
   translation: 'verseActions.translation',
   tafseer: 'verseActions.tafseer',
-  theme: 'verseActions.theme',
   wbw: 'verseActions.wordByWord',
   words: 'verseActions.wordStudy',
   root: 'verseActions.rootSearch',
@@ -279,9 +272,7 @@ const QF_SCREENS: Partial<
   'community-reflections': 'reflections',
   wbw: 'wbw',
   words: 'word_study',
-  similar: 'similar_verses',
-  phrases: 'similar_verses',
-  theme: 'themes',
+  related: 'related_verses',
   root: 'root_search',
 };
 
@@ -475,9 +466,8 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
   const pendingSelection: PendingVerseSelection | null =
     selection.status === 'ready' ? null : selection;
-  // Where the pagers (translation, tafsir) and the Hafs-part screens (theme,
-  // word by word) start in another rewayah; undefined for Hafs, whose
-  // screens page Hafs verses as before.
+  // Where the pagers (translation, tafsir) and word by word start in another
+  // rewayah; undefined for Hafs, whose screens page Hafs verses as before.
   const unitStart = useMemo(
     () =>
       readySelection?.model && readySelection.units
@@ -651,10 +641,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('tafseer');
   }, []);
 
-  const handleTheme = useCallback(() => {
-    setActiveScreen('theme');
-  }, []);
-
   const handleWBW = useCallback(() => {
     setActiveScreen('wbw');
   }, []);
@@ -685,46 +671,19 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
     setActiveScreen('community-reflections');
   }, []);
 
-  // QUL data: theme label and per-feature availability
-  const [hasSimilarVerses, setHasSimilarVerses] = useState(false);
-  const [hasSharedPhrases, setHasSharedPhrases] = useState(false);
-
   // @ai-start
-  // QUL data is per Hafs verse: offered for a single verse that is exactly
-  // one whole Hafs verse (Hafs: the payload's verse, as before). Word Study
-  // only has no verse, so nothing to look up.
-  const qulKey = wordStudyOnly
+  // Related verses are per Hafs verse: offered for a single verse that is
+  // exactly one whole Hafs verse (Hafs: the payload's verse) and has some in
+  // the installed copy. Word Study only has no verse, so nothing to look up.
+  const relatedKey = wordStudyOnly
     ? null
-    : qulVerseKey(selection, {surahNumber, ayahNumber});
+    : hafsLookupKey(selection, {surahNumber, ayahNumber});
+  const hasRelatedVerses = useHasRelatedVerses(relatedKey);
 
-  useEffect(() => {
-    if (!qulKey) return;
-    let cancelled = false;
-    const vk = qulKey;
-    // @ai-end
-
-    (async () => {
-      const [similar, phrases] = await Promise.all([
-        qulDataService.hasSimilarVerses(vk),
-        qulDataService.hasSharedPhrases(vk),
-      ]);
-      if (cancelled) return;
-      setHasSimilarVerses(similar);
-      setHasSharedPhrases(phrases);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [qulKey]); // @ai
-
-  const handleSimilarVerses = useCallback(() => {
-    setActiveScreen('similar');
-  }, []);
-
-  const handleSharedPhrases = useCallback(() => {
-    setActiveScreen('phrases');
-  }, []);
+  const handleRelatedVerses = useCallback(() => {
+    setActiveScreen('related');
+  }, [setActiveScreen]);
+  // @ai-end
 
   const startPlaybackForSelection = useCallback(
     async (loop: boolean) => {
@@ -1035,8 +994,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   }, [hideCurrentSheet]);
 
   // @ai-start
-  // A result tapped in Similar Verses / Shared Phrases opens that verse in
-  // the mushaf.
+  // A verse tapped in Related Verses opens in the mushaf.
   const handleOpenVerseInReader = useCallback(
     async (targetVerseKey: string, page: number) => {
       // Close first and wait for it. Closing clears the mushaf selection
@@ -1075,11 +1033,10 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
 
   if (!payload) return null;
 
-  const isSimilar = activeScreen === 'similar' || activeScreen === 'phrases';
   const isFullScreen =
     activeScreen === 'translation' ||
     activeScreen === 'tafseer' ||
-    activeScreen === 'theme' ||
+    activeScreen === 'related' || // @ai
     activeScreen === 'wbw' ||
     activeScreen === 'words' || // @ai
     activeScreen === 'root' || // @ai
@@ -1212,14 +1169,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       onBack={handleBack}
                     />
                   )}
-                  {activeScreen === 'theme' && (
-                    <ThemeContent
-                      surahNumber={surahNumber}
-                      ayahNumber={ayahNumber}
-                      unitStart={unitStart}
-                      onBack={handleBack}
-                    />
-                  )}
                   {activeScreen === 'wbw' && (
                     <WBWContent
                       surahNumber={surahNumber}
@@ -1248,6 +1197,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       initialLemma={rootTarget.lemma ?? undefined}
                       verseKey={rootTarget.verseKey}
                       rewayah={resolvedRewayah}
+                    />
+                  )}
+                  {activeScreen === 'related' && relatedKey && (
+                    <RelatedVersesContent
+                      verseKey={relatedKey}
+                      rewayah={resolvedRewayah}
+                      onOpenVerse={handleOpenVerseInReader}
                     />
                   )}
                   {/* @ai-end */}
@@ -1293,20 +1249,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                       }
                       rewayah={resolvedRewayah}
                       onDone={handleDismiss}
-                    />
-                  )}
-                  {isSimilar && qulKey && (
-                    <SimilarVersesContent
-                      verseKey={qulKey}
-                      surahNumber={surahNumber}
-                      ayahNumber={ayahNumber}
-                      section={
-                        activeScreen === 'similar' ? 'similar' : 'phrases'
-                      }
-                      rewayah={resolvedRewayah} // @ai
-                      onDone={handleDismiss}
-                      hafsReferences={resolvedRewayah !== 'hafs'}
-                      onOpenVerse={handleOpenVerseInReader}
                     />
                   )}
                 </>
@@ -1482,26 +1424,6 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                         styles.option,
                         pressed && styles.optionPressed,
                       ]}
-                      onPress={handleTheme}>
-                      <GroupedLinesIcon
-                        size={moderateScale(18)}
-                        color={theme.colors.text}
-                      />
-                      <Text style={styles.optionText}>
-                        {t('verseActions.theme')}
-                      </Text>
-                    </Pressable>
-                  </>
-                ) : null}
-                {!isRange ? (
-                  <>
-                    <View style={styles.divider} />
-                    <Pressable
-                      accessibilityRole="button" // @ai
-                      style={({pressed}) => [
-                        styles.option,
-                        pressed && styles.optionPressed,
-                      ]}
                       onPress={handleWBW}>
                       <BreakdownIcon
                         size={moderateScale(18)}
@@ -1559,7 +1481,7 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                     </Pressable>
                   </>
                 ) : null}
-                {hasSimilarVerses && !isRange ? (
+                {hasRelatedVerses && !isRange ? (
                   <>
                     <View style={styles.divider} />
                     <Pressable
@@ -1568,33 +1490,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
                         styles.option,
                         pressed && styles.optionPressed,
                       ]}
-                      onPress={handleSimilarVerses}>
+                      onPress={handleRelatedVerses}>
                       <MirrorWavesIcon
                         size={moderateScale(18)}
                         color={theme.colors.text}
                       />
                       <Text style={styles.optionText}>
-                        {t('verseActions.similarVerses')}
-                      </Text>
-                    </Pressable>
-                  </>
-                ) : null}
-                {hasSharedPhrases && !isRange ? (
-                  <>
-                    <View style={styles.divider} />
-                    <Pressable
-                      accessibilityRole="button" // @ai
-                      style={({pressed}) => [
-                        styles.option,
-                        pressed && styles.optionPressed,
-                      ]}
-                      onPress={handleSharedPhrases}>
-                      <ChainLinksIcon
-                        size={moderateScale(18)}
-                        color={theme.colors.text}
-                      />
-                      <Text style={styles.optionText}>
-                        {t('verseActions.sharedPhrases')}
+                        {t('verseActions.relatedVerses')}
                       </Text>
                     </Pressable>
                   </>

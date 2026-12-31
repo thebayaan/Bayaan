@@ -750,6 +750,25 @@ it('auto-installs the Italian introductions and English fallback only when offer
   sync.teardownContentSync();
 });
 
+// @ai-start
+it('auto-installs related verses when the server offers them', async () => {
+  const key = 'qf:related_verses:1';
+  const sync = load();
+  mockState.api.fetchManifest.mockResolvedValue(
+    ok([
+      {...entry(key), meta: {attribution: 'Credit'}},
+      // Another source is not installed by itself.
+      {...entry('qf:related_verses:2'), meta: {attribution: 'Other'}},
+    ]),
+  );
+  await sync.initContentSync(host);
+  expect(
+    mockState.api.getDownloadTicket.mock.calls.map(call => call[0]),
+  ).toEqual([key]);
+  sync.teardownContentSync();
+});
+// @ai-end
+
 describe('chapter edition changes', () => {
   const old = 'qf:chapter_infos:155';
   const next = 'qf:chapter_infos:855';
@@ -938,6 +957,7 @@ describe('translations', () => {
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
       'chapter_info',
+      'related_verses', // @ai
     ]);
     sync.teardownContentSync();
 
@@ -952,6 +972,7 @@ describe('translations', () => {
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
       'chapter_info',
+      'related_verses', // @ai
     ]);
   });
 

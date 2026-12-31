@@ -21,7 +21,7 @@
  * therefore holds only JS-driven touchables (Pressable), never a native
  * ScrollView, TextInput or Switch, which would no longer get the touch. A
  * drag that starts on a footer does not scroll the list it sits in either,
- * so the rows of a list (the verse menu, Word Study's words, Similar
+ * so the rows of a list (the verse menu, Word Study's words, Related
  * Verses' verses) stay out of footers and the list scrolls from them.
  */
 export {

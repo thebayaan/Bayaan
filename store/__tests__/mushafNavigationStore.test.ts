@@ -1,5 +1,5 @@
 // @ai-generated
-// A navigation request (a result tapped in Similar Verses) is carried out
+// A navigation request (a verse tapped in Related Verses) is carried out
 // only by an open mushaf reader. The store says whether one is open, so the
 // sheet can open the reader's route instead of leaving a request nobody
 // reads.

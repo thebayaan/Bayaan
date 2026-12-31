@@ -332,7 +332,6 @@ run('Mushaf 1440 page', () => {
       mushafRenderer: 'qcf_v2',
       rewayah: 'hafs',
       showTajweed: false,
-      showThemes: false,
       showAllahNameHighlight: false,
       recitationHideText: false,
       arabicTextWeight: 'normal',

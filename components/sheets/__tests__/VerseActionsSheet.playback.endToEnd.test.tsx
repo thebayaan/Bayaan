@@ -43,8 +43,8 @@ jest.mock('@/components/search/quran/RootResults', () => ({
 }));
 // @ai-end
 jest.mock('../verse-actions/ShareContent', () => ({ShareContent: () => null}));
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: () => null,
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: () => null,
 }));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: () => null,
@@ -52,7 +52,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: () => null,
 }));
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 jest.mock('../verse-actions/WordStudyContent', () => ({
   WordStudyContent: () => null, // @ai
@@ -94,8 +93,6 @@ jest.mock('@/components/Icons', () => {
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -150,11 +147,8 @@ jest.mock('@/services/verse-annotations/VerseAnnotationService', () => {
   );
   return {verseAnnotationService: service};
 });
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: async () => false,
-    hasSharedPhrases: async () => false,
-  },
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => false,
 }));
 
 // The main player: its current track, and where Play from here seeks.

@@ -4,15 +4,13 @@
  * another rewayah in its own numbering (decision 3; verse-units contract
  * 4.3, 4.6): the translation and tafsir pagers page through the rewayah's
  * verses and show every Hafs verse holding the verse (a divided Hafs verse
- * whole, with a note); word by word shows one view per Hafs verse, captioned;
- * the theme is the theme of the verse's first Hafs verse, its passage told
- * in the rewayah's numbering; similar-verse results keep their Hafs
- * references, prefixed "Hafs". The pure page builders are checked by
- * verseUnitScreens.test.ts; this checks each screen uses them.
+ * whole, with a note); word by word shows one view per Hafs verse, captioned.
+ * The pure page builders are checked by verseUnitScreens.test.ts; this checks
+ * each screen uses them.
  *
  * Real Warsh slots (verseUnitsFixture.json: Warsh 1:5 = Hafs 1:6, 1:6 = Hafs
  * 1:7 words 1-4, 1:7 = the rest of Hafs 1:7, 103:1 = Hafs 103:1 + 103:2);
- * translations, tafsir and themes are placeholders keyed by Hafs verse.
+ * translations and tafsir are placeholders keyed by Hafs verse.
  */
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
@@ -112,15 +110,6 @@ jest.mock('@/services/tafseer/TafseerDbService', () => ({
     }),
   },
 }));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {
-    // One theme per Hafs verse of surah 103, over Hafs 103:1-2.
-    getThemeForVerse: (key: string) =>
-      key.startsWith('103:')
-        ? {theme: `THEME of ${key}`, surah: 103, ayahFrom: 1, ayahTo: 2}
-        : null,
-  },
-}));
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
   mushafPreloadService: {initialized: true, quranCommonTypeface: null},
 }));
@@ -151,40 +140,10 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     .requireActual('@/services/mushaf/__fixtures__/verseUnitsServiceStub')
     .verseUnitsServiceStub({peek: () => null, status: () => 'error'}),
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    getMutashabihatForVerse: jest.fn(async (key: string) => [
-      {
-        phraseId: 1,
-        sourceVerse: key,
-        sourceWordRange: [1, 2],
-        totalOccurrences: 2,
-        matches: [
-          {verseKey: key, wordRanges: [[1, 2]]},
-          {verseKey: '2:255', wordRanges: [[1, 2]]},
-        ],
-      },
-    ]),
-    getSimilarAyahs: jest.fn(async () => [
-      {
-        matchedVerseKey: '3:2',
-        score: 80,
-        coverage: 50,
-        matchedWordsCount: 3,
-        matchWordsRange: [[1, 3]],
-      },
-    ]),
-  },
-}));
-jest.mock('@/components/sheets/similarVersePhrase', () => ({
-  getSimilarPhraseText: () => 'PHRASE',
-}));
 
 import {TranslationContent} from '../TranslationContent';
 import {TafseerContent} from '../TafseerContent';
 import {WBWContent} from '../WBWContent';
-import {ThemeContent} from '../ThemeContent';
-import {SimilarVersesContent} from '../SimilarVersesContent';
 import {tafseerDbService} from '@/services/tafseer/TafseerDbService';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useTafseerStore} from '@/store/tafseerStore';
@@ -442,65 +401,5 @@ describe('word by word', () => {
     );
     expect(logged('wbw').map(p => p.verseKey)).toEqual(['103:1']);
     expect(texts().some(t => t.startsWith('Hafs'))).toBe(false);
-  });
-});
-
-describe('theme', () => {
-  it("the theme of the verse's first Hafs verse, its passage in Warsh verses", async () => {
-    // A Hafs-keyed payload of Hafs 103:2 selects Warsh 103:1 (Hafs 103:1 +
-    // 103:2): the theme is read from Hafs 103:1, the passage (Hafs 103:1-2)
-    // is that one Warsh verse.
-    await render(
-      <ThemeContent
-        surahNumber={103}
-        ayahNumber={2}
-        unitStart={start('103:1')}
-        onBack={() => undefined}
-      />,
-    );
-    expect(texts()).toEqual(
-      expect.arrayContaining(['THEME of 103:1', '103:1 – 103:1', '1']),
-    );
-  });
-
-  it('Hafs: the payload verse and its Hafs passage, as before', async () => {
-    await render(
-      <ThemeContent
-        surahNumber={103}
-        ayahNumber={2}
-        onBack={() => undefined}
-      />,
-    );
-    expect(texts()).toEqual(
-      expect.arrayContaining(['THEME of 103:2', '103:1 – 103:2', '2']),
-    );
-  });
-});
-
-describe('similar verses', () => {
-  // The release's screen also takes the sheet's rewayah.
-  const props = (hafsReferences: boolean) =>
-    ({
-      verseKey: '1:6',
-      surahNumber: 1,
-      ayahNumber: 6,
-      section: 'similar',
-      onDone: () => undefined,
-      hafsReferences,
-      rewayah: hafsReferences ? 'warsh' : 'hafs',
-    }) as unknown as React.ComponentProps<typeof SimilarVersesContent>;
-
-  it('another rewayah: results keep their Hafs references, prefixed', async () => {
-    await render(<SimilarVersesContent {...props(true)} />);
-    expect(texts()).toContain("Hafs 3:2 · Ali 'Imran");
-    await render(<SimilarVersesContent {...props(true)} section="phrases" />);
-    expect(texts()).toContain('Hafs 2:255');
-  });
-
-  it('Hafs: plain references, as before', async () => {
-    await render(<SimilarVersesContent {...props(false)} />);
-    expect(texts()).toContain("3:2 · Ali 'Imran");
-    await render(<SimilarVersesContent {...props(false)} section="phrases" />);
-    expect(texts()).toContain('2:255');
   });
 });

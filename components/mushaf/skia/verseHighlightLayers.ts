@@ -2,11 +2,10 @@
 /**
  * Background highlight layers of one mushaf page, shared by the two page
  * renderers (SkiaPage and ContinuousMushafView) so both paint exactly the
- * same thing. Pure: verse segments and theme lookups are passed in.
+ * same thing. Pure: verse segments are passed in.
  *
  * Layers, lowest first (a later layer paints over an earlier one):
  *   -1  rewayah whole-word variant tints ('Show differences')
- *    0  theme zebra (SkiaPage only)
  *  0.5  bookmarks
  *    1  persistent colour highlights
  *    2  playback (follow-along)
@@ -71,13 +70,6 @@ export interface PageHighlightLayersInput {
   getVerseSegments: (verseKey: string) => readonly VerseLineSegment[];
   /** Layer -1, per line (already gated on 'Show differences'). */
   diffHighlights: ReadonlyMap<number, readonly Readonly<LineHighlight>[]>;
-  /** Layer 0, or null when themes are off (or not drawn by the renderer). */
-  themes: {
-    verseKeys: readonly string[];
-    color: string;
-    /** Theme index of a verse; undefined when it has no theme. */
-    themeIndexOf: (verseKey: string) => number | undefined;
-  } | null;
   bookmarkedVerseKeys: ReadonlySet<string>;
   bookmarkColor: string;
   /** Verse key -> colour name. */
@@ -104,7 +96,6 @@ export function computePageHighlightLayers(
   const {
     getVerseSegments,
     diffHighlights,
-    themes,
     bookmarkedVerseKeys,
     bookmarkColor,
     persistentHighlights,
@@ -129,7 +120,6 @@ export function computePageHighlightLayers(
     !hasBookmarks &&
     !hasPlayback &&
     !selectedSet &&
-    !themes &&
     !hasRewayahDiffs
   ) {
     return null;
@@ -159,22 +149,6 @@ export function computePageHighlightLayers(
     for (const [lineIndex, entries] of diffHighlights) {
       const arr = lineArray(lineIndex);
       for (const entry of entries) arr.push(entry);
-    }
-  }
-
-  // Layer 0: theme zebra (lowest verse layer)
-  if (themes) {
-    for (const vk of themes.verseKeys) {
-      // Skip verses that will be painted by a higher layer
-      if (persistentHighlights[vk]) continue;
-      if (bookmarkedVerseKeys.has(vk)) continue;
-      if (playbackSet.has(vk)) continue;
-      if (selectedSet?.has(vk)) continue;
-      const themeIndex = themes.themeIndexOf(vk);
-      if (themeIndex === undefined) continue;
-      // Only paint even-indexed themes; odd themes stay transparent (zebra)
-      if (themeIndex % 2 !== 0) continue;
-      addVerseHighlight(vk, themes.color);
     }
   }
 
@@ -477,26 +451,12 @@ export function unitKeyedVerseLayers(
   };
 }
 
-/**
- * Theme zebra index of a unit: themes are Hafs-aligned, so a unit takes the
- * theme of the Hafs verse it starts in (for Hafs: the verse's own theme).
- */
-export function unitThemeIndex(
-  shown: ShownVerseUnits | null,
-  unitKey: string,
-  themeIndexOfHafsVerse: (hafsKey: string) => number | undefined,
-): number | undefined {
-  const hafsKey = shown?.describe(unitKey)?.hafsKeys[0];
-  return hafsKey === undefined ? undefined : themeIndexOfHafsVerse(hafsKey);
-}
-
 /** Unit segments of the shown text (mushafVerseMapService provides them). */
 export interface UnitSegmentSource {
   getUnitSegmentsForPage(
     pageNumber: number,
     unitKey: string,
   ): readonly VerseLineSegment[];
-  getOrderedUnitKeysForPage(pageNumber: number): readonly string[];
 }
 
 /** What the page renderers (SkiaPage, ContinuousMushafView) pass in. */
@@ -507,14 +467,6 @@ export interface UnitPageHighlightInput {
   segments: UnitSegmentSource;
   /** Layer -1, per line (already gated on 'Show differences'). */
   diffHighlights: ReadonlyMap<number, readonly Readonly<LineHighlight>[]>;
-  /**
-   * Theme zebra (themes are Hafs-aligned: see unitThemeIndex), or null when
-   * themes are off or not drawn by the renderer.
-   */
-  themes: {
-    color: string;
-    themeIndexOfHafsVerse: (hafsKey: string) => number | undefined;
-  } | null;
   sources: PageVerseLayerSources;
   /** Basmallah lines being recited (basmalaPlaybackLines). @ai */
   playbackBasmalaLines?: readonly BasmalaPlaybackLine[];
@@ -535,20 +487,12 @@ export interface UnitPageHighlightInput {
 export function computeUnitPageHighlightLayers(
   input: UnitPageHighlightInput,
 ): LineHighlightMap | null {
-  const {pageNumber, shown, segments, themes} = input;
+  const {pageNumber, shown, segments} = input;
   const unitLayers = unitKeyedVerseLayers(shown, input.sources);
   return computePageHighlightLayers({
     getVerseSegments: unitKey =>
       segments.getUnitSegmentsForPage(pageNumber, unitKey),
     diffHighlights: input.diffHighlights,
-    themes: themes
-      ? {
-          verseKeys: segments.getOrderedUnitKeysForPage(pageNumber),
-          color: themes.color,
-          themeIndexOf: unitKey =>
-            unitThemeIndex(shown, unitKey, themes.themeIndexOfHafsVerse),
-        }
-      : null,
     bookmarkedVerseKeys: unitLayers.bookmarkedVerseKeys,
     bookmarkColor: input.bookmarkColor,
     persistentHighlights: unitLayers.persistentHighlights,

@@ -33,7 +33,6 @@ import {
 import {mushafLayoutCacheService} from '@/services/mushaf/MushafLayoutCacheService';
 import {mushafVerseMapService} from '@/services/mushaf/MushafVerseMapService';
 import {rewayahVerseUnitsService} from '@/services/mushaf/RewayahVerseUnitsService'; // @ai
-import {themeDataService} from '@/services/mushaf/ThemeDataService';
 import {useTajweedStore} from '@/store/tajweedStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {mushafPreloadService} from '@/services/mushaf/MushafPreloadService';
@@ -45,7 +44,6 @@ import {
   HIGHLIGHT_COLORS,
 } from '@/types/verse-annotations';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
-import Color from 'color';
 import SkiaLine from './SkiaLine';
 import SkiaSurahHeader from './SkiaSurahHeader';
 import {
@@ -211,7 +209,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
   }, [lineWidth, fontMgr]);
 
   const showTajweed = useMushafSettingsStore(s => s.showTajweed);
-  const showThemes = useMushafSettingsStore(s => s.showThemes);
   const uthmaniFont = useMushafSettingsStore(s => s.uthmaniFont);
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
   const arabicTextWeight = useMushafSettingsStore(s => s.arabicTextWeight);
@@ -587,11 +584,11 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     Map<number, Array<{start: number; end: number; color: string}>>
   >(() => {
     // @ai-start
-    // Layers (rewayah diff tints < themes < bookmarks < colour highlights <
-    // playback < selection) are built by the helper shared with
-    // ContinuousMushafView. Diff tints use a saturated orange so differing
-    // words pop out as a study aid; a bookmarked verse keeps a persistent
-    // tint unless a colour highlight, playback or selection paints over it.
+    // Layers (rewayah diff tints < bookmarks < colour highlights < playback <
+    // selection) are built by the helper shared with ContinuousMushafView.
+    // Diff tints use a saturated orange so differing words pop out as a study
+    // aid; a bookmarked verse keeps a persistent tint unless a colour
+    // highlight, playback or selection paints over it.
     // Every verse layer paints whole verse units of the shown text (its
     // rewayah's own verses): the stores' values are mapped to unit keys.
     const layers = computeUnitPageHighlightLayers({
@@ -602,13 +599,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
         pageNumber,
         rewayahDiffPaintEnabled,
       ),
-      themes: showThemes
-        ? {
-            color: Color(textColor).alpha(0.12).toString(),
-            themeIndexOfHafsVerse: hafsKey =>
-              themeDataService.getThemeForVerse(hafsKey)?.themeIndex,
-          }
-        : null,
       playbackBasmalaLines: basmalaPlaybackLines(
         pageLines,
         basmalaSurah,
@@ -651,8 +641,6 @@ const SkiaPage: React.FC<SkiaPageProps> = ({
     pageNumber,
     selectionBgColor,
     EMPTY_BG_MAP,
-    showThemes,
-    textColor,
     rewayah,
     textRewayah,
     rewayahDiffPaintEnabled,

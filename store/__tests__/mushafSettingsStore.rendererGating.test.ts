@@ -253,3 +253,33 @@ describe('persist migration v21', () => {
   });
 });
 // @ai-end
+
+// @ai-start
+describe('persist migration v24', () => {
+  it('drops the saved thematic highlighting switch and keeps the rest', async () => {
+    await AsyncStorage.setItem(
+      'mushaf-settings',
+      JSON.stringify({
+        state: {showThemes: true, showWBW: true, lightThemeId: 'parchment'},
+        version: 23,
+      }),
+    );
+    await useMushafSettingsStore.persist.rehydrate();
+
+    const state = useMushafSettingsStore.getState();
+    expect(state).not.toHaveProperty('showThemes');
+    // The reading themes are another setting.
+    expect(state).toMatchObject({showWBW: true, lightThemeId: 'parchment'});
+
+    const written = JSON.parse(
+      (await AsyncStorage.getItem('mushaf-settings')) ?? '{}',
+    ) as {state: Record<string, unknown>; version: number};
+    expect(written.version).toBe(24);
+    expect(written.state).not.toHaveProperty('showThemes');
+    expect(written.state).toMatchObject({
+      showWBW: true,
+      lightThemeId: 'parchment',
+    });
+  });
+});
+// @ai-end

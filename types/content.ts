@@ -3,6 +3,7 @@
 export type ContentKind =
   | 'hafs_text' // @ai
   | 'chapter_info'
+  | 'related_verses' // @ai
   | 'tafsir'
   | 'translation'
   | 'wbw_translation' // @ai
@@ -50,7 +51,7 @@ export interface DownloadTicket {
 export interface QfSnapshot {
   resource_group: string;
   resource_id: number;
-  resource_content_id?: number;
+  resource_content_id?: number | null; // @ai
   schema_version: number;
   sync_sequence?: number;
   records: Array<Record<string, unknown>>;
