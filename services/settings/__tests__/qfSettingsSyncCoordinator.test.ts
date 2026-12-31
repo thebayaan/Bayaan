@@ -2123,6 +2123,19 @@ describe('QfSettingsSyncCoordinator', () => {
       await subject.value.deactivate();
     });
 
+    test('any other field that goes missing is still removed', async () => {
+      const {remote, api, storage, bridge} = upgradedPhone();
+      const subject = coordinator(api, storage, bridge);
+      await subject.value.activateLocal('account-a');
+      bridge.changeDocument('mushaf', {showTranslation: true});
+      await subject.value.syncRemote('account-a', 'session-a');
+      expect(remote.mushaf.value).toEqual({
+        showTranslation: true,
+        showThemes: true,
+      });
+      await subject.value.deactivate();
+    });
+
     test('a value another device changes meanwhile survives a 412', async () => {
       const {remote, api, storage, bridge} = upgradedPhone();
       const subject = coordinator(api, storage, bridge);
