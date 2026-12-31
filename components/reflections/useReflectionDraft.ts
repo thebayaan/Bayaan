@@ -20,6 +20,7 @@ import {
   holdIdempotencyKey,
   isKeyRemembered,
   isRemovedSince,
+  watchOtherSends,
 } from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
 
@@ -56,13 +57,14 @@ async function postDraft<Result extends {id: string | null}>(
 ): Promise<Result> {
   const accountId = currentAccount();
   if (accountId === null) return post();
-  const {markSent, remove} = useReflectionDraftsStore.getState();
+  const {markSent, removePosted} = useReflectionDraftsStore.getState();
   const draft = draftOf(accountId, verseKey);
-  const before = draft?.sent ?? null;
+  const before = draft?.sent;
   const held = heldKeyOf(reflectionScope(verseKey), draft?.text.trim() ?? '');
   // The backend counts from the first time the key was sent.
   const sent: SentDraft = {key, at: held?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
+  const othersMayPost = held && watchOtherSends(held);
   const stillSent = () => {
     const now = draftOf(accountId, verseKey)?.sent;
     return now?.key === key ? now : null;
@@ -71,18 +73,16 @@ async function postDraft<Result extends {id: string | null}>(
     const result = await post();
     // Unless it reports a reflection the reader removed meanwhile.
     if (stillSent() && !(held && isRemovedSince(held, result.id))) {
-      remove(accountId, verseKey);
+      removePosted(accountId, verseKey);
     }
     return result;
   } catch (error) {
-    const now = stillSent();
-    if (now) {
-      if (!writeMayHaveLanded(error)) {
-        // Refused: not posted now. A first attempt may still have been, and
-        // its outcome may have become unknown for good meanwhile.
-        markSent(accountId, verseKey, before && {...before, final: now.final});
-      } else if (writeOutcomeUnknown(error)) {
+    if (stillSent()) {
+      if (writeOutcomeUnknown(error)) {
         markSent(accountId, verseKey, {...sent, final: true});
+      } else if (!writeMayHaveLanded(error) && !before && !othersMayPost?.()) {
+        // Refused, and it was not locked for a send that may have posted it.
+        markSent(accountId, verseKey, null);
       }
     }
     throw error;
@@ -122,8 +122,7 @@ export function useReflectionDraft(verseKey: string): {
   const earlier = draft?.earlier;
   useEffect(() => {
     if (!earlier) return;
-    const {text, key, at} = earlier;
-    holdIdempotencyKey(reflectionScope(verseKey), text, {key, at});
+    holdIdempotencyKey(reflectionScope(verseKey), earlier.text, earlier);
   }, [earlier, verseKey]);
   const post = useCallback(
     <Result extends {id: string | null}>(

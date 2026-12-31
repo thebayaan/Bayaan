@@ -189,6 +189,13 @@ describe('reflectionInteractions', () => {
     expect(headers(init)['Idempotency-Key']).toBe('key-2');
   });
 
+  it('names a comment an earlier try had posted, of which only the id is known', async () => {
+    const {api} = setup(jsonResponse({comment: {id: '9'}}, 201));
+    await expect(api.addComment('10023', 'Salam', 'key-2')).resolves.toEqual({
+      id: '9',
+    });
+  });
+
   it('maps a write still in progress to in_progress, and never a 409 to rejected', async () => {
     const progress = setup(
       jsonResponse({error: {code: 'QF_REFLECT_IN_PROGRESS'}}, 409),

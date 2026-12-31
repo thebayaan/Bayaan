@@ -13,7 +13,8 @@
  * draft opens as one that may be posted already, with the Idempotency-Key
  * it was sent with, and cannot be posted twice. When the reader edits such a
  * text anyway, `earlier` keeps it with its key: typed the same again, it
- * still goes with that key.
+ * still goes with that key, also when the draft was emptied or another text
+ * was posted meanwhile.
  */
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
@@ -37,7 +38,15 @@ export interface ReflectionDraft {
   updatedAt: number;
   sent?: SentDraft;
   /** The text last sent that may be posted, from before it was edited. */
-  earlier?: {text: string; key: string; at: number};
+  earlier?: EarlierText;
+}
+
+export interface EarlierText {
+  text: string;
+  key: string;
+  at: number;
+  /** Its key can no longer tell: the reader is asked before it goes again. */
+  doubt?: boolean;
 }
 
 type DraftsByVerse = Record<string, ReflectionDraft>;
@@ -46,7 +55,8 @@ interface ReflectionDraftsState {
   /** By account id, then by Hafs verse key ("2:255"). */
   drafts: Record<string, DraftsByVerse>;
   /**
-   * What the reader typed; an empty text removes the draft. A text that was
+   * What the reader typed; an empty text removes the draft, except for what
+   * is known about a text sent earlier. A text that was
    * sent is not typed over: `unlock` it first.
    */
   write: (accountId: string, verseKey: string, text: string) => void;
@@ -66,11 +76,34 @@ interface ReflectionDraftsState {
     sent: SentDraft | null,
   ) => void;
   remove: (accountId: string, verseKey: string) => void;
+  /** The draft was posted. Another text sent earlier is still remembered. */
+  removePosted: (accountId: string, verseKey: string) => void;
 }
 
 function without(drafts: DraftsByVerse, verseKey: string): DraftsByVerse {
   const {[verseKey]: _removed, ...rest} = drafts;
   return rest;
+}
+
+/**
+ * What was typed before the saved draft was read replaces it, but not what is
+ * known about a text of it that may be posted.
+ */
+function withSaved(
+  typed: ReflectionDraft,
+  saved: ReflectionDraft | undefined,
+): ReflectionDraft {
+  if (!saved || typed.earlier) return typed;
+  const {sent} = saved;
+  const earlier: EarlierText | undefined = sent
+    ? {
+        text: saved.text.trim(),
+        key: sent.key,
+        at: sent.at,
+        ...(sent.final ? {doubt: true} : {}),
+      }
+    : saved.earlier;
+  return earlier ? {...typed, earlier} : typed;
 }
 
 /** The newest drafts, up to the limit. */
@@ -110,7 +143,7 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
             const draft = drafts[verseKey];
             // A keyboard can still commit a word after Post was pressed.
             if (draft?.sent) return drafts;
-            return text === ''
+            return text === '' && !draft?.earlier
               ? without(drafts, verseKey)
               : capped({
                   ...drafts,
@@ -138,6 +171,15 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
             const {sent: _replaced, ...unsent} = draft;
             return {...drafts, [verseKey]: sent ? {...unsent, sent} : unsent};
           }),
+        removePosted: (accountId, verseKey) =>
+          update(accountId, drafts => {
+            const draft = drafts[verseKey];
+            if (!draft) return drafts;
+            const {earlier, updatedAt} = draft;
+            return earlier && earlier.text !== draft.text.trim()
+              ? {...drafts, [verseKey]: {text: '', updatedAt, earlier}}
+              : without(drafts, verseKey);
+          }),
         remove: (accountId, verseKey) =>
           update(accountId, drafts =>
             verseKey in drafts ? without(drafts, verseKey) : drafts,
@@ -157,7 +199,11 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
           {};
         const drafts = {...saved};
         for (const [accountId, typed] of Object.entries(current.drafts)) {
-          drafts[accountId] = capped({...saved[accountId], ...typed});
+          const own = {...saved[accountId]};
+          for (const [verseKey, draft] of Object.entries(typed)) {
+            own[verseKey] = withSaved(draft, own[verseKey]);
+          }
+          drafts[accountId] = capped(own);
         }
         return {...current, drafts};
       },

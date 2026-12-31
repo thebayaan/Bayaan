@@ -37,6 +37,7 @@ import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {useLatestRequest} from '@/hooks/useLatestRequest';
 import i18n from '@/i18n';
 import {
+  lastSignedInAccount,
   sameAccountSince,
   useAccountSwitch,
 } from '@/services/reflections/accountSwitch';
@@ -54,7 +55,10 @@ import {
   isKeyUncertain,
   isOlderThanSend,
   isRemovedSince,
+  mayBePosted,
+  namePost,
   startSend,
+  watchOtherSends,
   type PostRef,
 } from './idempotencyKeys';
 
@@ -164,8 +168,13 @@ export interface GuardedWrite {
    * The reader removed or rewrote `post`, a post of theirs with this text: it
    * can be posted anew. Not when it is another one than the text sent since;
    * and when that is unclear, the reader is asked before the text goes out.
+   * `accountId`: whose it was, when another account may have signed in since.
    */
-  forgetPosted: (text: string, post: PostRef) => void;
+  forgetPosted: (
+    text: string,
+    post: PostRef,
+    accountId?: string | null,
+  ) => void;
 }
 
 function showUnconfirmed(error: unknown, messages: UnconfirmedMessages): void {
@@ -255,12 +264,14 @@ export function useGuardedWrite<Result>(
       dispatch({type: 'send', again});
       const sending =
         scope === undefined ? null : startSend(scope, text, listed?.() ?? null);
+      const othersMayPost = sending && watchOtherSends(sending.held);
       let result: Result;
       try {
         result = await write(text, sending?.held.key ?? '');
       } catch (error) {
         const mayHaveLanded = writeMayHaveLanded(error);
-        if (!mayHaveLanded) sending?.refused();
+        const locked = othersMayPost?.() ?? false;
+        sending?.settle(mayHaveLanded);
         if (!sameAccount() || !isLatest()) return;
         request.drop();
         if (scope !== undefined && mayHaveLanded) {
@@ -269,11 +280,17 @@ export function useGuardedWrite<Result>(
           dispatch({type: 'unknown', text, final});
           showUnconfirmed(error, messages);
         } else {
-          dispatch({type: 'refused'});
+          // Refused, but another send of this text may have posted it.
+          dispatch(
+            locked && scope !== undefined
+              ? {type: 'unknown', text, final: isKeyUncertain(scope, text)}
+              : {type: 'refused'},
+          );
           onFailed(error, {open: mounted.current});
         }
         return;
       }
+      sending?.settle(true);
       const id = postedId?.(result) ?? null;
       if (sending && scope !== undefined && isRemovedSince(sending.held, id)) {
         // The answer reports a post the reader removed meanwhile.
@@ -285,7 +302,7 @@ export function useGuardedWrite<Result>(
         }
         return;
       }
-      if (sending && id !== null) sending.held.made = id;
+      if (sending && id !== null) namePost(sending.held, id);
       if (!sameAccount()) return;
       const open = isLatest() && mounted.current;
       if (isLatest()) {
@@ -330,19 +347,24 @@ export function useGuardedWrite<Result>(
   }, [dispatch, request, unconfirmedNow]);
 
   const forgetPosted = useCallback(
-    (text: string, post: PostRef) => {
+    (text: string, post: PostRef, accountId = lastSignedInAccount()) => {
       const {scope} = latestOptions.current;
-      const held = scope === undefined ? undefined : heldKeyOf(scope, text);
+      const held =
+        scope === undefined ? undefined : heldKeyOf(scope, text, accountId);
       if (scope === undefined || !held) return;
-      if (!held.open || held.made === post.id) {
+      if (!mayBePosted(held) || held.made === post.id) {
         // A send still running with this key reports the removed post.
         doubtHeldKey(held, post);
-        forgetIdempotencyKey(scope, text);
+        forgetIdempotencyKey(scope, text, accountId);
         return;
       }
       if (held.made !== null || isOlderThanSend(held, post)) return;
       doubtHeldKey(held, post);
-      if (!request.isRunning() && unconfirmedNow()?.text === text) {
+      if (
+        accountId === lastSignedInAccount() &&
+        !request.isRunning() &&
+        unconfirmedNow()?.text === text
+      ) {
         dispatch({type: 'unknown', text, final: true});
       }
     },

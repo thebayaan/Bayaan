@@ -257,6 +257,27 @@ describe('ReflectionComments', () => {
     ]);
   });
 
+  it('loads the comments anew when an earlier try had posted the text', async () => {
+    interactions.addComment
+      .mockRejectedValueOnce(new ReflectActionError('timeout'))
+      .mockResolvedValueOnce({id: '9'});
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    interactions.listComments.mockResolvedValue({
+      comments: [{...comment('9', 'me', true), body: 'Salam'}],
+      page: 1,
+      pages: 1,
+      total: 1,
+    });
+    await act(async () => {
+      await pressText(tree, 'Send again');
+    });
+    expect(textInput(tree).props.value).toBe('');
+    expect(texts(tree)).toContain('Salam');
+  });
+
   describe('a reload that lists an own comment with the text sent', () => {
     const own = (id: string, day: number) => ({
       ...comment(id, 'me', true),

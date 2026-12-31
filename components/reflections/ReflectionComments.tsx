@@ -50,6 +50,7 @@ import {
 } from '@/services/reflections/reflectSignIn';
 import {
   currentAccount,
+  lastSignedInAccount,
   sameAccountSince,
   useAccountSwitch,
 } from '@/services/reflections/accountSwitch';
@@ -130,7 +131,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const stateRef = useRef(state);
   stateRef.current = state;
   const reload = useCallback(() => setAttempt(value => value + 1), []);
-  const write = useGuardedWrite<ReflectionComment | null>({
+  const write = useGuardedWrite<ReflectionComment | {id: string} | null>({
     scope: commentScope(postId),
     messages: {
       title: t('reflectionActions.commentUnconfirmed'),
@@ -146,7 +147,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       // Not when a reload found it posted meanwhile: that cleared the box,
       // and what is in it now is a new text.
       if (open) setDraft('');
-      if (!comment) {
+      if (!comment || !('body' in comment)) {
         reload();
         return;
       }
@@ -344,11 +345,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
             text: t('common:actions.delete'),
             style: 'destructive',
             onPress: () => {
+              const accountId = lastSignedInAccount();
               const drop = () => {
-                if (sameAccount()) {
-                  // The reader deleted it: the same text can be posted anew.
-                  forgetPosted(comment.body.trim(), comment);
-                }
+                // The reader deleted it: the same text can be posted anew.
+                forgetPosted(comment.body.trim(), comment, accountId);
                 postedHere.current = postedHere.current.filter(
                   item => item.id !== comment.id,
                 );

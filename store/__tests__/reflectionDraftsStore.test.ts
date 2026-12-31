@@ -115,4 +115,70 @@ describe('reflectionDraftsStore', () => {
       '1:1': {text: 'Kept', updatedAt: 1},
     });
   });
+
+  describe('a text that may be posted', () => {
+    const earlier = {text: 'Throne', key: 'key-1', at: 5};
+    const edited = () => {
+      store().write('account-1', '2:255', 'Throne');
+      store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+      store().unlock('account-1', '2:255', {text: 'Throne', final: false});
+    };
+
+    it('is remembered when the draft is emptied, or posted as another text', async () => {
+      edited();
+      store().write('account-1', '2:255', '');
+      expect((await saved())['account-1']['2:255']).toMatchObject({
+        text: '',
+        earlier,
+      });
+      store().write('account-1', '2:255', 'Another');
+      store().removePosted('account-1', '2:255');
+      expect((await saved())['account-1']['2:255']).toMatchObject({
+        text: '',
+        earlier,
+      });
+    });
+
+    it('is forgotten once it is posted or discarded', () => {
+      edited();
+      store().removePosted('account-1', '2:255');
+      expect(store().drafts).toEqual({});
+      edited();
+      store().remove('account-1', '2:255');
+      expect(store().drafts).toEqual({});
+    });
+
+    it.each([
+      ['sent', {sent: {key: 'key-1', at: 5}}, earlier],
+      [
+        'unknown for good',
+        {sent: {key: 'key-1', at: 5, final: true}},
+        {...earlier, doubt: true},
+      ],
+      ['edited', {earlier}, earlier],
+    ])(
+      'is remembered when a draft typed before the saved ones were read replaces it (%s)',
+      async (_name, known, expected) => {
+        store().write('account-1', '2:255', 'Typed');
+        await AsyncStorage.setItem(
+          'reflection-drafts-store',
+          JSON.stringify({
+            state: {
+              drafts: {
+                'account-1': {
+                  '2:255': {text: 'Throne', updatedAt: 1, ...known},
+                },
+              },
+            },
+            version: 1,
+          }),
+        );
+        await useReflectionDraftsStore.persist.rehydrate();
+        expect(store().drafts['account-1']['2:255']).toMatchObject({
+          text: 'Typed',
+          earlier: expected,
+        });
+      },
+    );
+  });
 });

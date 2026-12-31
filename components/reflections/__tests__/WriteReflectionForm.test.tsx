@@ -619,6 +619,48 @@ describe('WriteReflectionForm', () => {
       expect(draft()?.sent).toMatchObject({key: 'key-1', final: true});
     });
 
+    it('counts the age of a key from the send after a refused one', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('rate_limited', 429))
+        .mockRejectedValueOnce(new ReflectActionError('timeout'));
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      now.mockReturnValue(5000);
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      now.mockRestore();
+      expect(draft()?.sent).toEqual({key: 'key-1', at: 5000});
+    });
+
+    it('stays marked when an earlier send is refused while a later one runs', async () => {
+      const first = deferred<unknown>();
+      const second = deferred<unknown>();
+      interactions.createReflection
+        .mockReset()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise);
+      const closed = await writeReady();
+      await act(async () => {
+        pressText(closed, 'Post');
+      });
+      act(() => closed.unmount());
+      const tree = await openForm();
+      await act(async () => {
+        pressText(tree, 'Send again');
+      });
+      await act(async () =>
+        first.reject(new ReflectActionError('rate_limited', 429)),
+      );
+      expect(draft()?.sent).toMatchObject({key: 'key-1'});
+      await act(async () => second.reject(new ReflectActionError('timeout')));
+      expect(draft()?.sent).toMatchObject({key: 'key-1'});
+    });
+
     it('counts the age of a key from its first send, also when it is sent again', async () => {
       const DAY = 24 * 60 * 60 * 1000;
       const now = jest.spyOn(Date, 'now').mockReturnValue(100 * DAY);
