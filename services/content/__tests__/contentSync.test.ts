@@ -750,6 +750,29 @@ it('auto-installs the Italian introductions and English fallback only when offer
   sync.teardownContentSync();
 });
 
+// @ai-start
+it.each([
+  ['related verses', 'qf:related_verses'],
+  ['shared phrases', 'qf:mutashabihat'],
+  ['similar wording', 'qf:similar_wording'],
+])('auto-installs %s when the server offers them', async (_what, group) => {
+  const key = `${group}:1`;
+  const sync = load();
+  mockState.api.fetchManifest.mockResolvedValue(
+    ok([
+      {...entry(key), meta: {attribution: 'Credit'}},
+      // Another source is not installed by itself.
+      {...entry(`${group}:2`), meta: {attribution: 'Other'}},
+    ]),
+  );
+  await sync.initContentSync(host);
+  expect(
+    mockState.api.getDownloadTicket.mock.calls.map(call => call[0]),
+  ).toEqual([key]);
+  sync.teardownContentSync();
+});
+// @ai-end
+
 describe('chapter edition changes', () => {
   const old = 'qf:chapter_infos:155';
   const next = 'qf:chapter_infos:855';
@@ -938,6 +961,9 @@ describe('translations', () => {
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
       'chapter_info',
+      'related_verses', // @ai
+      'mutashabihat', // @ai
+      'similar_wording', // @ai
     ]);
     sync.teardownContentSync();
 
@@ -952,6 +978,9 @@ describe('translations', () => {
       'wbw_translation', // @ai
       'wbw_transliteration', // @ai
       'chapter_info',
+      'related_verses', // @ai
+      'mutashabihat', // @ai
+      'similar_wording', // @ai
     ]);
   });
 

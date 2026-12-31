@@ -119,15 +119,6 @@ export function getOnboardingPages(): OnboardingPage[] {
       minVersion: '2.1',
     },
     {
-      id: 'themes',
-      icon: 'color-palette-outline',
-      isCustomIcon: true,
-      gradientColors: ['#F43F5E', '#E11D48'],
-      title: i18n.t('content:onboarding.themes.title'),
-      description: i18n.t('content:onboarding.themes.description'),
-      minVersion: '2.1',
-    },
-    {
       id: 'indopak',
       icon: 'globe-outline',
       gradientColors: ['#22D3EE', '#06B6D4'],

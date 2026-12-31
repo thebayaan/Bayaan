@@ -32,11 +32,6 @@
   "mushafLayout": {
     "readingTheme": "مظهر القراءة"
   },
-  "themeContent": {
-    "empty": "لا توجد بيانات موضوعية لهذه الآية.",
-    "passage": "المقطع",
-    "verses": "الآيات"
-  },
   "note": {
     "title": "ملاحظة على {{ref}}",
     "editTitle": "تعديل الملاحظة على {{ref}}",
@@ -228,12 +223,11 @@
   "verseActions": {
     "highlight": "تظليل",
     "addNote": "إضافة ملاحظة",
-    "similarVerses": "آيات متشابهة",
+    "relatedVerses": "آيات ذات صلة",
     "sharedPhrases": "عبارات مشتركة",
     "translation": "الترجمة",
     "tafseer": "التفسير",
     "contentSettings": "إعدادات الترجمة والتفسير",
-    "theme": "الموضوع",
     "wordByWord": "كلمة بكلمة",
     "playSelection": "تشغيل التحديد",
     "playFromHere": "التشغيل من هنا",
@@ -344,24 +338,24 @@
       "wind": "رياح"
     }
   },
-  "similar": {
-    "sharedPhrases": "عبارات مشتركة",
-    "sharedPhrasesTitle": "عبارات مشتركة",
-    "similarWording": "صياغة متشابهة",
-    "similarWordingTitle": "صياغة متشابهة",
-    "foundIn_zero": "لا توجد في أي آية",
-    "foundIn_one": "وردت في آية واحدة",
-    "foundIn_two": "وردت في آيتين",
-    "foundIn_few": "وردت في {{count}} آيات",
-    "foundIn_many": "وردت في {{count}} آيةً",
-    "foundIn_other": "وردت في {{count}} آية",
-    "goToVerse": "الانتقال إلى الآية",
+  "relatedVerses": {
     "more_zero": "+{{count}} أخرى",
     "more_one": "+{{count}} أخرى",
     "more_two": "+{{count}} أخرى",
     "more_few": "+{{count}} أخرى",
     "more_many": "+{{count}} أخرى",
     "more_other": "+{{count}} أخرى",
+    "empty": "لم يُعثر على آيات ذات صلة بهذه الآية.",
+    "source": "المصدر: {{source}}"
+  },
+  "sharedPhrases": {
+    "foundIn_zero": "لا توجد في أي آية",
+    "foundIn_one": "وردت في آية واحدة",
+    "foundIn_two": "وردت في آيتين",
+    "foundIn_few": "وردت في {{count}} آيات",
+    "foundIn_many": "وردت في {{count}} آيةً",
+    "foundIn_other": "وردت في {{count}} آية",
+    "similarWording": "صياغة متشابهة",
     "empty": "لم يُعثر على آيات متشابهة لهذه الآية."
   },
   "tafseerContent": {

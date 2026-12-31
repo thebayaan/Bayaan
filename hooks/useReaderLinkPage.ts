@@ -24,7 +24,7 @@ import {
  * MushafViewer reads its page only when it mounts, and the screen flashes
  * only the verse it opened on, so send the viewer the page of each later
  * link, with the link's verse: the viewer selects it and clears it after
- * 3 s, as for Similar Verses.
+ * 3 s, as for Related Verses.
  *
  * A Quran search hit handed to the open reader (hooks/useOpenQuranHit.ts)
  * comes the same way, with the anchor of its first matched word and the

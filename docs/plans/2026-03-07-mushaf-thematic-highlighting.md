@@ -1,4 +1,6 @@
 > **SHIPPED — This feature is implemented.** Mushaf thematic highlighting shipped. See `ThemeDataService`, `themeDataService.init()`, and the Skia mushaf rendering layer.
+>
+> **REMOVED from the React Native app in December 2026.** The two data files stay in `data/` for the native iOS and Android apps, which still have the feature.
 
 # Mushaf Thematic Highlighting Implementation Plan
 

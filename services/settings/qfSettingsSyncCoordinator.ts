@@ -11,6 +11,7 @@ import {applySettingsChanges, settingsChanges} from './qfSettingsMerge';
 // @ai-start
 import {
   baselineWithoutUnsyncedNewFields,
+  isRetiredField,
   isUntouchedNewField,
   withNewFieldDefaults,
 } from './qfSettingsNewFields';
@@ -620,7 +621,9 @@ export class QfSettingsSyncCoordinator {
     if (state.pending[key]?.attempted) return;
     const baseline = state.syncedLocalDocuments[key] ?? {}; // @ai
     const changes = settingsChanges(baseline, local).filter(
-      change => !isUntouchedNewField(key, baseline, change), // @ai
+      change =>
+        !isUntouchedNewField(key, baseline, change) &&
+        !isRetiredField(key, change), // @ai
     );
     if (!changes.length) {
       delete state.pending[key];

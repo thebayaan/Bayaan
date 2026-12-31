@@ -790,11 +790,9 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
     scrollDirection,
     setScrollDirection,
     showWBW,
-    showThemes,
     showCommunityReflections,
     toggleWBW,
     toggleAllahNameHighlight,
-    toggleThemes,
     toggleCommunityReflections,
     recitationCheckMistakes,
     recitationMistakeHaptics,
@@ -1240,23 +1238,6 @@ export const MushafSettingsContent: React.FC<MushafSettingsContentProps> = ({
             />
           </>
         )}
-      </View>
-
-      {/* THEMES Section */}
-      <View style={styles.card}>
-        <View style={styles.optionRow}>
-          <Text style={styles.optionLabel}>
-            {t('mushafSettings.thematicHighlighting')}
-          </Text>
-          <NativeSwitch
-            onValueChange={toggleThemes}
-            value={showThemes}
-            style={styles.switchStyle}
-          />
-        </View>
-        <Text style={styles.helperText}>
-          {t('mushafSettings.thematicHelper')}
-        </Text>
       </View>
 
       {/* RFC-018 — COMMUNITY REFLECTIONS toggle. Gated on BOTH the provider and

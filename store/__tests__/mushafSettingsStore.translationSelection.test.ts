@@ -59,7 +59,7 @@ describe('mushaf settings persist migration: translation selection', () => {
   });
 
   it('is the current version, and adds no selection a state lacks', () => {
-    expect(useMushafSettingsStore.persist.getOptions().version).toBe(23);
+    expect(useMushafSettingsStore.persist.getOptions().version).toBe(24);
     expect(migrate({}, 22)).not.toHaveProperty('selectedTranslationId');
   });
 
@@ -83,7 +83,7 @@ describe('mushaf settings persist migration: translation selection', () => {
       (await AsyncStorage.getItem('mushaf-settings')) ?? '{}',
     );
     expect(written).toMatchObject({
-      version: 23,
+      version: 24,
       state: {selectedTranslationId: '20'},
     });
   });

@@ -1,0 +1,162 @@
+{
+  "envelope": 1,
+  "key": "qf:related_verses:1",
+  "version": 1,
+  "source": "qf",
+  "fetched_at": "2026-01-01T00:00:00.000Z",
+  "snapshot": {
+    "resource_group": "related_verses",
+    "resource_id": 1,
+    "resource_content_id": null,
+    "schema_version": 1,
+    "sync_sequence": 1,
+    "records": [
+      {
+        "record_type": "relation",
+        "id": 17,
+        "names": {
+          "ar": "الله",
+          "en": "Allah"
+        }
+      },
+      {
+        "record_type": "relation",
+        "id": 131,
+        "names": {
+          "ar": "الشفاعة",
+          "en": "Intercession"
+        }
+      },
+      {
+        "record_type": "relation",
+        "id": 245,
+        "names": {
+          "ar": "النوم"
+        }
+      },
+      {
+        "record_type": "sub_relation",
+        "id": 71,
+        "relation_id": 17,
+        "names": {
+          "ar": "الحي",
+          "en": "The Ever-Living"
+        }
+      },
+      {
+        "record_type": "sub_relation",
+        "id": 98,
+        "relation_id": 17,
+        "names": {
+          "ar": "القيوم",
+          "en": "The Sustainer"
+        }
+      },
+      {
+        "record_type": "sub_relation",
+        "id": 329,
+        "relation_id": 131,
+        "names": {
+          "ar": "الشفاعة",
+          "en": "Intercession"
+        }
+      },
+      {
+        "record_type": "related_verse_group",
+        "id": 71,
+        "relation_id": 17,
+        "sub_relation_id": 71,
+        "verses": [
+          {
+            "verse_key_from": "2:255",
+            "verse_key_to": "2:255"
+          },
+          {
+            "verse_key_from": "3:2",
+            "verse_key_to": "3:2"
+          },
+          {
+            "verse_key_from": "20:111",
+            "verse_key_to": "20:111"
+          },
+          {
+            "verse_key_from": "25:58",
+            "verse_key_to": "25:58"
+          },
+          {
+            "verse_key_from": "40:65",
+            "verse_key_to": "40:65"
+          }
+        ]
+      },
+      {
+        "record_type": "related_verse_group",
+        "id": 98,
+        "relation_id": 17,
+        "sub_relation_id": 98,
+        "verses": [
+          {
+            "verse_key_from": "2:255",
+            "verse_key_to": "2:255"
+          },
+          {
+            "verse_key_from": "3:2",
+            "verse_key_to": "3:2"
+          },
+          {
+            "verse_key_from": "20:111",
+            "verse_key_to": "20:111"
+          }
+        ]
+      },
+      {
+        "record_type": "related_verse_group",
+        "id": 329,
+        "relation_id": 131,
+        "sub_relation_id": 329,
+        "verses": [
+          {
+            "verse_key_from": "2:48",
+            "verse_key_to": "2:48"
+          },
+          {
+            "verse_key_from": "2:123",
+            "verse_key_to": "2:123"
+          },
+          {
+            "verse_key_from": "2:255",
+            "verse_key_to": "2:255"
+          },
+          {
+            "verse_key_from": "26:100",
+            "verse_key_to": "26:103"
+          },
+          {
+            "verse_key_from": "53:26",
+            "verse_key_to": "53:26"
+          }
+        ]
+      },
+      {
+        "record_type": "related_verse_group",
+        "id": 612,
+        "relation_id": 245,
+        "sub_relation_id": null,
+        "verses": [
+          {
+            "verse_key_from": "2:255",
+            "verse_key_to": "2:255"
+          },
+          {
+            "verse_key_from": "18:18",
+            "verse_key_to": "18:19"
+          },
+          {
+            "verse_key_from": "39:42",
+            "verse_key_to": "39:42"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -176,10 +176,6 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => {
   };
 });
 
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {getThemeForVerse: () => undefined},
-}));
-
 jest.mock('@/utils/mushafPageVerses', () => ({
   getReadingPageItems: () => [
     {type: 'surah_header', surahNumber: 2, showBismillah: true}, // @ai

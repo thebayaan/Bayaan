@@ -57,6 +57,29 @@ export function isUntouchedNewField(
 }
 
 /**
+ * Fields an earlier version synced and this one no longer has, by document.
+ * `showThemes` was the thematic highlighting switch.
+ */
+const RETIRED_FIELDS: Partial<Record<SettingsDocumentKey, readonly string[]>> =
+  {mushaf: ['showThemes']};
+
+/**
+ * The missing value of a retired field is not a change: the account keeps it
+ * for the devices that still use it. Any other field that goes missing is a
+ * change, as before.
+ */
+export function isRetiredField(
+  key: SettingsDocumentKey,
+  change: SettingsChange,
+): boolean {
+  return (
+    change.remove === true &&
+    change.path.length === 1 &&
+    !!RETIRED_FIELDS[key]?.includes(change.path[0])
+  );
+}
+
+/**
  * A baseline after a pull or upload, leaving out a newly synced field the
  * document lacks while the device holds a non-default value, so that value
  * is still a change and uploads.

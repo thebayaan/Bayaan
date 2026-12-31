@@ -40,8 +40,6 @@ import SurahDivider from '@/components/player/v2/PlayerContent/QuranView/SurahDi
 import BasmalaHeader from '@/components/player/v2/PlayerContent/QuranView/BasmalaHeader';
 import {getRenderedTranslationName} from '@/utils/translationLookup';
 import {getAllahNameHighlightColorHex} from '@/constants/mushafAllahHighlight';
-import {themeDataService} from '@/services/mushaf/ThemeDataService';
-import Color from 'color';
 import PageEdgeDecoration, {
   EDGE_BORDER_RADIUS,
   EDGE_HORIZONTAL_INSET,
@@ -62,7 +60,7 @@ import {isVerseUnitRow} from '@/components/player/v2/PlayerContent/QuranView/ver
 import {useFirstContent} from '@/hooks/useFirstContent';
 import {playbackBandUnitKeys} from '../skia/verseHighlightLayers';
 import {usePlaybackBand} from '../skia/playbackBand';
-import {readingPageUnitItems, themeHafsKeyOfRow} from './mushafVerseUnitRows';
+import {readingPageUnitItems} from './mushafVerseUnitRows';
 import {VerseUnitsPending} from './VerseUnitsPending';
 import {useRecitedVerseKey} from '@/store/recitationTrackingStore';
 import {useMushafVerseSelectionStore} from '@/store/mushafVerseSelectionStore';
@@ -151,7 +149,6 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
     s => s.transliterationFontSize,
   );
   const mushafRenderer = useMushafSettingsStore(s => s.mushafRenderer);
-  const showThemes = useMushafSettingsStore(s => s.showThemes);
   const selectedTranslationId = useMushafSettingsStore(
     s => s.selectedTranslationId,
   );
@@ -417,20 +414,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
         );
       }
 
-      // @ai — themes are Hafs-aligned: a rewayah verse row takes the theme
-      // of the Hafs verse its first word is in (as on the mushaf pages)
       const unitRow = isVerseUnitRow(item.verse) ? item.verse : undefined;
-      const themeKey = unitRow
-        ? themeHafsKeyOfRow(unitRow)
-        : item.verse.verse_key;
-      const themeInfo =
-        showThemes && themeKey
-          ? themeDataService.getThemeForVerse(themeKey)
-          : undefined;
-      const themeBg =
-        themeInfo && themeInfo.themeIndex % 2 === 0
-          ? Color(textColor).alpha(0.12).toString()
-          : undefined;
 
       return (
         <View
@@ -444,10 +428,7 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
             if (jumpRowKeyRef.current === item.verse.verse_key) {
               scrollToRowAt(e.nativeEvent.layout.y, false); // @ai
             }
-          }}
-          style={
-            themeBg ? {backgroundColor: themeBg, borderRadius: 6} : undefined
-          }>
+          }}>
           <VerseItem
             verse={item.verse}
             onVersePress={handleVersePress}
@@ -513,8 +494,6 @@ const ReadingPageView: React.FC<ReadingPageViewProps> = ({
       wbwShowTransliteration,
       showAllahNameHighlight,
       allahNameHighlightColor,
-      showThemes,
-      textColor,
     ],
   );
 

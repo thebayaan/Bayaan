@@ -26,8 +26,8 @@ export type QfContentTimeEvent =
   | 'word_study_reading_time'
   | 'irab_books_reading_time'
   | 'root_search_reading_time'
-  | 'similar_verses_reading_time'
-  | 'themes_reading_time'
+  | 'related_verses_reading_time'
+  | 'shared_phrases_reading_time'
   | 'surah_info_reading_time'
   | 'adhkar_reading_time'
   | 'quran_reading_time';

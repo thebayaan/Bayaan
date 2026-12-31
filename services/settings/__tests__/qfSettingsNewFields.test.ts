@@ -1,6 +1,7 @@
 // @ai-generated
 import {
   baselineWithoutUnsyncedNewFields,
+  isRetiredField,
   isUntouchedNewField,
   NEWLY_SYNCED_DEFAULTS,
   withNewFieldDefaults,
@@ -145,5 +146,20 @@ describe('withNewFieldDefaults', () => {
     expect(withNewFieldDefaults({audio: {shuffle: true}})).toEqual({
       audio: {shuffle: true},
     });
+  });
+});
+
+describe('isRetiredField', () => {
+  it('takes only the retired field of its own document as no change', () => {
+    const gone = (...path: string[]) => ({path, remove: true as const});
+    expect(isRetiredField('mushaf', gone('showThemes'))).toBe(true);
+    for (const field of ['showWBW', 'wbwTranslationId', 'unknown'])
+      expect(isRetiredField('mushaf', gone(field))).toBe(false);
+    expect(isRetiredField('audio', gone('showThemes'))).toBe(false);
+    // A value, or a key inside another field, is a change like any other.
+    expect(isRetiredField('mushaf', {path: ['showThemes'], value: false})).toBe(
+      false,
+    );
+    expect(isRetiredField('mushaf', gone('perPage', 'showThemes'))).toBe(false);
   });
 });

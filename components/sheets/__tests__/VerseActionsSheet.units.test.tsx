@@ -36,9 +36,13 @@ jest.mock('../verse-actions/NoteContent', () => ({
 jest.mock('../verse-actions/ShareContent', () => ({
   ShareContent: (props: Record<string, unknown>) => mockRecord('share', props),
 }));
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: (props: Record<string, unknown>) =>
-    mockRecord('similar', props),
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: (props: Record<string, unknown>) =>
+    mockRecord('related', props),
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: (props: Record<string, unknown>) =>
+    mockRecord('phrases', props),
 }));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: (props: Record<string, unknown>) =>
@@ -47,9 +51,6 @@ jest.mock('../verse-actions/TranslationContent', () => ({
 jest.mock('../verse-actions/TafseerContent', () => ({
   TafseerContent: (props: Record<string, unknown>) =>
     mockRecord('tafseer', props),
-}));
-jest.mock('../verse-actions/ThemeContent', () => ({
-  ThemeContent: (props: Record<string, unknown>) => mockRecord('theme', props),
 }));
 jest.mock('../verse-actions/WBWContent', () => ({
   WBWContent: (props: Record<string, unknown>) => mockRecord('wbw', props),
@@ -122,9 +123,8 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -242,11 +242,13 @@ jest.mock('@/store/timestampStore', () => ({
     message: 'No timing',
   })),
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: jest.fn(async () => true),
-    hasSharedPhrases: jest.fn(async () => true),
-  },
+const mockHasRelatedVerses = jest.fn((key: string | null) => key !== null);
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: (key: string | null) => mockHasRelatedVerses(key),
+}));
+const mockHasSharedPhrases = jest.fn((key: string | null) => key !== null);
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: (key: string | null) => mockHasSharedPhrases(key),
 }));
 
 // Words in memory per rewayah ('ready'), or loading / failed.
@@ -287,7 +289,6 @@ import * as Clipboard from 'expo-clipboard';
 import {router} from 'expo-router';
 import {showToast} from '@/utils/toastUtils';
 import {resolvePlayFromHere} from '@/store/timestampStore'; // @ai
-import {qulDataService} from '@/services/mushaf/QulDataService';
 import {verseAnnotationService} from '@/services/verse-annotations/VerseAnnotationService';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useVerseAnnotationsStore} from '@/store/verseAnnotationsStore';
@@ -353,7 +354,7 @@ async function openSheet(payload: Payload) {
   await act(async () => {
     renderer = TestRenderer.create(<VerseActionsSheet {...props} />);
   });
-  // QUL availability lookups resolve on the next microtasks.
+  // Let the sheet's own lookups resolve.
   await act(async () => {
     await Promise.resolve();
   });
@@ -506,7 +507,7 @@ describe('Hafs (unchanged)', () => {
       255,
       'hafs',
     );
-    expect(qulDataService.hasSimilarVerses).toHaveBeenCalledWith('2:255');
+    expect(mockHasRelatedVerses).toHaveBeenLastCalledWith('2:255');
   });
 
   it('copies a range with every translation and a range citation', async () => {
@@ -1030,19 +1031,29 @@ describe('Warsh verses in their own numbering', () => {
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
       `${warshText('103:1')}\n\nT(103:1)\nT(103:2)\n\nQuran 103:1 · Warsh`,
     );
-    // QUL data is per Hafs verse: not offered for a merged verse.
-    expect(qulDataService.hasSimilarVerses).not.toHaveBeenCalled();
+    // Related verses are per Hafs verse: not offered for a merged verse.
+    expect(mockHasRelatedVerses).toHaveBeenLastCalledWith(null);
+    expect(texts()).not.toContain('Related Verses');
+    // Shared phrases too.
+    expect(mockHasSharedPhrases).toHaveBeenLastCalledWith(null);
+    expect(texts()).not.toContain('Shared Phrases');
   });
 
-  it('offers QUL for a verse that is one whole Hafs verse, with Hafs references', async () => {
+  it('offers the related verses of a verse that is one whole Hafs verse', async () => {
     // Warsh 1:5 is Hafs 1:6.
     await openSheet(warshUnitPayload(['1:5']));
-    expect(qulDataService.hasSimilarVerses).toHaveBeenCalledWith('1:6');
-    await press('Similar Verses');
-    expect(last('similar')).toMatchObject({
+    expect(mockHasRelatedVerses).toHaveBeenLastCalledWith('1:6');
+    await press('Related Verses');
+    expect(last('related')).toMatchObject({
       verseKey: '1:6',
-      section: 'similar',
-      hafsReferences: true,
+      rewayah: 'warsh',
+    });
+    await openSheet(warshUnitPayload(['1:5']));
+    expect(mockHasSharedPhrases).toHaveBeenLastCalledWith('1:6');
+    await press('Shared Phrases');
+    expect(last('phrases')).toMatchObject({
+      verseKey: '1:6',
+      rewayah: 'warsh',
     });
   });
 
@@ -1454,7 +1465,7 @@ describe("Word Study only: a word of Warsh's unnumbered Fatiha basmala", () => {
     expect(shown).not.toContain('Al-Fatihah');
     expect(shown.some(t => /\d+:\d+/.test(t))).toBe(false);
     expect(shown.some(t => t.includes('numbered verse'))).toBe(false);
-    expect(qulDataService.hasSimilarVerses).not.toHaveBeenCalled();
+    expect(mockHasRelatedVerses).toHaveBeenLastCalledWith(null);
   });
 
   it('never waits for the Warsh verses, which hold no basmala', async () => {
@@ -1572,15 +1583,14 @@ describe("Word Study only: a word of Warsh's unnumbered Fatiha basmala", () => {
     ).toBeLessThan(push.mock.invocationCallOrder[0]);
   });
 
-  it('looks up no QUL data, which is per verse, even for a Hafs payload', async () => {
+  it('looks up no related verses, which are per verse, even for a Hafs payload', async () => {
     // No producer sends a Hafs one (Hafs numbers the basmala), but Hafs
-    // could name the verse: without the guard its QUL data would be asked.
+    // could name the verse: without the guard its related verses would be read.
     await openSheet({...basmalaWord(2), rewayah: 'hafs'});
     expect(last('words')).toMatchObject({
       study: {rewayah: 'hafs', parts: [{verseKey: '1:1', caption: 'none'}]},
     });
-    expect(qulDataService.hasSimilarVerses).not.toHaveBeenCalled();
-    expect(qulDataService.hasSharedPhrases).not.toHaveBeenCalled();
+    expect(mockHasRelatedVerses).toHaveBeenLastCalledWith(null);
   });
 
   it('closing leaves the screen and any selection it did not make', async () => {

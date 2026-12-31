@@ -4,6 +4,9 @@ describe('content keys', () => {
   it('reads the kind from the key prefix', () => {
     expect(kindForKey('qf:tafsirs:169')).toBe('tafsir');
     expect(kindForKey('qf:translations:20')).toBe('translation');
+    expect(kindForKey('qf:related_verses:1')).toBe('related_verses'); // @ai
+    expect(kindForKey('qf:mutashabihat:1')).toBe('mutashabihat'); // @ai
+    expect(kindForKey('qf:similar_wording:1')).toBe('similar_wording'); // @ai
     expect(kindForKey('qf:recitations:7')).toBeNull();
   });
 

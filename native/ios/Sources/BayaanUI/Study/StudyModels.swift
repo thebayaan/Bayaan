@@ -35,11 +35,11 @@ public enum StudyTab: String, CaseIterable, Sendable, Identifiable {
         case .rasm:
             return BayaanPlayerStudyL10n.t("sheets:wordStudy.rasm.title", engine: engine, language: language, en: "Rasm", ar: "الرسم")
         case .matchingAyahs:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.similarVerses", engine: engine, language: language, en: "Similar Verses", ar: "آيات متشابهة")
+            return BayaanPlayerStudyL10n.t("native:verseActions.similarVerses", engine: engine, language: language, en: "Similar Verses", ar: "آيات متشابهة")
         case .mutashabihat:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.sharedPhrases", engine: engine, language: language, en: "Shared Phrases", ar: "عبارات مشتركة")
+            return BayaanPlayerStudyL10n.t("native:verseActions.sharedPhrases", engine: engine, language: language, en: "Shared Phrases", ar: "عبارات مشتركة")
         case .ayahThemes:
-            return BayaanPlayerStudyL10n.t("sheets:verseActions.theme", engine: engine, language: language, en: "Theme", ar: "الموضوع")
+            return BayaanPlayerStudyL10n.t("native:verseActions.theme", engine: engine, language: language, en: "Theme", ar: "الموضوع")
         }
     }
 }

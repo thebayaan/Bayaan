@@ -146,7 +146,6 @@ const COLORS = {
   bookmark: 'BOOKMARK',
   play: 'PLAY',
   select: 'SELECT',
-  theme: 'THEME',
   highlight: {yellow: 'Y', green: 'G', blue: 'B'} as Record<string, string>,
 };
 
@@ -161,7 +160,6 @@ const NO_SOURCES: PageVerseLayerSources = {
 function paint(
   page: number,
   sources: Partial<PageVerseLayerSources>,
-  themeIndexOfHafsVerse?: (hafsKey: string) => number | undefined,
 ): Map<number, LineHighlight[]> {
   return (
     computeUnitPageHighlightLayers({
@@ -169,9 +167,6 @@ function paint(
       shown: mushafVerseMapService.getShownVerseUnits(),
       segments: mushafVerseMapService,
       diffHighlights: new Map(),
-      themes: themeIndexOfHafsVerse
-        ? {color: COLORS.theme, themeIndexOfHafsVerse}
-        : null,
       sources: {...NO_SOURCES, ...sources},
       bookmarkColor: COLORS.bookmark,
       highlightColors: COLORS.highlight,
@@ -562,11 +557,6 @@ run('mushaf verse units on every page of every words DB (local only)', () => {
         });
 
         it('Hafs differential: every painted layer, every page', () => {
-          // Deterministic stand-in for the theme data (Hafs-keyed).
-          const themeIndexOfHafs = (hafsKey: string) => {
-            const ayah = Number(hafsKey.split(':')[1]);
-            return ayah % 5 === 0 ? undefined : Math.floor(ayah / 3);
-          };
           const colours = ['yellow', 'green', 'blue', 'missing'];
           let compared = 0;
           for (let page = 1; page <= TOTAL_PAGES; page++) {
@@ -587,19 +577,12 @@ run('mushaf verse units on every page of every words DB (local only)', () => {
               }
               const playing = i % 2 === 0 ? window : [];
               const selected = i % 3 === 1 ? window : null;
-              const withThemes = i % 2 === 1;
               const before =
                 baseComputePageHighlightLayers({
                   getVerseSegments: vk =>
                     baseVerseSegmentsForPage(dk, page, vk),
                   diffHighlights: new Map(),
-                  themes: withThemes
-                    ? {
-                        verseKeys: baseOrderedVerseKeysForPage(dk, page),
-                        color: COLORS.theme,
-                        themeIndexOf: themeIndexOfHafs,
-                      }
-                    : null,
+                  themes: null, // the base's thematic highlighting, off
                   bookmarkedVerseKeys: bookmarked,
                   bookmarkColor: COLORS.bookmark,
                   persistentHighlights: highlights,
@@ -609,25 +592,21 @@ run('mushaf verse units on every page of every words DB (local only)', () => {
                   selectedVerseKeys: selected,
                   selectionColor: COLORS.select,
                 }) ?? new Map();
-              const after = paint(
-                page,
-                {
-                  bookmarkedVerseKeys: bookmarked,
-                  persistentHighlights: highlights,
-                  playback: playing.length
-                    ? {
-                        hafsKeys: playing,
-                        mode: 'hafs',
-                        reciterRewayah: 'hafs',
-                        entryKey: playing[0],
-                      }
-                    : NO_PLAYBACK_BAND,
-                  selection: selected
-                    ? {rewayah: 'hafs', verseKeys: selected}
-                    : null,
-                },
-                withThemes ? themeIndexOfHafs : undefined,
-              );
+              const after = paint(page, {
+                bookmarkedVerseKeys: bookmarked,
+                persistentHighlights: highlights,
+                playback: playing.length
+                  ? {
+                      hafsKeys: playing,
+                      mode: 'hafs',
+                      reciterRewayah: 'hafs',
+                      entryKey: playing[0],
+                    }
+                  : NO_PLAYBACK_BAND,
+                selection: selected
+                  ? {rewayah: 'hafs', verseKeys: selected}
+                  : null,
+              });
               // Lines without highlights render nothing in both.
               const drop = (m: Map<number, LineHighlight[]>) =>
                 JSON.stringify([...m].filter(([, list]) => list.length > 0));

@@ -9,15 +9,18 @@
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 
-const mockSimilarProps: Array<Record<string, unknown>> = [];
+const mockRelatedProps: Array<Record<string, unknown>> = [];
 
 // The sheet's lists and footers as plain views: no sheet here.
 jest.mock('../verse-actions/sheetGestures');
-jest.mock('../verse-actions/SimilarVersesContent', () => ({
-  SimilarVersesContent: (props: Record<string, unknown>) => {
-    mockSimilarProps.push(props);
+jest.mock('../verse-actions/RelatedVersesContent', () => ({
+  RelatedVersesContent: (props: Record<string, unknown>) => {
+    mockRelatedProps.push(props);
     return null;
   },
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
 }));
 // The other screens are not under test.
 jest.mock('../verse-actions/HighlightContent', () => ({
@@ -36,7 +39,6 @@ jest.mock('../verse-actions/TafseerContent', () => {
   const {Text} = jest.requireActual('react-native');
   return {TafseerContent: () => <Text>tafseer screen</Text>};
 });
-jest.mock('../verse-actions/ThemeContent', () => ({ThemeContent: () => null}));
 jest.mock('../verse-actions/WBWContent', () => ({WBWContent: () => null}));
 jest.mock('../verse-actions/WordStudyContent', () => ({
   WordStudyContent: () => null,
@@ -90,9 +92,8 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
-    ChainLinksIcon: Icon,
-    GroupedLinesIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
     ShareIcon: Icon,
@@ -165,11 +166,11 @@ jest.mock('@/services/player/store/playerStore', () => ({
 jest.mock('@/store/timestampStore', () => ({
   useTimestampStore: {getState: () => ({supportedRewayatIds: new Set()})},
 }));
-jest.mock('@/services/mushaf/QulDataService', () => ({
-  qulDataService: {
-    hasSimilarVerses: jest.fn(async () => true),
-    hasSharedPhrases: jest.fn(async () => true),
-  },
+jest.mock('@/hooks/useRelatedVerses', () => ({
+  useHasRelatedVerses: () => true,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 // Every rewayah's words are in memory; the sheet's own text is not under
 // test here.
@@ -260,7 +261,7 @@ async function openSheet(payload: object = basePayload) {
   await act(async () => {
     renderer = TestRenderer.create(<VerseActionsSheet {...props} />);
   });
-  // The QUL availability lookups resolve on the next microtasks.
+  // Let the sheet's own lookups resolve.
   await act(async () => {
     await Promise.resolve();
   });

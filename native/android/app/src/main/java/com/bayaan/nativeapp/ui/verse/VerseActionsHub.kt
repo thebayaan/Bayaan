@@ -263,7 +263,7 @@ internal fun VerseActionsHub(
                 )
                 VerseCardDivider(palette)
                 VerseActionRow(
-                    label = strings.get("sheets:verseActions.theme", "Theme"),
+                    label = strings.get("native:verseActions.theme", "Theme"),
                     palette = palette,
                     leadingIcon = {
                         Icon(
@@ -307,7 +307,7 @@ internal fun VerseActionsHub(
             if (studyState.hasSimilarVerses && !isRange) {
                 VerseCardDivider(palette)
                 VerseActionRow(
-                    label = strings.get("sheets:verseActions.similarVerses", "Similar Verses"),
+                    label = strings.get("native:verseActions.similarVerses", "Similar Verses"),
                     palette = palette,
                     leadingIcon = {
                         Icon(
@@ -323,7 +323,7 @@ internal fun VerseActionsHub(
             if (studyState.hasSharedPhrases && !isRange) {
                 VerseCardDivider(palette)
                 VerseActionRow(
-                    label = strings.get("sheets:verseActions.sharedPhrases", "Shared Phrases"),
+                    label = strings.get("native:verseActions.sharedPhrases", "Shared Phrases"),
                     palette = palette,
                     leadingIcon = {
                         Icon(

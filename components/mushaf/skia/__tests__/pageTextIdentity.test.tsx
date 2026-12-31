@@ -408,10 +408,6 @@ jest.mock('@/store/tajweedStore', () => {
   return {useTajweedStore: create(() => ({indexedTajweedData: null}))};
 });
 
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {getThemeForVerse: () => undefined},
-}));
-
 // @ai — verse units (what the pages select and paint) play no part in the
 // layout identity checked here: none are built.
 jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
@@ -519,7 +515,6 @@ beforeEach(() => {
     uthmaniFont: 'v2',
     arabicTextWeight: 'normal',
     showTajweed: false,
-    showThemes: false,
     showAllahNameHighlight: false,
     showRewayahDiffs: false,
     rewayah: 'hafs',

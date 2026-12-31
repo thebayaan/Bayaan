@@ -1054,11 +1054,11 @@ public struct MushafSettingsSheetView: View {
                 BayaanSheetGroupedCard(textColor: theme.text) {
                     VStack(alignment: .leading, spacing: BayaanScale.vs(4)) {
                         HStack {
-                            Text(t("settings:mushafSettings.thematicHighlighting", fallback: "Thematic Highlighting"))
+                            Text(t("native:mushafSettings.thematicHighlighting", fallback: "Thematic Highlighting"))
                                 .font(BayaanFont.ui(size: BayaanScale.ms(13.5), weight: .medium, language: activeLanguage))
                                 .foregroundStyle(theme.text.opacity(0.85))
                             Spacer()
-                            Toggle(t("settings:mushafSettings.thematicHighlighting", fallback: "Thematic Highlighting"), isOn: Binding(
+                            Toggle(t("native:mushafSettings.thematicHighlighting", fallback: "Thematic Highlighting"), isOn: Binding(
                                 get: { store.showThemes },
                                 set: { store.setShowThemes($0) }
                             ))
@@ -1069,7 +1069,7 @@ public struct MushafSettingsSheetView: View {
                         }
                         Text(
                             t(
-                                "settings:mushafSettings.thematicHelper",
+                                "native:mushafSettings.thematicHelper",
                                 fallback: "Alternating highlights by thematic passage"
                             )
                         )

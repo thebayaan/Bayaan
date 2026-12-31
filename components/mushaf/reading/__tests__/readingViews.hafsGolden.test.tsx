@@ -136,15 +136,6 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
       },
     }),
 }));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {
-    getThemeForVerse: (key: string) => {
-      mockRecorded.calls.push(['getThemeForVerse', key]);
-      const ayah = Number(key.split(':')[1]);
-      return ayah % 3 === 0 ? undefined : {themeIndex: ayah % 2};
-    },
-  },
-}));
 jest.mock('@/utils/translationLookup', () => ({
   ...jest.requireActual('@/utils/translationLookup'),
   getTranslationName: () => 'Translation',
@@ -260,12 +251,7 @@ function runScenarios(): Record<string, unknown> {
       pageSize={PHONE_WINDOW} // @ai
     />
   );
-  for (const [page, themes] of [
-    [1, false],
-    [371, true],
-    [403, false],
-  ] as const) {
-    useMushafSettingsStore.setState({showThemes: themes});
+  for (const page of [1, 371, 403]) {
     act(() => {
       renderer = TestRenderer.create(readingPage(page));
     });
@@ -283,7 +269,6 @@ function runScenarios(): Record<string, unknown> {
     take();
   }
 
-  useMushafSettingsStore.setState({showThemes: false});
   for (const initialPage of [1, 371]) {
     act(() => {
       renderer = TestRenderer.create(

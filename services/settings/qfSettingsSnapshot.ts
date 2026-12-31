@@ -110,7 +110,6 @@ export function captureSettingsDocuments(): SettingsDocuments {
     mushaf: {
       showTranslation: mushaf.showTranslation,
       showTransliteration: mushaf.showTransliteration,
-      showThemes: mushaf.showThemes,
       showWBW: mushaf.showWBW,
       wbwShowTranslation: mushaf.wbwShowTranslation,
       wbwShowTransliteration: mushaf.wbwShowTransliteration,
@@ -289,7 +288,6 @@ export function sanitizeRemoteDocument(
     [
       'showTranslation',
       'showTransliteration',
-      'showThemes',
       'showWBW',
       'wbwShowTranslation',
       'wbwShowTransliteration',

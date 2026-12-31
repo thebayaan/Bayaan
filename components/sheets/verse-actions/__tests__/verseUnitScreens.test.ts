@@ -1,7 +1,7 @@
 // @ai-generated
 /**
  * The verse actions sheet's Hafs-aligned screens (translation and tafsir
- * pagers, word by word, theme, similar verses) for a rewayah verse in its own
+ * pagers, word by word) for a rewayah verse in its own
  * numbering (decision 3), and unchanged for Hafs. Real slots of complete
  * surahs (services/mushaf/__fixtures__/verseUnitsFixture.json).
  */
@@ -26,8 +26,6 @@ import {
   distinctTafseerResults,
   hafsPagerPage,
   joinPartTexts,
-  rewayahThemePassage,
-  similarVerseRef,
   tafseerBadge,
   unitPagerPage,
   wbwParts,
@@ -188,30 +186,6 @@ describe('word by word', () => {
     expect(
       wbwParts('112:1', {model: warsh, unit: unit(warsh, '112:1')}),
     ).toEqual([{verseKey: '112:1', caption: null}]);
-  });
-});
-
-describe('themes', () => {
-  it("tells a theme's Hafs passage in the rewayah's numbering", () => {
-    // Hafs 1:1-7 in Warsh: the basmala is no verse; Warsh 1:1-7.
-    expect(rewayahThemePassage(warsh, 1, 1, 7)).toEqual({
-      range: '1:1 – 1:7',
-      count: 7,
-    });
-    // Hafs 103:1-2 is the one Warsh verse 103:1.
-    expect(rewayahThemePassage(warsh, 103, 1, 2)).toEqual({
-      range: '103:1 – 103:1',
-      count: 1,
-    });
-    // Only the unnumbered basmala: no verse.
-    expect(rewayahThemePassage(warsh, 1, 1, 1)).toBeNull();
-  });
-});
-
-describe('similar verses', () => {
-  it('prefixes Hafs references in another rewayah only', () => {
-    expect(similarVerseRef('2:255', false)).toBe('2:255');
-    expect(similarVerseRef('2:255', true)).toBe('Hafs 2:255');
   });
 });
 

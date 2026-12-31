@@ -11,6 +11,7 @@ import {
 import {keyFor} from './contentKeys';
 import {contentLanguageName} from './contentLanguage';
 import {createSqliteContentRegistry} from './contentRegistry';
+import {installedKeys} from './installedKeys'; // @ai
 
 const registry = createSqliteContentRegistry();
 let opening: Promise<SQLite.SQLiteDatabase> | undefined;
@@ -54,22 +55,7 @@ export async function installedChapter(
   chapter: number,
   languages: readonly string[],
 ) {
-  const [rows, {manifest}] = await Promise.all([
-    registry.list(),
-    registry.getState(),
-  ]);
-  const keys = rows
-    .filter(
-      row =>
-        row.kind === 'chapter_info' &&
-        row.version > 0 &&
-        row.installed_at !== null &&
-        !row.user_removed &&
-        !manifest?.resources.some(
-          item => item.key === row.key && item.status === 'withdrawn',
-        ),
-    )
-    .map(row => row.key);
+  const keys = await installedKeys(registry, 'chapter_info'); // @ai
   if (!keys.length) return null;
   const db = await database();
   for (const language of chapterLanguageOrder(languages)) {

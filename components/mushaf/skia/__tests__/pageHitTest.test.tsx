@@ -227,9 +227,6 @@ jest.mock('@/services/mushaf/RewayahVerseUnitsService', () => ({
     getVersion: () => 0,
   },
 }));
-jest.mock('@/services/mushaf/ThemeDataService', () => ({
-  themeDataService: {},
-}));
 jest.mock('@/services/mushaf/MushafPreloadService', () => ({
   mushafPreloadService: {quranCommonTypeface: null},
 }));
@@ -245,7 +242,6 @@ jest.mock('@/hooks/useTheme', () => ({
 jest.mock('@/store/mushafSettingsStore', () => {
   const settings = {
     showTajweed: false,
-    showThemes: false,
     uthmaniFont: 'v2',
     mushafRenderer: 'dk_v2',
     arabicTextWeight: 'normal',

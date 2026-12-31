@@ -32,7 +32,8 @@ import {
 // `mainReady`; side caches serve other rewayat once loaded; a failed load is
 // remembered ('error'). ensureRewayahLoaded resolves once the words are
 // readable, waits for a main load of `current` that is still running, and
-// rejects at once when that main load already failed.
+// rejects at once when that main load already failed, unless `retry` forgets
+// that failure and starts it again.
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
   type MockWord = {
     text: string;
@@ -109,8 +110,9 @@ jest.mock('@/services/mushaf/DigitalKhattDataService', () => {
     getCacheVersion: () => state.version,
     retainRewayah: jest.fn((_rewayah: string) => jest.fn()),
     ensureRewayahLoaded: jest.fn(
-      (rewayah: string) =>
+      (rewayah: string, options?: {retry?: boolean}) =>
         new Promise<void>((resolve, reject) => {
+          if (options?.retry && state.errors.delete(rewayah)) notify();
           if (service.isRewayahReady(rewayah)) {
             resolve();
             return;
@@ -638,10 +640,36 @@ describe('useRewayahVerseTexts', () => {
     act(() => probe.latest().retry());
     await flush();
     expect(probe.latest().status).toBe('loading');
-    expect(dk.ensureRewayahLoaded).toHaveBeenCalledTimes(2);
+    expect(dk.ensureRewayahLoaded).toHaveBeenCalledWith('warsh', {retry: true});
 
     await act(async () => {
       t.finishSideLoad('warsh', REWAYAH);
+    });
+    expect(probe.latest()).toMatchObject({status: 'ready', texts: ['R1 R2']});
+    probe.unmount();
+  });
+
+  it("loads the mushaf's own rewayah again after its first load failed", async () => {
+    t.reset('warsh', {}, false);
+    const probe = renderProbe({verseKeys: ['1:1'], rewayah: 'warsh'});
+    await act(async () => {
+      t.failMainLoad();
+    });
+    await flush();
+    expect(probe.latest().status).toBe('unavailable');
+
+    act(() => probe.latest().retry());
+    await flush();
+    expect(probe.latest().status).toBe('loading');
+    await act(async () => {
+      t.failMainLoad();
+    });
+    await flush();
+    expect(probe.latest().status).toBe('unavailable');
+
+    act(() => probe.latest().retry());
+    await act(async () => {
+      t.finishMainLoad('warsh', REWAYAH);
     });
     expect(probe.latest()).toMatchObject({status: 'ready', texts: ['R1 R2']});
     probe.unmount();

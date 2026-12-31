@@ -375,7 +375,9 @@ export function sharedHafsVerseNote(
   subject: 'translation' | 'tafsir' = 'translation',
 ): string {
   if (subject === 'translation') return sharedTranslationNote(part, rewayah);
-  return `Tafsir of all of Hafs ${part.hafsKey}, which ${getShortLabel(rewayah)} divides between verses ${listKeys(part.sharedWith)}.`;
+  return `Tafsir of all of Hafs ${part.hafsKey}, which ${getShortLabel(
+    rewayah,
+  )} divides between verses ${listKeys(part.sharedWith)}.`;
 }
 
 /**
@@ -470,12 +472,11 @@ export function selectionPreviewProps(selection: ReadyVerseSelection): {
 }
 
 /**
- * The Hafs verse a QUL lookup (similar verses, shared phrases) may use for
- * this selection, or null. QUL data is per Hafs verse, so it applies only to
- * a single verse that is exactly one whole Hafs verse. Hafs: the payload's
- * verse, as before.
+ * The Hafs verse to look up related verses and shared phrases for, or null.
+ * They are per Hafs verse, so only a single verse that is exactly one whole
+ * Hafs verse has them. Hafs: the payload's verse.
  */
-export function qulVerseKey(
+export function hafsLookupKey(
   selection: VerseSelection,
   request: Pick<VerseSelectionRequest, 'surahNumber' | 'ayahNumber'>,
 ): string | null {
