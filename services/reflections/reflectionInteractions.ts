@@ -250,12 +250,15 @@ export interface ReflectionInteractions {
   /** Sets the like; resolves with the state QuranReflect now has. */
   setLiked(postId: string, liked: boolean): Promise<boolean>;
   listComments(postId: string, page?: number): Promise<CommentsPage>;
-  /** The new comment, or null when it was saved but must be reloaded. */
+  /**
+   * The new comment. Only its id when an earlier try had posted it, and null
+   * when it was saved without saying which: both must be reloaded.
+   */
   addComment(
     postId: string,
     body: string,
     idempotencyKey: string,
-  ): Promise<ReflectionComment | null>;
+  ): Promise<ReflectionComment | {id: string} | null>;
   /** The edited comment, or null when it was saved but must be reloaded. */
   updateComment(
     commentId: string,
@@ -583,8 +586,11 @@ export function createReflectionInteractions(
         {postId, body: text},
         {idempotencyKey},
       );
-      if (body.comment === null) return null;
-      return isComment(body.comment) ? body.comment : null;
+      const {comment} = body;
+      if (isComment(comment)) return comment;
+      return isRecord(comment) && typeof comment.id === 'string'
+        ? {id: comment.id}
+        : null;
     },
 
     async updateComment(commentId, text) {

@@ -24,13 +24,14 @@
  *
  * All that is known about a sent text is held with its key, and not in the
  * form that sent it, so it holds for every form, and for one account only:
- * - `open`: a send may have posted it. A refusal closes only its own send.
+ * - `sending`, `sent`: the sends that still run, and whether one that ended
+ *   may have posted it. A refusal settles only its own send.
  * - `listed`: what was there before it was first sent, so an older post with
  *   the same text is not taken for it.
  * - `made`: the post it made, once an answer said so.
  * - `doubt`: the reader removed a post that may be the one it made. The key
  *   could then only report that one as posted, and a new key could post
- *   twice, so the reader is asked first. The same goes for a key so old that
+ *   twice, so the reader is asked first, until an answer names another one. The same goes for a key so old that
  *   the backend has forgotten it.
  */
 import {lastSignedInAccount} from '@/services/reflections/accountSwitch';
@@ -56,9 +57,12 @@ export interface PostRef {
 
 export interface HeldKey {
   readonly key: string;
-  /** When it was first sent, epoch ms. */
-  readonly at: number;
-  open: boolean;
+  /** When it was first sent and may have been posted, epoch ms. */
+  at: number;
+  /** How many sends run. */
+  sending: number;
+  /** One that ended may have posted it. */
+  sent: boolean;
   /** Null when nothing was listed yet. */
   listed: readonly PostRef[] | null;
   made: string | null;
@@ -70,15 +74,20 @@ export interface HeldKey {
 /** By account, scope and text. */
 const heldKeys = new Map<string, HeldKey>();
 
-function heldId(scope: string, text: string): string {
-  return [lastSignedInAccount() ?? '', scope, text].join('\u0000');
+function heldId(
+  scope: string,
+  text: string,
+  accountId = lastSignedInAccount(),
+): string {
+  return [accountId ?? '', scope, text].join('\u0000');
 }
 
 function hold(id: string, key: string, at: number): HeldKey {
   const held: HeldKey = {
     key,
     at,
-    open: false,
+    sending: 0,
+    sent: false,
     listed: null,
     made: null,
     doubt: false,
@@ -88,42 +97,72 @@ function hold(id: string, key: string, at: number): HeldKey {
   return held;
 }
 
-export function heldKeyOf(scope: string, text: string): HeldKey | undefined {
-  return heldKeys.get(heldId(scope, text));
+/** `accountId`: default the reader's own. */
+export function heldKeyOf(
+  scope: string,
+  text: string,
+  accountId?: string | null,
+): HeldKey | undefined {
+  return heldKeys.get(heldId(scope, text, accountId));
+}
+
+/** Whether a send with this key may have posted the text, or still may. */
+export function mayBePosted(held: HeldKey): boolean {
+  return held.sent || held.sending > 0;
+}
+
+/**
+ * Call when a send starts, and the result while it still runs: whether
+ * another send of the text may have posted it meanwhile, or still may.
+ */
+export function watchOtherSends(held: HeldKey): () => boolean {
+  const {sent} = held;
+  return () => held.sending > 1 || (held.sent && !sent);
 }
 
 /** Whether sending `text` again needs the reader's word first. */
 export function isKeyUncertain(scope: string, text: string): boolean {
   const held = heldKeyOf(scope, text);
-  return !!held?.open && (held.doubt || !isKeyRemembered(held.at));
+  return (
+    !!held && mayBePosted(held) && (held.doubt || !isKeyRemembered(held.at))
+  );
 }
 
 /**
  * Starts a send of `text`; its key is held from now on. `listed`: what is
- * listed now. The result closes the send again when it was refused.
+ * listed now. Call `settle` with its answer: whether it may have posted it.
  */
 export function startSend(
   scope: string,
   text: string,
   listed: readonly PostRef[] | null,
-): {held: HeldKey; refused: () => void} {
+): {held: HeldKey; settle: (mayHaveLanded: boolean) => void} {
   const id = heldId(scope, text);
-  let held = heldKeys.get(id);
-  if (!held || !isKeyRemembered(held.at)) {
-    held = hold(id, newIdempotencyKey(), Date.now());
+  const known = heldKeys.get(id);
+  const held =
+    known && isKeyRemembered(known.at)
+      ? known
+      : hold(id, newIdempotencyKey(), Date.now());
+  // Refused so far: what counts is what is there before this send.
+  if (!mayBePosted(held)) {
+    held.at = Date.now();
+    held.listed = listed;
   }
-  const current = held;
-  const wasOpen = current.open;
-  if (!wasOpen) current.listed = listed;
-  current.open = true;
+  held.sending += 1;
   return {
-    held: current,
-    refused: () => {
-      if (wasOpen) return;
-      current.open = false;
-      current.doubt = false;
+    held,
+    settle: mayHaveLanded => {
+      held.sending -= 1;
+      if (mayHaveLanded) held.sent = true;
+      else if (!mayBePosted(held)) held.doubt = false;
     },
   };
+}
+
+/** An answer named the post this key made, so nothing is unclear any more. */
+export function namePost(held: HeldKey, id: string): void {
+  held.made = id;
+  held.doubt = false;
 }
 
 /** Holds the key `text` was sent with before the app was restarted. */
@@ -131,22 +170,21 @@ export function holdIdempotencyKey(
   scope: string,
   text: string,
   {key, at, doubt = false}: {key: string; at: number; doubt?: boolean},
+  accountId?: string | null,
 ): void {
-  if (heldKeyOf(scope, text)) return;
-  const held = hold(heldId(scope, text), key, at);
-  held.open = true;
+  if (heldKeyOf(scope, text, accountId)) return;
+  const held = hold(heldId(scope, text, accountId), key, at);
+  held.sent = true;
   held.doubt = doubt;
 }
 
 /** The next send of `text` gets a new key. */
-export function forgetIdempotencyKey(scope: string, text: string): void {
-  heldKeys.delete(heldId(scope, text));
-}
-
-/** The reader removed `post`, which may be the one this key made. */
-export function doubtHeldKey(held: HeldKey, post: PostRef): void {
-  held.doubt = true;
-  held.removed.push(post.id);
+export function forgetIdempotencyKey(
+  scope: string,
+  text: string,
+  accountId?: string | null,
+): void {
+  heldKeys.delete(heldId(scope, text, accountId));
 }
 
 /** Whether the post an answer reports (null: it names none) is removed. */
@@ -163,6 +201,34 @@ export function isOlderThanSend(held: HeldKey, post: PostRef): boolean {
   return !!held.listed?.some(
     item => item.id === post.id || created < Date.parse(item.createdAt),
   );
+}
+
+/**
+ * The reader removed or rewrote `post`, a post of theirs with this text.
+ * - `settled`: it is the one the key made, or no send may have posted the
+ *   text. The key is forgotten, so the text can be posted anew.
+ * - `another`: it says nothing about the text sent since, which keeps its key.
+ * - `unclear`: it may be the one; no answer named the post and nothing listed
+ *   tells. The reader is asked before the text goes out again.
+ */
+export function settleRemoved(
+  scope: string,
+  text: string,
+  post: PostRef,
+  accountId?: string | null,
+): 'settled' | 'another' | 'unclear' {
+  const held = heldKeyOf(scope, text, accountId);
+  if (!held) return 'settled';
+  const settled = !mayBePosted(held) || held.made === post.id;
+  if (!settled && (held.made !== null || isOlderThanSend(held, post))) {
+    return 'another';
+  }
+  // Also when settled: a send still running reports the removed post.
+  held.doubt = true;
+  held.removed.push(post.id);
+  if (!settled) return 'unclear';
+  forgetIdempotencyKey(scope, text, accountId);
+  return 'settled';
 }
 
 /** Forgets every held key (tests). */

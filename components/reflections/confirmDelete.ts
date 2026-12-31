@@ -9,6 +9,7 @@ import {Alert} from 'react-native';
 import i18n from '@/i18n';
 import {
   currentAccount,
+  lastSignedInAccount,
   sameAccountSince,
 } from '@/services/reflections/accountSwitch';
 import {
@@ -24,10 +25,10 @@ interface DeleteRequest {
   failedTitle: string;
   send: () => Promise<void>;
   /**
-   * It is gone, which holds for the next account too: `sameReader` is false
-   * once another account signed in since.
+   * It is gone, which holds for the next account too: `accountId` is the one
+   * that deleted it, whoever is signed in by now.
    */
-  onDeleted: (sameReader: boolean) => void;
+  onDeleted: (accountId: string | null) => void;
 }
 
 export function confirmDelete({
@@ -46,6 +47,7 @@ export function confirmDelete({
         text: i18n.t('common:actions.delete'),
         style: 'destructive',
         onPress: () => {
+          const accountId = lastSignedInAccount();
           const sameAccount = sameAccountSince();
           send()
             .catch(async error => {
@@ -69,13 +71,13 @@ export function confirmDelete({
               }
             })
             .then(
-              () => onDeleted(sameAccount()),
+              () => onDeleted(accountId),
               error => {
                 if (
                   error instanceof ReflectActionError &&
                   error.code === 'not_found'
                 ) {
-                  onDeleted(sameAccount());
+                  onDeleted(accountId);
                   return;
                 }
                 if (!sameAccount()) return;

@@ -193,9 +193,14 @@ describe("editing one's own comment", () => {
     expect(texts(tree)).toContain('Edited comment');
   });
 
-  it('says why QuranReflect refused, and keeps the text', async () => {
+  it.each([
+    ['QuranReflect refused', new ReflectActionError('forbidden', 403)],
+    [
+      'it was one edit too many this hour',
+      new ReflectActionError('rate_limited', 429, 1_800_000),
+    ],
+  ])('says why when %s, and keeps the text', async (_name, refused) => {
     listed(plain);
-    const refused = new ReflectActionError('forbidden', 403);
     interactions.updateComment.mockRejectedValue(refused);
     const tree = await openEdit();
     await type(tree, 'Edited comment');

@@ -166,8 +166,13 @@ describe('EditReflectionForm', () => {
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps the text and says why when QuranReflect refuses', async () => {
-    const gone = new ReflectActionError('not_found', 404);
+  it.each([
+    ['QuranReflect refuses', new ReflectActionError('not_found', 404)],
+    [
+      'it was one edit too many this hour',
+      new ReflectActionError('rate_limited', 429, 1_800_000),
+    ],
+  ])('keeps the text and says why when %s', async (_name, gone) => {
     interactions.updateReflection.mockRejectedValue(gone);
     const {tree, onSaved, type, save} = await renderEdit();
     await type('What I write now');

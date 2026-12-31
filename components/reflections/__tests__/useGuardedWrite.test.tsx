@@ -510,4 +510,53 @@ describe('forgetPosted', () => {
     act(() => form.write.forgetPosted('Salam', older));
     expect(form.write.unconfirmed).toEqual({text: 'Salam', final: false});
   });
+
+  it('keeps the key when an earlier send is refused after a later one was lost', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    closed.close();
+    listed = [older];
+    const form = open();
+    await form.send('Salam');
+    await settle(1, timeout());
+    await settle(0, refused());
+    act(() => form.write.forgetPosted('Salam', newer));
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+    await form.send('Salam');
+    expect(answers).toHaveLength(2);
+  });
+
+  it('stays locked when refused while another send of the text was lost', async () => {
+    const first = open();
+    await first.send('Salam');
+    const second = open();
+    await second.send('Salam');
+    await settle(1, timeout());
+    await settle(0, refused());
+    expect(first.write.unconfirmed).toEqual({text: 'Salam', final: false});
+  });
+
+  it('asks no more once an answer named another post than the removed one', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    act(() => closed.write.forgetPosted('Salam', older));
+    closed.close();
+    await settle(0, 'newer');
+    const form = open();
+    await form.send('Salam');
+    expect(answers[1].key).toBe(answers[0].key);
+  });
+
+  it('settles the text of the account that removed the post', async () => {
+    const closed = open();
+    await closed.send('Salam');
+    closed.close();
+    await settle(0, 'newer');
+    const form = open();
+    await act(async () => signIn('account-2'));
+    act(() => form.write.forgetPosted('Salam', newer, 'account-1'));
+    await act(async () => signIn('account-1'));
+    await form.send('Salam');
+    expect(answers[1].key).not.toBe(answers[0].key);
+  });
 });

@@ -600,10 +600,10 @@ describe('WriteReflectionForm', () => {
     });
 
     describe('when a reflection with its text is deleted or rewritten in My reflections', () => {
-      const posted = (createdAt: number, id = '41234') => ({
+      const posted = (id = '41234') => ({
         id,
         body: 'Long enough text',
-        createdAt: new Date(createdAt).toISOString(),
+        createdAt: '2026-12-01T00:00:00.000Z',
       });
       const lost = async () => {
         interactions.createReflection
@@ -614,35 +614,50 @@ describe('WriteReflectionForm', () => {
           await pressText(tree, 'Post');
         });
         killApp(tree);
-        return draft()!.sent!.at;
       };
 
-      it('goes when it was that one', async () => {
-        const sentAt = await lost();
-        forgetPostedReflection('2:255', posted(sentAt + 1000));
-        expect(draft()).toBeUndefined();
-        const tree = await writeReady();
-        await act(async () => {
-          await pressText(tree, 'Post');
-        });
-        expect(
-          interactions.createReflection.mock.calls.map(call => call[2]),
-        ).toEqual(['key-1', 'key-2']);
-      });
-
-      it('is not sent again when the clocks are too close to tell', async () => {
-        const sentAt = await lost();
-        forgetPostedReflection('2:255', posted(sentAt - 1000));
+      it('asks when no answer named the reflection it became', async () => {
+        await lost();
+        forgetPostedReflection('2:255', posted());
         const shown = texts(await openForm());
         expect(shown).not.toContain('Send again');
         expect(shown).toContain('Edit anyway');
       });
 
-      it('asks first when the clocks are too close to tell after Edit anyway', async () => {
-        const sentAt = await lost();
+      it('asks in a form that is still open too', async () => {
+        interactions.createReflection
+          .mockReset()
+          .mockRejectedValue(new ReflectActionError('timeout'));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        act(() => forgetPostedReflection('2:255', posted()));
+        await act(async () => {
+          await pressText(tree, 'Send again');
+        });
+        expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+        expect(texts(tree)).toContain('Edit anyway');
+        expect(texts(tree)).not.toContain('Send again');
+      });
+
+      it('settles it for the account that deleted it, whoever is signed in by then', async () => {
+        await lost();
+        await act(async () => signIn('account-2'));
+        forgetPostedReflection('2:255', posted(), 'account-1');
+        expect(
+          useReflectionDraftsStore.getState().drafts['account-1']['2:255'].sent,
+        ).toMatchObject({key: 'key-1', final: true});
+        expect(
+          useReflectionDraftsStore.getState().drafts['account-2'],
+        ).toBeUndefined();
+      });
+
+      it('asks after Edit anyway too', async () => {
+        await lost();
         const {unlock} = useReflectionDraftsStore.getState();
         unlock('account-1', '2:255', {text: 'Long enough text', final: false});
-        forgetPostedReflection('2:255', posted(sentAt - 1000));
+        forgetPostedReflection('2:255', posted());
         const tree = await openForm();
         await act(async () => {
           await pressText(tree, 'Post');
@@ -653,10 +668,10 @@ describe('WriteReflectionForm', () => {
       });
 
       it('still asks after a restart', async () => {
-        const sentAt = await lost();
+        await lost();
         const {unlock} = useReflectionDraftsStore.getState();
         unlock('account-1', '2:255', {text: 'Long enough text', final: false});
-        forgetPostedReflection('2:255', posted(sentAt - 1000));
+        forgetPostedReflection('2:255', posted());
         forgetHeldIdempotencyKeys();
         const tree = await openForm();
         await act(async () => {
@@ -685,24 +700,12 @@ describe('WriteReflectionForm', () => {
         });
         act(() => closed.unmount());
         await act(async () => answer.resolve({id: '555'}));
-        forgetPostedReflection('2:255', posted(Date.now(), removed));
+        forgetPostedReflection('2:255', posted(removed));
         const tree = await writeReady();
         await act(async () => {
           await pressText(tree, 'Post');
         });
         expect(interactions.createReflection.mock.calls[1][2]).toBe(key);
-      });
-
-      it('stays locked with its key when that one is older', async () => {
-        const sentAt = await lost();
-        forgetPostedReflection('2:255', posted(sentAt - 60 * 60 * 1000));
-        const tree = await openForm();
-        await act(async () => {
-          await pressText(tree, 'Send again');
-        });
-        expect(
-          interactions.createReflection.mock.calls.map(call => call[2]),
-        ).toEqual(['key-1', 'key-1']);
       });
     });
 
@@ -727,6 +730,48 @@ describe('WriteReflectionForm', () => {
         again.reject(new ReflectActionError('rate_limited', 429)),
       );
       expect(draft()?.sent).toMatchObject({key: 'key-1', final: true});
+    });
+
+    it('counts the age of a key from the send after a refused one', async () => {
+      const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValueOnce(new ReflectActionError('rate_limited', 429))
+        .mockRejectedValueOnce(new ReflectActionError('timeout'));
+      const tree = await writeReady();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      now.mockReturnValue(5000);
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      now.mockRestore();
+      expect(draft()?.sent).toEqual({key: 'key-1', at: 5000});
+    });
+
+    it('stays marked when an earlier send is refused while a later one runs', async () => {
+      const first = deferred<unknown>();
+      const second = deferred<unknown>();
+      interactions.createReflection
+        .mockReset()
+        .mockImplementationOnce(() => first.promise)
+        .mockImplementationOnce(() => second.promise);
+      const closed = await writeReady();
+      await act(async () => {
+        pressText(closed, 'Post');
+      });
+      act(() => closed.unmount());
+      const tree = await openForm();
+      await act(async () => {
+        pressText(tree, 'Send again');
+      });
+      await act(async () =>
+        first.reject(new ReflectActionError('rate_limited', 429)),
+      );
+      expect(draft()?.sent).toMatchObject({key: 'key-1'});
+      await act(async () => second.reject(new ReflectActionError('timeout')));
+      expect(draft()?.sent).toMatchObject({key: 'key-1'});
     });
 
     it('counts the age of a key from its first send, also when it is sent again', async () => {

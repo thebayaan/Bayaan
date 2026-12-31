@@ -16,12 +16,12 @@ import {
 } from '@/store/reflectionDraftsStore';
 import {writeOutcomeUnknown} from './draftGuards';
 import {
-  doubtHeldKey,
-  forgetIdempotencyKey,
   heldKeyOf,
   holdIdempotencyKey,
   isKeyRemembered,
   isRemovedSince,
+  settleRemoved,
+  watchOtherSends,
   type PostRef,
 } from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
@@ -45,50 +45,39 @@ export function discardReflectionDraft(verseKey: string): void {
   useReflectionDraftsStore.getState().remove(accountId, verseKey);
 }
 
-/** How far a phone's clock may be ahead of QuranReflect's. */
-const CLOCK_MARGIN_MS = 10 * 60 * 1000;
-
 /**
- * The reader deleted or rewrote their reflection `posted` on this verse: its
- * text can be posted anew. When it is the one a saved draft was sent as, the
- * draft was posted, so it goes too. An older one with the same text says
- * nothing about the one sent since: that keeps its key and stays locked, or
- * it could be posted twice. The id tells them apart once an answer named it,
- * and the time it was posted before that. When the clocks are too close to
- * tell, the reader is asked before the text goes out again, also after a
- * restart: its key could only report the removed one as sent.
+ * The reader deleted or rewrote their reflection `posted` on this verse. What
+ * that means for the same text is told by the post its key made, as for
+ * comments (`settleRemoved`): it can be posted anew, and a draft sent as that
+ * one goes too; or, when no answer named the post, the reader is asked before
+ * the text goes out again, also after a restart.
+ *
+ * `accountId`: whose it was, when another account may have signed in since.
  */
 export function forgetPostedReflection(
   verseKey: string,
   posted: PostRef & {body: string},
+  accountId = lastSignedInAccount(),
 ): void {
+  if (accountId === null) return;
   const text = posted.body.trim();
   const scope = reflectionScope(verseKey);
-  const accountId = currentAccount();
-  if (accountId === null) return;
-  const {doubtEarlier, forgetEarlier, markSent, remove} =
+  const {doubtEarlier, forgetEarlier, markSent, removePosted} =
     useReflectionDraftsStore.getState();
   const draft = draftOf(accountId, verseKey);
   const sent = draft?.text.trim() === text ? draft.sent : undefined;
   const earlier = draft?.earlier?.text === text ? draft.earlier : undefined;
   // Not held yet when the form was not open since the app started.
   const saved = sent ?? earlier;
-  if (saved) holdIdempotencyKey(scope, text, saved);
-  const held = heldKeyOf(scope, text);
-  if (!held) return;
-  const age = held.at - Date.parse(posted.createdAt);
-  const isThisOne = held.made === posted.id;
-  const isAnother = held.made === null ? !(age <= CLOCK_MARGIN_MS) : !isThisOne;
-  if (held.open && isAnother) return;
-  doubtHeldKey(held, posted);
-  if (held.open && !isThisOne && age > 0) {
+  if (saved) holdIdempotencyKey(scope, text, saved, accountId);
+  const found = settleRemoved(scope, text, posted, accountId);
+  if (found === 'unclear') {
     if (sent) markSent(accountId, verseKey, {...sent, final: true});
     if (earlier) doubtEarlier(accountId, verseKey);
-    return;
+  } else if (found === 'settled') {
+    if (sent) removePosted(accountId, verseKey);
+    else if (earlier) forgetEarlier(accountId, verseKey);
   }
-  forgetIdempotencyKey(scope, text);
-  if (sent) remove(accountId, verseKey);
-  else if (earlier) forgetEarlier(accountId, verseKey);
 }
 
 /**
@@ -105,13 +94,14 @@ async function postDraft<Result extends {id: string | null}>(
 ): Promise<Result> {
   const accountId = currentAccount();
   if (accountId === null) return post();
-  const {markSent, remove} = useReflectionDraftsStore.getState();
+  const {markSent, removePosted} = useReflectionDraftsStore.getState();
   const draft = draftOf(accountId, verseKey);
-  const before = draft?.sent ?? null;
+  const before = draft?.sent;
   const held = heldKeyOf(reflectionScope(verseKey), draft?.text.trim() ?? '');
   // The backend counts from the first time the key was sent.
   const sent: SentDraft = {key, at: held?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
+  const othersMayPost = held && watchOtherSends(held);
   const stillSent = () => {
     const now = draftOf(accountId, verseKey)?.sent;
     return now?.key === key ? now : null;
@@ -120,18 +110,16 @@ async function postDraft<Result extends {id: string | null}>(
     const result = await post();
     // Unless it reports a reflection the reader removed meanwhile.
     if (stillSent() && !(held && isRemovedSince(held, result.id))) {
-      remove(accountId, verseKey);
+      removePosted(accountId, verseKey);
     }
     return result;
   } catch (error) {
-    const now = stillSent();
-    if (now) {
-      if (!writeMayHaveLanded(error)) {
-        // Refused: not posted now. A first attempt may still have been, and
-        // its outcome may have become unknown for good meanwhile.
-        markSent(accountId, verseKey, before && {...before, final: now.final});
-      } else if (writeOutcomeUnknown(error)) {
+    if (stillSent()) {
+      if (writeOutcomeUnknown(error)) {
         markSent(accountId, verseKey, {...sent, final: true});
+      } else if (!writeMayHaveLanded(error) && !before && !othersMayPost?.()) {
+        // Refused, and it was not locked for a send that may have posted it.
+        markSent(accountId, verseKey, null);
       }
     }
     throw error;

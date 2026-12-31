@@ -26,9 +26,12 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 
 /** This text is no longer posted there: writing it again posts it anew. */
-function forgetPosted(reflection: MyReflection): void {
+function forgetPosted(
+  reflection: MyReflection,
+  accountId?: string | null,
+): void {
   for (const {surah, from} of reflection.ranges) {
-    forgetPostedReflection(`${surah}:${from}`, reflection);
+    forgetPostedReflection(`${surah}:${from}`, reflection, accountId);
   }
 }
 
@@ -73,8 +76,8 @@ export default function MyReflectionsScreen() {
         message: t('myReflections.deleteMessage'),
         failedTitle: t('myReflections.deleteFailed'),
         send: () => reflectionInteractions.deleteReflection(reflection.id),
-        onDeleted: sameReader => {
-          if (sameReader) forgetPosted(reflection);
+        onDeleted: accountId => {
+          forgetPosted(reflection, accountId);
           showDeleted(reflection.id);
         },
       }),

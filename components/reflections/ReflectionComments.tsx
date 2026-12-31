@@ -129,7 +129,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const stateRef = useRef(state);
   stateRef.current = state;
   const reload = useCallback(() => setAttempt(value => value + 1), []);
-  const write = useGuardedWrite<ReflectionComment | null>({
+  const write = useGuardedWrite<ReflectionComment | {id: string} | null>({
     scope: commentScope(postId),
     messages: {
       title: t('reflectionActions.commentUnconfirmed'),
@@ -145,7 +145,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       // Not when a reload found it posted meanwhile: that cleared the box,
       // and what is in it now is a new text.
       if (open) setDraft('');
-      if (!comment) {
+      if (!comment || !('body' in comment)) {
         reload();
         return;
       }
@@ -346,7 +346,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
 
   /** The text of a comment deleted or rewritten here can be posted anew. */
   const forgetPostedComment = useCallback(
-    (comment: ReflectionComment) => forgetPosted(comment.body.trim(), comment),
+    (comment: ReflectionComment, accountId?: string | null) =>
+      forgetPosted(comment.body.trim(), comment, accountId),
     [forgetPosted],
   );
 
@@ -356,8 +357,8 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         title: t('reflectionActions.deleteCommentTitle'),
         failedTitle: t('reflectionActions.deleteFailed'),
         send: () => reflectionInteractions.deleteComment(comment.id),
-        onDeleted: sameReader => {
-          if (sameReader) forgetPostedComment(comment);
+        onDeleted: accountId => {
+          forgetPostedComment(comment, accountId);
           postedHere.current = postedHere.current.filter(
             item => item.id !== comment.id,
           );
