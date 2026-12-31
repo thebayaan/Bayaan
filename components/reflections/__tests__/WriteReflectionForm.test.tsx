@@ -623,6 +623,20 @@ describe('WriteReflectionForm', () => {
         expect(shown).toContain('Edit anyway');
       });
 
+      it('keeps the key from before Edit anyway when that one is older, however little', async () => {
+        const sentAt = await lost();
+        const {unlock} = useReflectionDraftsStore.getState();
+        unlock('account-1', '2:255', {text: 'Long enough text', final: false});
+        forgetPostedReflection('2:255', posted(sentAt - 1000));
+        const tree = await openForm();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(
+          interactions.createReflection.mock.calls.map(call => call[2]),
+        ).toEqual(['key-1', 'key-1']);
+      });
+
       it('stays locked with its key when that one is older', async () => {
         const sentAt = await lost();
         forgetPostedReflection('2:255', posted(sentAt - 60 * 60 * 1000));

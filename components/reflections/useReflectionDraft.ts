@@ -19,6 +19,7 @@ import {
   forgetIdempotencyKey,
   holdIdempotencyKey,
   isKeyRemembered,
+  spendIdempotencyKey,
 } from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
 
@@ -69,9 +70,10 @@ export function forgetPostedReflection(
   const {markSent, remove, forgetEarlier} = useReflectionDraftsStore.getState();
   if (accountId !== null && sent) {
     const age = sent.at - Date.parse(posted.createdAt);
-    if (!(age <= CLOCK_MARGIN_MS)) return;
-    if (isDraft && age > 0) {
+    if (!(age <= (isDraft ? CLOCK_MARGIN_MS : 0))) return;
+    if (age > 0) {
       markSent(accountId, verseKey, {...sent, final: true});
+      spendIdempotencyKey(reflectionScope(verseKey), text);
       return;
     }
   }
