@@ -173,6 +173,61 @@ describe('createQuranReflectProvider', () => {
     await expect(provider(1, 1)).resolves.toEqual([reflection, lesson, typed]);
   });
 
+  it('lists one type, page by page, apart from the other and from both', async () => {
+    const lesson = {...reflection, id: '2', type: 'lesson'};
+    const {provider, fetchImpl} = setup([
+      () => respond(pageBody([reflection], {pages: 2})),
+      () => respond(pageBody([lesson], {pages: 1})),
+      () => respond(pageBody([{...reflection, id: '3'}], {page: 2, pages: 2})),
+      page([reflection, lesson]),
+    ]);
+    const list = provider.listByType!;
+    const answers = () =>
+      Promise.all([
+        list(2, 255, 'reflection', 1),
+        list(2, 255, 'lesson', 1),
+        list(2, 255, 'reflection', 2),
+        provider(2, 255),
+      ]);
+    const first = await answers();
+    expect(first).toEqual([
+      {reflections: [reflection], more: true},
+      {reflections: [lesson], more: false},
+      {reflections: [{...reflection, id: '3'}], more: false},
+      [reflection, lesson],
+    ]);
+    // All from the cache now, each its own entry.
+    expect(await answers()).toEqual(first);
+    const asked = fetchImpl.mock.calls.map(([url]) => {
+      const params = new URL(url).searchParams;
+      return [params.get('type'), params.get('page')];
+    });
+    expect(asked).toEqual([
+      ['reflection', null],
+      ['lesson', null],
+      ['reflection', '2'],
+      [null, null],
+    ]);
+  });
+
+  it('keeps the types apart when an older backend sends both', async () => {
+    const lesson = {...reflection, id: '2', type: 'lesson'};
+    const both = page([reflection, lesson]);
+    const {provider} = setup([both, both]);
+    const list = provider.listByType!;
+    expect((await list(1, 1, 'reflection', 1)).reflections).toEqual([
+      reflection,
+    ]);
+    expect((await list(1, 1, 'lesson', 1)).reflections).toEqual([lesson]);
+  });
+
+  it('asks for no page the backend would refuse', async () => {
+    const {provider} = setup([() => respond(pageBody([], {pages: 80}))]);
+    await expect(
+      provider.listByType!(1, 1, 'reflection', 50),
+    ).resolves.toMatchObject({more: false});
+  });
+
   it('drops entries without the fields the UI reads', async () => {
     const {provider} = setup([
       page([reflection, {...reflection, id: 7}, {...reflection, author: null}]),

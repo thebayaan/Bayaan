@@ -8,14 +8,19 @@
  * the existing `branding.communityReflectionsProvider` field — no extra seam
  * (per RFC-018 §4). It renders the typed `CommunityReflection[]` directly.
  *
+ * With a provider that lists posts by type (Bayaan's), reflections and
+ * lessons have a tab each. A list loads when it is first shown, and stays
+ * laid out behind the other tab, the comments and the forms, so the reader
+ * finds it where they left it. A fork's provider without `listByType` keeps
+ * the one list.
+ *
  * The action-sheet row is gated on `branding.communityReflectionsProvider`,
- * so a fork without a provider never reaches this screen; the early-return
- * below is purely defensive.
+ * so a fork without a provider never reaches this screen.
  *
  * See docs/rfcs/018-community-reflections-provider.md.
  */
 
-import React, {useState, useMemo, useEffect, useCallback, useRef} from 'react'; // @ai
+import React, {useState, useMemo, useCallback, useRef} from 'react'; // @ai
 import {qfAction} from '@/services/analytics/qf/qfAction'; // @ai
 import {View, Text, Pressable, ActivityIndicator, Linking} from 'react-native';
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
@@ -24,11 +29,16 @@ import {Feather} from '@expo/vector-icons';
 import {useTheme} from '@/hooks/useTheme';
 import {Theme} from '@/utils/themeUtils';
 import branding from '@/config/branding';
-import {
-  isFinalReflectionsFailure, // @ai
-  type CommunityReflection,
+import type {
+  CommunityReflection,
+  CommunityReflectionType, // @ai
 } from '@/types/CommunityReflection';
 // @ai-start
+import TabSelector from '@/components/TabSelector';
+import {
+  useReflectionFeed,
+  type ReflectionFeed,
+} from '@/hooks/useReflectionFeed';
 import {useTranslation} from 'react-i18next';
 import {flipX, latinLetterSpacing} from '@/utils/rtl';
 import {
@@ -51,10 +61,6 @@ import {
   useSheetDraftGuard,
 } from '../sheetBack';
 import {qfReflectCommentsOpened} from '@/services/analytics/qf/qfReflectEvents';
-import {
-  isAuthorBlocked,
-  useReflectionBlocksStore,
-} from '@/store/reflectionBlocksStore';
 // @ai-end
 import {useQfContentTime, useSheetFront} from '@/hooks/useQfContentTime'; // @ai
 import {reflectionsContent} from '@/services/analytics/qf/qfContentTime'; // @ai
@@ -69,12 +75,32 @@ interface CommunityReflectionsContentProps {
   // @ai-end
 }
 
-type FetchState =
-  | {kind: 'loading'}
-  | {kind: 'loaded'; data: CommunityReflection[]}
-  | {kind: 'error'; final: boolean}; // @ai: final = Try again cannot help
-
 // @ai-start
+/** The tabs, the first one open at first. */
+const TABS: CommunityReflectionType[] = ['reflection', 'lesson'];
+
+/** The translation keys that name what a list holds. */
+const LIST_TEXTS = {
+  reflection: {
+    tab: 'communityReflections.reflectionsTab',
+    back: 'reflectionActions.back',
+    count: 'communityReflections.count',
+    empty: 'communityReflections.empty',
+    loadFailed: 'communityReflections.loadFailed',
+    unavailable: 'communityReflections.unavailable',
+    see: 'communityReflections.seeReflections',
+  },
+  lesson: {
+    tab: 'communityReflections.lessonsTab',
+    back: 'communityReflections.lessonsTab',
+    count: 'communityReflections.lessonCount',
+    empty: 'communityReflections.lessonsEmpty',
+    loadFailed: 'communityReflections.lessonsLoadFailed',
+    unavailable: 'communityReflections.lessonsUnavailable',
+    see: 'communityReflections.seeLessons',
+  },
+} as const;
+
 /** What the popup shows: the list, or one post's comments or report form,
  *  or the form to write a reflection on this ayah. */
 type Screen =
@@ -92,10 +118,27 @@ export const CommunityReflectionsContent: React.FC<
   const language = i18n.language; // @ai
   const styles = useMemo(() => createStyles(theme), [theme]);
   const verseKey = `${surahNumber}:${ayahNumber}`;
-  const [state, setState] = useState<FetchState>({kind: 'loading'});
-  const [attempt, setAttempt] = useState(0); // @ai
-  const retry = useCallback(() => setAttempt(n => n + 1), []); // @ai
   // @ai-start
+  const tabbed = !!branding.communityReflectionsProvider?.listByType;
+  const [tab, setTab] = useState<CommunityReflectionType>('reflection');
+  const [lessonsOpened, setLessonsOpened] = useState(false);
+  const openTab = useCallback((next: CommunityReflectionType) => {
+    setTab(next);
+    if (next === 'lesson') setLessonsOpened(true);
+  }, []);
+  // The app's language, as the inline card asks.
+  const verse = {surahNumber, ayahNumber, language};
+  const feeds: Record<CommunityReflectionType, ReflectionFeed> = {
+    reflection: useReflectionFeed({
+      ...verse,
+      type: tabbed ? 'reflection' : undefined,
+    }),
+    lesson: useReflectionFeed({
+      ...verse,
+      type: 'lesson',
+      enabled: tabbed && lessonsOpened,
+    }),
+  };
   const [screen, setScreen] = useState<Screen>({kind: 'list'});
   // Whether the open form or comments hold text the reader wrote.
   const dirty = useRef(false);
@@ -126,62 +169,55 @@ export const CommunityReflectionsContent: React.FC<
   // A swipe or a backdrop tap asks before closing over a draft.
   useSheetDraftGuard(() => screen.kind !== 'list' && dirty.current);
   const canWrite = useReflectionInteractionsAvailable();
-  const blocked = useReflectionBlocksStore(s => s.blocked);
-  // Authors the reader blocked are hidden on this device.
-  const shown = useMemo(
-    () =>
-      state.kind === 'loaded'
-        ? state.data.filter(r => !isAuthorBlocked(blocked, r.author))
-        : [],
-    [blocked, state],
-  );
-  // @ai-end
-
-  useEffect(() => {
-    const provider = branding.communityReflectionsProvider;
-    if (!provider) {
-      // A fork without a provider never reaches this screen — the EXPLORE
-      // row is gated — but stay defensive.
-      setState({kind: 'loaded', data: []});
-      return;
-    }
-    let cancelled = false;
-    setState({kind: 'loading'});
-    // @ai: the app's language, as the inline card asks, so both share the
-    // provider's cache. The reader opened this screen (or pressed Retry), so
-    // it skips any pause the provider keeps for the passive inline cards.
-    provider(surahNumber, ayahNumber, language, {refresh: true}) // @ai
-      .then(data => {
-        if (cancelled) return;
-        setState({kind: 'loaded', data});
-      })
-      .catch((cause: unknown) => {
-        if (cancelled) return;
-        setState({kind: 'error', final: isFinalReflectionsFailure(cause)}); // @ai
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [surahNumber, ayahNumber, language, attempt]); // @ai
-
-  // @ai-start
   // Reading time while posts are listed (reflectionsContent): not while the
   // comments, a report or the write form take the list's place.
   useQfContentTime(
-    screen.kind === 'list' ? reflectionsContent(verseKey, shown) : null, // @ai: the posts shown
+    screen.kind === 'list'
+      ? reflectionsContent(verseKey, feeds[tab].shown)
+      : null,
     useSheetFront(),
   );
   // @ai-end
 
   return (
     <View style={styles.container}>
-      <SheetScrollView
-        style={styles.scrollContent}
-        contentContainerStyle={styles.scrollInner}
-        keyboardShouldPersistTaps="handled" // @ai: comment and write forms
-        showsVerticalScrollIndicator={false}>
-        {/* @ai-start */}
-        {screen.kind !== 'list' && (
+      {/* @ai-start */}
+      <Layer hidden={screen.kind !== 'list'} styles={styles}>
+        <View style={styles.listHeader}>
+          <VerseBadge label={label ?? verseKey} styles={styles} />
+          {tabbed && (
+            <TabSelector
+              options={TABS}
+              selectedOption={tab}
+              onSelect={openTab}
+              getLabel={type => t(LIST_TEXTS[type].tab)}
+              width={moderateScale(260)}
+            />
+          )}
+        </View>
+        <View style={styles.container}>
+          {(tabbed ? TABS : TABS.slice(0, 1)).map(type => (
+            <Layer key={type} hidden={type !== tab} styles={styles}>
+              <FeedList
+                type={type}
+                feed={feeds[type]}
+                verseKey={verseKey}
+                onOpenTab={tabbed ? openTab : undefined}
+                onOpenScreen={setScreen}
+                canWrite={canWrite}
+                styles={styles}
+                theme={theme}
+              />
+            </Layer>
+          ))}
+        </View>
+      </Layer>
+      {screen.kind !== 'list' && (
+        <SheetScrollView
+          style={styles.scrollContent}
+          contentContainerStyle={styles.screenInner}
+          keyboardShouldPersistTaps="handled" // comment and write forms
+          showsVerticalScrollIndicator={false}>
           <Pressable
             accessibilityRole="button"
             onPress={pressBack}
@@ -196,114 +232,232 @@ export const CommunityReflectionsContent: React.FC<
               color={theme.colors.textSecondary}
               style={flipX}
             />
-            <Text style={styles.backText}>{t('reflectionActions.back')}</Text>
+            <Text style={styles.backText}>{t(LIST_TEXTS[tab].back)}</Text>
           </Pressable>
-        )}
-        {/* @ai-end */}
-        <View style={styles.verseBadge}>
-          {/* @ai: the rewayah's own label when given */}
-          <Text style={styles.verseBadgeText}>{label ?? verseKey}</Text>
-        </View>
-
-        {/* @ai-start */}
-        {screen.kind === 'comments' ? (
+          <VerseBadge label={label ?? verseKey} styles={styles} />
           <View style={styles.reflectionList}>
-            <ReflectionRow
-              verseKey={verseKey}
-              reflection={screen.reflection}
-              styles={styles}
-              theme={theme}
-            />
-            <ReflectionComments
-              postId={screen.reflection.id}
-              onDirtyChange={setDirty}
-            />
-          </View>
-        ) : screen.kind === 'report' ? (
-          <View style={styles.reflectionList}>
-            <ReflectionReportForm
-              postId={screen.reflection.id}
-              onDone={backToList}
-              onDirtyChange={setDirty}
-            />
-          </View>
-        ) : screen.kind === 'write' ? (
-          <View style={styles.reflectionList}>
-            <WriteReflectionForm
-              verseKey={verseKey}
-              label={label ?? verseKey}
-              surface="reflection_community"
-              onDone={backToList}
-              onDirtyChange={setDirty}
-            />
-          </View>
-        ) : /* @ai-end */ state.kind === 'loading' ? (
-          <View style={styles.loadingContainer}>
-            <ActivityIndicator size="small" color={theme.colors.text} />
-          </View>
-        ) : state.kind === 'error' ? (
-          <LoadFailed
-            onRetry={state.final ? undefined : retry}
-            styles={styles}
-          /> // @ai
-        ) : shown.length === 0 /* @ai */ ? (
-          <View style={styles.emptyContainer}>
-            <Feather
-              name="message-square"
-              size={moderateScale(28)}
-              color={Color(theme.colors.text).alpha(0.2).toString()}
-            />
-            <Text style={styles.emptyTitle}>
-              {t('communityReflections.empty')}
-            </Text>
-            {/* @ai-start */}
-            {canWrite && (
-              <WriteButton
-                onPress={() => setScreen({kind: 'write'})}
-                styles={styles}
-              />
-            )}
-            {/* @ai-end */}
-          </View>
-        ) : (
-          <>
-            <Text style={styles.sectionLabel}>
-              {t('communityReflections.count', {count: shown.length})}
-            </Text>
-            <View style={styles.reflectionList}>
-              {shown.map(r => (
+            {screen.kind === 'comments' ? (
+              <>
                 <ReflectionRow
-                  key={r.id}
-                  verseKey={verseKey} // @ai
-                  reflection={r}
+                  verseKey={verseKey}
+                  reflection={screen.reflection}
                   styles={styles}
                   theme={theme}
-                  // @ai-start
-                  onOpenComments={() => {
-                    setScreen({kind: 'comments', reflection: r});
-                    qfReflectCommentsOpened(r);
-                  }}
-                  onReport={() => setScreen({kind: 'report', reflection: r})}
-                  // @ai-end
                 />
-              ))}
-              {/* @ai-start */}
-              {canWrite && (
-                <WriteButton
-                  onPress={() => setScreen({kind: 'write'})}
-                  styles={styles}
+                <ReflectionComments
+                  postId={screen.reflection.id}
+                  onDirtyChange={setDirty}
                 />
-              )}
-              {/* @ai-end */}
-            </View>
-          </>
-        )}
-      </SheetScrollView>
+              </>
+            ) : screen.kind === 'report' ? (
+              <ReflectionReportForm
+                postId={screen.reflection.id}
+                onDone={backToList}
+                onDirtyChange={setDirty}
+              />
+            ) : (
+              <WriteReflectionForm
+                verseKey={verseKey}
+                label={label ?? verseKey}
+                surface="reflection_community"
+                onDone={backToList}
+                onDirtyChange={setDirty}
+              />
+            )}
+          </View>
+        </SheetScrollView>
+      )}
+      {/* @ai-end */}
     </View>
   );
 };
 
 // @ai-start
+/**
+ * Fills its parent. Hidden, it stays laid out, so a list in it keeps its
+ * scroll position, but nobody sees, touches or hears it.
+ */
+function Layer({
+  hidden,
+  styles,
+  children,
+}: {
+  hidden: boolean;
+  styles: ReturnType<typeof createStyles>;
+  children: React.ReactNode;
+}) {
+  return (
+    <View
+      style={[styles.layer, hidden && styles.layerHidden]}
+      pointerEvents={hidden ? 'none' : 'auto'}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}>
+      {children}
+    </View>
+  );
+}
+
+function VerseBadge({
+  label,
+  styles,
+}: {
+  /** The rewayah's own label when given. */
+  label: string;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <View style={styles.verseBadge}>
+      <Text style={styles.verseBadgeText}>{label}</Text>
+    </View>
+  );
+}
+
+/** One tab's posts, or why there are none. */
+function FeedList({
+  type,
+  feed,
+  verseKey,
+  onOpenTab,
+  onOpenScreen,
+  canWrite,
+  styles,
+  theme,
+}: {
+  type: CommunityReflectionType;
+  feed: ReflectionFeed;
+  verseKey: string;
+  /** Absent when there is only this list. */
+  onOpenTab?: (type: CommunityReflectionType) => void;
+  onOpenScreen: (screen: Screen) => void;
+  canWrite: boolean;
+  styles: ReturnType<typeof createStyles>;
+  theme: Theme;
+}) {
+  const {t} = useTranslation(['sheets', 'common']);
+  const texts = LIST_TEXTS[type];
+  const other = type === 'reflection' ? 'lesson' : 'reflection';
+  const {state, shown, retry, loadMore} = feed;
+  const writeButton = canWrite && (
+    <WriteButton
+      onPress={() => onOpenScreen({kind: 'write'})}
+      styles={styles}
+    />
+  );
+
+  let content: React.ReactNode;
+  if (state.kind === 'loading') {
+    content = (
+      <View style={styles.loadingContainer}>
+        <ActivityIndicator size="small" color={theme.colors.text} />
+      </View>
+    );
+  } else if (state.kind === 'error') {
+    content = (
+      <LoadFailed
+        type={type}
+        onRetry={state.final ? undefined : retry}
+        styles={styles}
+      />
+    );
+  } else if (shown.length === 0 && !state.more) {
+    content = (
+      <View style={styles.emptyContainer}>
+        <Feather
+          name="message-square"
+          size={moderateScale(28)}
+          color={Color(theme.colors.text).alpha(0.2).toString()}
+        />
+        <Text style={styles.emptyTitle}>{t(texts.empty)}</Text>
+        {onOpenTab && (
+          <SmallButton
+            label={t(LIST_TEXTS[other].see)}
+            onPress={() => onOpenTab(other)}
+            styles={styles}
+          />
+        )}
+        {writeButton}
+      </View>
+    );
+  } else {
+    content = (
+      <>
+        {shown.length > 0 && (
+          <Text style={styles.sectionLabel}>
+            {t(texts.count, {count: shown.length})}
+          </Text>
+        )}
+        <View style={styles.reflectionList}>
+          {shown.map(r => (
+            <ReflectionRow
+              key={r.id}
+              verseKey={verseKey}
+              reflection={r}
+              inLessons={type === 'lesson'}
+              styles={styles}
+              theme={theme}
+              onOpenComments={() => {
+                onOpenScreen({kind: 'comments', reflection: r});
+                qfReflectCommentsOpened(r);
+              }}
+              onReport={() => onOpenScreen({kind: 'report', reflection: r})}
+            />
+          ))}
+          {state.next === 'loading' ? (
+            <ActivityIndicator size="small" color={theme.colors.text} />
+          ) : state.next === 'failed' || state.next === 'unavailable' ? (
+            <LoadFailed
+              type={type}
+              onRetry={state.next === 'failed' ? loadMore : undefined}
+              styles={styles}
+              compact
+            />
+          ) : (
+            state.more && (
+              <SmallButton
+                label={t('common:actions.showMore')}
+                onPress={loadMore}
+                styles={styles}
+              />
+            )
+          )}
+          {writeButton}
+        </View>
+      </>
+    );
+  }
+  return (
+    <SheetScrollView
+      style={styles.scrollContent}
+      contentContainerStyle={styles.scrollInner}
+      showsVerticalScrollIndicator={false}>
+      {content}
+    </SheetScrollView>
+  );
+}
+
+function SmallButton({
+  label,
+  onPress,
+  styles,
+}: {
+  label: string;
+  onPress: () => void;
+  styles: ReturnType<typeof createStyles>;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      hitSlop={8}
+      style={({pressed}) => [
+        styles.retryButton,
+        pressed && styles.retryButtonPressed,
+      ]}>
+      <Text style={styles.retryButtonText}>{label}</Text>
+    </Pressable>
+  );
+}
+
 function WriteButton({
   onPress,
   styles,
@@ -329,39 +483,31 @@ function WriteButton({
 
 /** A failed load; without `onRetry`, asking again this session cannot help. */
 function LoadFailed({
+  type,
   onRetry,
   styles,
+  compact,
 }: {
+  type: CommunityReflectionType;
   onRetry?: () => void;
   styles: ReturnType<typeof createStyles>;
+  /** Under the posts already listed. */
+  compact?: boolean;
 }) {
   const {t} = useTranslation(['sheets', 'common']);
-  if (!onRetry) {
-    return (
-      <View style={styles.errorContainer}>
-        <Text style={styles.errorText}>
-          {t('communityReflections.unavailable')}
-        </Text>
-      </View>
-    );
-  }
+  const texts = LIST_TEXTS[type];
   return (
-    <View style={styles.errorContainer}>
+    <View style={[styles.errorContainer, compact && styles.errorCompact]}>
       <Text style={styles.errorText}>
-        {t('communityReflections.loadFailed')}
+        {t(onRetry ? texts.loadFailed : texts.unavailable)}
       </Text>
-      <Pressable
-        onPress={onRetry}
-        accessibilityRole="button"
-        hitSlop={8}
-        style={({pressed}) => [
-          styles.retryButton,
-          pressed && styles.retryButtonPressed,
-        ]}>
-        <Text style={styles.retryButtonText}>
-          {t('common:actions.tryAgain')}
-        </Text>
-      </Pressable>
+      {onRetry && (
+        <SmallButton
+          label={t('common:actions.tryAgain')}
+          onPress={onRetry}
+          styles={styles}
+        />
+      )}
     </View>
   );
 }
@@ -373,6 +519,8 @@ interface ReflectionRowProps {
   styles: ReturnType<typeof createStyles>;
   theme: Theme;
   // @ai-start
+  /** Listed under Lessons, where the Lesson label would say nothing new. */
+  inLessons?: boolean;
   /** Absent on the comments screen, where the row heads the comments. */
   onOpenComments?: () => void;
   onReport?: () => void;
@@ -384,6 +532,7 @@ function ReflectionRow({
   styles,
   theme,
   verseKey, // @ai
+  inLessons, // @ai
   onOpenComments, // @ai
   onReport, // @ai
 }: ReflectionRowProps) {
@@ -426,7 +575,7 @@ function ReflectionRow({
           />
         )}
         {/* @ai-start */}
-        {reflection.type === 'lesson' && (
+        {reflection.type === 'lesson' && !inLessons && (
           <LessonChip label={t('communityReflections.lesson')} />
         )}
         {/* @ai-end */}
@@ -452,7 +601,11 @@ function ReflectionRow({
             onPress={handleOpen}
             style={styles.openLink}>
             <Text style={styles.openLinkText} numberOfLines={1}>
-              {t('communityReflections.open')}
+              {t(
+                reflection.type === 'lesson'
+                  ? 'communityReflections.openLesson'
+                  : 'communityReflections.open',
+              )}
             </Text>
           </Pressable>
         )}
@@ -470,10 +623,31 @@ const createStyles = (theme: Theme) =>
     scrollContent: {
       flex: 1,
     },
+    // @ai-start
+    layer: {
+      position: 'absolute',
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
+    },
+    layerHidden: {
+      opacity: 0,
+    },
+    listHeader: {
+      alignItems: 'center',
+      paddingTop: verticalScale(16),
+      paddingBottom: verticalScale(4),
+    },
     scrollInner: {
+      paddingTop: verticalScale(10),
+      paddingBottom: verticalScale(24),
+    },
+    screenInner: {
       paddingTop: verticalScale(16),
       paddingBottom: verticalScale(24),
     },
+    // @ai-end
     verseBadge: {
       alignSelf: 'center',
       backgroundColor: Color(theme.colors.text).alpha(0.05).toString(),
@@ -511,6 +685,9 @@ const createStyles = (theme: Theme) =>
       alignItems: 'center',
       gap: verticalScale(12),
     },
+    errorCompact: {
+      paddingVertical: verticalScale(8),
+    },
     errorText: {
       fontSize: moderateScale(13),
       fontFamily: 'Manrope-Regular',
@@ -519,6 +696,7 @@ const createStyles = (theme: Theme) =>
       lineHeight: moderateScale(19),
     },
     retryButton: {
+      alignSelf: 'center',
       paddingHorizontal: moderateScale(14),
       paddingVertical: verticalScale(6),
       borderRadius: moderateScale(8),

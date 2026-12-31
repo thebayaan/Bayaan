@@ -49,9 +49,10 @@ const LANGUAGE_CODE = /^[a-z]{2,3}(?:-[a-z0-9]{2,8})?$/;
 const MAX_LANGUAGES = 20;
 
 /**
- * Reading time of a verse's QuranReflect posts. The list mixes reflections
- * and lessons and the time cannot be split between rows: it is lesson time
- * only when every post listed is a lesson. A post whose language QuranReflect
+ * Reading time of the QuranReflect posts listed for a verse: lesson time when
+ * every one is a lesson (the Lessons tab), else reflection time (the
+ * Reflections tab, or a list a fork's provider mixes both in, whose time
+ * cannot be split between rows). A post whose language QuranReflect
  * does not map comes with `language: ""`: only valid codes are named, and
  * with none (the relay requires one) nothing is counted.
  */

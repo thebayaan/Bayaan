@@ -336,7 +336,17 @@
     "open": "Open reflection",
     "lesson": "Lesson",
     "openLessonLabel": "Open {{author}}'s lesson",
-    "unavailable": "Reflections aren't available right now."
+    "unavailable": "Reflections aren't available right now.",
+    "reflectionsTab": "Reflections",
+    "lessonsTab": "Lessons",
+    "seeReflections": "See reflections",
+    "seeLessons": "See lessons",
+    "lessonCount_one": "{{count}} lesson",
+    "lessonCount_other": "{{count}} lessons",
+    "lessonsEmpty": "No lessons yet",
+    "lessonsLoadFailed": "Couldn't load lessons.",
+    "lessonsUnavailable": "Lessons aren't available right now.",
+    "openLesson": "Open lesson"
   },
   "reflectionActions": {
     "like": "Like",

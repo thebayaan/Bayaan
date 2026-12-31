@@ -384,7 +384,21 @@
     "open": "افتح التدبّر",
     "lesson": "درس",
     "openLessonLabel": "افتح درس {{author}}",
-    "unavailable": "التدبّرات غير متاحة حاليًا."
+    "unavailable": "التدبّرات غير متاحة حاليًا.",
+    "reflectionsTab": "التدبّرات",
+    "lessonsTab": "الدروس",
+    "seeReflections": "عرض التدبّرات",
+    "seeLessons": "عرض الدروس",
+    "lessonCount_zero": "لا توجد دروس",
+    "lessonCount_one": "درس واحد",
+    "lessonCount_two": "درسان",
+    "lessonCount_few": "{{count}} دروس",
+    "lessonCount_many": "{{count}} درسًا",
+    "lessonCount_other": "{{count}} درس",
+    "lessonsEmpty": "لا توجد دروس بعد",
+    "lessonsLoadFailed": "تعذّر تحميل الدروس.",
+    "lessonsUnavailable": "الدروس غير متاحة حاليًا.",
+    "openLesson": "افتح الدرس"
   },
   "reflectionActions": {
     "like": "إعجاب",
