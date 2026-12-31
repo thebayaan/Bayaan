@@ -51,6 +51,7 @@ use crate::user_v2::{
     UPLOAD_ORPHAN_CHECK_META_KEY, WHATS_NEW_LAST_SEEN_VERSION_KEY, parse_share_extension_payload,
 };
 
+mod account_scope;
 mod discovery;
 mod import_library;
 mod import_settings;
@@ -75,7 +76,7 @@ pub use discovery::{
     discover_legacy_sqlite_dbs, has_android_rn_v2_legacy_data, has_ios_rn_v2_legacy_data,
     load_android_rn_v2_bundle, load_ios_rn_v2_bundle, mmkv_snapshot_to_json_map,
 };
-pub use offline_cache::is_disk_full;
+pub use offline_cache::{RN_QF_SAHEEH_TRANSLATION_ID, is_disk_full};
 pub use reciter_media::{
     canonical_reciter_id, classify_widget_prefs_keys, inspect_media_continuity,
     migrate_persisted_rewayah_id, remap_analytics_daily_reciters, remap_merged_reciter_value,
@@ -90,6 +91,7 @@ pub use types::{
     WidgetPrefsDrainSummary,
 };
 
+use account_scope::*;
 use import_library::*;
 use import_settings::*;
 use offline_cache::*;
@@ -176,8 +178,8 @@ pub const BUNDLED_READONLY_SQLITE_EXACT: [&str; 8] = [
 pub const RETIRED_LEGACY_SQLITE_EXACT: [&str; 3] =
     ["irab-v1.db", "timestamps_v3.db", "timestamps_v4.db"];
 
-/// All 17 authoritative persisted Zustand store keys in `origin/develop`.
-pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 17] = [
+/// All 18 authoritative persisted Zustand store keys of the React Native app.
+pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 18] = [
     "settings-storage",
     "downloads-store",
     "player-favorite-reciters-storage",
@@ -195,6 +197,7 @@ pub const PERSISTED_ZUSTAND_STORE_KEYS: [&str; 17] = [
     "tafseer-store",
     "theme-storage",
     "follow-along-store",
+    "reminders-store",
 ];
 
 /// All 14 raw / legacy AsyncStorage keys in `origin/develop`.
@@ -256,7 +259,7 @@ pub const MAIN_PLAYER_SESSION_PREF_KEY: &str = "bayaan.mainPlayerSession.v1";
 pub const REPEAT_MODE_PREF_KEY: &str = "player.repeatMode";
 
 /// Verified category, the table its rows are imported into, and the stage that writes them.
-const IMPORTED_CATEGORIES: [(&str, &str, MigrationStage); 25] = [
+const IMPORTED_CATEGORIES: [(&str, &str, MigrationStage); 26] = [
     ("bookmarks", "bookmarks", MigrationStage::VerseAnnotations),
     ("notes", "verse_notes", MigrationStage::VerseAnnotations),
     (
@@ -335,6 +338,11 @@ const IMPORTED_CATEGORIES: [(&str, &str, MigrationStage); 25] = [
     (
         "translation_verses",
         "migrated_translations",
+        MigrationStage::OfflineEditions,
+    ),
+    (
+        "translation_footnotes",
+        "migrated_translation_footnotes",
         MigrationStage::OfflineEditions,
     ),
     (

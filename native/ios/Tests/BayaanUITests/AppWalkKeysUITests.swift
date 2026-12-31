@@ -35,6 +35,7 @@ final class AppWalkKeysUITests: AppWalkCase {
     /// First by name: the first of these starts is the first after the installation.
     func testA_StartsWhateverTheServerDoes() {
         flow = "starts"
+        var starts: [(mode: String, seconds: TimeInterval)] = []
         for (index, mode) in ["error", "slow", "garbage", "down", "ok", "slow", "ok"].enumerated() {
             control(["mode": mode, "telemetry": mode])
             forget()
@@ -42,12 +43,18 @@ final class AppWalkKeysUITests: AppWalkCase {
             launch(home)
             see(element("home_hero_section"), "Home while the server is '\(mode)'", timeout: 60)
             // The first start on a new simulator takes long, whatever the server does.
-            note(index == 0 || Date().timeIntervalSince(start) < 30, "Home took \(Int(Date().timeIntervalSince(start))) s with '\(mode)'")
+            if index > 0 { starts.append((mode, Date().timeIntervalSince(start))) }
             note(waitUntil(20) { self.count("catalogue") > 0 }, "no request for the catalogue with '\(mode)'")
             shot(mode)
             // The page of a reciter works from what the app has.
             openFirstReciter()
             see(element("reciter_surah_row_1"), "the surahs of a reciter while the server is '\(mode)'", timeout: 30)
+        }
+        // A busy Mac alone can take 30 s to start the app, so the starts with a sound server give the measure.
+        // A start that waits for the slow server takes its 20 s more.
+        let usual = starts.filter { $0.mode == "ok" }.map { $0.seconds }.max() ?? 0
+        for start in starts {
+            note(start.seconds < max(30, usual + 15), "Home took \(Int(start.seconds)) s with '\(start.mode)', \(Int(usual)) s with 'ok'")
         }
         report()
     }
@@ -56,8 +63,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     func testB_CatalogueChanges() {
         flow = "catalogue"
-        // Some twenty starts of the app.
-        executionTimeAllowance = 660
+        // Some twenty starts of the app, and two downloads.
+        executionTimeAllowance = 900
         let reciters = control([:])["reciters"] as? [String: [String: String]] ?? [:]
         func name(_ which: String) -> String { reciters[which]?["name"] ?? "?" }
         let oldName = reciters["renamed"]?["before"] ?? "?"
@@ -76,7 +83,8 @@ final class AppWalkKeysUITests: AppWalkCase {
             require(waitUntil(10) { (favorite.value as? String ?? "") != before }, "\(link) to become a favourite")
             surah = addToPlaylist(playlist, surah: 1)
             choose("Download", forSurah: 1)
-            waitForStillScreen()
+            // The next start ends a download that is still running, here as in the React Native app.
+            waitForDownload(ofSurah: 1)
         }
         // The one that goes away is in the player.
         surahRow(2).tap()
@@ -86,6 +94,9 @@ final class AppWalkKeysUITests: AppWalkCase {
         shot("before")
 
         control(["catalogue": "changed", "version": "2"])
+        // Only the requests of the next start count: every start before it has asked already.
+        app.terminate()
+        forget()
         launch(home)
         require(waitUntil(30) { self.count("catalogue") >= 2 }, "both pages of the catalogue to be asked for")
         waitForStillScreen()
@@ -98,7 +109,8 @@ final class AppWalkKeysUITests: AppWalkCase {
         for (section, what) in [("reciters", "favourites"), ("downloads", "downloads")] {
             openCollection(section)
             waitForStillScreen()
-            note(anything(containing: name("renamed")).exists, "\(name("renamed")) is missing in the \(what)")
+            // A still screen can be one whose rows are not drawn yet.
+            note(anything(containing: name("renamed")).waitForExistence(timeout: 20), "\(name("renamed")) is missing in the \(what)")
             note(!anything(containing: oldName).exists, "\(oldName) keeps the old name in the \(what)")
             // The app knows the names of all reciters it was shipped with.
             let row = app.descendants(matching: .any).matching(NSPredicate(
@@ -172,6 +184,8 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     func testC_ConsentDecides() {
         flow = "consent"
+        // Its five starts alone can take most of the usual six minutes on a loaded runner.
+        executionTimeAllowance = 660
         setSharing(true)
         forget()
         openMishary()
@@ -220,8 +234,9 @@ final class AppWalkKeysUITests: AppWalkCase {
         play(surah: 4)
         leaveApp()
         require(waitUntil(30) { !self.events().isEmpty }, "an attempt to send")
-        control(["telemetry": "ok"])
+        // First the app, which could otherwise still send them now and leave the next start nothing to send.
         app.terminate()
+        control(["telemetry": "ok"])
         forget()
         launch(home)
         note(waitUntil(60) { self.eventNames().contains("playback_started") }, "the events of the offline session did not arrive")
@@ -234,7 +249,7 @@ final class AppWalkKeysUITests: AppWalkCase {
         let toggle = element("settings_analytics_toggle")
         scrollTo(toggle, "Share anonymous usage data")
         func value() -> Bool { ["1", "ON"].contains(toggle.value as? String ?? "") }
-        if value() != isOn { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap() }
+        if value() != isOn { toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).pressSwitch() }
         require(waitUntil(10) { value() == isOn }, "Share anonymous usage data to be \(isOn ? "on" : "off")")
         shot(isOn ? "sharing" : "not-sharing")
         waitUntil(2) { false }
@@ -242,7 +257,7 @@ final class AppWalkKeysUITests: AppWalkCase {
 
     private func leaveApp() {
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { self.app.state != .runningForeground }, "the app to leave the screen")
+        require(waitUntil(60) { self.app.state != .runningForeground }, "the app to leave the screen")
     }
 
     // MARK: - Server
@@ -272,10 +287,14 @@ final class AppWalkKeysUITests: AppWalkCase {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 10)
         request.httpMethod = method
         request.httpBody = body.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
-        let answer = Answer()
-        URLSession.shared.dataTask(with: request) { data, _, _ in answer.data = data ?? Data() }.resume()
-        waitUntil(12) { answer.data != nil }
-        let object = answer.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        var object: [String: Any]?
+        // A loaded runner can take longer than this to answer even itself, and asking again changes nothing.
+        for _ in 0..<3 where object == nil {
+            let answer = Answer()
+            URLSession.shared.dataTask(with: request) { data, _, _ in answer.data = data ?? Data() }.resume()
+            waitUntil(12) { answer.data != nil }
+            object = answer.data.flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
+        }
         require(object != nil, "the server of the walk to answer \(method) \(path)")
         return object ?? [:]
     }

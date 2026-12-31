@@ -168,6 +168,26 @@ impl UserDb {
         Ok(out)
     }
 
+    /// The preserved footnote bodies of translation `identifier`, keyed by footnote id.
+    pub fn list_migrated_translation_footnotes(
+        &self,
+        identifier: &str,
+    ) -> BayaanResult<BTreeMap<String, String>> {
+        self.ensure_migration_tables()?;
+        let conn = lock_mutex(&self.conn, "user")?;
+        let mut stmt = conn
+            .prepare(
+                "SELECT footnote_id, text
+                   FROM migrated_translation_footnotes
+                  WHERE identifier = ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([identifier], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(map_sqlite_err)?;
+        rows.collect::<Result<_, _>>().map_err(map_sqlite_err)
+    }
+
     /// Lists all preserved offline translation verse rows for `identifier` from `migrated_translations`.
     pub fn list_migrated_translation_verses_for_edition(
         &self,
@@ -325,6 +345,7 @@ impl UserDb {
             "migrated_tafaseer",
             "migrated_tafseer_metadata",
             "migrated_translations",
+            "migrated_translation_footnotes",
             "migrated_translation_metadata",
             "migrated_ayah_timestamps",
             "migrated_cached_surahs",

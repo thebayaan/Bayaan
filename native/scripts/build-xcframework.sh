@@ -48,7 +48,7 @@ CARGO_BUILD_JOBS="$JOBS" ./scripts/build-uniffi.sh --sync
 
 if [[ "$SIMULATOR_ONLY" -eq 0 ]]; then
   echo "==> Cross-compiling bayaan-ffi staticlib for aarch64-apple-ios (device)..."
-  IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_BUILD_JOBS="$JOBS" cargo build -p bayaan-ffi \
+  IPHONEOS_DEPLOYMENT_TARGET=18.0 CARGO_BUILD_JOBS="$JOBS" cargo build -p bayaan-ffi \
     --release \
     --no-default-features \
     --lib \
@@ -56,7 +56,7 @@ if [[ "$SIMULATOR_ONLY" -eq 0 ]]; then
 fi
 
 echo "==> Cross-compiling bayaan-ffi staticlib for aarch64-apple-ios-sim (simulator)..."
-IPHONEOS_DEPLOYMENT_TARGET=17.0 CARGO_BUILD_JOBS="$JOBS" cargo build -p bayaan-ffi \
+IPHONEOS_DEPLOYMENT_TARGET=18.0 CARGO_BUILD_JOBS="$JOBS" cargo build -p bayaan-ffi \
   --release \
   --no-default-features \
   --lib \

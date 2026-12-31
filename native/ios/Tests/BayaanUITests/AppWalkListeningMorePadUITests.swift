@@ -16,16 +16,38 @@ final class AppWalkListeningMorePadUITests: AppWalkCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    func testA_QueuePane() throws {
-        try begin("mpa")
+    /// Plays a surah of Mishary Alafasi, pauses it and opens the Queue pane.
+    private func openQueuePane(surah number: Int) {
         openMishary()
         showShortSurahs()
-        play(surah: 114)
+        play(surah: number)
         openPlayer()
         // The short surah would end meanwhile and move the rows.
         tap(playPause, "Pause")
         tap(element("tablet_pane_queue"), "the Queue pane")
         require(waitUntil(15) { upNext().count > 4 }, "surahs up next, not \(upNext())")
+    }
+
+    /// On GitHub's runners the first drag that a booted iPad simulator is asked for has mostly lifted the row
+    /// without following the finger, while later drags, and the first drag of the app started anew, moved theirs.
+    /// That points to the simulator without proving it. So one drag comes ahead of the flow, which starts the app
+    /// again: the drag that the flow checks is still the first that its app is given. The line says what the
+    /// simulator's first one did.
+    private func spendTheSimulatorsFirstDrag() {
+        openQueuePane(surah: 112)
+        let third = upNext()[2]
+        dragToTopOfQueue(row: 2)
+        let moved = waitUntil(10) { upNext().first == third }
+        print("by hand: the simulator's first drag \(moved ? "moved the row" : "did NOT move the row")")
+        waitForStillScreen()
+    }
+
+    func testA_QueuePane() throws {
+        try begin("mpa")
+        // The queue is opened twice.
+        executionTimeAllowance = 660
+        spendTheSimulatorsFirstDrag()
+        openQueuePane(surah: 114)
         let names = Array(upNext().prefix(4))
         chooseInQueue("Remove", row: 1)
         require(waitUntil(15) { Array(upNext().prefix(3)) == [names[0], names[2], names[3]] }, "\(names[1]) to leave the queue, not \(upNext().prefix(4))")

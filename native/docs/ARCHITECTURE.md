@@ -1,6 +1,6 @@
 # Bayaan Native Architecture
 
-Bayaan's next-generation native apps (`native/` on `main` in `thebayaan/Bayaan`) are a ground-up native rewrite powered by a **shared 9-crate Rust core** (`UniFFI` 0.33), **Swift 6 / SwiftUI / UIKit / AVFoundation** on iOS (17+), and **Kotlin 2.1 / Jetpack Compose / Material 3 / Media3** on Android (SDK 24–36).
+Bayaan's next-generation native apps (`native/` on `main` in `thebayaan/Bayaan`) are a ground-up native rewrite powered by a **shared 9-crate Rust core** (`UniFFI` 0.33), **Swift 6 / SwiftUI / UIKit / AVFoundation** on iOS (18+), and **Kotlin 2.1 / Jetpack Compose / Material 3 / Media3** on Android (SDK 24–36).
 
 `native/` is completely isolated from the root React Native / Expo app: zero JS runtime, zero Expo/Hermes/Skia dependencies, and read-only asset staging from the enclosing `Bayaan` checkout (`..`) via [`scripts/sync-assets.sh`](../scripts/sync-assets.sh), [`scripts/stage-ios-assets.sh`](../scripts/stage-ios-assets.sh), and [`scripts/stage-android-assets.sh`](../scripts/stage-android-assets.sh).
 
@@ -68,12 +68,12 @@ All domain models, Quran data logic, localization, SQLite access, Mushaf layout/
 
 ### iOS (`native/ios/`)
 - **SwiftPM (`BayaanKit`)**: `BayaanCoreModels`, `BayaanFFIInternal`, `BayaanFFI`, `BayaanRustBridge` (`UniFfiBayaanEngine`), and `BayaanUI`.
-- **Xcode targets (`project.yml`)**: `Bayaan` (iOS 17+, iPhone & iPad), `BayaanWidgets` (14 WidgetKit widgets + 2 Live Activities + Control Center + 23 AppIntents), `BayaanShareExtension`, CarPlay scene, and `BayaanUITests`.
+- **Xcode targets (`project.yml`)**: `Bayaan` (iOS 18+, iPhone & iPad), `BayaanWidgets` (14 WidgetKit widgets + 2 Live Activities + Control Center + 23 AppIntents), `BayaanShareExtension`, CarPlay scene, and `BayaanUITests`.
 - **Rendering & ML**: Native CoreGraphics / CoreText Digital Khatt and QCF V4 COLR/CPAL Mushaf canvases, `AVFoundation` + `MPNowPlayingInfoCenter` audio backend, and pinned `onnxruntime.xcframework` for offline Tilawa recitation.
 
 ### Android (`native/android/`)
 - **Gradle modules**: `:app` (Kotlin 2.1.20, Jetpack Compose + Material 3, Navigation Compose, Media3/ExoPlayer `BayaanMediaService`, 12 Glance AppWidgets, Android Auto, Share-In) and opt-in `:benchmark` (Macrobenchmark).
-- **16 KB page alignment**: Rust `libbayaan_ffi.so` is cross-compiled for `arm64-v8a` and `x86_64` with `-Wl,-z,max-page-size=16384`.
+- **16 KB page alignment**: Rust `libbayaan_ffi.so` is cross-compiled for `armeabi-v7a`, `arm64-v8a`, `x86` and `x86_64` with `-Wl,-z,max-page-size=16384`.
 - **Build-time recitation gating**: Release Android builds default to `RECITATION_AVAILABLE=false` (zero ONNX Runtime overhead); opt-in via `-PbayaanEnableAndroidRecitation=true`.
 
 ---

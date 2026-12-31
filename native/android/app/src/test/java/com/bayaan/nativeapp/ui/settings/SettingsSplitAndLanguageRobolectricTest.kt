@@ -624,7 +624,7 @@ class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
     fun longSettingsTextsAreShownWhole() = withSettingsHarness("no_ellipsis") {
         var page by mutableStateOf(0)
         val appName = engine.settingsAboutMetadata().appName
-        val analytics = i18n.strings.value.format("settings:index.analytics.description", mapOf("appName" to appName))
+        val analytics = i18n.strings.value.format("native:analytics.description", mapOf("appName" to appName))
         show {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.3f),
@@ -762,7 +762,7 @@ class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
         show { Screen() }
         composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
         val row = composeRule.onNodeWithTag("settings_analytics_toggle")
-        row.assert(hasText(text("settings:index.analytics.title")))
+        row.assert(hasText(text("native:analytics.title")))
         row.assertIsOn().performClick()
         composeRule.waitForIdle()
         row.assertIsOff()
@@ -799,7 +799,7 @@ class SettingsSplitAndLanguageRobolectricTest : SettingsRobolectricTestBase() {
 
         composeRule.onAllNodes(isToggleable(), useUnmergedTree = true).assertCountEquals(1)
         val analytics = composeRule.onNodeWithTag("settings_analytics_toggle")
-        analytics.assert(hasText(text("settings:index.analytics.title")))
+        analytics.assert(hasText(text("native:analytics.title")))
         analytics.assertIsOn().performScrollTo().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(false), consentChanges)

@@ -7,7 +7,6 @@ import WidgetKit
 // into the shared App Group command queue for the main app's playback bridge.
 
 /// Queues a playlist starting at an item (Library Shelf).
-@available(iOS 17.0, *)
 struct PlayPlaylistIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Playlist"
   static let isDiscoverable = false
@@ -34,7 +33,6 @@ struct PlayPlaylistIntent: AudioPlaybackIntent {
 }
 
 /// Plays a surah from the start, sets the sleep timer, and optionally starts ambient sound (Bedtime).
-@available(iOS 17.0, *)
 struct StartBedtimeIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Start Bedtime"
   static let isDiscoverable = false
@@ -67,7 +65,6 @@ struct StartBedtimeIntent: AudioPlaybackIntent {
 }
 
 /// Plays an adhkar list's audio starting from a dhikr (Adhkar widget).
-@available(iOS 17.0, *)
 struct PlayAdhkarIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Adhkar"
   static let isDiscoverable = false
@@ -96,7 +93,6 @@ struct PlayAdhkarIntent: AudioPlaybackIntent {
 
 /// Pauses or resumes the adhkar player (Adhkar widgets' pause button).
 /// Sends an absolute state, like `SetPlaybackIntent`.
-@available(iOS 17.0, *)
 struct SetAdhkarPlaybackIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play or Pause Adhkar"
   static let isDiscoverable = false

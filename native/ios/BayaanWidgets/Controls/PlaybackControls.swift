@@ -12,7 +12,6 @@ enum PlaybackControlState {
   }
 }
 
-@available(iOS 18.0, *)
 struct PlaybackControlValueProvider: ControlValueProvider {
   var previewValue: Bool { false }
 
@@ -23,7 +22,6 @@ struct PlaybackControlValueProvider: ControlValueProvider {
 }
 
 /// Control Center, Lock Screen and Action Button: play or pause in place.
-@available(iOS 18.0, *)
 struct PlaybackControl: ControlWidget {
   static let kind = "PlaybackControl"
 
@@ -38,7 +36,6 @@ struct PlaybackControl: ControlWidget {
   }
 }
 
-@available(iOS 18.0, *)
 struct PlaySurahControlConfig: ControlConfigurationIntent {
   static let title: LocalizedStringResource = "Play Surah"
   static let description = IntentDescription("Choose the surah this control plays.")
@@ -51,7 +48,6 @@ struct PlaySurahControlConfig: ControlConfigurationIntent {
 }
 
 /// Plays the configured surah (Al-Kahf until configured) with the default reciter.
-@available(iOS 18.0, *)
 struct PlaySurahControl: ControlWidget {
   static let kind = "PlaySurahControl"
 

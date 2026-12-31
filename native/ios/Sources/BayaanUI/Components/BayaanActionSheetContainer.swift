@@ -185,7 +185,8 @@ public struct BayaanActionSheetContainer<Content: View>: View {
                     baseContent
                         .presentationBackground(backgroundColor)
                         .presentationCornerRadius(20)
-                        .modifier(BayaanFittedSheetSizingModifier())
+                        // As tall as the card, not the system's default form-sheet height.
+                        .presentationSizing(.fitted)
                 } else {
                     baseContent
                         .presentationBackground(backgroundColor)
@@ -196,7 +197,7 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             .background {
                 BayaanNativeSheetDetentHost(
                     isPad: isPad,
-                    desiredHeight: desiredSheetHeight,
+                    desiredHeight: measuredCardHeight,
                     fixedHeightFraction: fixedHeightFraction,
                     maxHeightFraction: maxHeightFraction,
                     onDetectSystemSheet: { detected in
@@ -430,10 +431,6 @@ public struct BayaanActionSheetContainer<Content: View>: View {
         }
     }
 
-    private var desiredSheetHeight: CGFloat {
-        isPad ? (tabletHeightLimits.target ?? measuredCardHeight) : measuredCardHeight
-    }
-
     private var tabletHeightLimits: (target: CGFloat?, maximum: CGFloat) {
         let metrics = activeWindowMetrics(fallbackHeight: 760, fallbackBottomSafe: 0)
         let available = min(
@@ -447,19 +444,6 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             min(available, max(240, metrics.height * fraction))
         }
         return (target, maximum ?? available)
-    }
-
-    /// Reports the card's height before the form sheet limits it (see `BayaanMaxHeightCapLayout`).
-    private var tabletHeightProbe: some View {
-        Color.clear
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onGeometryChange(for: CGFloat.self) { geo in
-                geo.size.height
-            } action: { newHeight in
-                guard newHeight > 0, abs(measuredCardHeight - newHeight) > 0.5 else { return }
-                measuredCardHeight = newHeight
-            }
     }
 
     private var tabletBody: some View {
@@ -480,7 +464,6 @@ public struct BayaanActionSheetContainer<Content: View>: View {
             } else {
                 BayaanMaxHeightCapLayout(maxHeight: limits.maximum) {
                     cardStack
-                    tabletHeightProbe
                 }
             }
         }

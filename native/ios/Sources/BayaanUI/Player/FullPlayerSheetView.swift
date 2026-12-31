@@ -11,7 +11,7 @@ import UIKit
 struct BayaanFullPlayerSheetSizingModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+        if UIDevice.current.userInterfaceIdiom == .pad {
             content.presentationSizing(BayaanFullPlayerSheetSizing())
         } else {
             content
@@ -26,7 +26,7 @@ struct BayaanFullPlayerSheetSizingModifier: ViewModifier {
     }
 }
 
-@available(iOS 18.0, macOS 15.0, *)
+@available(macOS 15.0, *)
 private struct BayaanFullPlayerSheetSizing: PresentationSizing {
     func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
         ProposedViewSize.infinity

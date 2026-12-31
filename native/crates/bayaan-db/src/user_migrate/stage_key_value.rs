@@ -4,7 +4,7 @@
 use super::*;
 
 impl UserDb {
-    // ── Stage 6: AsyncStorage (17 Zustand + 14 Raw) + MMKV v4 + RECITER_MERGES ──
+    // ── Stage 6: AsyncStorage (18 Zustand + 14 Raw) + MMKV v4 + RECITER_MERGES ──
 
     pub(super) fn run_stage_key_value_and_mmkv(
         &self,
@@ -222,6 +222,8 @@ impl UserDb {
             "dev-settings-store",
             "play-count-storage",
             "follow-along-store",
+            // The reminder choices, read by `BayaanEngine::reminder_preferences`.
+            "reminders-store",
         ] {
             if let Some(raw) = kv.get(passthrough_zustand) {
                 let remapped = remap_json_string_if_valid(raw, report);

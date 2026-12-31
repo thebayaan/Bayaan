@@ -247,14 +247,15 @@ public struct HomeRecentReciterCardView: View {
 
                     GeometryReader { trackProxy in
                         ZStack(alignment: .leading) {
-                            Capsule()
+                            Rectangle()
                                 .fill(theme.text.opacity(0.08))
-                            Capsule()
+                            Rectangle()
                                 .fill(theme.text.opacity(0.35))
                                 .frame(width: max(0, trackProxy.size.width * CGFloat(clampedProgress)))
                         }
+                        .clipShape(Capsule())
                     }
-                    .frame(height: BayaanScale.ms(4))
+                    .frame(height: BayaanScale.ms(3))
 
                     if !displayRemaining.isEmpty {
                         Text(displayRemaining)
@@ -262,6 +263,7 @@ public struct HomeRecentReciterCardView: View {
                             .foregroundStyle(theme.textSecondary)
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
+                            .frame(minWidth: BayaanScale.ms(12), alignment: .trailing)
                     }
                 }
                 .environment(\.layoutDirection, .leftToRight)

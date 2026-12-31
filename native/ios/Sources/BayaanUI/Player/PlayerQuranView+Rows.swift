@@ -425,60 +425,55 @@ extension PlayerQuranView {
                     ordered.append(id)
                 }
             }
-            return ordered.isEmpty ? ["saheeh"] : ordered
+            return ordered.isEmpty ? [BayaanTranslationDefaults.editionId] : ordered
         }()
 
-        var results: [PlayerVerseTranslationRecord] = []
-        results.reserveCapacity(editions.count)
-
-        for editionId in editions {
-            if editionId == "saheeh" {
-                if let record = saheehRecord(for: verseKeys) {
-                    results.append(record)
-                }
-            } else {
-                var htmlParts: [String] = []
-                var mergedFootnotes: [String: String] = [:]
-                var editionName = editionId
-                var isRTL = false
-                for key in verseKeys {
-                    if let fetched = try? engine.fetchVerseTranslations(
-                        surah: key.surah,
-                        ayah: key.ayah,
-                        editionIds: [editionId]
-                    ), let entry = fetched.first {
-                        let body = entry.rawText.isEmpty ? entry.text : entry.rawText
-                        if !body.isEmpty && !htmlParts.contains(body) {
-                            htmlParts.append(body)
-                        }
-                        if !entry.editionName.isEmpty {
-                            editionName = entry.editionName
-                        }
-                        if entry.direction == .rtl {
-                            isRTL = true
-                        }
-                        for (fnKey, fnVal) in entry.footnotes {
-                            mergedFootnotes[fnKey] = fnVal
-                        }
-                    }
-                }
-                if !htmlParts.isEmpty {
-                    results.append(
-                        PlayerVerseTranslationRecord(
-                            rawHtml: htmlParts.joined(separator: "\n"),
-                            footnotes: mergedFootnotes,
-                            editionName: editionName,
-                            isRTL: isRTL
-                        )
-                    )
-                }
-            }
-        }
-        // An edition that is not on the device gives no text; RN falls back to Saheeh.
-        if results.isEmpty, !editions.contains("saheeh"), let record = saheehRecord(for: verseKeys) {
+        var results = editions.compactMap { translationRecord(of: $0, for: verseKeys) }
+        // An edition that is not on the device gives no text; RN falls back to The Clear Quran.
+        let bundled = BayaanTranslationDefaults.editionId
+        if results.isEmpty, !editions.contains(bundled), let record = translationRecord(of: bundled, for: verseKeys) {
             results.append(record)
         }
         return results
+    }
+
+    private func translationRecord(of editionId: String, for verseKeys: [VerseKey]) -> PlayerVerseTranslationRecord? {
+        // Saheeh International takes its footnotes from the bundled file.
+        if editionId == "saheeh" {
+            return saheehRecord(for: verseKeys)
+        }
+        var htmlParts: [String] = []
+        var mergedFootnotes: [String: String] = [:]
+        var editionName = editionId
+        var isRTL = false
+        for key in verseKeys {
+            if let fetched = try? engine.fetchVerseTranslations(
+                surah: key.surah,
+                ayah: key.ayah,
+                editionIds: [editionId]
+            ), let entry = fetched.first {
+                let body = entry.rawText.isEmpty ? entry.text : entry.rawText
+                if !body.isEmpty && !htmlParts.contains(body) {
+                    htmlParts.append(body)
+                }
+                if !entry.editionName.isEmpty {
+                    editionName = entry.editionName
+                }
+                if entry.direction == .rtl {
+                    isRTL = true
+                }
+                for (fnKey, fnVal) in entry.footnotes {
+                    mergedFootnotes[fnKey] = fnVal
+                }
+            }
+        }
+        guard !htmlParts.isEmpty else { return nil }
+        return PlayerVerseTranslationRecord(
+            rawHtml: htmlParts.joined(separator: "\n"),
+            footnotes: mergedFootnotes,
+            editionName: editionName,
+            isRTL: isRTL
+        )
     }
 
     private func saheehRecord(for verseKeys: [VerseKey]) -> PlayerVerseTranslationRecord? {

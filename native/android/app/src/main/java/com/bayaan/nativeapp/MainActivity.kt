@@ -41,6 +41,7 @@ import com.bayaan.core.ffi.FfiAppLifecycleState
 import com.bayaan.core.ffi.FfiShareExtensionPostImportAction
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.RustQuranMetadata
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -515,21 +516,20 @@ class MainActivity : AppCompatActivity() {
                         val activeEditionId = currentSettings.activeTranslations.firstOrNull()
                             ?.takeIf { it.isNotBlank() }
                             ?: currentPreferences.translationEditionId.takeIf { it.isNotBlank() }
-                            ?: "saheeh"
+                            ?: DEFAULT_TRANSLATION_ID
 
                         LaunchedEffect(args, scope.repository, activeEditionId) {
                             val surah = runCatching {
                                 scope.repository.getSurah(args.verseKey.surah)
                             }.getOrNull() ?: RustQuranMetadata.surahById(args.verseKey.surah)
                             surahMeta = surah
-                            val tr = runCatching {
-                                scope.repository.getVerseTranslation(args.verseKey, activeEditionId)
-                            }.getOrNull()
-                            translations = if (tr != null && tr.text.isNotBlank()) {
-                                listOf(ShareTranslation(text = tr.text, label = tr.editionId))
-                            } else {
-                                emptyList()
+                            // A chosen edition that is not on the phone gives way to the bundled one, as
+                            // on the verse rows.
+                            val tr = listOf(activeEditionId, DEFAULT_TRANSLATION_ID).distinct().firstNotNullOfOrNull { edition ->
+                                runCatching { scope.repository.getVerseTranslation(args.verseKey, edition) }
+                                    .getOrNull()?.takeIf { it.text.isNotBlank() }
                             }
+                            translations = listOfNotNull(tr?.let { ShareTranslation(text = it.text, label = it.editionId) })
                         }
 
                         val isArabicUi = LocalBayaanStrings.current.language == LanguageCode.AR
@@ -840,6 +840,8 @@ class MainActivity : AppCompatActivity() {
         isInitial: Boolean,
     ) {
         if (intent == null) return
+        // A tapped reminder becomes the link it stands for.
+        app.reminders.resolveTap(intent)
 
         // 1. Incoming Android Share-In (`ACTION_SEND` / `ACTION_SEND_MULTIPLE`, `audio/*`)
         val audioUris = extractAudioShareUris(intent)

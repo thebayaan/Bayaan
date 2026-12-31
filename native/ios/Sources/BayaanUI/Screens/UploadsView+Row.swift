@@ -217,17 +217,13 @@ struct UploadRowView: View {
            !BayaanOptionsMenuPlatform.prefersNativeMenu(horizontalSizeClass: horizontalSizeClass)
         {
             playButton
-                .simultaneousGesture(
-                    LongPressGesture(minimumDuration: 0.5)
-                        .onChanged { _ in didLongPress = false }
-                        .onEnded { _ in
-                            didLongPress = true
-                            #if os(iOS)
-                            BayaanHaptics.impact(.medium)
-                            #endif
-                            onPhoneOptions()
-                        }
-                )
+                .bayaanButtonLongPress(minimumDuration: 0.5, onBegan: { didLongPress = false }) {
+                    didLongPress = true
+                    #if os(iOS)
+                    BayaanHaptics.impact(.medium)
+                    #endif
+                    onPhoneOptions()
+                }
         } else {
             OptionsMenuView(model: menu, trigger: .longPress, forceNativeMenu: true) {
                 playButton
@@ -253,7 +249,7 @@ struct UploadRowView: View {
             .padding(.leading, BayaanScale.ms(18))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .bayaanPlainPressButtonStyle()
     }
 
     @ViewBuilder

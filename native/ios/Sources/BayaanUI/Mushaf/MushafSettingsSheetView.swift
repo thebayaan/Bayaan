@@ -25,8 +25,9 @@ public struct MushafSettingsSheetView: View {
     public let showDragIndicator: Bool
     private let externalAppearanceMode: Binding<BayaanAppearanceSegment>?
 
-    private static let defaultSaheehBasmalaRaw =
-        "In the name of Allāh,<sup foot_note=\"195932\">1</sup> the Entirely Merciful, the Especially Merciful.<sup foot_note=\"195933\">2</sup>"
+    /// The Clear Quran's 1:1, until the engine can be read.
+    private static let defaultBasmalaTranslation =
+        "In the Name of Allah\u{2014}the Most Compassionate, Most Merciful."
 
     @State private var showReadingTheme: Bool = false
     @State private var rewayahAccordionExpanded: Bool = false
@@ -145,38 +146,48 @@ public struct MushafSettingsSheetView: View {
         hifzController ?? IosRecitationController.activeShared
     }
 
-    /// Matches `origin/develop/components/MushafSettingsContent.tsx:1222-1224` &
-    /// `i18n/locales/en/settings.json:298` (`Using: Saheeh International Translation with footnotes`),
-    /// using localized `settings:mushafSettings.translationSource` for the default bundled edition or
-    /// the dynamically looked-up Rust translation catalog entry when customized.
+    /// The edition whose text the verses show (`mushafSettings.translationSource` with its name), as
+    /// `components/MushafSettingsContent.tsx` writes it under the translation switch.
     private var translationSourceHelperText: String {
-        let defaultSource = t(
-            "settings:mushafSettings.translationSource",
-            fallback: "Using: Saheeh International Translation with footnotes"
-        )
-        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first
-        if let activeId, !activeId.isEmpty, activeId != "saheeh" {
-            let catalogEntry = (try? store.engine.listTranslationCatalog(language: activeLanguage))?
-                .first { $0.id == activeId }
-            let displayName: String = {
-                if let entry = catalogEntry {
-                    return !entry.name.isEmpty ? entry.name : entry.englishName
-                }
-                return activeId
-            }()
-            let prefix: String
-            if let colonIdx = defaultSource.firstIndex(of: ":") {
-                prefix = String(defaultSource[...colonIdx])
-            } else {
-                prefix = isRTL ? "المستخدمة:" : "Using:"
-            }
-            return "\(prefix) \(displayName)"
+        let chosen = (try? store.engine.getAppSettings())?.activeTranslationIds ?? []
+        let bundled = ["saheeh", "clear-quran"]
+        var catalog: [TranslationCatalogEntryModel] = []
+        if !chosen.allSatisfy({ bundled.contains($0) }) {
+            catalog = (try? store.engine.listTranslationCatalog(language: activeLanguage)) ?? []
         }
-        return defaultSource
+        // An edition that is not on the device has no text: the verses then show The Clear Quran.
+        let activeId = chosen.first { id in
+            bundled.contains(id) || catalog.isEmpty
+                || catalog.contains { $0.id == id && $0.installState != .available }
+        } ?? BayaanTranslationDefaults.editionId
+        let name: String
+        switch activeId {
+        case "saheeh":
+            name = t(
+                "sheets:translationContent.names.saheeh",
+                fallbackEn: "Saheeh International",
+                fallbackAr: "صحيح إنترناشونال (بالإنجليزية)"
+            )
+        case "clear-quran":
+            name = t(
+                "sheets:translationContent.names.clearQuran",
+                fallbackEn: "The Clear Quran",
+                fallbackAr: "القرآن الواضح (بالإنجليزية)"
+            )
+        default:
+            let entry = catalog.first { $0.id == activeId }
+            name = entry.map { $0.name.isEmpty ? $0.englishName : $0.name } ?? activeId
+        }
+        return t(
+            "settings:mushafSettings.translationSource",
+            params: [TranslationParam(key: "name", value: name)],
+            fallback: isRTL ? "المستخدمة: \(name)" : "Using: \(name)"
+        )
     }
 
     private var translationPreviewRawText: String {
-        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? "saheeh"
+        let bundled = BayaanTranslationDefaults.editionId
+        let activeId = (try? store.engine.getAppSettings())?.activeTranslationIds.first ?? bundled
         if let entry = (try? store.engine.fetchVerseTranslations(
             surah: 1,
             ayah: 1,
@@ -189,17 +200,17 @@ public struct MushafSettingsSheetView: View {
                 return entry.text
             }
         }
-        if activeId != "saheeh",
-           let saheeh = (try? store.engine.fetchVerseTranslations(
+        if activeId != bundled,
+           let fallback = (try? store.engine.fetchVerseTranslations(
                surah: 1,
                ayah: 1,
-               editionIds: ["saheeh"]
+               editionIds: [bundled]
            ))?.first
         {
-            if !saheeh.rawText.isEmpty { return saheeh.rawText }
-            if !saheeh.text.isEmpty { return saheeh.text }
+            if !fallback.rawText.isEmpty { return fallback.rawText }
+            if !fallback.text.isEmpty { return fallback.text }
         }
-        return Self.defaultSaheehBasmalaRaw
+        return Self.defaultBasmalaTranslation
     }
 
     /// Parses `<sup foot_note="...">N</sup>` (and `<sup>N</sup>`) matching

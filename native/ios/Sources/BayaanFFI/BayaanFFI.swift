@@ -2372,7 +2372,7 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func mushafPlayerSetRange(rangeStartSurah: UInt16?, rangeStartAyah: UInt16?, rangeEndSurah: UInt16?, rangeEndAyah: UInt16?) throws  -> FfiUnifiedAudioTransition
     
     /**
-     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * Sets the Mushaf player's speed (`0.25..=2.0`), never the main player's. With no Mushaf
      * session active, the next [`Self::mushaf_player_start`] plays at it whatever
      * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
@@ -3065,6 +3065,58 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func searchReciters(query: String?, rewayahFilter: String?, styleFilter: RecitationStyle?, favoritesOnly: Bool) throws  -> [FfiCatalogReciter]
     
     /**
+     * Whether the person has read or listened on the local day of `time`.
+     */
+    func hasReadToday(time: FfiLocalTimeContext) throws  -> Bool
+    
+    /**
+     * Notes that the person read or listened on the local day of `time`: a Mushaf page shown
+     * long enough to count as read, or a meaningful listen in the main player. It stays on the
+     * device, so it does not depend on the analytics consent. Emits no event.
+     */
+    func recordReminderActivity(time: FfiLocalTimeContext) throws 
+    
+    /**
+     * The kind of a reminder by its notification identifier, also for one the React Native app
+     * scheduled. `None` for any other notification.
+     */
+    func reminderKindOf(identifier: String)  -> FfiReminderKind?
+    
+    /**
+     * The `bayaan://` link a tap on a reminder opens. Ask at the time of the tap: the daily
+     * reminder goes to the page last read by then.
+     */
+    func reminderLink(kind: FfiReminderKind)  -> String
+    
+    /**
+     * The reminder choices in effect. Until something is chosen here, they are the ones the
+     * React Native app had saved.
+     */
+    func reminderPreferences() throws  -> FfiReminderPreferences
+    
+    /**
+     * What to change so that the pending notifications match the choices, at `now`.
+     *
+     * `time_zone_id` names the zone the platform schedules in: a change of it reschedules.
+     * `notifications_allowed`: without the permission, every pending reminder is cancelled and
+     * nothing is scheduled. `scheduled`: all pending notifications, or at least every one whose
+     * identifier starts with `bayaan-reminder:`.
+     */
+    func reminderSyncPlan(now: FfiLocalTimeContext, timeZoneId: String, notificationsAllowed: Bool, scheduled: [FfiScheduledReminder]) throws  -> FfiReminderSyncPlan
+    
+    /**
+     * Turns a reminder on or off and returns the choices. Ask for the notification permission
+     * when turning one on; a refusal keeps the choice.
+     */
+    func setReminderEnabled(kind: FfiReminderKind, enabled: Bool) throws  -> FfiReminderPreferences
+    
+    /**
+     * Sets a reminder's local time, in minutes after midnight, and returns the choices. A value
+     * past the end of the day changes nothing.
+     */
+    func setReminderMinutes(kind: FfiReminderKind, minutes: UInt16) throws  -> FfiReminderPreferences
+    
+    /**
      * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
      *
      * Android calls this at every start, also before the import. The databases there may be the
@@ -3171,7 +3223,7 @@ public protocol BayaanEngineProtocol: AnyObject, Sendable {
     func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String, remainingDownloadedIds: [String])  -> String?
     
     /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"clear-quran"`).
      */
     func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String)  -> String
     
@@ -8838,7 +8890,7 @@ open func mushafPlayerSetRange(rangeStartSurah: UInt16?, rangeStartAyah: UInt16?
 }
     
     /**
-     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * Sets the Mushaf player's speed (`0.25..=2.0`), never the main player's. With no Mushaf
      * session active, the next [`Self::mushaf_player_start`] plays at it whatever
      * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
@@ -10582,6 +10634,125 @@ open func searchReciters(query: String?, rewayahFilter: String?, styleFilter: Re
 }
     
     /**
+     * Whether the person has read or listened on the local day of `time`.
+     */
+open func hasReadToday(time: FfiLocalTimeContext)throws  -> Bool  {
+    return try  FfiConverterBool.lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_has_read_today(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Notes that the person read or listened on the local day of `time`: a Mushaf page shown
+     * long enough to count as read, or a meaningful listen in the main player. It stays on the
+     * device, so it does not depend on the analytics consent. Emits no event.
+     */
+open func recordReminderActivity(time: FfiLocalTimeContext)throws   {try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_record_reminder_activity(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(time),uniffiCallStatus
+    )
+}
+}
+    
+    /**
+     * The kind of a reminder by its notification identifier, also for one the React Native app
+     * scheduled. `None` for any other notification.
+     */
+open func reminderKindOf(identifier: String) -> FfiReminderKind?  {
+    return try!  FfiConverterOptionTypeFfiReminderKind.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_kind_of(
+            self.uniffiCloneHandle(),
+        FfiConverterString.lower(identifier),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The `bayaan://` link a tap on a reminder opens. Ask at the time of the tap: the daily
+     * reminder goes to the page last read by then.
+     */
+open func reminderLink(kind: FfiReminderKind) -> String  {
+    return try!  FfiConverterString.lift(try! rustCall() {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_link(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiReminderKind_lower(kind),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * The reminder choices in effect. Until something is chosen here, they are the ones the
+     * React Native app had saved.
+     */
+open func reminderPreferences()throws  -> FfiReminderPreferences  {
+    return try  FfiConverterTypeFfiReminderPreferences_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_preferences(
+            self.uniffiCloneHandle(),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * What to change so that the pending notifications match the choices, at `now`.
+     *
+     * `time_zone_id` names the zone the platform schedules in: a change of it reschedules.
+     * `notifications_allowed`: without the permission, every pending reminder is cancelled and
+     * nothing is scheduled. `scheduled`: all pending notifications, or at least every one whose
+     * identifier starts with `bayaan-reminder:`.
+     */
+open func reminderSyncPlan(now: FfiLocalTimeContext, timeZoneId: String, notificationsAllowed: Bool, scheduled: [FfiScheduledReminder])throws  -> FfiReminderSyncPlan  {
+    return try  FfiConverterTypeFfiReminderSyncPlan_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_sync_plan(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiLocalTimeContext_lower(now),
+        FfiConverterString.lower(timeZoneId),
+        FfiConverterBool.lower(notificationsAllowed),
+        FfiConverterSequenceTypeFfiScheduledReminder.lower(scheduled),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Turns a reminder on or off and returns the choices. Ask for the notification permission
+     * when turning one on; a refusal keeps the choice.
+     */
+open func setReminderEnabled(kind: FfiReminderKind, enabled: Bool)throws  -> FfiReminderPreferences  {
+    return try  FfiConverterTypeFfiReminderPreferences_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_enabled(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiReminderKind_lower(kind),
+        FfiConverterBool.lower(enabled),uniffiCallStatus
+    )
+})
+}
+    
+    /**
+     * Sets a reminder's local time, in minutes after midnight, and returns the choices. A value
+     * past the end of the day changes nothing.
+     */
+open func setReminderMinutes(kind: FfiReminderKind, minutes: UInt16)throws  -> FfiReminderPreferences  {
+    return try  FfiConverterTypeFfiReminderPreferences_lift(try rustCallWithError(FfiConverterTypeBayaanError_lift) {
+        uniffiCallStatus in
+    uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_minutes(
+            self.uniffiCloneHandle(),
+        FfiConverterTypeFfiReminderKind_lower(kind),
+        FfiConverterUInt16.lower(minutes),uniffiCallStatus
+    )
+})
+}
+    
+    /**
      * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
      *
      * Android calls this at every start, also before the import. The databases there may be the
@@ -10865,7 +11036,7 @@ open func resolveTafseerFallbackAfterDelete(activeId: String?, deletedId: String
 }
     
     /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"clear-quran"`).
      */
 open func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String) -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -33515,6 +33686,224 @@ public func FfiConverterTypeFfiRegisteredSheetSpec_lift(_ buf: RustBuffer) throw
 
 
 /**
+ * A notification to schedule, at a local date and time of the device's time zone.
+ */
+public struct FfiReminderNotification: Equatable, Hashable {
+    public var kind: FfiReminderKind
+    public var identifier: String
+    public var year: Int32
+    public var month: UInt8
+    public var day: UInt8
+    public var hour: UInt8
+    public var minute: UInt8
+    public var title: String
+    public var body: String
+    /**
+     * Keep it with the scheduled notification and hand it back in [`FfiScheduledReminder`].
+     */
+    public var fingerprint: String
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(kind: FfiReminderKind, identifier: String, year: Int32, month: UInt8, day: UInt8, hour: UInt8, minute: UInt8, title: String, body: String, 
+        /**
+         * Keep it with the scheduled notification and hand it back in [`FfiScheduledReminder`].
+         */fingerprint: String) {
+        self.kind = kind
+        self.identifier = identifier
+        self.year = year
+        self.month = month
+        self.day = day
+        self.hour = hour
+        self.minute = minute
+        self.title = title
+        self.body = body
+        self.fingerprint = fingerprint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiReminderNotification: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiReminderNotification: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiReminderNotification {
+        return
+            try FfiReminderNotification(
+                kind: FfiConverterTypeFfiReminderKind.read(from: &buf), 
+                identifier: FfiConverterString.read(from: &buf), 
+                year: FfiConverterInt32.read(from: &buf), 
+                month: FfiConverterUInt8.read(from: &buf), 
+                day: FfiConverterUInt8.read(from: &buf), 
+                hour: FfiConverterUInt8.read(from: &buf), 
+                minute: FfiConverterUInt8.read(from: &buf), 
+                title: FfiConverterString.read(from: &buf), 
+                body: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiReminderNotification, into buf: inout [UInt8]) {
+        FfiConverterTypeFfiReminderKind.write(value.kind, into: &buf)
+        FfiConverterString.write(value.identifier, into: &buf)
+        FfiConverterInt32.write(value.year, into: &buf)
+        FfiConverterUInt8.write(value.month, into: &buf)
+        FfiConverterUInt8.write(value.day, into: &buf)
+        FfiConverterUInt8.write(value.hour, into: &buf)
+        FfiConverterUInt8.write(value.minute, into: &buf)
+        FfiConverterString.write(value.title, into: &buf)
+        FfiConverterString.write(value.body, into: &buf)
+        FfiConverterString.write(value.fingerprint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiReminderNotification_lift(_ buf: RustBuffer) throws -> FfiReminderNotification {
+    return try FfiConverterTypeFfiReminderNotification.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiReminderNotification_lower(_ value: FfiReminderNotification) -> RustBuffer {
+    return FfiConverterTypeFfiReminderNotification.lower(value)
+}
+
+
+/**
+ * The reminder choices. Times are local clock times in minutes after midnight (`0..=1439`).
+ */
+public struct FfiReminderPreferences: Equatable, Hashable {
+    public var dailyEnabled: Bool
+    public var dailyMinutes: UInt16
+    public var kahfEnabled: Bool
+    public var kahfMinutes: UInt16
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(dailyEnabled: Bool, dailyMinutes: UInt16, kahfEnabled: Bool, kahfMinutes: UInt16) {
+        self.dailyEnabled = dailyEnabled
+        self.dailyMinutes = dailyMinutes
+        self.kahfEnabled = kahfEnabled
+        self.kahfMinutes = kahfMinutes
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiReminderPreferences: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiReminderPreferences: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiReminderPreferences {
+        return
+            try FfiReminderPreferences(
+                dailyEnabled: FfiConverterBool.read(from: &buf), 
+                dailyMinutes: FfiConverterUInt16.read(from: &buf), 
+                kahfEnabled: FfiConverterBool.read(from: &buf), 
+                kahfMinutes: FfiConverterUInt16.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiReminderPreferences, into buf: inout [UInt8]) {
+        FfiConverterBool.write(value.dailyEnabled, into: &buf)
+        FfiConverterUInt16.write(value.dailyMinutes, into: &buf)
+        FfiConverterBool.write(value.kahfEnabled, into: &buf)
+        FfiConverterUInt16.write(value.kahfMinutes, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiReminderPreferences_lift(_ buf: RustBuffer) throws -> FfiReminderPreferences {
+    return try FfiConverterTypeFfiReminderPreferences.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiReminderPreferences_lower(_ value: FfiReminderPreferences) -> RustBuffer {
+    return FfiConverterTypeFfiReminderPreferences.lower(value)
+}
+
+
+/**
+ * What to do to the pending notifications: cancel every identifier in `cancel`, then schedule
+ * every one in `schedule`. A changed reminder is in both.
+ */
+public struct FfiReminderSyncPlan: Equatable, Hashable {
+    public var cancel: [String]
+    public var schedule: [FfiReminderNotification]
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(cancel: [String], schedule: [FfiReminderNotification]) {
+        self.cancel = cancel
+        self.schedule = schedule
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiReminderSyncPlan: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiReminderSyncPlan: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiReminderSyncPlan {
+        return
+            try FfiReminderSyncPlan(
+                cancel: FfiConverterSequenceString.read(from: &buf), 
+                schedule: FfiConverterSequenceTypeFfiReminderNotification.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiReminderSyncPlan, into buf: inout [UInt8]) {
+        FfiConverterSequenceString.write(value.cancel, into: &buf)
+        FfiConverterSequenceTypeFfiReminderNotification.write(value.schedule, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiReminderSyncPlan_lift(_ buf: RustBuffer) throws -> FfiReminderSyncPlan {
+    return try FfiConverterTypeFfiReminderSyncPlan.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiReminderSyncPlan_lower(_ value: FfiReminderSyncPlan) -> RustBuffer {
+    return FfiConverterTypeFfiReminderSyncPlan.lower(value)
+}
+
+
+/**
  * OS lock-screen / Bluetooth / CarPlay / Android Auto remote transport capabilities.
  */
 public struct FfiRemoteCapabilities: Equatable, Hashable {
@@ -35701,6 +36090,63 @@ public func FfiConverterTypeFfiSavedVerse_lift(_ buf: RustBuffer) throws -> FfiS
 #endif
 @Sendable public func FfiConverterTypeFfiSavedVerse_lower(_ value: FfiSavedVerse) -> RustBuffer {
     return FfiConverterTypeFfiSavedVerse.lower(value)
+}
+
+
+/**
+ * A notification the platform has pending, whether or not it is a reminder.
+ */
+public struct FfiScheduledReminder: Equatable, Hashable {
+    public var identifier: String
+    public var fingerprint: String?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(identifier: String, fingerprint: String?) {
+        self.identifier = identifier
+        self.fingerprint = fingerprint
+    }
+
+    
+
+    
+}
+
+#if compiler(>=6)
+extension FfiScheduledReminder: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiScheduledReminder: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiScheduledReminder {
+        return
+            try FfiScheduledReminder(
+                identifier: FfiConverterString.read(from: &buf), 
+                fingerprint: FfiConverterOptionString.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: FfiScheduledReminder, into buf: inout [UInt8]) {
+        FfiConverterString.write(value.identifier, into: &buf)
+        FfiConverterOptionString.write(value.fingerprint, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiScheduledReminder_lift(_ buf: RustBuffer) throws -> FfiScheduledReminder {
+    return try FfiConverterTypeFfiScheduledReminder.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiScheduledReminder_lower(_ value: FfiScheduledReminder) -> RustBuffer {
+    return FfiConverterTypeFfiScheduledReminder.lower(value)
 }
 
 
@@ -51315,6 +51761,72 @@ public func FfiConverterTypeFfiReciterCollectionKind_lift(_ buf: RustBuffer) thr
 
 
 
+public enum FfiReminderKind: Equatable, Hashable {
+    
+    case daily
+    case kahf
+
+
+
+
+
+}
+
+#if compiler(>=6)
+extension FfiReminderKind: Sendable {}
+#endif
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeFfiReminderKind: FfiConverterRustBuffer {
+    typealias SwiftType = FfiReminderKind
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> FfiReminderKind {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .daily
+        
+        case 2: return .kahf
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: FfiReminderKind, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .daily:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .kahf:
+            writeInt(&buf, Int32(2))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypeFfiReminderKind_lift(_ buf: RustBuffer) throws -> FfiReminderKind {
+    return try FfiConverterTypeFfiReminderKind.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+@Sendable public func FfiConverterTypeFfiReminderKind_lower(_ value: FfiReminderKind) -> RustBuffer {
+    return FfiConverterTypeFfiReminderKind.lower(value)
+}
+
+
+
+
 public enum FfiRubQuarter: Equatable, Hashable {
     
     case fullHizb
@@ -58029,6 +58541,30 @@ fileprivate struct FfiConverterOptionTypeFfiPracticeStopReason: FfiConverterRust
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeFfiReminderKind: FfiConverterRustBuffer {
+    typealias SwiftType = FfiReminderKind?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeFfiReminderKind.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeFfiReminderKind.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeFfiSleepTimerMode: FfiConverterRustBuffer {
     typealias SwiftType = FfiSleepTimerMode?
 
@@ -61240,6 +61776,31 @@ fileprivate struct FfiConverterSequenceTypeFfiRegisteredSheetSpec: FfiConverterR
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterSequenceTypeFfiReminderNotification: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiReminderNotification]
+
+    public static func write(_ value: [FfiReminderNotification], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiReminderNotification.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiReminderNotification] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiReminderNotification]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiReminderNotification.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterSequenceTypeFfiRewayahMeta: FfiConverterRustBuffer {
     typealias SwiftType = [FfiRewayahMeta]
 
@@ -61382,6 +61943,31 @@ fileprivate struct FfiConverterSequenceTypeFfiSajdahMarker: FfiConverterRustBuff
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypeFfiSajdahMarker.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypeFfiScheduledReminder: FfiConverterRustBuffer {
+    typealias SwiftType = [FfiScheduledReminder]
+
+    public static func write(_ value: [FfiScheduledReminder], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypeFfiScheduledReminder.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [FfiScheduledReminder] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [FfiScheduledReminder]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypeFfiScheduledReminder.read(from: &buf))
         }
         return seq
     }
@@ -65312,7 +65898,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() != 28099) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 39470) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() != 24133) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() != 39231) {
@@ -65666,6 +66252,30 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() != 37471) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_has_read_today() != 38986) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_record_reminder_activity() != 16615) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_kind_of() != 41834) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_link() != 22706) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_preferences() != 28285) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_sync_plan() != 24316) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_enabled() != 30452) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_minutes() != 29990) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() != 26126) {
         return InitializationResult.apiChecksumMismatch
     }
@@ -65729,7 +66339,7 @@ private let initializationResult: InitializationResult = {
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() != 54237) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() != 28440) {
+    if (uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() != 57308) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() != 48833) {

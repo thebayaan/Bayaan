@@ -4,7 +4,6 @@
 import AppIntents
 import Foundation
 
-@available(iOS 17.0, *)
 struct SurahEntity: AppEntity, Sendable {
   static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Surah")
   static let defaultQuery = SurahEntityQuery()
@@ -30,7 +29,6 @@ struct SurahEntity: AppEntity, Sendable {
   }
 }
 
-@available(iOS 17.0, *)
 struct SurahEntityQuery: EntityStringQuery, Sendable {
   func entities(for identifiers: [Int]) async throws -> [SurahEntity] {
     identifiers.compactMap { SurahCatalog.surah($0).map(SurahEntity.init) }

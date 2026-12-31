@@ -27,7 +27,9 @@ pub use analyze::{
     is_dual_join_letter, is_right_no_join_letter, madina_line_width_ratio,
 };
 use ayah_line::shape_ayah_line_with_font;
-use fallback::{FATHA, MARK_MODELS, MeasuredModel, PlacedGlyph, split_fallback_glyphs};
+use fallback::{
+    FATHA, HAMZA, HIGH_VOWELS, MARK_MODELS, MeasuredModel, PlacedGlyph, split_fallback_glyphs,
+};
 pub use font::{FontMetrics, MushafFont, MushafFontRole};
 use justification::{JustContext, WordJustState};
 #[cfg(test)]

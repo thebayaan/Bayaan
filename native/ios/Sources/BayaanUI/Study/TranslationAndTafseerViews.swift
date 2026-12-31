@@ -174,7 +174,7 @@ public struct TranslationStudyView: View {
     @ViewBuilder
     private var otherTranslationCards: some View {
         if let otherTranslations {
-            let others = availableEditions.filter { !selectedEditionIds.contains($0.identifier) }
+            let others = Self.otherEditions(of: availableEditions, selected: selectedEditionIds, shown: translations)
             ForEach(others) { edition in
                 translationCard(
                     editionId: edition.identifier,
@@ -185,6 +185,16 @@ public struct TranslationStudyView: View {
                 )
             }
         }
+    }
+
+    /// The editions that have no card above: not selected, and not standing in for a selected one.
+    static func otherEditions(
+        of available: [TranslationEditionModel],
+        selected: [String],
+        shown: [VerseTranslationModel]
+    ) -> [TranslationEditionModel] {
+        let listed = Set(selected).union(shown.map(\.editionId))
+        return available.filter { !listed.contains($0.identifier) }
     }
 
     private func translationCard(

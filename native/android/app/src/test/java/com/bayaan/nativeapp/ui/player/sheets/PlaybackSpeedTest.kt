@@ -93,7 +93,9 @@ class PlaybackSpeedTest {
     @Test
     fun formatClampsOutOfRange() {
         assertEquals("2x", PlaybackSpeed.format(5f))
-        assertEquals("0.5x", PlaybackSpeed.format(0f))
+        // A quarter speed is the slowest a player takes; the presets and the slider start at 0.5x.
+        assertEquals("0.25x", PlaybackSpeed.format(0f))
+        assertEquals("0.25x", PlaybackSpeed.format(0.25f))
     }
 
     @Test

@@ -58,6 +58,9 @@ final class MushafReadingListTests: XCTestCase {
         let rust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
         let adapter = LiveRustMushafStudyAdapter(rust: rust)
 
+        // A reader who chose Saheeh International: the reading list shows it too.
+        _ = try rust.updateAppSettings(AppSettingsPatchModel(activeTranslationIds: ["saheeh"]))
+
         // 1. Multi-verse drag selection (2:1–3): Translations, Copy (with rangeLabel citation), and Share Card
         let payload2_1_3 = VerseSelectionPayload(
             verseKey: BayaanCoreModels.VerseKey(surah: 2, ayah: 1),

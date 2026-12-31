@@ -101,15 +101,15 @@ public struct IoniconsOptionsOutlineIcon: View {
             let stroke = StrokeStyle(lineWidth: 32 * s, lineCap: .round, lineJoin: .round)
 
             let lines: [(CGFloat, CGFloat, CGFloat)] = [
-                // Top track (knob at x=336, r=48)
-                (64, 288, 128),
-                (384, 448, 128),
-                // Middle track (knob at x=176, r=48)
-                (64, 128, 256),
-                (224, 448, 256),
-                // Bottom track (knob at x=336, r=48)
-                (64, 288, 384),
-                (384, 448, 384),
+                // Top track (knob at x=336, r=32)
+                (64, 304, 128),
+                (368, 448, 128),
+                // Middle track (knob at x=176, r=32)
+                (64, 144, 256),
+                (208, 448, 256),
+                // Bottom track (knob at x=336, r=32)
+                (64, 304, 384),
+                (368, 448, 384),
             ]
             for (x1, x2, y) in lines {
                 var p = Path()
@@ -122,10 +122,10 @@ public struct IoniconsOptionsOutlineIcon: View {
             for (cx, cy) in knobs {
                 let circle = Path(
                     ellipseIn: CGRect(
-                        x: (cx - 48) * s,
-                        y: (cy - 48) * s,
-                        width: 96 * s,
-                        height: 96 * s
+                        x: (cx - 32) * s,
+                        y: (cy - 32) * s,
+                        width: 64 * s,
+                        height: 64 * s
                     )
                 )
                 context.stroke(circle, with: .color(color), style: stroke)
@@ -386,15 +386,15 @@ public struct PlayerNowPlayingIndicator: View {
         self.surahId = surahId
     }
 
-    private var gradientColors: [Color] {
+    static func colors(forSurah surahId: Int?) -> [Color] {
         let seed = abs(surahId ?? 1)
-        let first = Self.palette[seed % Self.palette.count]
-        let second = Self.palette[(seed + 3) % Self.palette.count]
+        let first = palette[seed % palette.count]
+        let second = palette[(seed + 3) % palette.count]
         return [Color(bayaanHex: first), Color(bayaanHex: second)]
     }
 
     public var body: some View {
-        let colors = gradientColors
+        let colors = Self.colors(forSurah: surahId)
         PlayingBarsCanvas(
             isMoving: isPlaying && !reduceMotion && !isUnseen, size: CGSize(width: 13, height: 16)
         ) { context, area, t in
@@ -402,8 +402,10 @@ public struct PlayerNowPlayingIndicator: View {
                 let height = barHeight(for: index, time: t)
                 let bar = CGRect(x: CGFloat(index) * 5, y: (area.height - height) / 2, width: 3, height: height)
                 context.opacity = barOpacity(for: index)
+                // RN scales a full-height bar down, so its corners flatten with it and a paused bar is square.
+                let corner = CGSize(width: 1.5, height: 1.5 * height / 16)
                 context.fill(
-                    Path(roundedRect: bar, cornerRadius: min(2, height / 2), style: .continuous),
+                    Path(roundedRect: bar, cornerSize: corner, style: .circular),
                     with: .linearGradient(
                         Gradient(colors: colors),
                         startPoint: CGPoint(x: bar.midX, y: bar.minY),

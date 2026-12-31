@@ -31,9 +31,7 @@ extension AVFoundationAudioBackend {
         if metadata.durationMs > 0 {
             info[MPMediaItemPropertyPlaybackDuration] = Double(metadata.durationMs) / 1000.0
         }
-        if #available(iOS 17.0, macOS 14.0, *) {
-            info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
-        }
+        info[MPNowPlayingInfoPropertyMediaType] = MPNowPlayingInfoMediaType.audio.rawValue
 
         let artworkUrl = lockScreenArtworkURL(for: metadata)
         if let cachedArtwork = resolveImmediateArtwork(for: metadata, artworkUrl: artworkUrl) {

@@ -1,6 +1,7 @@
 package com.bayaan.nativeapp.media
 
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.media.PlaybackSessionStore.Companion.parseObject
 import com.bayaan.nativeapp.media.PlaybackSessionStore.Companion.primitive
 import com.bayaan.nativeapp.media.PlaybackSessionStore.Companion.text
@@ -36,7 +37,7 @@ data class MushafPlayerPreferences(
                 rate = state?.get("rate").primitive()?.doubleOrNull
                     ?.toFloat()
                     ?.takeIf { it.isFinite() && it > 0f }
-                    ?.coerceIn(0.5f, 2.0f),
+                    ?.let(PlaybackRates::clamp),
                 verseRepeatCount = state?.get("savedVerseRepeatCount").primitive()?.intOrNull
                     ?.takeIf { it >= 0 } ?: 1,
                 rangeRepeatCount = state?.get("savedRangeRepeatCount").primitive()?.intOrNull

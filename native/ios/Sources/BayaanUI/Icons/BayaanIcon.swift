@@ -190,7 +190,7 @@ public struct BayaanIconView: View {
                         scaledPath,
                         with: .color(color.opacity(layer.opacity)),
                         style: StrokeStyle(
-                            lineWidth: max(0.35, strokeW),
+                            lineWidth: strokeW,
                             lineCap: layer.lineCap,
                             lineJoin: layer.lineJoin,
                             dash: scaledDash
@@ -265,7 +265,7 @@ private struct BayaanIconLayerView: View {
         let layer = entry.layer
         let shape = BayaanIconLayerShape(normalizedPath: entry.path)
         let layerColor = layer.usesSecondaryColor ? (secondaryColor ?? color) : color
-        let strokeW = max(0.35, layer.strokeWidth * rawScale * scaleFactor)
+        let strokeW = layer.strokeWidth * rawScale * scaleFactor
 
         ZStack {
             if layer.isFilled {

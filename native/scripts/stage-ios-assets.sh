@@ -29,6 +29,8 @@ PARENT_DIR="$(cd "${REPO_ROOT}/.." && pwd)"
 GRANDPARENT_DIR="$(cd "${PARENT_DIR}/.." && pwd)"
 ASSETS_OUT="${REPO_ROOT}/ios/BayaanApp/Resources/bayaan_data"
 GDRIVE_OFFLOAD="${BAYAAN_ASSETS_OFFLOAD_DIR:-${HOME}/.cache/bayaan/assets-offload}"
+# Files the React Native app no longer carries and the native apps still read (vendor-data/README.md).
+VENDOR_SRC="${REPO_ROOT}/vendor-data"
 
 resolve_primary_source() {
   if [[ -n "${BAYAAN_RN_DIR:-}" ]]; then
@@ -279,6 +281,7 @@ stage_file "databases/quran-search-v1.db" \
 stage_file "databases/mushaf/digitalkhatt/digital-khatt-15-lines.db" \
   "${PRIMARY_SRC}/data/mushaf/digitalkhatt/digital-khatt-15-lines.db" \
   "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/digitalkhatt/digital-khatt-15-lines.db}" \
+  "${VENDOR_SRC}/data/mushaf/digitalkhatt/digital-khatt-15-lines.db" \
   "${GDRIVE_OFFLOAD}/databases/mushaf/digitalkhatt/digital-khatt-15-lines.db"
 
 stage_file "databases/mushaf/digitalkhatt/digital-khatt-v2.db" \
@@ -338,6 +341,7 @@ if [[ "${PROFILE}" == "full" ]]; then
     stage_file "databases/mushaf/qcf/${qdb}" \
       "${PRIMARY_SRC}/data/mushaf/qcf/${qdb}" \
       "${SECONDARY_SRC:+${SECONDARY_SRC}/data/mushaf/qcf/${qdb}}" \
+      "${VENDOR_SRC}/data/mushaf/qcf/${qdb}" \
       "${GDRIVE_OFFLOAD}/databases/mushaf/qcf/${qdb}"
   done
 fi
@@ -445,6 +449,7 @@ if [[ "${PROFILE}" == "standard" || "${PROFILE}" == "phone" || "${PROFILE}" == "
     "${PRIMARY_SRC}/data/saheeh.json" \
     "${SECONDARY_SRC:+${SECONDARY_SRC}/data/SaheehInternational.translation-with-footnote-tags.json}" \
     "${SECONDARY_SRC:+${SECONDARY_SRC}/data/saheeh.json}" \
+    "${VENDOR_SRC}/data/SaheehInternational.translation-with-footnote-tags.json" \
     "${GDRIVE_OFFLOAD}/data/saheeh.json"
 
   stage_file "data/clear-quran.json" \
@@ -461,6 +466,7 @@ if [[ "${PROFILE}" == "standard" || "${PROFILE}" == "phone" || "${PROFILE}" == "
     stage_file "data/${offline_data}" \
       "${PRIMARY_SRC}/data/${offline_data}" \
       "${SECONDARY_SRC:+${SECONDARY_SRC}/data/${offline_data}}" \
+      "${VENDOR_SRC}/data/${offline_data}" \
       "${GDRIVE_OFFLOAD}/data/${offline_data}"
   done
 

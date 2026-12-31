@@ -310,7 +310,10 @@ final class M8M9ParityUITests: XCTestCase {
             "Settings Hub must display ThemePicker"
         )
         XCTAssertFalse(app.buttons["settings_row_khatmah"].exists, "Settings Hub must NEVER expose Khatmah")
-        XCTAssertFalse(app.buttons["settings_row_reminders"].exists, "Settings Hub must NEVER expose Reminders")
+        XCTAssertTrue(
+            app.buttons["settings_row_reminders"].waitForExistence(timeout: 8),
+            "Settings Hub must list Reminders, as the React Native app does"
+        )
 
         if isPad {
             // Verify iPad 2-Column Settings Split-View (`width >= 900pt`):

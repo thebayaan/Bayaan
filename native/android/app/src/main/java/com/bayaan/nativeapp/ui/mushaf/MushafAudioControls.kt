@@ -6,6 +6,7 @@ import com.bayaan.core.ffi.FfiAudioUnitTarget
 import com.bayaan.core.ffi.FfiVerseUnit
 import com.bayaan.nativeapp.core.AudioCommand
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -214,7 +215,7 @@ private fun MushafViewModel.stepVerse(command: AudioCommand) {
 
 /** Sets and saves the Mushaf's own speed; the main player keeps its speed. */
 fun MushafViewModel.setPlaybackRate(rate: Float) {
-    val clamped = rate.coerceIn(0.5f, 2.0f)
+    val clamped = PlaybackRates.clamp(rate)
     savedPlaybackRate = clamped
     _uiState.update { it.copy(playbackRate = clamped) }
     viewModelScope.launch {

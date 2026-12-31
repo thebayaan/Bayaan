@@ -198,20 +198,22 @@ public struct AdhkarSessionCardView: View {
 
                     GeometryReader { trackProxy in
                         ZStack(alignment: .leading) {
-                            Capsule()
+                            Rectangle()
                                 .fill(theme.text.opacity(0.08))
-                            Capsule()
+                            Rectangle()
                                 .fill(theme.text.opacity(0.35))
                                 .frame(width: max(0, trackProxy.size.width * CGFloat(progress)))
                         }
+                        .clipShape(Capsule())
                     }
-                    .frame(height: BayaanScale.ms(4))
+                    .frame(height: BayaanScale.ms(3))
 
                     Text(remainingText)
                         .font(BayaanFont.ui(size: BayaanScale.ms(7.5), weight: .bold, language: language))
                         .foregroundStyle(theme.textSecondary)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: BayaanScale.ms(12), alignment: .trailing)
                 }
                 .environment(\.layoutDirection, .leftToRight)
             }

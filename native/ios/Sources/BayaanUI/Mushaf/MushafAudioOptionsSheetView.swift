@@ -4,15 +4,13 @@ import SwiftUI
 import UIKit
 #endif
 
-private let mushafAudioSpeeds: [Float] = [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0]
-
 // MARK: - Playback Settings Sheet (`MushafPlayerOptionsSheet.tsx` 1:1)
 
 /// Exact `origin/develop/components/sheets/MushafPlayerOptionsSheet.tsx` port:
 /// - Edge-to-edge `BayaanActionSheetContainer`, left-aligned `"Playback Settings"` (`Manrope-Bold @ms(20)`)
 /// - Section 1: `"Select Range"` with expandable `"Starting Verse"` & `"Ending Verse"` Surah/Ayah accordions
 /// - Section 2: `"Reciter"` navigation row opening inline reciter picker
-/// - Section 3: `"Play speed"` 7 full-pill chips (`0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `1.75x`, `2x`)
+/// - Section 3: `"Play speed"` 8 full-pill chips (`0.25x`, `0.5x`, `0.75x`, `1x`, `1.25x`, `1.5x`, `1.75x`, `2x`)
 /// - Section 4: `"Play each verse"` 4 equal-flex pills (`1 time`, `2 times`, `3 times`, `Loop`)
 /// - Section 5: `"Play the range"` 4 equal-flex pills (`1 time`, `2 times`, `3 times`, `Loop`)
 /// - Sticky monochrome `"▶ Play"` footer pinned outside scroll.
@@ -124,6 +122,7 @@ public struct MushafAudioOptionsSheetView: View {
     private func formatSpeed(_ rate: Float) -> String {
         let numStr: String = {
             switch rate {
+            case 0.25: return "0.25"
             case 0.5: return "0.5"
             case 0.75: return "0.75"
             case 1.0: return "1"
@@ -322,7 +321,7 @@ public struct MushafAudioOptionsSheetView: View {
                                 theme: theme
                             )
                             HStack(spacing: BayaanScale.ms(8)) {
-                                ForEach(mushafAudioSpeeds, id: \.self) { rate in
+                                ForEach(BayaanPlaybackConstants.versePlaybackSpeeds, id: \.self) { rate in
                                     let isActive = abs(store.playbackRate - rate) < 0.05
                                     Button {
                                         store.setPlaybackRate(rate)

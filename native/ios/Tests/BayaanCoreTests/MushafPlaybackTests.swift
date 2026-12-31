@@ -12,6 +12,7 @@ final class MushafPlaybackTests: XCTestCase {
             throw XCTSkip("Staged bayaan_data directory not available for live reciter & range repeat test")
         }
         let rust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
+        try addTimedReciters(to: rust)
         let adapter = LiveRustMushafStudyAdapter(rust: rust)
         let player = BayaanAudioPlayer(engine: rust, backend: NoOpAudioBackend())
         let store = MushafReaderStore(engine: rust, player: player, dataSource: adapter, initialPage: 2)

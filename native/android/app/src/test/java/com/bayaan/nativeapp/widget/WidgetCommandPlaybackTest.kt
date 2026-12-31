@@ -37,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -124,6 +125,9 @@ class WidgetCommandPlaybackTest {
             (1..286).joinToString(",", "[", "]") { """{"ayah":$it,"timestamp_from":${it * 1_000},"timestamp_to":${(it + 1) * 1_000}}""" }
         },
     ) {
+        // The bundled catalogue marks no verse timings, as the live one does, and unlisted ones are not fetched.
+        markTimings(MISHARY, MISHARY_HAFS)
+
         assertTrue(execute(playTrack(2, reciterId = null, rewayatId = null, ayah = 186)))
 
         assertEquals(2, controller.uiState.value.currentTrack?.surah)
@@ -399,6 +403,15 @@ class WidgetCommandPlaybackTest {
         }
         assertEquals(listOf(1, 2, 3), surahsFrom(null))
         assertEquals(listOf(2, 3, 1), surahsFrom("item-2"))
+    }
+
+    private fun Harness.markTimings(reciterId: String, rewayatId: String) {
+        val catalogue = JSONArray(File(session.assetsDir, "data/reciters-fallback.json").readText())
+        val reciter = (0 until catalogue.length()).map(catalogue::getJSONObject).first { it.getString("id") == reciterId }
+        val rewayat = reciter.getJSONArray("rewayat")
+        (0 until rewayat.length()).map(rewayat::getJSONObject).first { it.getString("id") == rewayatId }
+            .put("has_timestamps", true)
+        session.nativeEngine.engine.loadRecitersJson(JSONArray().put(reciter).toString())
     }
 
     private fun playTrack(surah: Int, reciterId: String?, rewayatId: String?, ayah: Int? = null) =

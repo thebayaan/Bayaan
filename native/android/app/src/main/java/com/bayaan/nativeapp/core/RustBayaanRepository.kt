@@ -12,6 +12,7 @@ import com.bayaan.core.models.ReadingThemeDef
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
 import com.bayaan.nativeapp.core.model.Bookmark
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.MushafThemeMode
@@ -580,7 +581,7 @@ private fun FfiAppSettingsSnapshot.toUserPreferences(
     },
     readingThemeId = readingThemeId,
     darkReadingThemeId = darkReadingThemeId,
-    translationEditionId = activeTranslationIds.firstOrNull() ?: "saheeh",
+    translationEditionId = activeTranslationIds.firstOrNull() ?: DEFAULT_TRANSLATION_ID,
     activeTranslationIds = activeTranslationIds,
     tafseerEditionId = activeTafseerId ?: "169",
     reciterId = defaultReciterId?.takeIf { it.isNotBlank() } ?: BUILT_IN_DEFAULT_RECITER_ID,
