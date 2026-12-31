@@ -25,16 +25,16 @@ export interface SharedWording {
 
 // The two lists are installed apart from each other, so one that is missing or
 // cannot be read must not hide the other.
-const both = {
-  kind: 'mutashabihat',
-  onChange(listener: () => void) {
+const both: Pick<InstalledReader<unknown>, 'kinds' | 'onChange'> = {
+  kinds: ['mutashabihat', 'similar_wording'],
+  onChange(listener) {
     const stops = [
       onMutashabihatChange(listener),
       onSimilarWordingChange(listener),
     ];
     return () => stops.forEach(stop => stop());
   },
-} as const;
+};
 
 const HAS_SHARED: InstalledReader<boolean> = {
   ...both,

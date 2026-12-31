@@ -80,6 +80,15 @@ it('reads shared phrases where the app manages them, and after an install', asyn
   expect(value).toBe(true);
 });
 
+it('reads the similar verses where the app manages only those', async () => {
+  mockKinds = ['similar_wording'];
+  mockHasPairs.mockResolvedValue(true);
+  await act(async () => {
+    TestRenderer.create(<Probe verseKey="2:3" />);
+  });
+  expect(value).toBe(true);
+});
+
 it('has something for a verse with only similar verses, and after their install', async () => {
   let renderer: TestRenderer.ReactTestRenderer | undefined;
   await act(async () => {

@@ -3,18 +3,19 @@ import {useEffect, useState} from 'react';
 import {managedKinds} from '@/services/content/contentScope';
 import type {ContentKind} from '@/types/content';
 
-/** What a screen reads for a verse in the installed copy of one kind. */
+/** What a screen reads for a verse in the installed copies of its kinds. */
 export interface InstalledReader<T> {
-  kind: ContentKind;
+  /** The kinds it reads; one that Content Sync manages is enough to read. */
+  kinds: readonly ContentKind[];
   onChange: (listener: () => void) => () => void;
   read: (verseKey: string) => Promise<T>;
-  /** The answer when the copy cannot be read. */
+  /** The answer when the copies cannot be read. */
   none: T;
 }
 
 /**
  * What `reader` (a constant, not made while rendering) finds for a verse,
- * read again when the installed copy changes. Undefined until read, and for
+ * read again when an installed copy changes. Undefined until read, and for
  * no verse. Reading never starts an install: Content Sync does that by itself.
  */
 export function useInstalledContent<T>(
@@ -23,7 +24,8 @@ export function useInstalledContent<T>(
 ): T | undefined {
   const [found, setFound] = useState<{verseKey: string; value: T}>();
   useEffect(() => {
-    if (!verseKey || !managedKinds().includes(reader.kind)) return;
+    const managed = managedKinds();
+    if (!verseKey || !reader.kinds.some(kind => managed.includes(kind))) return;
     let generation = 0;
     function refresh(key: string) {
       const request = ++generation;
