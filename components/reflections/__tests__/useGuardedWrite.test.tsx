@@ -409,18 +409,29 @@ describe('forgetPosted', () => {
     await form.send('Salam');
     act(() => form.write.forgetPosted('Salam', false));
     await settle(0, timeout());
-    await form.send('Salam');
     expect(answers).toHaveLength(1);
     expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
   });
 
-  it('gives the text a new key when it is written again in another form', async () => {
+  it('asks before the text is written again in another form', async () => {
     const closed = open();
     await closed.send('Salam');
     await settle(0, timeout());
     act(() => closed.write.forgetPosted('Salam', false));
     closed.close();
-    await open().send('Salam');
+    const form = open();
+    await form.send('Salam');
+    expect(answers).toHaveLength(1);
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+    const alert = jest
+      .spyOn(Alert, 'alert')
+      .mockImplementation(() => undefined);
+    act(() => form.write.editAnyway());
+    act(() => {
+      alert.mock.calls[0][2]!.find(b => b.style === 'destructive')!.onPress!();
+    });
+    alert.mockRestore();
+    await form.send('Salam');
     expect(answers[1].key).not.toBe(answers[0].key);
   });
 });
