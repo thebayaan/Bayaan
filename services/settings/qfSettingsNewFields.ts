@@ -57,13 +57,26 @@ export function isUntouchedNewField(
 }
 
 /**
- * A whole field the baseline has and this version doesn't capture: one an
- * earlier version synced and this one retired (showThemes, the thematic
- * highlighting switch). It is not a change. The account's value stays in the
- * document for the devices that still use it.
+ * Fields an earlier version synced and this one no longer has, by document.
+ * `showThemes` was the thematic highlighting switch.
  */
-export function isRetiredField(change: SettingsChange): boolean {
-  return change.remove === true && change.path.length === 1;
+const RETIRED_FIELDS: Partial<Record<SettingsDocumentKey, readonly string[]>> =
+  {mushaf: ['showThemes']};
+
+/**
+ * The missing value of a retired field is not a change: the account keeps it
+ * for the devices that still use it. Any other field that goes missing is a
+ * change, as before.
+ */
+export function isRetiredField(
+  key: SettingsDocumentKey,
+  change: SettingsChange,
+): boolean {
+  return (
+    change.remove === true &&
+    change.path.length === 1 &&
+    !!RETIRED_FIELDS[key]?.includes(change.path[0])
+  );
 }
 
 /**
