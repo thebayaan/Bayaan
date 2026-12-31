@@ -108,6 +108,15 @@ export function promptReflectSignIn(reason: SignInReason): Promise<boolean> {
   });
 }
 
+/** When to try again: writing has hourly limits, so it can be long. */
+function rateLimitedMessage(retryAfterMs: number | null): string {
+  return retryAfterMs === null
+    ? i18n.t('sheets:reflectionActions.rateLimited')
+    : i18n.t('sheets:reflectionActions.rateLimitedFor', {
+        count: Math.ceil(retryAfterMs / 60_000),
+      });
+}
+
 /**
  * Shows a failed action: the sign-in prompt when signing in can fix it,
  * else a toast with `failedTitle`.
@@ -136,7 +145,7 @@ export function showReflectActionFailure(
         : error.code === 'timeout'
           ? i18n.t('sheets:reflectionActions.timedOut')
           : error.code === 'rate_limited'
-            ? i18n.t('sheets:reflectionActions.rateLimited')
+            ? rateLimitedMessage(error.retryAfterMs)
             : error.code === 'forbidden'
               ? i18n.t('sheets:reflectionActions.notAllowed')
               : error.code === 'disabled'

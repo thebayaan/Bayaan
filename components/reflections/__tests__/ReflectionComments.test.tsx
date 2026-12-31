@@ -925,7 +925,32 @@ describe('ReflectionComments', () => {
     ]);
   });
 
-  describe('when the answer to a delete is lost', () => {
+  it('keeps the comment typed when a limit refuses it, and sends it later with the same key', async () => {
+    const limit = new ReflectActionError('rate_limited', 429, 3_541_000);
+    interactions.addComment
+      .mockReset()
+      .mockRejectedValueOnce(limit)
+      .mockResolvedValue(comment('1', 'me', true));
+    const tree = await commentsReady();
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(showReflectActionFailure).toHaveBeenLastCalledWith(
+      limit,
+      expect.any(String),
+    );
+    expect(textInput(tree).props.value).toBe('Salam');
+    expect(textInput(tree).props.editable).toBe(true);
+    await act(async () => {
+      await pressText(tree, 'Send');
+    });
+    expect(interactions.addComment.mock.calls.map(call => call[2])).toEqual([
+      'key-1',
+      'key-1',
+    ]);
+  });
+
+  describe('when a delete fails', () => {
     async function deleteOwnComment() {
       const alert = jest
         .spyOn(Alert, 'alert')
@@ -948,7 +973,26 @@ describe('ReflectionComments', () => {
           .onPress!();
       });
       alert.mockRestore();
+      return tree;
     }
+
+    it.each([
+      ["it is someone else's", 'forbidden', 403],
+      ['the backend could not read it', 'unavailable', 502],
+    ] as const)(
+      'keeps the comment and says so when %s',
+      async (_, code, status) => {
+        const refused = new ReflectActionError(code, status);
+        interactions.deleteComment.mockReset().mockRejectedValue(refused);
+        const tree = await deleteOwnComment();
+        expect(showReflectActionFailure).toHaveBeenCalledTimes(1);
+        expect(showReflectActionFailure).toHaveBeenCalledWith(
+          refused,
+          "Couldn't delete the comment",
+        );
+        expect(texts(tree)).toContain(comment('9', 'me', true).body);
+      },
+    );
 
     it('does not delete again, or ask to sign in, once the reader signed out', async () => {
       const answer = deferred<void>();

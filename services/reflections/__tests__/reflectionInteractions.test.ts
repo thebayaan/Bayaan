@@ -329,6 +329,24 @@ describe('reflectionInteractions', () => {
     expect((await failure(api.setLiked('1', true))).code).toBe(code);
   });
 
+  it.each([
+    ['3541', 3_541_000],
+    [null, null],
+    ['soon', null],
+  ])(
+    'reads how long a rate limit lasts (Retry-After: %s)',
+    async (after, ms) => {
+      const response = jsonResponse(
+        {error: {code: 'QF_REFLECT_RATE_LIMITED'}},
+        429,
+      );
+      if (after) response.headers.set('retry-after', after);
+      const {api} = setup(response);
+      const error = await failure(api.addComment('1', 'Salam', 'key'));
+      expect(error).toMatchObject({code: 'rate_limited', retryAfterMs: ms});
+    },
+  );
+
   it('maps an item QuranReflect does not know to not_found', async () => {
     const {api} = setup(
       jsonResponse({error: {code: 'QF_REFLECT_NOT_FOUND'}}, 404),

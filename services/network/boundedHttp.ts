@@ -170,6 +170,14 @@ async function withDeadline<T>(
   }
 }
 
+// @ai-start
+/** A response's Retry-After in seconds, as ms; null without one. */
+export function readRetryAfterMs(response: Response): number | null {
+  const seconds = Number(response.headers.get('retry-after'));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+}
+// @ai-end
+
 export async function boundedJsonRequest(
   fetchImpl: BoundedFetch,
   input: string,
