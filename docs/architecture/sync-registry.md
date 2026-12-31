@@ -85,7 +85,7 @@ The list belongs to the account, and signing in or out switches it:
 - **The reader themselves:** a block of their own author key (from the old list
   of the whole device) is dropped once the key is known.
 - **An entry the app can't read** (not `[name, blockedAt]`) never removes a
-  block on the device, and is written back unchanged.
+  block on the device. It is not written back.
 - **Limits:** 100 authors. A new block is refused when the list is full (the
   reader unblocks someone first), and only a merge of two devices drops the
   oldest. A name (the username when there is none) is cut to 48 bytes of

@@ -293,6 +293,22 @@ describe('syncBlockedAuthors', () => {
     expect(api.putDocument).not.toHaveBeenCalled();
   });
 
+  it('unblocks on both phones an author whose name was cut after a space', async () => {
+    const {api, names} = server();
+    const long = {...author('long'), name: `${'a'.repeat(47)} second`};
+    const one = phone({blocked: [long]});
+    const two = phone();
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    await one.use(() => {
+      store().unblock(store().blocked[0]);
+    });
+    await one.use(() => sync(api));
+    await two.use(() => sync(api));
+    expect(names()).toEqual([]);
+    expect(two.names()).toEqual([]);
+  });
+
   it('sends the username for an author without a name, and shows a synced one by name only', async () => {
     const {api, names} = server();
     const one = phone({blocked: [{...author('nameless'), name: ' '}]});
@@ -333,17 +349,12 @@ describe('syncBlockedAuthors', () => {
       await one.use(() => sync(api));
       expect(one.names()).toEqual(['one']);
       expect(api.putDocument).not.toHaveBeenCalled();
-      // A write keeps what it can't read of someone else's.
-      api.putDocument.mockImplementationOnce(async (_token, input) =>
-        write(JSON.parse(input.body).value),
-      );
       await one.use(() => {
         store().block(author('new'));
       });
       await one.use(() => sync(api));
       expect(value()!.blockedAuthors).toEqual({
         [key('one')]: ['Name of one', 1],
-        [key('two')]: unreadable,
         [key('new')]: ['Name of new', expect.any(Number)],
       });
       expect(one.names()).toEqual(['new', 'one']);

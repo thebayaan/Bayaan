@@ -40,7 +40,7 @@ import type {QfLibraryRoundInput} from './qfLibrarySync';
  * learns the key.
  *
  * An entry this version can't read says nothing: it never removes a block of
- * this device, and is written back as it was.
+ * this device. It is not written back, as the backend would refuse the list.
  */
 const DOCUMENT_KEY = 'reflections';
 const FIELD = 'blockedAuthors';
@@ -65,9 +65,13 @@ export interface QfBlockedAuthorsApi {
   ): Promise<string>;
 }
 
-/** The author's entry as JSON, its name cut to what the document takes. */
+/**
+ * The author's entry as JSON, its name cut to what the document takes. An
+ * entry read from the document encodes to itself, or it would read as a
+ * change made on this device.
+ */
 function encodeEntry({handle, name, blockedAt}: BlockedAuthor): string {
-  const letters = Array.from(name.trim() || handle);
+  const letters = Array.from(name.trim() || !handle ? name : handle);
   const bytes = () => utf8Length(JSON.stringify(letters.join(''))) - 2;
   while (bytes() > MAX_NAME_BYTES) letters.pop();
   const time = Math.max(0, Math.round(blockedAt)) || 0;
@@ -96,7 +100,8 @@ function decodeAuthor(key: string, entry: string): BlockedAuthor {
 interface DocumentEntries {
   /** As JSON. */
   readable: Record<string, string>;
-  unreadable: Record<string, unknown>;
+  /** Their keys. */
+  unreadable: string[];
 }
 
 /** Null when there is no list in the document, or none this version reads. */
@@ -105,7 +110,7 @@ function documentEntries(
 ): DocumentEntries | null {
   const map = value?.[FIELD];
   if (!map || typeof map !== 'object' || Array.isArray(map)) return null;
-  const entries: DocumentEntries = {readable: {}, unreadable: {}};
+  const entries: DocumentEntries = {readable: {}, unreadable: []};
   for (const [key, entry] of Object.entries(map)) {
     if (
       ENTRY_KEY.test(key) &&
@@ -117,7 +122,7 @@ function documentEntries(
     ) {
       entries.readable[key] = JSON.stringify(entry);
     } else {
-      entries.unreadable[key] = entry;
+      entries.unreadable.push(key);
     }
   }
   return entries;
@@ -165,7 +170,9 @@ function mergedList(
     const author = own.get(key);
     // The device may have the whole of a name the document has cut.
     if (author && encodeEntry(author) === entry) return author;
-    return {...decodeAuthor(key, entry), handle: author?.handle ?? ''};
+    const decoded = decodeAuthor(key, entry);
+    const named = {...decoded, handle: author?.handle ?? ''};
+    return encodeEntry(named) === entry ? named : decoded;
   });
   return [
     ...synced,
@@ -199,12 +206,9 @@ export async function syncBlockedAuthors(
     const {list, synced, sending} = blocksOfAccount(accountId);
     const found = documentEntries(remote?.value);
     const remoteEntries: Record<string, string> = {...found?.readable};
-    const unreadable = {...found?.unreadable};
-    for (const key of Object.keys(unreadable)) {
+    for (const key of found?.unreadable ?? []) {
       // Unchanged since it was synced, as far as this version can tell.
-      if (synced[key] === undefined) continue;
-      remoteEntries[key] = synced[key];
-      delete unreadable[key];
+      if (synced[key] !== undefined) remoteEntries[key] = synced[key];
     }
     // No list is an account without one yet, not one that unblocked everybody.
     const merged = capped(
@@ -239,15 +243,12 @@ export async function syncBlockedAuthors(
         value: {
           // A field a later version added stays.
           ...remote?.value,
-          [FIELD]: {
-            ...unreadable,
-            ...Object.fromEntries(
-              Object.entries(merged).map(([key, entry]) => [
-                key,
-                JSON.parse(entry) as unknown,
-              ]),
-            ),
-          },
+          [FIELD]: Object.fromEntries(
+            Object.entries(merged).map(([key, entry]) => [
+              key,
+              JSON.parse(entry) as unknown,
+            ]),
+          ),
         },
       }),
       idempotencyKey: Crypto.randomUUID(),

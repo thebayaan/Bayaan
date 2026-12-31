@@ -106,13 +106,20 @@ function withSaved(
   return earlier ? {...typed, earlier} : typed;
 }
 
-/** The newest drafts, up to the limit. */
+/**
+ * The newest drafts, up to the limit. One without a text only remembers a
+ * text sent earlier, so it never costs the reader a draft with one.
+ */
 function capped(drafts: DraftsByVerse): DraftsByVerse {
   const entries = Object.entries(drafts);
   if (entries.length <= MAX_DRAFTS_PER_ACCOUNT) return drafts;
   return Object.fromEntries(
     entries
-      .sort(([, a], [, b]) => b.updatedAt - a.updatedAt)
+      .sort(
+        ([, a], [, b]) =>
+          Number(b.text !== '') - Number(a.text !== '') ||
+          b.updatedAt - a.updatedAt,
+      )
       .slice(0, MAX_DRAFTS_PER_ACCOUNT),
   );
 }

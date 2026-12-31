@@ -188,32 +188,57 @@ describe('reflectionBlocksStore', () => {
       expect(names()).toEqual(['Old']);
     });
 
-    it.each([
-      ['the account signed in', 'a', 'a', ['Saved', 'Early'], []],
-      ['another account than the saved one', 'b', 'b', ['Early'], []],
-      ['the signed-out state', null, null, ['Early'], ['Saved']],
-    ])(
-      'gives a block made before the saved lists could be read to %s',
-      async (_name, account, owner, expected, ofA) => {
-        if (account) signIn(account);
-        else auth().setSignedOut();
-        useReflectionBlocksStore.setState({
-          owner: null,
-          blocked: [{handle: 'early', name: 'Early', blockedAt: 9}],
-          kept: {},
-        });
-        const saved = {key: 'k', handle: 'saved', name: 'Saved', blockedAt: 5};
+    describe('a block made before the saved lists could be read', () => {
+      const saved = {key: 'k', handle: 'saved', name: 'Saved', blockedAt: 5};
+      const {persist} = useReflectionBlocksStore;
+      const listOf = (account: string) =>
+        blocksOfAccount(account).list.map(entry => entry.name);
+      // The storage is only written once it was read, so it still has this.
+      const read = async () => {
         await save(3, {owner: 'a', blocked: [saved], kept: {}, synced: {}});
-        await useReflectionBlocksStore.persist.rehydrate();
-        expect(useReflectionBlocksStore.getState().owner).toBe(owner);
-        expect(names()).toEqual(expected);
-        if (ofA.length > 0) {
-          expect(blocksOfAccount('a').list.map(entry => entry.name)).toEqual(
-            ofA,
-          );
-        }
-      },
-    );
+        await persist.rehydrate();
+      };
+      let hydrated: jest.SpyInstance;
+      beforeEach(() => {
+        hydrated = jest.spyOn(persist, 'hasHydrated').mockReturnValue(false);
+      });
+      afterEach(() => hydrated.mockRestore());
+
+      it('stays with the signed-out state, also when an account signs in meanwhile', async () => {
+        auth().setSignedOut();
+        block('guest');
+        auth().setSigningIn();
+        signIn('a');
+        await read();
+        expect(names()).toEqual(['Saved']);
+        auth().setSignedOut();
+        expect(names()).toEqual(['guest']);
+      });
+
+      it('stays with the account that made it, whoever signs in meanwhile', async () => {
+        auth().setSignedOut();
+        signIn('a');
+        block('by-a');
+        auth().setSignedOut();
+        signIn('b');
+        block('by-b');
+        await read();
+        expect(names()).toEqual(['by-b']);
+        expect(listOf('a')).toEqual(['Saved', 'by-a']);
+      });
+
+      it.each([true, false])(
+        'is of the account whose session is being restored (restored before the read: %s)',
+        async before => {
+          block('early');
+          if (before) signIn('a');
+          await read();
+          if (!before) signIn('a');
+          expect(names()).toEqual(['Saved', 'early']);
+          expect(useReflectionBlocksStore.getState().kept).toEqual({});
+        },
+      );
+    });
 
     it('writes the list of an account that is not in force without showing it', () => {
       signIn('b');

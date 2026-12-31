@@ -139,6 +139,18 @@ describe('reflectionDraftsStore', () => {
       });
     });
 
+    it('never costs a draft with a text its place', () => {
+      for (let verse = 1; verse < MAX_DRAFTS_PER_ACCOUNT; verse += 1) {
+        store().write('account-1', `3:${verse}`, 'Kept');
+      }
+      edited();
+      store().write('account-1', '2:255', '');
+      store().write('account-1', '4:1', 'New');
+      const verses = Object.keys(store().drafts['account-1']);
+      expect(verses).toHaveLength(MAX_DRAFTS_PER_ACCOUNT);
+      expect(verses).not.toContain('2:255');
+    });
+
     it('is forgotten once it is posted or discarded', () => {
       edited();
       store().removePosted('account-1', '2:255');
