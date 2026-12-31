@@ -7,7 +7,7 @@ import com.bayaan.core.models.ReadingThemeDef
 
 /**
  * Android port of production `theme.colors` + the helper functions that hang off the RN theme
- * (`groupedCardColor`, `groupedSeparatorColor`, `useFloatingPillStyle`, `readableAccent`).
+ * (`groupedCardColor`, `groupedSeparatorColor`, `readableAccent`).
  *
  * Reading themes hydrated from Rust (`BayaanEngine.getReadingThemes()`) override
  * `background / backgroundSecondary / text / textSecondary / card`; every other token comes
@@ -80,13 +80,6 @@ data class BayaanColors(
     /** Verse-Actions-sheet card fill: light `text @ 5%`, dark `#ffffff @ 7%`. */
     val sheetCard: Color
         get() = if (isDark) Color.White.copy(alpha = 0.07f) else text(0.05f)
-
-    /**
-     * `useFloatingPillStyle` Android fill: solid white in light; the active reading-theme
-     * background mixed 8% toward white in dark (`#050b10` -> `#191f23`).
-     */
-    val pillSurface: Color
-        get() = if (isDark) ColorMath.mix(background, Color.White, 0.08f) else Color.White
 
     /** Frosted translucent backdrop of the Full Player header/controls overlay cards. */
     val frostedSurface: Color

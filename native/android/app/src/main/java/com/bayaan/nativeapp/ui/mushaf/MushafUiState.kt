@@ -9,6 +9,7 @@ import com.bayaan.core.ffi.FfiRewayahMeta
 import com.bayaan.core.ffi.FfiSurahBannerDescriptor
 import com.bayaan.core.ffi.FfiTajweedRuleMeta
 import com.bayaan.nativeapp.core.model.Bookmark
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -175,7 +176,7 @@ data class MushafUiState(
     val isChromeVisible: Boolean = true,
     val language: LanguageCode = LanguageCode.EN,
     // Multi-translation & catalog state
-    val selectedTranslationIds: List<String> = listOf("en.sahih"),
+    val selectedTranslationIds: List<String> = listOf(DEFAULT_TRANSLATION_ID),
     val availableTranslations: List<TranslationEdition> = emptyList(),
     val availableTafaseer: List<TafseerEdition> = emptyList(),
     // Audio strip & A-B repeat state (projected from Rust's Mushaf player session)

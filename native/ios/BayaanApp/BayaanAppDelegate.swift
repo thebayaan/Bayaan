@@ -7,6 +7,7 @@ import CarPlay
 import Intents
 import Observation
 import UIKit
+import UserNotifications
 
 /// Objective-C visible CarPlay scene delegate matching `Info.plist`'s
 /// `CPTemplateApplicationSceneSessionRoleApplication` -> `CarPlaySceneDelegate`.
@@ -267,6 +268,8 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
             BayaanLaunchLinkTracker.markColdLaunchLinkDetected()
         }
         registerBackgroundTasks()
+        // Before this returns, or the tap on a reminder that started the app is lost.
+        ReminderNotificationDelegate.install()
         // A background launch may never create a scene, and widget and Siri commands need the runtime.
         _ = BayaanAppCoordinator.shared
         cleanupLegacyReactNativeSessions(in: application)
@@ -339,7 +342,14 @@ final class BayaanAppDelegate: UIResponder, UIApplicationDelegate {
             config.delegateClass = ExtraWindowSceneDelegate.self
             return config
         }
-        if !options.urlContexts.isEmpty || options.userActivities.contains(where: { activity in
+        // A tap on a reminder is a link too: the last reader must not be restored over its page.
+        let tappedReminder = options.notificationResponse.map { response in
+            ReminderNotificationDelegate.isReminderTap(
+                identifier: response.notification.request.identifier,
+                actionIdentifier: response.actionIdentifier
+            )
+        } ?? false
+        if tappedReminder || !options.urlContexts.isEmpty || options.userActivities.contains(where: { activity in
             activity.activityType == NSUserActivityTypeBrowsingWeb
                 || activity.webpageURL != nil
                 || activity.userInfo?["url"] != nil

@@ -5,6 +5,7 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.model.AudioTrack
 
 /**
@@ -162,7 +163,7 @@ class ExoPlayerPrimaryEngine(
         suppressingEndedResetCallback = false
         lastReportedBuffering = false
         _wantsToPlay = autoPlay
-        desiredPlaybackRate = playbackRate.coerceIn(0.5f, 2.0f)
+        desiredPlaybackRate = PlaybackRates.clamp(playbackRate)
 
         val resolvedUri = urlResolver.resolveTrackUri(track)
         importedDurationMs = track.durationMs?.takeIf {
@@ -242,7 +243,7 @@ class ExoPlayerPrimaryEngine(
     }
 
     override fun setPlaybackRate(rate: Float) {
-        desiredPlaybackRate = rate.coerceIn(0.5f, 2.0f)
+        desiredPlaybackRate = PlaybackRates.clamp(rate)
         exoPlayer.setPlaybackSpeed(desiredPlaybackRate)
     }
 

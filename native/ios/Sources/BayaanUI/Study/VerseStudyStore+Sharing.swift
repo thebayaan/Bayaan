@@ -29,11 +29,12 @@ extension VerseStudyStore {
         }
     }
 
-    /// The translation that Copy and Share send: the first selected edition of every Hafs verse the
+    /// The translation that Copy and Share send: the first edition the sheet shows, of every Hafs verse the
     /// selection reads, one per line without footnote numbers, with a note under a Hafs verse whose other
     /// words belong to a verse that is not selected.
     private func selectionTranslationText(language: LanguageCode) -> String? {
-        guard let dataSource, let editionId = selectedTranslationIds.first else { return nil }
+        guard let dataSource, let editionId = translations.first?.editionId ?? selectedTranslationIds.first
+        else { return nil }
         let units = selectedRewayahVerses.map(\.unit)
         let selected = Set(units.map(\.key))
         var keys = effectiveSelectionKeys

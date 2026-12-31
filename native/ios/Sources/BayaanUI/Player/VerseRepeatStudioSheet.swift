@@ -196,9 +196,16 @@ public struct VerseRepeatStudioSheet: View {
         }
     }
 
+    /// The reader's verses also play at 0.25x. The main player keeps the speed chosen here and starts at 0.5x.
+    static func speedOptions(forReader: Bool, mainPresets: [Float]) -> [Float] {
+        if forReader {
+            return BayaanPlaybackConstants.versePlaybackSpeeds
+        }
+        return mainPresets.isEmpty ? BayaanPlaybackConstants.playbackSpeeds : mainPresets
+    }
+
     private var speedOptions: [Float] {
-        let presets = player.playbackSpeedPresets.options
-        return presets.isEmpty ? BayaanPlaybackConstants.playbackSpeeds : presets
+        Self.speedOptions(forReader: player.readerOwnsPlayback, mainPresets: player.playbackSpeedPresets.options)
     }
 
     private func tr(_ key: String, en: String, ar: String) -> String {
@@ -276,7 +283,7 @@ public struct VerseRepeatStudioSheet: View {
                             )
                         }
 
-                        // Playback Speed — horizontally scrollable so 7 speed chips never squeeze on narrow widths
+                        // Playback Speed — horizontally scrollable so up to 8 speed chips never squeeze on narrow widths
                         VStack(alignment: .leading, spacing: BayaanScale.ms(10)) {
                             sectionLabel(tr("sheets:repeat.playSpeed", en: "Play speed", ar: "سرعة التشغيل"))
                             ScrollView(.horizontal, showsIndicators: false) {

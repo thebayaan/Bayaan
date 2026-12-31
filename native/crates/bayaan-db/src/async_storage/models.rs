@@ -354,6 +354,17 @@ pub struct FollowAlongStoreData {
     pub follow_along_enabled: Option<bool>,
 }
 
+/// 18. Parsed `"reminders-store"` (`store/remindersStore.ts`, v1).
+///
+/// A field that is missing or not valid is `None`. Times are minutes after local midnight.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RemindersStoreData {
+    pub daily_enabled: Option<bool>,
+    pub daily_minutes: Option<u16>,
+    pub kahf_enabled: Option<bool>,
+    pub kahf_minutes: Option<u16>,
+}
+
 /// Raw key `"adhkar-session-v1"` (`services/adhkar/playback/sessionPersistence.ts`).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LegacyAdhkarSession {

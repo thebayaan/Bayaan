@@ -1,12 +1,12 @@
 //! Import of React Native v2 user data and the checks that follow it.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use bayaan_content::{
     AVAILABLE_TAFASEER, TafseerEditionMeta, TafseerVerseInput, TranslationEditionMeta,
-    TranslationVerseInput, direction_for_language,
+    TranslationVerseInput, direction_for_language, footnotes_of_verse, is_qf_translation_id,
+    normalize_qf_translation_markup, translation_language_code,
 };
 use bayaan_db::user_migrate::{MAIN_PLAYER_SESSION_PREF_KEY, is_disk_full};
 use bayaan_db::{
@@ -531,15 +531,25 @@ impl BayaanEngine {
                 let raw_verses = self
                     .user_db
                     .list_migrated_translation_verses_for_edition(&ed.identifier)?;
+                let bodies = self
+                    .user_db
+                    .list_migrated_translation_footnotes(&ed.identifier)?;
+                // Only Quran Foundation text carries markup of its own kind.
+                let qf = is_qf_translation_id(&ed.identifier);
                 let mut verse_inputs = Vec::with_capacity(raw_verses.len());
                 for row in raw_verses {
                     let Ok(vk) = VerseKey::new(row.surah_number, row.ayah_number) else {
                         continue;
                     };
+                    let text = if qf {
+                        normalize_qf_translation_markup(&row.text)
+                    } else {
+                        row.text
+                    };
                     verse_inputs.push(TranslationVerseInput {
                         verse_key: vk,
-                        text: row.text,
-                        footnotes: BTreeMap::new(),
+                        footnotes: footnotes_of_verse(&text, &bodies),
+                        text,
                     });
                 }
                 if verse_inputs.is_empty() {
@@ -565,7 +575,7 @@ impl BayaanEngine {
                     language: if ed.language.trim().is_empty() {
                         "en".to_owned()
                     } else {
-                        ed.language
+                        translation_language_code(&ed.language)
                     },
                     direction,
                 };

@@ -18,7 +18,7 @@ public extension BayaanEngineProtocol {
             allowsLetterSpacing: !language.isRTL,
             scriptNameIsArabic: language == .ar,
             understandsArabic: language == .ar,
-            recommendedTranslationId: language == .ar ? nil : "saheeh",
+            recommendedTranslationId: language == .ar ? nil : BayaanTranslationDefaults.editionId,
             recommendedTafseerId: language == .ar ? "16" : "169"
         )
     }

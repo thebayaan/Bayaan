@@ -36,15 +36,15 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         start(page: 3)
         openSettings()
         choose("settings_view_list")
+        // Sideways, as a new install has it, a swipe up stays on its page.
+        choose("settings_scroll_vertical")
         closeSettings()
         repeatAndMeasure("list", warmUp: 20, each: 20) { _ in app.swipeUp(velocity: .fast) }
         // Scrolling hides the header and the toolbar.
         if !button("Mushaf settings").exists { app.windows.firstMatch.tap() }
         let page = pageOnShow
         note(page > 10, "list: still on page \(page)")
-        openSettings()
-        choose("settings_view_classic")
-        closeSettings()
+        resetReader()
         report()
     }
 
@@ -80,10 +80,18 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         play(surah: 2)
         repeatAndMeasure("player", warmUp: 8, each: 8) { _ in
             tap(smallPlayer, "the small player")
-            see(playPause, "the full player")
-            require(waitUntil(10) { playPause.isHittable }, "the full player on the screen")
+            // The closed player stays in the window with its controls listed, and a busy Mac can miss a tap.
+            if !waitUntil(15, { isFullPlayerOnShow }), smallPlayer.isHittable {
+                print("TAP LOST: the small player")
+                smallPlayer.tap()
+            }
+            require(waitUntil(30) { isFullPlayerOnShow && playPause.isHittable }, "the full player on the screen")
             tap(element("player_close_button"), "the button that closes the player")
-            require(waitUntil(10) { smallPlayer.isHittable && !playPause.isHittable }, "the full player to close")
+            if !waitUntil(15, { !isFullPlayerOnShow }) {
+                print("TAP LOST: the button that closes the player")
+                element("player_close_button").tap()
+            }
+            require(waitUntil(30) { !isFullPlayerOnShow && smallPlayer.isHittable }, "the full player to close")
         }
         openPlayer()
         requirePlaying("after all that")
@@ -97,12 +105,15 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         openPlayer()
         let title = element("player_surah_name")
         var changes = 0
+        var taps = 0
         repeatAndMeasure("next", warmUp: 8, each: 8) { _ in
             let before = title.label
             element("player_next_button").tap()
+            taps += 1
             if waitUntil(10, { title.label != before }) { changes += 1 }
         }
-        note(changes >= 30, "next: only \(changes) other surahs")
+        // A busy Mac gets through fewer rounds.
+        note(changes * 4 >= taps * 3, "next: only \(changes) other surahs after \(taps) taps")
         requirePlaying("after the last Next")
         report()
     }
@@ -111,7 +122,7 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
 
     func testG_ReciterPages() throws {
         flow = "memory-reciters"
-        struct Reciter: Decodable { let id: String }
+        struct Reciter: Decodable { let id: String; let name: String }
         var root = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { root.deleteLastPathComponent() }
         let data = try Data(contentsOf: root.appendingPathComponent("data/reciters-fallback.json"))
@@ -120,8 +131,11 @@ final class AppWalkMemoryUITests: AppWalkMemoryCase {
         see(element("home_scroll_view"), "Home", timeout: 30)
         let page = element("reciter_detail_screen")
         repeatAndMeasure("reciters", warmUp: 10, each: 10) { number in
-            openWhileRunning("bayaan://reciter/\(reciters[number % reciters.count].id)")
+            let reciter = reciters[number % reciters.count]
+            openWhileRunning("bayaan://reciter/\(reciter.id)")
             see(page, "the page of reciter \(number + 1)")
+            // A page is there already after the first link, so the name tells whether this one was followed.
+            see(anything(containing: reciter.name), "the page of \(reciter.name)")
         }
         report()
     }

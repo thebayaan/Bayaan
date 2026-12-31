@@ -7,7 +7,7 @@ extension VerseStudyStore {
     func reloadContentEditions() {
         if let settings = try? engine.getAppSettings() {
             let ids = settings.activeTranslationIds.filter { !$0.isEmpty }
-            selectedTranslationIds = ids.isEmpty ? ["saheeh"] : ids
+            selectedTranslationIds = ids.isEmpty ? [BayaanTranslationDefaults.editionId] : ids
         }
         selectedTafseerId = Self.savedTafseerId(in: engine)
         availableTranslations = dataSource?.getAvailableTranslations() ?? []

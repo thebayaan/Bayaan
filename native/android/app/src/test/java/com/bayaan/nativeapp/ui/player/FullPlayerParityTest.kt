@@ -273,6 +273,35 @@ class FullPlayerParityTest {
     }
 
     @Test
+    fun aQuarterSpeedIsOfferedForTheReadersVersesOnly() = withEngine { engine, i18n ->
+        var forReader by mutableStateOf(false)
+        composeRule.setContent {
+            Shell(engine, i18n) {
+                RepeatStudioSheet(
+                    surahId = 2,
+                    currentAyah = 10,
+                    currentRate = 1f,
+                    repeatStudio = RepeatStudioUiState(),
+                    activeSource = AudioSourceKind.MAIN,
+                    rewayatId = "hafs",
+                    mushafRewayah = RewayahId.HAFS,
+                    onStart = { _, _ -> },
+                    onStop = {},
+                    onDismiss = {},
+                    offersQuarterSpeed = forReader,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("0.5x").assertExists()
+        composeRule.onNodeWithText("0.25x").assertDoesNotExist()
+
+        forReader = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("0.25x").assertExists()
+    }
+
+    @Test
     fun repeatSettingsStayWithTheSurahTheyWereOpenedFor() = withEngine { engine, i18n ->
         val calls = mutableListOf<String>()
         var state by mutableStateOf(playing(track(111), track(110), index = 0).copy(isFollowAlongAvailable = true))

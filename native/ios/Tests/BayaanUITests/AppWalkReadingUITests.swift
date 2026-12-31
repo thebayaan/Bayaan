@@ -325,8 +325,15 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         ).firstMatch
         bring(size, "Arabic Font Size")
         let old = Int(size.value as? String ?? "") ?? 0
-        for _ in 0..<2 { size.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap() }
-        note(waitUntil(5) { Int(size.value as? String ?? "") == min(old + 2, 10) }, "the size went from \(old) to \(size.value ?? "nothing")")
+        func level() -> Int { Int(size.value as? String ?? "") ?? 0 }
+        // One step at a time, and once more where a busy simulator misses the tap, as it misses one on a switch.
+        for target in [min(old + 1, 10), min(old + 2, 10)] {
+            for _ in 0..<2 where level() != target {
+                size.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).tap()
+                _ = waitUntil(5) { level() == target }
+            }
+        }
+        note(level() == min(old + 2, 10), "the size went from \(old) to \(size.value ?? "nothing")")
         shot("size-setting")
         closeSettings()
         waitForStillScreen()
@@ -410,7 +417,7 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
     /// Long presses a verse and drags to a later one; returns the range that the sheet names.
     @discardableResult
     private func selectRange() -> String {
-        see(element("mushaf_toolbar_play"), "the reader's toolbar", timeout: 30)
+        showReaderBars()
         let window = app.windows.firstMatch
         let row = element("verse_action_play")
         for _ in 0..<2 where !row.exists {
@@ -461,9 +468,10 @@ final class AppWalkReadingUITests: AppWalkReadingCase {
         pageShot("surah-18")
 
         openJumps("juz")
-        let juz = element("quick_jump_juz_3")
-        tap(juz, "juz 3")
-        notePage(42, "after a jump to juz 3")
+        // Juz 2, because the keyboard covers the rows below it.
+        let juz = element("quick_jump_juz_2")
+        tap(juz, "juz 2")
+        notePage(22, "after a jump to juz 2")
 
         openJumps("page")
         enter("604", into: app.textFields["quick_jump_page_input"], "the page")

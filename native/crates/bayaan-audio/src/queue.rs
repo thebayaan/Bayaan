@@ -6,8 +6,9 @@
 use bayaan_models::{AudioTrack, BayaanError, BayaanResult, RepeatMode, VerseKey};
 use serde::{Deserialize, Serialize};
 
-/// Minimum allowed recitation playback speed multiplier (`0.5x`).
-pub const MIN_PLAYBACK_SPEED: f32 = 0.5;
+/// Minimum allowed recitation playback speed multiplier (`0.25x`): verse playback in the Mushaf
+/// offers it, and today's players take it (`store/mushafPlayerStore.ts`, `ExpoAudioService.ts`).
+pub const MIN_PLAYBACK_SPEED: f32 = 0.25;
 /// Maximum allowed recitation playback speed multiplier (`2.0x`).
 pub const MAX_PLAYBACK_SPEED: f32 = 2.0;
 /// Default normal playback speed multiplier (`1.0x`).
@@ -67,7 +68,7 @@ pub enum QueueRemovalOutcome {
     },
 }
 
-/// Clamps a playback speed to `0.5..=2.0`, falling back to `1.0` for non-finite values.
+/// Clamps a playback speed to `0.25..=2.0`, falling back to `1.0` for non-finite values.
 pub fn clamp_playback_speed(rate: f32) -> f32 {
     if !rate.is_finite() {
         return DEFAULT_PLAYBACK_SPEED;
@@ -778,7 +779,8 @@ mod tests {
 
     #[test]
     fn playback_speed_clamps_to_half_through_double() {
-        assert_eq!(clamp_playback_speed(0.1), 0.5);
+        assert_eq!(clamp_playback_speed(0.1), 0.25);
+        assert_eq!(clamp_playback_speed(0.25), 0.25);
         assert_eq!(clamp_playback_speed(0.5), 0.5);
         assert_eq!(clamp_playback_speed(1.25), 1.25);
         assert_eq!(clamp_playback_speed(2.0), 2.0);

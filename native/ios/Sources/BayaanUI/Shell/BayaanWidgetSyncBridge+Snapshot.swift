@@ -104,10 +104,8 @@ extension BayaanWidgetSyncBridge {
         for kind in plan.widgets {
             WidgetCenter.shared.reloadTimelines(ofKind: kind.wireKind)
         }
-        if #available(iOS 18.0, *) {
-            for controlKind in plan.controlWidgets {
-                ControlCenter.shared.reloadControls(ofKind: controlKind)
-            }
+        for controlKind in plan.controlWidgets {
+            ControlCenter.shared.reloadControls(ofKind: controlKind)
         }
         #else
         _ = plan
@@ -121,9 +119,7 @@ extension BayaanWidgetSyncBridge {
     private nonisolated static func reloadAllWidgetTimelinesOffMain() {
         #if os(iOS) && canImport(WidgetKit)
         WidgetCenter.shared.reloadAllTimelines()
-        if #available(iOS 18.0, *) {
-            ControlCenter.shared.reloadAllControls()
-        }
+        ControlCenter.shared.reloadAllControls()
         #endif
     }
 }

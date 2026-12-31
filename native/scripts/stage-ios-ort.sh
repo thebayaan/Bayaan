@@ -14,6 +14,9 @@
 #   6. Optional local offload cache (`BAYAAN_ASSETS_OFFLOAD_DIR/ort/1.24.3/onnxruntime.xcframework`)
 #   7. Pinned official release archive download (`pod-archive-onnxruntime-c-1.24.3.zip`)
 #      verified against pinned slice SHA-256 digests before staging
+#   8. When that download fails, the same version from Microsoft's NuGet package: the package is
+#      verified against its own pinned SHA-256, and its slices, whose binaries differ from the pod's,
+#      against pinned digests of their own
 #
 # Usage:
 #   ./scripts/stage-ios-ort.sh [--dry-run] [--check] [-h|--help]
@@ -35,11 +38,17 @@ ORT_CACHE_DIR="${BAYAAN_ORT_CACHE_DIR:-${HOME}/.cache/bayaan/ort/${ORT_VERSION}}
 DEST="${REPO_ROOT}/ios/Frameworks/onnxruntime.xcframework"
 SKIP_VERIFY="${BAYAAN_ORT_SKIP_VERIFY:-0}"
 
+# The second source of the same version. The host of the archive above has served a certificate for another domain.
+ORT_NUPKG_URL="https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg"
+ORT_NUPKG_SHA256="e4ab3b236c1b803e1e7167fe9a75caa1b82a2fd4ae82abbd130937c07517bcdb"
+ORT_NUGET_IOS_ARM64_SHA256="6e369e48d5c12efc0f9622fa308010c7be7fb31b1b84fd8f23a72df2a380630e"
+ORT_NUGET_IOS_SIM_SHA256="2d5dd5e68ee912ae74e8a5c541190bf7e2464c6af8c64dabbef4070d143889dc"
+
 DRY_RUN=0
 CHECK_ONLY=0
 
 usage() {
-  sed -n '2,20p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+  sed -n '2,23p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 }
 
 while [[ $# -gt 0 ]]; do
@@ -109,6 +118,11 @@ verify_xcframework() {
   got_arm64="$(sha256_file "${arm64_bin}")"
   got_sim="$(sha256_file "${sim_bin}")"
 
+  # Both slices of the NuGet package of this version are as good as both slices of the pod's archive.
+  if [[ "${got_arm64} ${got_sim}" == "${ORT_NUGET_IOS_ARM64_SHA256} ${ORT_NUGET_IOS_SIM_SHA256}" ]]; then
+    return 0
+  fi
+
   if [[ "${got_arm64}" != "${ORT_IOS_ARM64_SHA256}" ]]; then
     echo "error: ios-arm64 SHA-256 mismatch at ${xcf}" >&2
     echo "  expected: ${ORT_IOS_ARM64_SHA256}" >&2
@@ -163,7 +177,7 @@ done
 
 if [[ -z "${SRC}" ]]; then
   if [[ "${DRY_RUN}" -eq 1 ]]; then
-    echo "[dry-run] would download ${ORT_ARCHIVE_URL} -> ${ORT_CACHE_DIR}/onnxruntime.xcframework (verify pinned SHA-256) and stage to ${DEST}"
+    echo "[dry-run] would download ${ORT_ARCHIVE_URL} (the pinned NuGet package when that fails) -> ${ORT_CACHE_DIR}/onnxruntime.xcframework (verify pinned SHA-256) and stage to ${DEST}"
     exit 0
   fi
 
@@ -173,21 +187,33 @@ if [[ -z "${SRC}" ]]; then
   trap 'rm -rf "${TMP_DIR}"' EXIT
   ARCHIVE_PART="${TMP_DIR}/pod-archive-onnxruntime-c-${ORT_VERSION}.zip.part"
 
-  if ! curl -fsSL --retry 3 --retry-delay 2 -o "${ARCHIVE_PART}" "${ORT_ARCHIVE_URL}"; then
-    echo "error: failed to download ${ORT_ARCHIVE_URL}." >&2
-    echo "Provide a verified local framework via BAYAAN_ORT_XCFRAMEWORK or run 'pod install' in ${RN_DIR}/ios." >&2
-    exit 1
-  fi
-
-  if [[ -n "${ORT_ARCHIVE_SHA256}" ]]; then
-    GOT_ARCHIVE_SHA="$(sha256_file "${ARCHIVE_PART}")"
-    if [[ "${GOT_ARCHIVE_SHA}" != "${ORT_ARCHIVE_SHA256}" ]]; then
-      echo "error: downloaded archive SHA-256 mismatch (expected ${ORT_ARCHIVE_SHA256}, got ${GOT_ARCHIVE_SHA})." >&2
+  if curl -fsSL --retry 3 --retry-delay 2 -o "${ARCHIVE_PART}" "${ORT_ARCHIVE_URL}"; then
+    if [[ -n "${ORT_ARCHIVE_SHA256}" ]]; then
+      GOT_ARCHIVE_SHA="$(sha256_file "${ARCHIVE_PART}")"
+      if [[ "${GOT_ARCHIVE_SHA}" != "${ORT_ARCHIVE_SHA256}" ]]; then
+        echo "error: downloaded archive SHA-256 mismatch (expected ${ORT_ARCHIVE_SHA256}, got ${GOT_ARCHIVE_SHA})." >&2
+        exit 1
+      fi
+    fi
+    unzip -q "${ARCHIVE_PART}" -d "${TMP_DIR}/extracted"
+  else
+    echo "warning: failed to download ${ORT_ARCHIVE_URL}; taking the same version from Microsoft's NuGet package." >&2
+    NUPKG_PART="${TMP_DIR}/onnxruntime-${ORT_VERSION}.nupkg.part"
+    if ! curl -fsSL --retry 3 --retry-delay 2 -o "${NUPKG_PART}" "${ORT_NUPKG_URL}"; then
+      echo "error: failed to download ${ORT_NUPKG_URL}." >&2
+      echo "Provide a verified local framework via BAYAAN_ORT_XCFRAMEWORK or run 'pod install' in ${RN_DIR}/ios." >&2
       exit 1
     fi
+    GOT_NUPKG_SHA="$(sha256_file "${NUPKG_PART}")"
+    if [[ "${GOT_NUPKG_SHA}" != "${ORT_NUPKG_SHA256}" ]]; then
+      echo "error: NuGet package SHA-256 mismatch (expected ${ORT_NUPKG_SHA256}, got ${GOT_NUPKG_SHA})." >&2
+      exit 1
+    fi
+    NUPKG_XCF_ZIP="runtimes/ios/native/onnxruntime.xcframework.zip"
+    unzip -q "${NUPKG_PART}" "${NUPKG_XCF_ZIP}" -d "${TMP_DIR}/nupkg"
+    unzip -q "${TMP_DIR}/nupkg/${NUPKG_XCF_ZIP}" -d "${TMP_DIR}/extracted"
   fi
 
-  unzip -q "${ARCHIVE_PART}" -d "${TMP_DIR}/extracted"
   EXTRACTED_XCF="${TMP_DIR}/extracted/onnxruntime.xcframework"
   if [[ ! -d "${EXTRACTED_XCF}" ]]; then
     EXTRACTED_XCF="$(find "${TMP_DIR}/extracted" -maxdepth 3 -type d -name 'onnxruntime.xcframework' | head -n 1 || true)"

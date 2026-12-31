@@ -55,6 +55,14 @@ pub(super) fn import_mushaf_settings_json(
     if obj.get("viewMode").and_then(Value::as_str) == Some("reading") {
         obj.insert("viewMode".to_owned(), Value::String("list".to_owned()));
     }
+    // v6: those stores are from when Saheeh International was the only translation, and today's app
+    // keeps their reader on it. A new install starts with The Clear Quran instead.
+    if version < 6 && !obj.contains_key("selectedTranslationId") {
+        obj.insert(
+            "selectedTranslationId".to_owned(),
+            Value::String("saheeh".to_owned()),
+        );
+    }
     if version < 9 && !obj.contains_key("scrollDirection") {
         obj.insert(
             "scrollDirection".to_owned(),

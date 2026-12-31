@@ -14,7 +14,11 @@ import kotlinx.coroutines.launch
 internal const val PAGE_READ_MS = 15_000L
 
 /** The pages of one visit to the reader, for `mushaf_session_ended`. */
-internal class MushafReadingSession(private val analytics: () -> BayaanAnalyticsEvents?) {
+internal class MushafReadingSession(
+    private val analytics: () -> BayaanAnalyticsEvents?,
+    /** Told of each page read, with or without analytics: the reading reminder counts it. */
+    private val onRead: () -> Unit = {},
+) {
     private val startedAt = System.currentTimeMillis()
     private var pagesOpened = 0
     private var pagesRead = 0
@@ -27,6 +31,7 @@ internal class MushafReadingSession(private val analytics: () -> BayaanAnalytics
     fun onPageRead(page: Int, surah: Int) {
         pagesRead++
         analytics()?.mushafPageRead(page, PAGE_READ_MS, surah)
+        onRead()
     }
 
     fun end() {

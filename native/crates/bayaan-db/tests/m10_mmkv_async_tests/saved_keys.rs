@@ -5,13 +5,13 @@ use super::*;
 
 #[test]
 fn all_31_keys_round_trip_identically_across_ios_and_android() {
-    let fixture = build_full_31_key_fixture();
+    let fixture = build_full_32_key_fixture();
     let root = TempDirGuard::new("parity_31_keys");
     let ios_dir = root.path().join("RCTAsyncLocalStorage_V1");
     let android_db = root.path().join("RKStorage");
 
-    write_ios_async_storage(&ios_dir, &fixture).expect("write ios 31 keys");
-    write_android_rk_storage(&android_db, &fixture).expect("write android 31 keys");
+    write_ios_async_storage(&ios_dir, &fixture).expect("write ios 32 keys");
+    write_android_rk_storage(&android_db, &fixture).expect("write android 32 keys");
 
     // Verify downloads-store exceeded 1024 chars and actually took the iOS MD5 overflow path
     assert!(
@@ -29,14 +29,14 @@ fn all_31_keys_round_trip_identically_across_ios_and_android() {
     let p = ios_parsed;
     assert!(p.malformed_keys.is_empty());
     assert!(p.unknown_keys.is_empty());
-    assert_eq!(p.zustand_envelopes.len(), 17);
+    assert_eq!(p.zustand_envelopes.len(), 18);
     assert_eq!(p.raw_keys.len(), 14);
     assert_eq!(
         p.skipped_cache_keys_present,
         vec![KEY_CACHE_RECITER_SERVERS, KEY_CACHE_RECITERS]
     );
 
-    // Spot-check all 17 Zustand stores
+    // Spot-check all 18 Zustand stores
     let settings = p.settings_storage.as_ref().expect("settings-storage");
     assert_eq!(settings.ask_every_time, Some(false));
     assert_eq!(settings.reciters_view_open_count, Some(7));
@@ -146,6 +146,15 @@ fn all_31_keys_round_trip_identically_across_ios_and_android() {
             .expect("follow-along")
             .follow_along_enabled,
         Some(false)
+    );
+    assert_eq!(
+        p.reminders_store,
+        Some(RemindersStoreData {
+            daily_enabled: Some(true),
+            daily_minutes: Some(390),
+            kahf_enabled: Some(false),
+            kahf_minutes: Some(600),
+        })
     );
 
     // Spot-check all 12 non-cache raw keys

@@ -145,6 +145,10 @@ class BayaanAnalyticsCoordinator(
         capture(event, properties)
     }
 
+    /** Told of each meaningful listen, with or without consent: the reading reminder counts it as read. */
+    @Volatile
+    var meaningfulListenObserver: () -> Unit = {}
+
     /** Listening events of the main player; also counts the listened time of the app session. */
     val listenTracker: PlaybackListenTracker = PlaybackListenTracker(
         events = object : ListenSessionEvents {
@@ -175,7 +179,10 @@ class BayaanAnalyticsCoordinator(
                 sessionListenedMs.addAndGet(ms)
             }
         },
-        onMeaningfulListen = events::meaningfulListen,
+        onMeaningfulListen = { track ->
+            events.meaningfulListen(track)
+            meaningfulListenObserver()
+        },
         nowMs = nowMsProvider,
         englishReciterName = { reciterId ->
             runCatching { engineProvider()?.getReciter(reciterId)?.name }.getOrNull()?.takeIf { it.isNotBlank() }

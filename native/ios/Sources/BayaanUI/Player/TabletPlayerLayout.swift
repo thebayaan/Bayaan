@@ -84,7 +84,7 @@ public struct TabletPlayerLayout: View {
         onDismiss: (() -> Void)? = nil,
         onInteractiveDragChanged: ((CGFloat) -> Void)? = nil,
         onInteractiveDragEnded: ((CGFloat, CGFloat) -> Void)? = nil,
-        activeTranslationIds: [String] = ["saheeh"],
+        activeTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = false
     ) {
         self.player = player
@@ -880,15 +880,11 @@ public struct TabletPlayerLayout: View {
             .background(fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .contentShape(Rectangle())
         }
-        .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45)
-                .onChanged { _ in didLongPressRepeat = false }
-                .onEnded { _ in
-                    guard allowRepeatStudio else { return }
-                    didLongPressRepeat = true
-                    onOpenRepeatStudio()
-                }
-        )
+        .bayaanButtonLongPress(minimumDuration: 0.45, onBegan: { didLongPressRepeat = false }) {
+            guard allowRepeatStudio else { return }
+            didLongPressRepeat = true
+            onOpenRepeatStudio()
+        }
         .buttonStyle(BayaanPressScaleStyle())
         .accessibilityLabel(tr("player:a11y.repeat", en: "Repeat", ar: "التكرار"))
         .accessibilityValue(FullPlayerView.repeatModeValue(player.currentRepeatMode, engine: engine, language: language))

@@ -47,7 +47,7 @@ public struct AppSettingsSnapshotModel: Hashable, Codable, Sendable {
         keepScreenAwake: Bool = true,
         arabicFontScale: Float = 1.0,
         translationFontScale: Float = 1.0,
-        activeTranslationIds: [String] = ["saheeh"],
+        activeTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         activeTafseerId: String? = "169",
         defaultReciterId: String? = nil,
         defaultRewayatId: String? = nil,

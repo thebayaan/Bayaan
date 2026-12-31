@@ -2,6 +2,7 @@
 
 use std::collections::BTreeMap;
 
+use bayaan_audio::MIN_PLAYBACK_SPEED;
 use bayaan_db::UserDb;
 use bayaan_models::{AllahNameHighlightColor, BayaanError, ReadingThemeMode, reading_theme_by_id};
 
@@ -219,7 +220,7 @@ pub(crate) fn apply_settings_patch(
                 message: "playback_speed must be finite".to_owned(),
             });
         }
-        current.playback_speed = speed.clamp(0.5, 2.5);
+        current.playback_speed = speed.clamp(MIN_PLAYBACK_SPEED, 2.5);
     }
     if let Some(v) = patch.recitation_hide_text {
         current.recitation_hide_text = v;

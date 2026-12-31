@@ -130,7 +130,7 @@ public enum BayaanRegisteredSheetRequest {
         pageNumber: UInt16? = nil,
         studyService: (any MushafStudyDataSource)? = nil,
         themeSpec: MushafReadingThemeSpec? = nil,
-        selectedTranslationIds: [String] = ["saheeh"],
+        selectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId],
         tajweedEnabled: Bool = true,
         rewayah: RewayahId = .hafs,
         mushafScript: MushafScript? = nil,

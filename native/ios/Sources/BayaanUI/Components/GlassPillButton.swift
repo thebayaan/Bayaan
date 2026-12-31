@@ -18,6 +18,7 @@ public struct BayaanPressScaleStyle: ButtonStyle {
             .scaleEffect(configuration.isPressed ? scaleTo : 1.0)
             .opacity(configuration.isPressed ? 0.88 : 1.0)
             .animation(.spring(response: 0.22, dampingFraction: 0.72), value: configuration.isPressed)
+            .bayaanRunsHeldPresses(whilePressed: configuration.isPressed)
     }
 }
 
@@ -260,7 +261,7 @@ private struct BayaanUIKitGlassBackdrop: UIViewRepresentable {
 #endif
 
 /// Official iOS 26 Liquid Glass surface modifier (`UIGlassEffect` matching `expo-glass-effect`)
-/// with clean frosted fallback on iOS 17–18 and macOS.
+/// with clean frosted fallback on iOS 18 and macOS.
 public struct BayaanGlassSurfaceModifier<S: Shape>: ViewModifier {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanPageIsUnseen) private var isUnseen

@@ -71,7 +71,8 @@ Prerequisites: `rustup target add aarch64-apple-ios aarch64-apple-ios-sim` and `
 # Build Rust BayaanCore.xcframework (iOS arm64 device + arm64 simulator)
 ./scripts/build-xcframework.sh
 
-# Stage pinned ONNX Runtime XCFramework (for offline Tilawa recitation)
+# Stage pinned ONNX Runtime XCFramework (for offline Tilawa recitation). When its download host fails, the
+# script takes the same version from Microsoft's NuGet package, pinned by its hash
 ./scripts/stage-ios-ort.sh
 
 # Stage Bayaan databases, fonts, locales, catalogs & audio from the parent checkout
@@ -88,13 +89,15 @@ switch the backend off remotely. A blank value means off.
 
 ### 4. Build & Verify the Native Android App (Linux / Android SDK 36 + NDK r27)
 
-Prerequisites: JDK 17, Android SDK 35/36, NDK r27 (`27.2.12479018`), `rustup target add aarch64-linux-android x86_64-linux-android`, and `cargo-ndk`.
+Prerequisites: JDK 17, Android SDK 35/36, NDK r27 (`27.2.12479018`), `rustup target add armv7-linux-androideabi aarch64-linux-android i686-linux-android x86_64-linux-android`, and `cargo-ndk`.
 
 ```bash
-# Cross-compile 16 KB page-size aligned Rust JNI libraries (arm64-v8a & x86_64)
+# Cross-compile 16 KB page-size aligned Rust JNI libraries for every ABI the app ships
+CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
 CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
+CARGO_TARGET_I686_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
 CARGO_TARGET_X86_64_LINUX_ANDROID_RUSTFLAGS="-C link-arg=-Wl,-z,max-page-size=16384" \
-cargo ndk --platform 24 -t arm64-v8a -t x86_64 -o android/app/src/main/jniLibs \
+cargo ndk --platform 24 -t armeabi-v7a -t arm64-v8a -t x86 -t x86_64 -o android/app/src/main/jniLibs \
   build --manifest-path crates/bayaan-ffi/Cargo.toml --release --no-default-features --lib
 
 # Stage offline databases, fonts, locales, catalogs, licenses & audio
@@ -130,7 +133,7 @@ same scripts run on your own machine; each explains its options and prerequisite
 | `walk-android-<part>.py`, `AppWalk<Part>UITests` | Longer walks through one part of the app each: browsing, listening, reading, adhkar and widgets, hard conditions such as a full disk. |
 | `walk-android-monkey.py` | Random taps, swipes and keys that look for crashes. |
 | `walk-android-memory.py` | The same action many times over, such as 120 page turns, to see whether memory, threads or open files keep growing. |
-| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. |
+| `upgrade-lab.py`, `upgrade-lab-ios.py` | Fills the React Native app with data, installs the native app over it and compares every saved item. Fails when one is lost or changed. |
 
 The longer ones are in `.github/workflows/native-on-request.yml` and do not run after every push. A push
 starts them when its message asks for them. Once the file is on `main`, GitHub's Actions page starts them
@@ -139,8 +142,8 @@ too; write the names there without brackets.
 | In the message | What starts |
 | --- | --- |
 | `[android-walks]`, `[ios-walks]` | All longer walks; `[android-walks-browse]` or `[ios-walks-browse]` starts only that part. |
-| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, and on iOS 17 and 18. iOS 18 also gets touches beside the floating bars and a swipe through a sheet, where it behaves unlike iOS 26. |
-| `[android-store]` | The bundle for Google Play: built, audited, and run with its code for phones. |
+| `[old-android]`, `[ios-18]` | The screens and the first walk on Android 8 to 11, 13, 14 and 16, and on iOS 18, the oldest iOS the app runs on. iOS 18 also gets touches beside the floating bars and a swipe through a sheet, where it behaves unlike iOS 26. |
+| `[android-store]` | The bundle for Google Play: built, audited, and run with its code for 64-bit and for 32-bit phones. |
 | `[upgrade-lab]`, `[upgrade-lab-ios]` | The update from the React Native app. For iOS this only builds both apps. |
 | `[compare-android]`, `[compare-ios]` | Pictures of the same screens in both apps, to look at side by side. |
 | `[upgrade-lab] [disk]` | The same with a full disk only. The published APK holds arm64 code only and does not start on this emulator. |

@@ -345,6 +345,14 @@ def appearance():
     find("Settings", seconds=30)
 
 
+def renderer(name):
+    """At a tablet's or a small phone's size the emulator of Android 13 and newer can hang with its usual renderer,
+    "skiagl" (smoke-android.sh). "skiavk" does not, and is taken by the app's next start."""
+    sdk = shell("getprop ro.build.version.sdk").strip()
+    if sdk.isdigit() and int(sdk) >= 33:
+        shell(f"setprop debug.hwui.renderer {name}")
+
+
 def restart():
     """What the other flows saved is still there after a restart."""
     shell(f"am force-stop {PACKAGE}")
@@ -406,7 +414,12 @@ def small_tablet():
         watch("tablet sideways, Home", start, (["wide"], ["high", "wide"], ["wide", "high", "wide"]))
         find("Home", 40)
         save("small-tablet-home")
-        sidebar = [e for e in elements() if e.says("Settings") and e.box[2] < 600]
+        # A look can come back empty (Android 9), so this asks again, as find() does.
+        end = time.monotonic() + 30
+        sidebar = []
+        while not sidebar and time.monotonic() < end:
+            sidebar = [e for e in elements() if e.says("Settings") and e.box[2] < 600]
+            time.sleep(1)
         expect(sidebar or wrong, "sideways it has no sidebar")
         link = f"am start -a android.intent.action.VIEW -d 'bayaan://settings' {PACKAGE}"
         watch("tablet sideways, Settings", link, (["wide"],))
@@ -494,6 +507,9 @@ def run(flows, after_each=lambda: None, prefix="walk", prepare=lambda: None):
     out, files = Path(sys.argv[1]), prefix
     out.mkdir(parents=True, exist_ok=True)
     chosen = [flow for flow in flows if not sys.argv[2:] or flow.__name__ in sys.argv[2:]]
+    # The flows read English on a phone. The screens before them switch to Arabic and to other window sizes, and
+    # an emulator that hangs or restarts in between is left that way. Before Android 13 there is no language command.
+    shell(f"cmd locale set-app-locales {PACKAGE} --locales en >/dev/null 2>&1; wm size reset; wm density reset")
 
     failed = 0
     hung = set()

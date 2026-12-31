@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.bayaan.core.ffi.FfiRepeatStudioRequest
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.AudioSourceKind
@@ -80,8 +81,8 @@ data class RepeatSeed(val from: Int, val to: Int, val ownVerse: VerseKey? = null
  *   Rust `RepeatStudioController` (or Mushaf repeat APIs when `activeChannel == MUSHAF`).
  * - Clean `32.dp` top corners ([PlayerModalSheet]) directly on `colors.background` (no white card).
  * - Subtitle formatted as `"SurahName surah:from-to"` (`MushafRepeatOptionsSheet.tsx:89-97`).
- * - Flat `From` / `To` steppers under `"Verse range"`, all 7 Rust speed chips in ONE equal-weight
- *   row (`0.5x..2x`, zero orphan wrap), localized `"1 time" / "2 times" / "3 times" / "Loop"` chips
+ * - Flat `From` / `To` steppers under `"Verse range"`, the speed chips in equal-weight rows
+ *   (`0.5x..2x`, and `0.25x` for the reader's verses), localized `"1 time" / "2 times" / "3 times" / "Loop"` chips
  *   under `"Play each verse"` and `"Play the range"`, and sticky footer with `0.5dp` hairline divider.
  * - Verses are shown and stepped in the numbers of [rewayah], as the player's text has them. Only the
  *   request holds their Hafs verses. When that rewayah's verses cannot be read the sheet counts in Hafs and says so.
@@ -109,6 +110,8 @@ fun RepeatStudioSheet(
     rewayah: RewayahId? = RewayahId.HAFS,
     /** The verse being recited in [rewayah]'s own number, where the Hafs verse [currentAyah] holds several. */
     recitedVerse: VerseKey? = null,
+    /** The reader's verses also play at 0.25x. The main player keeps the speed chosen here and starts at 0.5x. */
+    offersQuarterSpeed: Boolean = false,
 ) {
     val colors = Bayaan.colors
     val i18n = LocalBayaanStrings.current
@@ -165,11 +168,14 @@ fun RepeatStudioSheet(
     var rangeRepeatCount by remember(surahId, activeForSurah) {
         mutableIntStateOf(if (activeForSurah) repeatStudio.rangeRepeatCount else 1)
     }
-    var selectedSpeed by remember(currentRate) {
-        mutableFloatStateOf(PlaybackSpeed.clamp(currentRate))
-    }
+    val mainSpeeds = rememberRustSpeedPresets()
+    val speeds = if (offersQuarterSpeed) PlaybackRates.verse else mainSpeeds
+    // Eight chips make two rows of four, seven stay on one.
+    val speedColumns = if (speeds.size > 7) 4 else speeds.size
 
-    val speedPresets = rememberRustSpeedPresets()
+    var selectedSpeed by remember(currentRate) {
+        mutableFloatStateOf(if (currentRate.isNaN()) PlaybackSpeed.DEFAULT else PlaybackRates.clamp(currentRate))
+    }
 
     // Exact MushafRepeatOptionsSheet.tsx:89-97 format: "Al-Baqarah 2:255-257" or "Al-Baqarah 2:255"
     val hafsLabel = if (isNumbered && verseNumbers.isHafsFallback) shortRewayahLabel(i18n, RewayahId.HAFS) else null
@@ -247,23 +253,18 @@ fun RepeatStudioSheet(
 
             Spacer(Modifier.height(20.dp))
 
-            // Play speed: ALL 7 Rust presets on ONE single equal-weight row (zero orphan wrap — A4-V07)
+            // Play speed (`MushafRepeatOptionsSheet.tsx` `SPEEDS`).
             SheetSectionLabel(i18n.get("sheets:repeat.playSpeed", fallback = strings.playSpeed))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                speedPresets.forEach { preset ->
-                    SheetPillChip(
-                        label = PlaybackSpeed.label(preset, language, i18n),
-                        selected = abs(selectedSpeed - preset) < 0.01f,
-                        onClick = { selectedSpeed = preset },
-                        modifier = Modifier.weight(1f),
-                        height = 36.dp,
-                        textSize = 12f,
-                        horizontalPadding = 2.dp,
-                    )
-                }
+            SheetChipGrid(items = speeds, columns = speedColumns) { preset, chipModifier ->
+                SheetPillChip(
+                    label = PlaybackSpeed.label(preset, language, i18n),
+                    selected = abs(selectedSpeed - preset) < 0.01f,
+                    onClick = { selectedSpeed = preset },
+                    modifier = chipModifier,
+                    height = 36.dp,
+                    textSize = if (speedColumns > 4) 12f else 13f,
+                    horizontalPadding = if (speedColumns > 4) 2.dp else 4.dp,
+                )
             }
 
             Spacer(Modifier.height(20.dp))

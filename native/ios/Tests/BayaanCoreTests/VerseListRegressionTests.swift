@@ -321,7 +321,7 @@ final class VerseListRegressionTests: XCTestCase {
         XCTAssertTrue(spans(Self.key(rewayah: .warsh, isDark: true, tajweedEnabled: true)).isEmpty)
     }
 
-    func testMissingTranslationFallsBackToSaheeh() {
+    func testMissingTranslationFallsBackToTheClearQuran() {
         func editions(chosen: [String], onDevice: Set<String>) -> [String] {
             ReadingListRowBuilder.translations(
                 of: [VerseKey(surah: 1, ayah: 1)],
@@ -334,9 +334,11 @@ final class VerseListRegressionTests: XCTestCase {
                 }
             }.map(\.editionId)
         }
-        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["saheeh"]), ["saheeh"])
-        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["saheeh", "en.arberry"]), ["en.arberry"])
-        XCTAssertEqual(editions(chosen: ["en.arberry", "x"], onDevice: ["saheeh", "x"]), ["x"])
+        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["clear-quran"]), ["clear-quran"])
+        XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: ["clear-quran", "en.arberry"]), ["en.arberry"])
+        XCTAssertEqual(editions(chosen: ["en.arberry", "x"], onDevice: ["clear-quran", "x"]), ["x"])
+        // Saheeh International, chosen before the default changed, stays.
+        XCTAssertEqual(editions(chosen: ["saheeh"], onDevice: ["clear-quran", "saheeh"]), ["saheeh"])
         XCTAssertEqual(editions(chosen: ["en.arberry"], onDevice: []), [])
     }
 
@@ -813,6 +815,20 @@ final class VerseListRegressionTests: XCTestCase {
         while pin.shouldCorrect(offset: 900, at: start) {}
         XCTAssertEqual(pin.corrections, ReadingListPin.mostCorrections)
         XCTAssertFalse(pin.isActive(at: start))
+    }
+
+    /// Pages above can push the row off the screen, and go on arriving for longer than one pin lasts.
+    func testAPinnedRowThatIsNotDrawnIsHeldAgainWhenRowsJoin() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        var pin = ReadingListPin(rowID: "3:1", until: start.addingTimeInterval(5))
+        XCTAssertTrue(pin.shouldCorrect(offset: nil, at: start))
+        while pin.shouldCorrect(offset: nil, at: start) {}
+
+        pin.rowsChanged(at: start.addingTimeInterval(4), holdingUntil: start.addingTimeInterval(9))
+        XCTAssertTrue(pin.shouldCorrect(offset: nil, at: start.addingTimeInterval(6)))
+        // A change of the rows after the time has run out does not take the list back.
+        pin.rowsChanged(at: start.addingTimeInterval(9), holdingUntil: start.addingTimeInterval(14))
+        XCTAssertFalse(pin.shouldCorrect(offset: nil, at: start.addingTimeInterval(10)))
     }
 
     /// The rows take the footnotes from the loader, so a list that opens with the app gets them too.

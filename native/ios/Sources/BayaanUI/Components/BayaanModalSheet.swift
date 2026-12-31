@@ -37,9 +37,6 @@ struct BayaanSheetTopSideBorderShape: Shape {
 /// `.background(...)` paints), this layout proposes `maxHeight` to its child and adopts
 /// `min(childSize.height, maxHeight)` verbatim so compact sheets hug their content cleanly.
 /// A container that offers less than `maxHeight` lowers the cap, so the child never overflows it.
-///
-/// An optional second subview is a probe: it gets the height the first would take under `maxHeight`
-/// alone. Its size does not depend on the container, so a sheet can be resized to it without feedback.
 internal struct BayaanMaxHeightCapLayout: Layout {
     let maxHeight: CGFloat
 
@@ -77,18 +74,6 @@ internal struct BayaanMaxHeightCapLayout: Layout {
             at: CGPoint(x: bounds.minX, y: bounds.minY),
             anchor: .topLeading,
             proposal: ProposedViewSize(width: bounds.width, height: bounds.height)
-        )
-
-        guard subviews.count > 1 else { return }
-        let natural = cappedSize(
-            of: child,
-            width: bounds.width,
-            cap: Self.cap(maxHeight: maxHeight, proposedHeight: nil)
-        )
-        subviews[1].place(
-            at: CGPoint(x: bounds.minX, y: bounds.minY),
-            anchor: .topLeading,
-            proposal: ProposedViewSize(width: bounds.width, height: natural.height)
         )
     }
 }

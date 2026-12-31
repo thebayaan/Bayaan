@@ -101,6 +101,12 @@ final class AppWalkBrowseUITests: AppWalkCase {
         let first = handles.element(boundBy: 0).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let second = handles.element(boundBy: 1).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
         first.press(forDuration: 0.8, thenDragTo: second)
+        // A loaded simulator can miss a drag, as it misses a tap.
+        let hasMoved = { self.anything(containing: surahs[1]).frame.minY < self.anything(containing: surahs[2]).frame.minY }
+        if !waitUntil(6, hasMoved) {
+            print("DRAG LOST: the playlist's first row")
+            first.press(forDuration: 1.2, thenDragTo: second)
+        }
         tap(edit, "Done of the playlist")
         requireOrder([surahs[1], surahs[2], surahs[0]], "after moving the first")
         shot("moved")
@@ -318,6 +324,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         choose("Download", forSurah: 1)
         waitForStillScreen()
         shot("download-started")
+        // The next launch ends the app, and with it a download that has not finished.
+        waitForDownload(ofSurah: 1)
     }
 
     // MARK: - Settings
@@ -342,9 +350,8 @@ final class AppWalkBrowseUITests: AppWalkCase {
         openSettingsTab()
         let consent = element("settings_analytics_toggle")
         scrollTo(consent, "the switch for usage data")
-        let before = consent.value as? String ?? ""
-        flip(consent)
-        require(waitUntil(10) { (consent.value as? String ?? "") != before }, "the switch for usage data to turn")
+        // The label of the row belongs to the switch, so the tap goes near its right end.
+        turnSwitch(consent, at: 0.85, "the switch for usage data to turn")
         let after = consent.value as? String ?? ""
 
         // Everything again after a restart.
@@ -353,7 +360,7 @@ final class AppWalkBrowseUITests: AppWalkCase {
         scrollTo(consent, "the switch for usage data")
         require(consent.value as? String == after, "the switch for usage data to stay at \(after)")
         shot("after-restart")
-        flip(consent)
+        turnSwitch(consent, at: 0.85, "the switch for usage data to turn back")
 
         openSettingsTab()
         openSettingsPage("reciterChoice")
@@ -365,13 +372,32 @@ final class AppWalkBrowseUITests: AppWalkCase {
         require(anything(containing: "Hussary").exists, "Al-Hussary to be kept")
         shot("reciter-kept")
 
+        turnDailyReminderOnAndOff()
+
         openSettingsTab()
         tap(element("settings_theme_picker_system"), "Auto in Settings")
     }
 
-    /// The label of the row belongs to the switch, whose middle is therefore not on the knob.
-    private func flip(_ toggle: XCUIElement) {
-        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)).tap()
+    /// The first reminder turned on asks for the notification permission.
+    private func turnDailyReminderOnAndOff() {
+        openSettingsTab()
+        openSettingsPage("reminders")
+        let daily = element("reminders_daily_switch")
+        see(daily, "the switch of the daily reminder")
+        if daily.value as? String == "1" {
+            turnSwitch(daily, at: 0.5, "the daily reminder of an earlier run to turn off")
+        }
+
+        turnSwitch(daily, at: 0.5, "the daily reminder to turn on")
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let allow = system.alerts.buttons["Allow"].firstMatch
+        if allow.waitForExistence(timeout: 10) { allow.tap() }
+        see(element("reminders_daily_time"), "the time of the daily reminder")
+        gone(element("reminders_permission"), "no notice once notifications are allowed")
+        shot("reminder-on")
+
+        turnSwitch(daily, at: 0.5, "the daily reminder to turn off")
+        gone(element("reminders_daily_time"), "the time to go with the reminder")
     }
 
     // MARK: - Links

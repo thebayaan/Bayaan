@@ -15,6 +15,7 @@
 //!   compact Ibn Kathir & Quran.com v4 grouped chapter ingestors, and safe HTML/section sanitizer.
 //! - [`recommended`]: PR #589 20-language smart content defaults (`ar` -> no translation needed)
 //!   and pending download planner.
+//! - [`reminders`]: the daily reading and Friday Al-Kahf reminder planner.
 //! - [`catalog_data::SYSTEM_PLAYLISTS`]: All 12 curated Bayaan system playlists.
 
 #![deny(clippy::unwrap_used)]
@@ -26,6 +27,7 @@ pub mod downloads;
 pub mod qcf_fonts;
 pub mod reciters;
 pub mod recommended;
+pub mod reminders;
 pub mod settings_metadata;
 pub mod tafseer;
 pub mod translations;
@@ -157,6 +159,12 @@ pub use recommended::{
     seeded_shuffle, situational_adhkar_order_for_time, situational_system_playlist_order,
     static_hero_theme, surah_of_the_day_for_time,
 };
+pub use reminders::{
+    PlannedReminder, REMINDER_ACTIVE_DAYS_PREF_KEY, REMINDER_DAILY_DAYS_AHEAD,
+    REMINDER_FRIDAYS_AHEAD, REMINDER_ID_PREFIX, REMINDER_PREFERENCES_PREF_KEY, ReminderKind,
+    ReminderNotification, ReminderPreferences, ReminderSync, ScheduledReminder, is_minute_of_day,
+    plan_reminders, read_or_listened_on, reminder_link, sync_reminders, with_active_day,
+};
 pub use settings_metadata::{
     ABOUT_COMING_SOON_KEYS, ABOUT_FEATURE_KEYS, ANALYTICS_CONSENT_STORAGE_KEY,
     ANALYTICS_OPT_OUT_DEFAULT, AnalyticsConsentPolicy, AnalyticsLifecycleEvent,
@@ -206,4 +214,8 @@ pub use translations::{
     normalize_language_sort_key, resolve_translation_fallback_after_delete,
     sort_translation_language_codes_by_display_name, sort_translation_language_codes_for_picker,
     static_translation_language_codes, strip_translation_markup,
+};
+pub use translations::{
+    footnotes_of_verse, is_qf_translation_id, native_translation_id,
+    normalize_qf_translation_markup, translation_language_code,
 };

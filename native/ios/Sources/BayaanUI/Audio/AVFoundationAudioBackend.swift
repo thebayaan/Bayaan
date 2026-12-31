@@ -287,7 +287,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             guard let rateEvent = event as? MPChangePlaybackRateCommandEvent else {
                 return .commandFailed
             }
-            let clamped = max(0.5, min(2.0, rateEvent.playbackRate))
+            let clamped = BayaanPlaybackConstants.clampedRate(rateEvent.playbackRate)
             Task { @MainActor [weak self] in self?.remoteHandler?(.setRate(rate: clamped)) }
             return .success
         }
@@ -326,7 +326,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
         case let .loadAndPlay(source, track, startPositionMs, playbackRate):
             configureAudioSessionIfAvailable()
             let player = playerFor(source)
-            let clampedRate = max(0.5, min(2.0, playbackRate))
+            let clampedRate = BayaanPlaybackConstants.clampedRate(playbackRate)
             if source != .ambient {
                 loadGeneration &+= 1
                 hasRetriedCurrentLoad = false
@@ -380,7 +380,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
 
         case let .loadPaused(source, track, startPositionMs, playbackRate):
             let player = playerFor(source)
-            let clampedRate = max(0.5, min(2.0, playbackRate))
+            let clampedRate = BayaanPlaybackConstants.clampedRate(playbackRate)
             if source != .ambient {
                 loadGeneration &+= 1
                 hasRetriedCurrentLoad = false
@@ -508,7 +508,7 @@ public final class AVFoundationAudioBackend: LockScreenContextAwareAudioBackend 
             if source == activePrimarySource { activePrimarySource = nil }
 
         case let .setPlaybackRate(source, rate):
-            let clampedRate = max(0.5, min(2.0, rate))
+            let clampedRate = BayaanPlaybackConstants.clampedRate(rate)
             let player = playerFor(source)
             if source != .ambient {
                 desiredPlaybackRate = clampedRate

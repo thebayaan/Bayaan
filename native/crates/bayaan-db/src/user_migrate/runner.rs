@@ -54,6 +54,8 @@ impl UserDb {
         let mut skipped_sources = bundle.unreadable_sources.clone();
         let bundle = &without_damaged_user_databases(bundle, &mut skipped_sources)?;
         let merged_kv = collect_legacy_kv_map(bundle, &mut skipped_sources)?;
+        let account = shown_account_scope(bundle, &merged_kv)?;
+        let bundle = &with_account_reading_place(bundle, account.as_deref());
 
         for stage in MigrationStage::ALL {
             check_cancel(cancel)?;
@@ -66,7 +68,7 @@ impl UserDb {
 
             match stage {
                 MigrationStage::VerseAnnotations => {
-                    self.run_stage_verse_annotations(bundle, &mut report)?;
+                    self.run_stage_verse_annotations(bundle, account.as_deref(), &mut report)?;
                 }
                 MigrationStage::Playlists => {
                     self.run_stage_playlists(bundle, &mut report)?;
@@ -366,7 +368,14 @@ impl UserDb {
                 PRIMARY KEY (identifier, verse_key)
              );
              CREATE INDEX IF NOT EXISTS idx_migrated_translations_surah
-                ON migrated_translations(identifier, surah_number, ayah_number);",
+                ON migrated_translations(identifier, surah_number, ayah_number);
+
+             CREATE TABLE IF NOT EXISTS migrated_translation_footnotes (
+                identifier TEXT NOT NULL,
+                footnote_id TEXT NOT NULL,
+                text TEXT NOT NULL,
+                PRIMARY KEY (identifier, footnote_id)
+             );",
         )
         .map_err(map_sqlite_err)?;
         tx.commit().map_err(map_sqlite_err)?;
@@ -494,14 +503,14 @@ pub(super) fn record_journal_completed(
     Ok(())
 }
 
-/// Rows each category held when its stage committed.
+/// Rows each category held when its stage committed; `None` for a category added after that.
 ///
 /// A stage commits its rows and its journal entry together, so a completed stage that recorded no
 /// counts (an earlier build) did import everything.
 pub(super) fn read_imported_counts(
     conn: &Connection,
     journal: &[MigrationJournalEntry],
-) -> BayaanResult<BTreeMap<&'static str, usize>> {
+) -> BayaanResult<BTreeMap<&'static str, Option<usize>>> {
     let mut out = BTreeMap::new();
     for entry in journal.iter().filter(|e| e.status == "completed") {
         let recorded = read_user_meta(
@@ -514,10 +523,10 @@ pub(super) fn read_imported_counts(
             .filter(|(_, _, s)| s.as_str() == entry.stage)
         {
             let count = match recorded {
-                Some(ref counts) => counts.get(category).copied().unwrap_or(0),
-                None => usize::MAX,
+                Some(ref counts) => counts.get(category).copied(),
+                None => Some(usize::MAX),
             };
-            let known = out.entry(category).or_insert(0);
+            let known = out.entry(category).or_insert(None);
             *known = count.max(*known);
         }
     }

@@ -91,6 +91,7 @@ impl MushafPlaybackController {
         self.numbering_mode = TimingNumberingMode::Hafs;
         self.ignored_start_verse_key = None;
         self.in_basmala_intro = false;
+        self.seek_on_resume = false;
         self.clear_seek_settle();
 
         let mut effects = vec![MushafPlayerEffect::EmitState {

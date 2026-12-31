@@ -61,7 +61,7 @@ enum AdhkarListRows {
     }
 }
 
-/// Reports whether at least half of a card is on screen. iOS 17 can only tell that the lazy stack
+/// Reports whether at least half of a card is on screen. macOS 14 can only tell that the lazy stack
 /// holds the card.
 struct AdhkarCardVisibilityModifier: ViewModifier {
     let onChange: (Bool) -> Void
@@ -69,7 +69,7 @@ struct AdhkarCardVisibilityModifier: ViewModifier {
     @State private var isHalfVisible = false
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if #available(macOS 15.0, *) {
             content
                 .onScrollVisibilityChange(threshold: 0.5) { visible in
                     isHalfVisible = visible

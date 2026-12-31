@@ -37,8 +37,8 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     /// The row of the last jump while it must keep its place.
     @State private var pin: ReadingListPin?
     @State private var touch = ReadingListTouch()
-    /// Asks the list to scroll to the pinned row again.
-    @State private var pinRequest = 0
+    /// Grows with every move to a row, to start looking after its pin.
+    @State private var moveCount = 0
 
     init(
         store: MushafReaderStore,
@@ -99,15 +99,10 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         return high + 1
     }
 
-    private static var scrollSpace: String { "reading_list_scroll" }
-
     private var list: some View {
         ScrollViewReader { proxy in
             scroll
-                .onChange(of: pinRequest) { _, _ in
-                    guard !letGoIfHeld(), let pin else { return }
-                    proxy.scrollTo(pin.rowID, anchor: .top)
-                }
+                .task(id: moveCount) { await holdPin(with: proxy) }
         }
     }
 
@@ -137,7 +132,6 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             }
             #endif
         }
-        .coordinateSpace(.named(Self.scrollSpace))
         .scrollPosition(id: $topRowID, anchor: .top)
         .contentMargins(.top, topPad, for: .scrollContent)
         .contentMargins(.bottom, bottomPad, for: .scrollContent)
@@ -151,22 +145,37 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
 
     /// Ends the pin when it is the reader's finger that moves the list.
     private func letGoIfHeld() -> Bool {
-        guard touch.isHeld else { return false }
+        guard touch.isHeld || touch.wasDragged else { return false }
         pin = nil
         return true
     }
 
-    /// Watches where the pinned row is drawn.
+    /// Marks the pinned row, so that its place can be asked for at any time.
     @ViewBuilder
     private func pinProbe(for rowID: String) -> some View {
+        #if os(iOS)
         if pin?.rowID == rowID {
-            GeometryReader { geo in
-                let offset = geo.frame(in: .named(Self.scrollSpace)).minY - topPad
-                Color.clear.onChange(of: offset, initial: true) { _, offset in
-                    guard !letGoIfHeld() else { return }
-                    if pin?.shouldCorrect(offset: offset, at: Date()) == true { pinRequest += 1 }
-                }
-            }
+            ReadingListRowProbe(rowID: rowID, topPad: topPad, touch: touch)
+        }
+        #else
+        EmptyView()
+        #endif
+    }
+
+    /// Scrolls to the pinned row until it stands in its place, and goes on looking while the pin lasts.
+    /// Rows that join above can push it off the screen, where it is not drawn and cannot tell.
+    private func holdPin(with proxy: ScrollViewProxy) async {
+        while true {
+            // Its place means nothing before the new rows are laid out.
+            try? await Task.sleep(for: .milliseconds(50))
+            guard !Task.isCancelled, !letGoIfHeld(), var held = pin, Date() < held.until else { return }
+            guard held.shouldCorrect(offset: touch.offset(of: held.rowID), at: Date()) else { continue }
+            // Another rewayah can number its rows otherwise, and a row that is gone must not become the top one.
+            guard flowRows.contains(where: { $0.id == held.rowID }) else { continue }
+            pin = held
+            // SwiftUI keeps the binding's row in place when rows join, and that can be another one by now.
+            topRowID = held.rowID
+            proxy.scrollTo(held.rowID, anchor: .top)
         }
     }
 
@@ -263,6 +272,8 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
         pin = animated
             ? nil
             : ReadingListPin(rowID: rowID, until: Date().addingTimeInterval(ReaderScrollObserver.pinDuration))
+        touch.wasDragged = false
+        moveCount += 1
         if animated {
             withAnimation(.easeInOut(duration: 0.25)) { topRowID = rowID }
         } else {
@@ -288,8 +299,9 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
             finishJumpIfLoaded()
             return
         }
-        // Pages have joined above the pinned row, which may now lie far off the screen.
-        if let pin, pin.isActive(at: Date()) { pinRequest += 1 }
+        // Pages may have joined above the pinned row. They can go on arriving for longer than one pin lasts.
+        let now = Date()
+        pin?.rowsChanged(at: now, holdingUntil: now.addingTimeInterval(ReaderScrollObserver.pinDuration))
         // After a change of riwayah the row being read may no longer exist.
         guard let topRowID, !flowRows.contains(where: { $0.id == topRowID }) else { return }
         jump(to: store.currentPage)
@@ -321,19 +333,37 @@ struct ReadingListContinuousScroll<RowContent: View>: View {
     }
 }
 
-/// Whether the reader is moving the list, asked of its scroll view. It adds no gesture, so it cannot get in
-/// the way of scrolling.
+/// The list's scroll view as UIKit has it: whether the reader is moving it, and where the pinned row is
+/// drawn. It adds no gesture, so it cannot get in the way of scrolling.
 @MainActor
 private final class ReadingListTouch {
+    /// A drag has begun since the last jump. It can be over before the list looks again.
+    var wasDragged = false
+
     #if os(iOS)
     weak var scrollView: UIScrollView?
+    weak var pinnedRow: ReadingListRowProbe.RowView?
 
     var isHeld: Bool {
         guard let scrollView else { return false }
         return scrollView.isTracking || scrollView.isDragging || scrollView.isDecelerating
     }
+
+    /// How far the row is drawn from its place, `nil` while it is not drawn.
+    func offset(of rowID: String) -> CGFloat? {
+        guard let scrollView, let row = pinnedRow, row.rowID == rowID, row.window != nil else { return nil }
+        // A lazy row that has left the screen can be kept, hidden, at its old place.
+        var view: UIView? = row
+        while let shown = view {
+            if shown.isHidden { return nil }
+            view = shown.superview
+        }
+        return row.convert(row.bounds.origin, to: scrollView).y - scrollView.bounds.minY - row.topPad
+    }
     #else
     let isHeld = false
+
+    func offset(of rowID: String) -> CGFloat? { nil }
     #endif
 }
 
@@ -358,22 +388,53 @@ private struct ReadingListTouchProbe: UIViewRepresentable {
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
+            touch?.scrollView?.panGestureRecognizer.removeTarget(self, action: #selector(dragged))
             guard window != nil else { return }
             var ancestor = superview
             while let view = ancestor, !(view is UIScrollView) { ancestor = view.superview }
             touch?.scrollView = ancestor as? UIScrollView
+            touch?.scrollView?.panGestureRecognizer.addTarget(self, action: #selector(dragged))
         }
+
+        @objc private func dragged(_ pan: UIPanGestureRecognizer) {
+            if pan.state == .began { touch?.wasDragged = true }
+        }
+    }
+}
+
+/// An empty view behind the pinned row, as large as the row.
+private struct ReadingListRowProbe: UIViewRepresentable {
+    let rowID: String
+    let topPad: CGFloat
+    let touch: ReadingListTouch
+
+    func makeUIView(context: Context) -> RowView {
+        let view = RowView()
+        view.isUserInteractionEnabled = false
+        updateUIView(view, context: context)
+        return view
+    }
+
+    func updateUIView(_ view: RowView, context: Context) {
+        view.rowID = rowID
+        view.topPad = topPad
+        touch.pinnedRow = view
+    }
+
+    final class RowView: UIView {
+        var rowID = ""
+        var topPad: CGFloat = 0
     }
 }
 #endif
 
-/// Tells when the reader takes hold of the list, also while the pinned row is not drawn. iOS 17 cannot say
-/// so; the pin is short there.
+/// Tells when the reader takes hold of the list, also while the pinned row is not drawn. macOS 14 cannot
+/// say so; the pin is short there.
 private struct ReaderScrollObserver: ViewModifier {
     let onTouch: () -> Void
 
     static var pinDuration: TimeInterval {
-        if #available(iOS 18.0, macOS 15.0, *) { 5 } else { 1.5 }
+        if #available(macOS 15.0, *) { 5 } else { 1.5 }
     }
 
     init(_ onTouch: @escaping () -> Void) {
@@ -381,7 +442,7 @@ private struct ReaderScrollObserver: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        if #available(iOS 18.0, macOS 15.0, *) {
+        if #available(macOS 15.0, *) {
             content.onScrollPhaseChange { _, phase in
                 if phase == .tracking || phase == .interacting { onTouch() }
             }

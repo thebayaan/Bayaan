@@ -20,6 +20,7 @@ mod language;
 mod markup;
 mod model;
 mod query;
+mod rn_qf;
 
 pub use language::{
     capitalize_language_code_fallback, direction_for_language,
@@ -36,6 +37,10 @@ pub use model::{
     EditionInstallState, SurahVerseTranslations, TranslationCatalogEntry, TranslationEditionMeta,
     TranslationSearchHit, TranslationVerseInput, VerseTranslation,
 };
+pub use rn_qf::{
+    footnotes_of_verse, is_qf_translation_id, native_translation_id,
+    normalize_qf_translation_markup, translation_language_code,
+};
 
 /// Default AlQuran.cloud REST API base URL (`AlQuranCloudTranslationProvider.ts`).
 pub const ALQURAN_CLOUD_API_BASE: &str = "https://api.alquran.cloud/v1";
@@ -50,8 +55,8 @@ pub const STATIC_REMOTE_TRANSLATIONS_COUNT: usize = 117;
 pub const STATIC_REMOTE_TRANSLATION_LANGUAGES_COUNT: usize = 48;
 
 /// Fallback translation identifier selected if the user deletes the currently active translation
-/// (`components/screens/TranslationsContent.tsx:334-336`).
-pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = "saheeh";
+/// (`components/screens/translations/TranslationsTab.tsx`, `DEFAULT_TRANSLATION_ID`).
+pub const DELETE_ACTIVE_TRANSLATION_FALLBACK_ID: &str = CLEAR_QURAN_ID;
 
 const SAHEEH_ID: &str = "saheeh";
 const CLEAR_QURAN_ID: &str = "clear-quran";

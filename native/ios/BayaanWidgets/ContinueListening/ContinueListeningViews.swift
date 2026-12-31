@@ -104,11 +104,7 @@ struct Artwork: View {
   var body: some View {
     Group {
       if let image = SnapshotStore.artwork(file) {
-        if #available(iOS 18.0, *) {
-          Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
-        } else {
-          Image(uiImage: image).resizable()
-        }
+        Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
       } else {
         GeneratedSurahTile(surah: StaticData.surah(surahId), size: size)
       }

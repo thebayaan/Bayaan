@@ -15,6 +15,16 @@ extension PreviewBayaanEngine {
                 englishName: "Saheeh International",
                 direction: .ltr,
                 installState: .bundled,
+                isRecommended: false,
+                verseCount: 6236
+            ),
+            TranslationCatalogEntryModel(
+                identifier: BayaanTranslationDefaults.editionId,
+                language: "en",
+                name: "The Clear Quran",
+                englishName: "The Clear Quran",
+                direction: .ltr,
+                installState: .bundled,
                 isRecommended: true,
                 verseCount: 6236
             ),
@@ -54,7 +64,7 @@ extension PreviewBayaanEngine {
     }
 
     public func resolveTranslationFallbackAfterDelete(activeId: String, deletedId: String) -> String {
-        activeId == deletedId ? "saheeh" : activeId
+        activeId == deletedId ? BayaanTranslationDefaults.editionId : activeId
     }
 
     public func translationLanguageCodesForPicker(codes: [String]?) -> [String] {

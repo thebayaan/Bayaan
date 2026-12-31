@@ -88,25 +88,30 @@ public final class MushafFontLoader: @unchecked Sendable {
         return psName
     }
 
+    /// `fixed` is for a caller that has applied Dynamic Type itself and needs the size unrounded.
+    private static func customFont(_ name: String, size: CGFloat, fixed: Bool) -> Font {
+        fixed ? .custom(name, fixedSize: size) : .custom(name, size: size)
+    }
+
     /// Registers and returns `ScheherazadeNew-Regular` for theme swatch glyphs (`ReadingThemeContent.tsx:607`).
-    public func scheherazadeRegularFont(size: CGFloat) -> Font {
+    public func scheherazadeRegularFont(size: CGFloat, fixed: Bool = false) -> Font {
         if let psName = registerBundledFontIfNeeded(filename: "ScheherazadeNew-Regular.ttf") {
-            return .custom(psName, size: size)
+            return Self.customFont(psName, size: size, fixed: fixed)
         }
         let candidates = [
             "fonts/ScheherazadeNew-Regular.ttf",
             "fonts/app-fonts/ScheherazadeNew-Regular.ttf",
         ]
         if let psName = resolvePostScriptName(cacheKey: "scheherazade_regular", candidates: candidates) {
-            return .custom(psName, size: size)
+            return Self.customFont(psName, size: size, fixed: fixed)
         }
-        return .custom("ScheherazadeNew-Regular", size: size)
+        return Self.customFont("ScheherazadeNew-Regular", size: size, fixed: fixed)
     }
 
-    public func arabicReadingFont(size: CGFloat, weight: Font.Weight = .regular) -> Font {
+    public func arabicReadingFont(size: CGFloat, weight: Font.Weight = .regular, fixed: Bool = false) -> Font {
         for bundled in ["UthmanicHafs1Ver18.ttf", "ScheherazadeNew-Regular.ttf", "DigitalKhattQuranicV1.otf", "DigitalKhattFont.otf"] {
             if let psName = registerBundledFontIfNeeded(filename: bundled) {
-                return .custom(psName, size: size)
+                return Self.customFont(psName, size: size, fixed: fixed)
             }
         }
         let candidates = [
@@ -120,7 +125,7 @@ public final class MushafFontLoader: @unchecked Sendable {
             "fonts/DigitalKhattFont.otf",
         ]
         if let psName = resolvePostScriptName(cacheKey: "arabic_reading_body", candidates: candidates) {
-            return .custom(psName, size: size)
+            return Self.customFont(psName, size: size, fixed: fixed)
         }
         return .system(size: size, weight: weight, design: .serif)
     }
@@ -131,7 +136,8 @@ public final class MushafFontLoader: @unchecked Sendable {
     public func digitalKhattReadingFont(
         for renderer: MushafRenderer,
         rewayah: RewayahId = .hafs,
-        size: CGFloat
+        size: CGFloat,
+        fixed: Bool = false
     ) -> Font {
         let effective = renderer.effective(for: rewayah)
         let filename: String
@@ -168,12 +174,12 @@ public final class MushafFontLoader: @unchecked Sendable {
         }
 
         if let psName = registerBundledFontIfNeeded(filename: filename) {
-            return .custom(psName, size: size)
+            return Self.customFont(psName, size: size, fixed: fixed)
         }
         if let psName = resolvePostScriptName(cacheKey: key, candidates: candidates) {
-            return .custom(psName, size: size)
+            return Self.customFont(psName, size: size, fixed: fixed)
         }
-        return arabicReadingFont(size: size)
+        return arabicReadingFont(size: size, fixed: fixed)
     }
 
     public func quranCommonFont(size: CGFloat) -> Font? {

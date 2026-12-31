@@ -40,13 +40,16 @@ impl UserDb {
         let mut categories = Vec::new();
         let mut mismatches = Vec::new();
 
-        for (name, source_count) in expected.by_category() {
+        for (name, in_source) in expected.by_category() {
             let table = IMPORTED_CATEGORIES
                 .iter()
                 .find(|(category, _, _)| *category == name)
                 .map_or(name, |(_, table, _)| table);
             let mut migrated_count = count_table_rows(&conn, table)?;
-            let imported_count = imported.get(name).copied().unwrap_or(0);
+            let recorded = imported.get(name).copied();
+            // An import from before the category existed did not bring it over.
+            let source_count = if recorded == Some(None) { 0 } else { in_source };
+            let imported_count = recorded.flatten().unwrap_or(0);
             // The staging copies are removed once the live databases are verified.
             if table.starts_with("migrated_") && migrated_count < imported_count {
                 migrated_count = imported_count.min(source_count.max(migrated_count));
@@ -200,6 +203,7 @@ struct ExpectedSourceCounts {
     tafaseer_verses: usize,
     translation_editions: usize,
     translation_verses: usize,
+    translation_footnotes: usize,
     favorite_reciters: usize,
     favorite_surahs: usize,
     listening_history: usize,
@@ -208,7 +212,7 @@ struct ExpectedSourceCounts {
 }
 
 impl ExpectedSourceCounts {
-    fn by_category(&self) -> [(&'static str, usize); 24] {
+    fn by_category(&self) -> [(&'static str, usize); 25] {
         [
             ("bookmarks", self.bookmarks),
             ("notes", self.notes),
@@ -232,6 +236,7 @@ impl ExpectedSourceCounts {
             ("tafaseer_verses", self.tafaseer_verses),
             ("translation_editions", self.translation_editions),
             ("translation_verses", self.translation_verses),
+            ("translation_footnotes", self.translation_footnotes),
             ("favorite_reciters", self.favorite_reciters),
             ("favorite_surahs", self.favorite_surahs),
             ("listening_history", self.listening_history),
@@ -253,14 +258,14 @@ fn compute_source_expected_counts(
     {
         let conn = open_legacy_read_only(p)?;
         let mut ignored = 0usize;
-        let bms = read_legacy_annotations_bookmarks(&conn, &mut ignored)?;
+        let bms = read_legacy_annotations_bookmarks(&conn, None, &mut ignored)?;
         let unique_bm_keys: HashSet<&str> = bms.iter().map(|b| b.verse_key.as_str()).collect();
         exp.bookmarks = unique_bm_keys.len();
 
         let notes = read_legacy_annotations_notes(&conn, &mut ignored)?;
         exp.notes = notes.len();
 
-        let hls = read_legacy_annotations_highlights(&conn, &mut ignored)?;
+        let hls = read_legacy_annotations_highlights(&conn, None, &mut ignored)?;
         let unique_hl_keys: HashSet<&str> = hls.iter().map(|h| h.verse_key.as_str()).collect();
         exp.highlights = unique_hl_keys.len();
     }
@@ -488,32 +493,59 @@ fn compute_source_expected_counts(
             Ok((surahs, ayahs))
         })?;
 
-    let count_editions = |meta_table: &'static str, verse_table: &'static str| {
-        move |p: &Path| {
-            let conn = open_legacy_read_only(p)?;
-            let count = |table: &str, valid: &str| {
-                if table_exists(&conn, table)? {
-                    count_rows_where(&conn, table, valid)
-                } else {
-                    Ok(0)
-                }
-            };
-            Ok((
-                count(meta_table, "TRIM(identifier) <> ''")?,
-                count(
-                    verse_table,
-                    "TRIM(identifier) <> '' AND TRIM(verse_key) <> ''",
-                )?,
-            ))
+    let count = |conn: &Connection, table: &str, valid: &str| {
+        if table_exists(conn, table)? {
+            count_rows_where(conn, table, valid)
+        } else {
+            Ok(0)
         }
     };
     ((exp.tafaseer_editions, exp.tafaseer_verses), _) = read_cache_source(
         bundle.tafaseer_db.as_deref().filter(|p| p.is_file()),
-        count_editions("tafseer_metadata", "tafaseer"),
+        |p: &Path| {
+            let conn = open_legacy_read_only(p)?;
+            Ok((
+                count(&conn, "tafseer_metadata", "TRIM(identifier) <> ''")?,
+                count(
+                    &conn,
+                    "tafaseer",
+                    "TRIM(identifier) <> '' AND TRIM(verse_key) <> ''",
+                )?,
+            ))
+        },
     )?;
-    ((exp.translation_editions, exp.translation_verses), _) = read_cache_source(
+    // The downloaded Saheeh International is not imported: the bundled one stands for it.
+    let count_translations = |p: &Path| {
+        let conn = open_legacy_read_only(p)?;
+        let imported = |also: &str| {
+            format!(
+                "TRIM(identifier) <> '' AND identifier <> '{RN_QF_SAHEEH_TRANSLATION_ID}'{also}"
+            )
+        };
+        Ok((
+            count(&conn, "translation_metadata", &imported(""))?,
+            count(
+                &conn,
+                "translations",
+                &imported(" AND TRIM(verse_key) <> ''"),
+            )?,
+            count(
+                &conn,
+                "translation_footnotes",
+                &imported(" AND TRIM(footnote_id) <> ''"),
+            )?,
+        ))
+    };
+    (
+        (
+            exp.translation_editions,
+            exp.translation_verses,
+            exp.translation_footnotes,
+        ),
+        _,
+    ) = read_cache_source(
         bundle.translations_db.as_deref().filter(|p| p.is_file()),
-        count_editions("translation_metadata", "translations"),
+        count_translations,
     )?;
 
     // 9. AsyncStorage / MMKV expected canonical counts
