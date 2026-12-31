@@ -82,16 +82,14 @@ The list belongs to the account, and signing in or out switches it:
   stays that way until another account syncs, which removes the synced part.
 - **A lost answer:** the list being sent is kept until its answer, so an
   unblock made after a write whose answer never came is not undone.
-- **The reader themselves:** a block of their own author key (from the old list
-  of the whole device) is dropped once the key is known.
 - **An entry the app can't read** (not `[name, blockedAt]`) never removes a
   block on the device. It is not written back.
 - **Limits:** 100 authors. A new block is refused when the list is full (the
   reader unblocks someone first), and only a merge of two devices drops the
-  oldest. A name (the username when there is none) is cut to 48 bytes of
-  JSON, which keeps a full list under 12,000 bytes. It is only for the
-  Settings list, which says "QuranReflect author" when it is empty. The
-  username stays on the device that blocked.
+  oldest. A name is cut to 48 bytes of JSON, which keeps a full list under
+  12,000 bytes. It is only for the Settings list, which says "QuranReflect
+  author" when it is empty. The username never syncs: a name that is only the
+  username is sent empty.
 - **No author key** (a block made from an older answer): it can't be matched
   elsewhere, so it stays on the device until the key is known.
 - **An older backend** answers 400 for the document. The list then stays on the
