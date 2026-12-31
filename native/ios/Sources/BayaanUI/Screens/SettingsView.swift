@@ -4,14 +4,14 @@ import SwiftUI
 import UIKit
 #endif
 
-/// Complete M8 Settings Hub + All 10 Subpages + iPad 2-Column Split-View (`>= 900pt`),
+/// Complete M8 Settings Hub + All 11 Subpages + iPad 2-Column Split-View (`>= 900pt`),
 /// Narrow iPad Standalone (`< 900pt`), and Phone Stack (`origin/develop/app/(tabs)/(d.settings)/` 1:1).
 ///
 /// Architectural invariants:
 /// - 100% backed by Rust `UserDb`, `bayaan-i18n`, and `BayaanSettingsBridge` (zero `UserDefaults`)
 /// - iPad Split-View predicate (`width >= 900pt`), selected route resolution, and sibling navigation
 ///   state machine driven directly by Rust (`settingsIsSplitViewActive`, `settingsSelectedRoute`, `settingsPlanSplitNav`)
-/// - ZERO Khatmah, ZERO Reminders, ZERO DeclaredAgeRange, ZERO Release developer sections.
+/// - ZERO Khatmah, ZERO DeclaredAgeRange, ZERO Release developer sections.
 public struct SettingsView: View {
     @Environment(\.bayaanTheme) private var theme
     @Environment(\.bayaanSheetCoordinator) private var sheetCoordinator
@@ -228,11 +228,11 @@ public struct SettingsView: View {
         let meta = engine.settingsAboutMetadata()
         let sections = SettingsHubCatalog.sections(engine: engine)
         let analyticsTitle = settingsStore.translateLocalized(
-            "settings:index.analytics.title",
+            "native:analytics.title",
             fallback: isArabic ? "مشاركة بيانات استخدام مجهولة الهوية" : "Share anonymous usage data"
         )
         let analyticsDescription = settingsStore.translateWithLocalized(
-            "settings:index.analytics.description",
+            "native:analytics.description",
             params: [TranslationParam(key: "appName", value: meta.appName)],
             fallback: isArabic
                 ? "ساعد في تحسين \(meta.appName) بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا."
@@ -481,7 +481,7 @@ public struct SettingsView: View {
         .accessibilityIdentifier("settings_row_\(item.id)")
     }
 
-    // MARK: - All 10 Subpage Destinations
+    // MARK: - All 11 Subpage Destinations
 
     private var replayWhatsNewHandler: () -> Void {
         if let external = onReplayWhatsNew {
@@ -591,6 +591,12 @@ public struct SettingsView: View {
             TranslationsSettingsView(
                 settingsStore: settingsStore,
                 downloadExecutor: downloadExecutor,
+                hideBackButtonInSplit: hideBack
+            )
+
+        case .reminders:
+            RemindersSettingsView(
+                settingsStore: settingsStore,
                 hideBackButtonInSplit: hideBack
             )
 

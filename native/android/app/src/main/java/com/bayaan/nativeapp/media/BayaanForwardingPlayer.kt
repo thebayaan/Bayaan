@@ -12,6 +12,7 @@ import androidx.media3.common.util.UnstableApi
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.nativeapp.core.AdhkarTrackControls
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.RemoteCapabilities
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.LockScreenMetadata
@@ -514,11 +515,11 @@ class BayaanForwardingPlayer(
     }
 
     override fun setPlaybackSpeed(speed: Float) {
-        onRemoteCommand(AudioCommand.SetRate(speed.coerceIn(0.5f, 2.0f)))
+        onRemoteCommand(AudioCommand.SetRate(PlaybackRates.clamp(speed)))
     }
 
     override fun setPlaybackParameters(playbackParameters: PlaybackParameters) {
-        onRemoteCommand(AudioCommand.SetRate(playbackParameters.speed.coerceIn(0.5f, 2.0f)))
+        onRemoteCommand(AudioCommand.SetRate(PlaybackRates.clamp(playbackParameters.speed)))
     }
 
     override fun setRepeatMode(repeatMode: Int) {

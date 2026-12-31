@@ -119,6 +119,30 @@ class StudyAndVerseActionsTest {
     }
 
     @Test
+    fun theDefaultTranslationStandsInForOneThatIsNotOnThePhone() = runTest(timeout = 120.seconds) {
+        StagedRustTestHarness.openHydratedSession(
+            tempRoot = tempFolder.newFolder("trans_missing"),
+            seedSampleTranslationsAndTafseer = false,
+        ).use { session ->
+            val controller = VerseStudyStateController(
+                initialVerseKey = VerseKey(1, 1),
+                initialSelectedTranslationIds = listOf("not-on-this-phone"),
+                repository = session.repository,
+            )
+            try {
+                controller.loadForVerse()
+                controller.openScreen(VerseSheetScreen.TRANSLATION)
+                controller.ensureTranslationsLoaded()
+                val state = controller.state.value
+                assertEquals(listOf("clear-quran"), state.translations.map { it.editionId })
+                assertFalse(state.otherTranslations.any { it.editionId == "clear-quran" })
+            } finally {
+                controller.close()
+            }
+        }
+    }
+
+    @Test
     fun wbwWordAudio2_2Word5IrabWordsAndLazyBooksGharibAndRasmUtf16HighlightsWorkLive() = runTest(timeout = 120.seconds) {
         StagedRustTestHarness.openHydratedSession(
             tempRoot = tempFolder.newFolder("word_study"),

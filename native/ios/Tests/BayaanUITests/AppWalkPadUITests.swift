@@ -86,7 +86,7 @@ final class AppWalkPadUITests: AppWalkCase {
     }
 
     private func notePlayerControls(_ when: String) {
-        let controls = [
+        var controls = [
             "player_close_button",
             "tablet_pane_text",
             "tablet_pane_queue",
@@ -108,6 +108,9 @@ final class AppWalkPadUITests: AppWalkCase {
             "player_ambient_button",
         ]
         let window = app.windows.firstMatch.frame
+        // Below 900 points the player's card floats. It has no button of its own to change the reciter, as in the
+        // old app.
+        if window.width < 900 { controls.removeAll { $0 == "player_reciter_switcher_button" } }
         for identifier in controls {
             let control = element(identifier)
             guard control.waitForExistence(timeout: 5) else {

@@ -2,6 +2,7 @@ import BayaanCoreModels
 import BayaanRustBridge
 @testable import BayaanUI
 import Foundation
+import SQLite3
 import XCTest
 
 final class DataPlaybackTests: XCTestCase {
@@ -81,27 +82,15 @@ final class DataPlaybackTests: XCTestCase {
     @MainActor
     func testRecitersViewOffMainShelfLoadPreservesFollowAlongBeforeAndAfterHydration() async throws {
         let fm = FileManager.default
-        let testFileURL = URL(fileURLWithPath: #filePath)
-        let iosRoot = testFileURL
-            .deletingLastPathComponent() // BayaanCoreTests
-            .deletingLastPathComponent() // Tests
-            .deletingLastPathComponent() // ios
-        let stagedData = iosRoot.appendingPathComponent("BayaanApp/Resources/bayaan_data", isDirectory: true)
-        let recitersJson = stagedData.appendingPathComponent("data/reciters-fallback.json")
-        let timestampsDb = stagedData.appendingPathComponent("databases/timestamps.db")
-        try XCTSkipUnless(
-            fm.fileExists(atPath: recitersJson.path) && fm.fileExists(atPath: timestampsDb.path),
-            "Staged bayaan_data with reciters-fallback.json and timestamps.db required"
-        )
-
         let tempDir = fm.temporaryDirectory
             .appendingPathComponent("bayaan_reciters_race_\(UUID().uuidString)", isDirectory: true)
-        try fm.createDirectory(at: tempDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempDir) }
+        let assets = tempDir.appendingPathComponent("bayaan_data", isDirectory: true)
+        try writeFollowAlongAssets(into: assets)
 
         let userDbPath = tempDir.appendingPathComponent("user.db").path
         let engine = try UniFfiBayaanEngine.openFast(
-            stagedData.path,
+            assets.path,
             userDbPath: userDbPath,
             initialLanguage: .en,
             memoryTier: .standard4Gb
@@ -112,11 +101,11 @@ final class DataPlaybackTests: XCTestCase {
         let allPre = try await Task.detached(priority: .userInitiated) {
             try engine.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false)
         }.value
-        XCTAssertGreaterThan(allPre.count, 100)
-        let preFollowAlong = allPre.filter(\.hasFollowAlongTimestamps)
-        XCTAssertGreaterThan(
-            preFollowAlong.count,
-            0,
+        XCTAssertEqual(allPre.count, 2)
+        let preFollowAlong = allPre.filter(\.hasFollowAlongTimestamps).map(\.id)
+        XCTAssertEqual(
+            preFollowAlong,
+            ["alafasy"],
             "Cold-launch catalog load before hydrateBackground must preserve Follow-Along timestamps."
         )
 
@@ -128,7 +117,7 @@ final class DataPlaybackTests: XCTestCase {
                 cancel: nil
             ).filter(\.hasFollowAlongTimestamps)
         }.value
-        XCTAssertEqual(browsePre.count, preFollowAlong.count)
+        XCTAssertEqual(browsePre.map(\.id), preFollowAlong)
 
         // Now complete background hydration and re-verify Follow-Along reciters remain intact.
         let token = UniFfiBayaanEngine.makeCancellationToken()
@@ -141,8 +130,48 @@ final class DataPlaybackTests: XCTestCase {
         let postHydration = try await Task.detached(priority: .userInitiated) {
             try engine.searchReciters(query: nil, rewayahFilter: nil, styleFilter: nil, favoritesOnly: false)
         }.value
-        let postFollowAlong = postHydration.filter(\.hasFollowAlongTimestamps)
-        XCTAssertEqual(postFollowAlong.count, preFollowAlong.count)
+        let postFollowAlong = postHydration.filter(\.hasFollowAlongTimestamps).map(\.id)
+        XCTAssertEqual(postFollowAlong, preFollowAlong)
+    }
+
+    /// Two reciters, with verse timings for the first one's recitation only. The app no longer bundles a
+    /// `timestamps.db`, so the test brings its own.
+    private func writeFollowAlongAssets(into assets: URL) throws {
+        let data = assets.appendingPathComponent("data", isDirectory: true)
+        let databases = assets.appendingPathComponent("databases", isDirectory: true)
+        try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: databases, withIntermediateDirectories: true)
+
+        let reciters = [("alafasy", "Mishary Alafasi", "hafs-1"), ("other", "Another Reciter", "hafs-2")].map {
+            """
+            {"id": "\($0.0)", "name": "\($0.1)", "rewayat": [{"id": "\($0.2)", "name": "Hafs A'n Assem",
+              "style": "murattal", "server": "https://server8.mp3quran.net/afs", "surah_total": 114,
+              "surah_list": [1, 2]}]}
+            """
+        }
+        try "[\(reciters.joined(separator: ","))]".write(
+            to: data.appendingPathComponent("reciters-fallback.json"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        var database: OpaquePointer?
+        let opened = sqlite3_open(databases.appendingPathComponent("timestamps.db").path, &database)
+        defer { sqlite3_close(database) }
+        XCTAssertEqual(opened, SQLITE_OK)
+        let timings = """
+        CREATE TABLE timestamp_meta (
+            rewayat_id TEXT PRIMARY KEY, slug TEXT NOT NULL, source TEXT NOT NULL, audio_source TEXT NOT NULL,
+            version INTEGER NOT NULL, total_ayahs INTEGER NOT NULL, has_word_segments INTEGER NOT NULL,
+            audio_url_pattern TEXT, url_padding TEXT NOT NULL);
+        CREATE TABLE ayah_timestamps (
+            rewayat_id TEXT NOT NULL, surah_number INTEGER NOT NULL, ayah_number INTEGER NOT NULL,
+            timestamp_from INTEGER NOT NULL, timestamp_to INTEGER NOT NULL, duration_ms INTEGER NOT NULL,
+            PRIMARY KEY (rewayat_id, surah_number, ayah_number));
+        INSERT INTO timestamp_meta VALUES ('hafs-1', 'alafasy', 'qdc', 'r2', 2, 1, 0, NULL, '3');
+        INSERT INTO ayah_timestamps VALUES ('hafs-1', 1, 1, 0, 5000, 5000);
+        """
+        XCTAssertEqual(sqlite3_exec(database, timings, nil, nil, nil), SQLITE_OK)
     }
 
     // MARK: - R3 Regression Tests (M5 / M6 / M7)

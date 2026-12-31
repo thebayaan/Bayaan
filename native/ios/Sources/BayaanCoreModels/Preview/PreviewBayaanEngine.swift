@@ -32,6 +32,8 @@ public final class PreviewBayaanEngine: BayaanEngineProtocol, @unchecked Sendabl
 
     var mushafSession: MushafSessionStateModel?
 
+    var reminderChoices = ReminderPreferencesModel()
+
     var preferences: [String: String] = [:]
 
     var lastSeenVersion: String?

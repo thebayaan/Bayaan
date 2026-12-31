@@ -791,7 +791,8 @@ class BayaanPlaybackController(
         // Only hit CDN when missing or stale locally (offline-first).
         if (localStatus.isFresh) return@withContext
         val fetcher = timestampsCdnFetcher
-        if (fetcher == null) {
+        // As in RN (`r2HasSurah`), only timings the catalogue lists are asked for.
+        if (fetcher == null || !isTimedSurah(streamReciterId, rewayatId, surah)) {
             noteMissingTimings(streamReciterId, rewayatId, surah)
             return@withContext
         }

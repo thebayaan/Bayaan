@@ -64,7 +64,7 @@ pub enum AudioEffect {
     },
     /// Stop and unload `source`'s native player.
     Stop { source: AudioSourceKind },
-    /// Adjust playback speed multiplier (`0.5..=2.0`) on `source`.
+    /// Adjust playback speed multiplier (`0.25..=2.0`) on `source`.
     SetPlaybackRate { source: AudioSourceKind, rate: f32 },
     /// Adjust overlay volume (`0.0..=1.0`) for the `Ambient` channel.
     SetAmbientVolume { volume: f32 },

@@ -149,7 +149,7 @@ impl BayaanEngine {
         is_translation_deletable(&edition_id)
     }
 
-    /// Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+    /// Resolves the active translation fallback after deleting `deleted_id` (falls back to `"clear-quran"`).
     pub fn resolve_translation_fallback_after_delete(
         &self,
         active_id: String,

@@ -3,6 +3,7 @@ package com.bayaan.nativeapp.media
 import com.bayaan.core.ffi.FfiAudioChannel
 import com.bayaan.core.ffi.FfiSleepTimerMode
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.model.AudioSourceKind
 import com.bayaan.nativeapp.core.model.AudioTrack
@@ -223,7 +224,7 @@ internal suspend fun BayaanPlaybackController.applySavedTransport() {
     savedTransportApplied = true
     val rate = repository.observeAppSettings().value.playbackSpeed
     if (state.playbackRate == 1.0f && rate.isFinite() && rate > 0f && rate != 1.0f) {
-        val transition = repository.audioUnifiedDispatch(AudioCommand.SetRate(rate.coerceIn(0.5f, 2.0f)))
+        val transition = repository.audioUnifiedDispatch(AudioCommand.SetRate(PlaybackRates.clamp(rate)))
         applyUnifiedTransition(transition = transition, owned = true)
     }
     val repeatMode = sessionStore.repeatMode()
@@ -239,7 +240,7 @@ internal fun BayaanPlaybackController.saveAfterCommand(command: AudioCommand, so
     when (command) {
         is AudioCommand.SetRate, is AudioCommand.StartRepeatStudio, is AudioCommand.MushafSetRate -> {
             val mushafRate = when {
-                command is AudioCommand.MushafSetRate -> command.rate.coerceIn(0.5f, 2.0f)
+                command is AudioCommand.MushafSetRate -> PlaybackRates.clamp(command.rate)
                 state.activeChannel == FfiAudioChannel.MUSHAF -> state.mushafState?.rate
                 else -> null
             }

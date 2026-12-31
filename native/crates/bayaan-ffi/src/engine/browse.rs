@@ -23,7 +23,7 @@ use crate::types::{
 };
 
 impl BayaanEngine {
-    fn bundled_reciters(&self) -> Result<Option<&ReciterCatalog>, BayaanError> {
+    pub(super) fn bundled_reciters(&self) -> Result<Option<&ReciterCatalog>, BayaanError> {
         if self.bundled_reciters.get().is_none() {
             let paths = read_lock(&self.asset_paths, "asset_paths")?.clone();
             let bundled = paths

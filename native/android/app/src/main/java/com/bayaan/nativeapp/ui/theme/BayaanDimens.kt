@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.dp
 object BayaanDimens {
     // Floating pill chrome
     val PillCornerRadius = 100.dp
-    val PillElevation = 6.dp
+    val PillElevation = 8.dp // @ai
     val FloatingHorizontalMargin = 10.dp
     val TabBarHeight = 55.dp
     val TabBarInnerPaddingHorizontal = 8.dp

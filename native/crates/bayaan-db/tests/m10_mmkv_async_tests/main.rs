@@ -21,11 +21,12 @@ use bayaan_db::async_storage::{
     KEY_LOVED_TRACKS_STORE, KEY_MUSHAF_PLAYER_STORE, KEY_MUSHAF_SEARCH_HISTORY,
     KEY_MUSHAF_SETTINGS, KEY_PLAY_COUNT_STORAGE, KEY_PLAYER_FAVORITE_RECITERS,
     KEY_PLAYER_RECENTLY_PLAYED, KEY_PLAYER_STORE, KEY_RECENT_SEARCHES, KEY_RECITER_MERGES_APPLIED,
-    KEY_RECITER_STORAGE, KEY_SETTINGS_STORAGE, KEY_TAFSEER_STORE, KEY_THEME_STORAGE,
-    KEY_UPLOADS_LAST_ORPHAN_CHECK, LegacyRecentlyPlayedTrack, extract_download_filename,
-    ios_async_storage_overflow_filename, md5_hex, parse_async_storage_map, parse_zustand_envelope,
-    read_and_parse_android_rk_storage, read_and_parse_ios_async_storage, read_android_rk_storage,
-    read_ios_async_storage, read_ios_async_storage_detailed, read_ios_async_storage_with_fallbacks,
+    KEY_RECITER_STORAGE, KEY_REMINDERS_STORE, KEY_SETTINGS_STORAGE, KEY_TAFSEER_STORE,
+    KEY_THEME_STORAGE, KEY_UPLOADS_LAST_ORPHAN_CHECK, LegacyRecentlyPlayedTrack,
+    RemindersStoreData, extract_download_filename, ios_async_storage_overflow_filename, md5_hex,
+    parse_async_storage_map, parse_zustand_envelope, read_and_parse_android_rk_storage,
+    read_and_parse_ios_async_storage, read_android_rk_storage, read_ios_async_storage,
+    read_ios_async_storage_detailed, read_ios_async_storage_with_fallbacks,
     write_android_rk_storage, write_ios_async_storage,
 };
 use bayaan_db::mmkv_v4::{
@@ -40,7 +41,7 @@ use bayaan_db::mmkv_v4::{
     read_all_migratable_mmkv_stores, read_mmkv_store_dir, read_mmkv_store_file,
 };
 use bayaan_models::BayaanError;
-use key_fixture::build_full_31_key_fixture;
+use key_fixture::build_full_32_key_fixture;
 use serde_json::json;
 
 struct TempDirGuard {

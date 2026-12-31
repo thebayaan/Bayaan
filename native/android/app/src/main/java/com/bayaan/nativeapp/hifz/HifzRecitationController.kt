@@ -10,6 +10,7 @@ import com.bayaan.core.models.RecitationTakeFlag
 import com.bayaan.core.models.RecitationTakeRecord
 import com.bayaan.core.models.RecitationWordResult
 import com.bayaan.core.models.RecitationWordResultKind
+import com.bayaan.nativeapp.analytics.BayaanAnalyticsEvents // @ai
 import com.bayaan.nativeapp.core.AudioFocusCoordinator
 import com.bayaan.nativeapp.core.AudioFocusEvent
 import com.bayaan.nativeapp.core.AudioSessionMode
@@ -37,7 +38,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
@@ -326,6 +327,8 @@ class HifzRecitationController(
     private val judgeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val monotonicNowMs: () -> Long = { System.nanoTime() / 1_000_000L },
     private val wallClockNowMs: () -> Long = { System.currentTimeMillis() },
+    /** The recitation events of `services/analytics/events.ts`; consent is checked on capture. */
+    private val analytics: () -> BayaanAnalyticsEvents? = { null }, // @ai
 ) : AutoCloseable {
 
     companion object {
@@ -359,9 +362,21 @@ class HifzRecitationController(
         private const val WHOLE_AYAH = 65_535
         private const val SKIPPED_AYAH = "possible_skipped_ayah"
         private const val SHOWN_SKIPPED_AYAH = "skippedAyah"
+
+        // @ai-start
+        private const val DOWNLOAD_FAILED = "The recitation models did not download"
+        private const val ENGINE_LOAD_FAILED = "Failed to initialize offline recitation engine"
+        // @ai-end
     }
 
     private val scope = CoroutineScope(SupervisorJob() + computeDispatcher)
+
+    // @ai-start
+    /** Followed in [scope], so a download outlives a start that is cancelled. */
+    private val modelDownloads = modelDownload?.let {
+        RecitationModelDownloads(scope, it, monotonicNowMs, ::trackModelDownload)
+    }
+    // @ai-end
 
     private val _activeMode = MutableStateFlow(ActiveRecitationMode.NONE)
     val activeMode: StateFlow<ActiveRecitationMode> = _activeMode.asStateFlow()
@@ -457,6 +472,29 @@ class HifzRecitationController(
     @Volatile
     private var dismissedFlagKeys: Set<String> = emptySet()
 
+    // @ai-start
+    /** The take and the Which Ayah run that are listening, for their events. */
+    @Volatile
+    private var takeAnalytics: FollowTakeAnalytics? = null
+
+    @Volatile
+    private var identifyAnalytics: IdentifyRunAnalytics? = null
+
+    /** Why other audio stopped the take, when it did. */
+    @Volatile
+    private var coordinatorStopReason: String? = null
+
+    /** How long the last load of the models took. */
+    @Volatile
+    private var modelsLoadMs: Long = 0L
+
+    /** What the last model download failed with. */
+    @Volatile
+    private var downloadError: String = DOWNLOAD_FAILED
+
+    private val feedStats = RecitationFeedStats()
+    // @ai-end
+
     private val recorder = TakeRecorder(wallClockNowMs)
     private val wordsLock = Any()
     private val dismissedMarkIds = LinkedHashSet<String>()
@@ -484,10 +522,10 @@ class HifzRecitationController(
         val coordinator = audioFocusCoordinator
         if (coordinator != null) {
             unregisterTransitionListener = coordinator.registerTransitionListener { transition ->
-                val stopEffect = transition.effects.any { it is FfiUnifiedAudioEffect.StopRecitation }
-                if (stopEffect) {
-                    stopActiveSessionForSystemReason(HifzStopReason.SUPERSEDED)
-                }
+                // @ai-start
+                transition.effects.filterIsInstance<FfiUnifiedAudioEffect.StopRecitation>().firstOrNull()
+                    ?.let { stopForOtherAudio(it.reason) }
+                // @ai-end
             }
             focusEventsJob = scope.launch {
                 coordinator.events.collect { event ->
@@ -829,6 +867,7 @@ class HifzRecitationController(
             return false
         }
         if (!audioCapture.hasPermission()) {
+            trackFollowError("permission", "denied") // @ai
             failFollowAlong("Microphone permission is required", RecitationErrorCode.PERMISSION)
             return false
         }
@@ -990,17 +1029,39 @@ class HifzRecitationController(
     private val HifzUiState.isStarting: Boolean
         get() = phase == HifzRecitationPhase.LOADING_ENGINE || phase == HifzRecitationPhase.DOWNLOADING
 
-    /** The model files, downloaded first when they are missing; null when they cannot be had. */
-    private suspend fun readyPaths(needsJudge: Boolean, onProgress: (Float) -> Unit): TilawaAssetPaths? {
+    // @ai-start
+    /**
+     * The model files, downloaded first when they are missing; null when they cannot be had.
+     * [reportsDownload] is false for practice, which sends no events.
+     */
+    private suspend fun readyPaths(
+        needsJudge: Boolean,
+        reportsDownload: Boolean = true,
+        onProgress: (Float) -> Unit,
+    ): TilawaAssetPaths? {
+        // @ai-end
         fun ready() = assetPathsProvider()?.takeIf { if (needsJudge) it.isV1BundleReady() else it.isCoreReady() }
         ready()?.let { return it }
-        val download = modelDownload ?: return null
-        onProgress(0f)
-        val end = download(needsJudge)
+        downloadError = DOWNLOAD_FAILED // @ai
+        // @ai-start
+        val downloads = modelDownloads ?: return null
+        val end = downloads.join(needsJudge, reported = reportsDownload)
             .onEach { if (it is RecitationDownloadState.Downloading) onProgress(it.progress) }
-            .firstOrNull { it !is RecitationDownloadState.Downloading }
+            .first { it !is RecitationDownloadState.Downloading }
+        if (end != RecitationDownloadState.Ready) downloadError = downloadErrorText(end)
+        // @ai-end
         return if (end == RecitationDownloadState.Ready) ready() else null
     }
+
+    // @ai-start
+    private fun downloadErrorText(end: RecitationDownloadState): String =
+        analyticsErrorText((end as? RecitationDownloadState.Failed)?.message ?: DOWNLOAD_FAILED)
+
+    private fun trackModelDownload(end: RecitationDownloadState, durationMs: Long) {
+        val isReady = end == RecitationDownloadState.Ready
+        analytics()?.recitationModelDownloaded(isReady, durationMs, if (isReady) null else downloadErrorText(end))
+    }
+    // @ai-end
 
     // ── Session Stop Entry Points ─────────────────────────────────────────────
 
@@ -1107,6 +1168,14 @@ class HifzRecitationController(
 
     // ── App / Mushaf Lifecycle & Memory Pressure ──────────────────────────────
 
+    // @ai-start
+    /** Rust asks for the session to end because other audio starts; [reason] is what the take reports. */
+    internal fun stopForOtherAudio(reason: String) {
+        if (_activeMode.value == ActiveRecitationMode.FOLLOW_ALONG) coordinatorStopReason = reason
+        stopActiveSessionForSystemReason(HifzStopReason.SUPERSEDED)
+    }
+    // @ai-end
+
     fun handleMemoryPressure() {
         if (_activeMode.value == ActiveRecitationMode.NONE && bootingMode == ActiveRecitationMode.NONE) {
             inference.handleMemoryPressure()
@@ -1209,13 +1278,15 @@ class HifzRecitationController(
         }
 
         var resumePlayback: (() -> Unit)? = null
+        var errorStage = "model_load" // @ai
         try {
             val wasPlaying = isAudioPlaying()
             val paths = readyPaths(needsJudge = true) { progress ->
                 _uiState.update { it.copy(phase = HifzRecitationPhase.DOWNLOADING, downloadProgress = progress) }
             }
             if (paths == null) {
-                failFollowAlong("The recitation models did not download", RecitationErrorCode.DOWNLOAD)
+                trackFollowError("download", downloadError) // @ai
+                failFollowAlong(DOWNLOAD_FAILED, RecitationErrorCode.DOWNLOAD)
                 return
             }
             _uiState.update { it.copy(phase = HifzRecitationPhase.LOADING_ENGINE) }
@@ -1224,10 +1295,12 @@ class HifzRecitationController(
             resumePlayback = playbackToResume?.invoke()
             acquireMicExclusion()
             val wantsChecking = _uiState.value.checkMistakesEnabled
+            val modelWasLoaded = inference.isTilawaLoaded // @ai
             val loaded = ensureModelsLoaded(paths, loadJudge = wantsChecking)
             if (!loaded) {
                 releaseMicExclusion(superseded = false)
-                failFollowAlong("Failed to initialize offline recitation engine")
+                trackFollowError("model_load", ENGINE_LOAD_FAILED) // @ai
+                failFollowAlong(ENGINE_LOAD_FAILED)
                 resumePlayback?.invoke()
                 return
             }
@@ -1237,6 +1310,7 @@ class HifzRecitationController(
             checkMistakesForTake = useJudge
             val hideText = _uiState.value.hideText
             currentCoroutineContext().ensureActive()
+            errorStage = "mic" // @ai
             currentPage?.let { page -> runCatchingNonCancellation { engine.setCurrentMushafPage(page) } }
             val pageWords = activePassage
             val initialWords = engine.startFreeFollowSessionV1(
@@ -1257,6 +1331,11 @@ class HifzRecitationController(
             sessionWallStartMs = wallClockNowMs()
             isHeld = false
             isInterrupted.set(false)
+            // @ai-start
+            feedStats.reset()
+            coordinatorStopReason = null
+            takeAnalytics = null
+            // @ai-end
             _activeMode.value = ActiveRecitationMode.FOLLOW_ALONG
             if (useJudge) {
                 secondLookQueue.activate()
@@ -1267,6 +1346,13 @@ class HifzRecitationController(
             when (val captureResult = startCaptureForActiveMode()) {
                 AudioCaptureStartResult.Started -> {
                     currentCoroutineContext().ensureActive()
+                    // @ai-start
+                    // Before the workers start, so that the first audio finds it.
+                    takeAnalytics = analytics()?.let { events ->
+                        FollowTakeAnalytics(events, pageWords.firstOrNull()?.surah, sessionMonotonicStartMs)
+                            .also { it.started(modelLoaded = modelWasLoaded) }
+                    }
+                    // @ai-end
                     startWorkers(useJudge)
                     startWatchdog()
                     val isLocked = runCatchingNonCancellation { engine.isFollowLocked() } == true
@@ -1299,12 +1385,14 @@ class HifzRecitationController(
                     _activeMode.value = ActiveRecitationMode.NONE
                     secondLookQueue.deactivate()
                     releaseMicExclusion(superseded = false)
+                    trackFollowError("permission", "denied") // @ai
                     failFollowAlong("Microphone permission was denied", RecitationErrorCode.PERMISSION)
                 }
                 is AudioCaptureStartResult.HardwareError -> {
                     _activeMode.value = ActiveRecitationMode.NONE
                     secondLookQueue.deactivate()
                     releaseMicExclusion(superseded = false)
+                    trackFollowError("mic", captureResult.message) // @ai
                     failFollowAlong(captureResult.message)
                 }
             }
@@ -1320,6 +1408,7 @@ class HifzRecitationController(
             secondLookQueue.deactivate()
             _activeMode.value = ActiveRecitationMode.NONE
             releaseMicExclusion(superseded = false)
+            trackFollowError(errorStage, t.message) // @ai
             failFollowAlong(t.message ?: "Recitation start failed")
             if (!hadStarted) resumePlayback?.invoke()
         }
@@ -1340,6 +1429,7 @@ class HifzRecitationController(
             giveWayToPlayback(wasPlaying)
             resumePlayback = playbackToResume?.invoke()
             acquireMicExclusion()
+            val modelWasLoaded = inference.isTilawaLoaded // @ai
             if (!ensureModelsLoaded(paths, loadJudge = false)) {
                 releaseMicExclusion(superseded = false)
                 failIdentify("Failed to initialize offline recitation engine", RecitationErrorCode.OTHER)
@@ -1369,6 +1459,11 @@ class HifzRecitationController(
             when (val captureResult = startCaptureForActiveMode()) {
                 AudioCaptureStartResult.Started -> {
                     currentCoroutineContext().ensureActive()
+                    // @ai-start
+                    identifyAnalytics = analytics()?.let { events ->
+                        IdentifyRunAnalytics(events, monotonicNowMs()).also { it.started(modelWasLoaded) }
+                    }
+                    // @ai-end
                     startWorkers(useJudge = false)
                     startIdentifyTimeout()
                     startWatchdog()
@@ -1444,7 +1539,7 @@ class HifzRecitationController(
         var resumePlayback: (() -> Unit)? = null
         try {
             val wasPlaying = isAudioPlaying()
-            val paths = readyPaths(needsJudge = false) { progress ->
+            val paths = readyPaths(needsJudge = false, reportsDownload = false) { progress -> // @ai
                 _practiceState.update { it.copy(downloadProgress = progress) }
             }
             if (paths == null) {
@@ -1565,6 +1660,14 @@ class HifzRecitationController(
         watchdogJob?.cancel()
         watchdogJob = null
         val wasListening = _activeMode.value == ActiveRecitationMode.FOLLOW_ALONG
+        // @ai-start
+        // Taken now: audio read after the stop sends no first lock, and the take ends at this moment.
+        val take = takeAnalytics
+        takeAnalytics = null
+        val stopReason = coordinatorStopReason ?: reason.wireValue
+        coordinatorStopReason = null
+        val stoppedMs = monotonicNowMs()
+        // @ai-end
         // Stop hardware capture synchronously FIRST before draining Rust state.
         audioCapture.stop()
         finishQueuedAudio(reason, useJudge = _uiState.value.isJudgeEnabled)
@@ -1698,6 +1801,7 @@ class HifzRecitationController(
                     (recitedAyat.isNotEmpty() || visibleMarks.isNotEmpty() || shownFlags.isNotEmpty()),
             )
         }
+        take?.stopped(stopReason, recitedAyat.size, feedStats, modelsLoadMs, stoppedMs) // @ai
     }
 
     /** Stops the reader did not ask for, which the UI explains (`STOP_ERRORS`). */
@@ -1712,6 +1816,11 @@ class HifzRecitationController(
         watchdogJob = null
         timeoutJob?.cancel()
         timeoutJob = null
+        // @ai-start
+        val run = identifyAnalytics
+        identifyAnalytics = null
+        val stoppedMs = monotonicNowMs()
+        // @ai-end
         audioCapture.stop()
         finishQueuedAudio(reason, useJudge = false)
         _activeMode.value = ActiveRecitationMode.NONE
@@ -1754,6 +1863,7 @@ class HifzRecitationController(
                 errorCode = if (found == null) reason.errorCode() else null,
             )
         }
+        run?.ended(reason, stoppedMs) // @ai
     }
 
     private suspend fun stopPracticeInternal(reason: HifzStopReason) {
@@ -1877,6 +1987,7 @@ class HifzRecitationController(
 
         when (mode) {
             ActiveRecitationMode.FOLLOW_ALONG -> {
+                val feedStartNs = System.nanoTime() // @ai
                 val pcmStep = engine.feedPcmChunkLeAt(pcmI16Le, nowMs)
                 var diff: HifzStepDiffLe? = null
                 var autoTurn: HifzAutoPageTurn? = null
@@ -1896,6 +2007,7 @@ class HifzRecitationController(
                         autoTurn = engine.checkAutoPageTurn(activeScript)
                     }
                 }
+                feedStats.fed(pcmI16Le.size, (System.nanoTime() - feedStartNs) / 1_000_000.0) // @ai
 
                 val judgeRequests = pcmStep.judgeRequests + diff?.judgeRequests.orEmpty()
                 for (req in judgeRequests) {
@@ -1929,6 +2041,7 @@ class HifzRecitationController(
                 if (diff != null) {
                     applyStepDiff(diff)
                 }
+                if (isLocked) trackFirstLock() // @ai
                 signalNewMistakes(marks)
                 if (!stoppingSession.get()) {
                     if (autoTurn != null) onAutoTurn(autoTurn)
@@ -1968,6 +2081,20 @@ class HifzRecitationController(
             ActiveRecitationMode.NONE -> Unit
         }
     }
+
+    // @ai-start
+    /** The reader's place once found: the word the cursor is on, as React Native's first `word_progress`. */
+    private fun trackFirstLock() {
+        val take = takeAnalytics ?: return
+        val words = _uiState.value.words
+        val at = words.firstOrNull { it.status == HifzWordStatus.CURRENT } ?: words.firstOrNull() ?: return
+        take.locked(at.surah, at.ayah, monotonicNowMs())
+    }
+
+    private fun trackFollowError(stage: String, message: String?) {
+        analytics()?.recitationTrackingError(stage, analyticsErrorText(message))
+    }
+    // @ai-end
 
     /**
      * Turns the page the reader recited on to. With the text hidden the next page waits for its first
@@ -2108,6 +2235,8 @@ class HifzRecitationController(
         if (!inference.isAvailable) {
             return@withContext true
         }
+        val loadStartMs = monotonicNowMs() // @ai
+        val wasLoaded = inference.isTilawaLoaded // @ai
 
         // Load Tilawa & Judge concurrently under their strictly independent mutexes.
         val tilawaDeferred = async(computeDispatcher) {
@@ -2130,6 +2259,7 @@ class HifzRecitationController(
 
         val tilawaOk = tilawaDeferred.await()
         judgeDeferred.await()
+        if (tilawaOk && !wasLoaded) modelsLoadMs = monotonicNowMs() - loadStartMs // @ai
         tilawaOk
     }
 
@@ -2537,6 +2667,7 @@ class HifzRecitationController(
     private fun applyIdentifyUpdate(update: IdentifyUpdate) {
         val placed = update.matched ?: update.current
         if (placed != null) {
+            identifyAnalytics?.matched(placed.surah, monotonicNowMs()) // @ai
             timeoutJob?.cancel()
             timeoutJob = null
             _identifyState.update { state ->

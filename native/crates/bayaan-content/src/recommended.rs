@@ -5,7 +5,7 @@
 //! - Verbatim Rust port of `thebayaan/Bayaan` PR #589 (`i18n/recommendedContent.ts`):
 //!   - Arabic (`LanguageCode::Ar`) requires **no translation** (`translation_id: None`)
 //!     and recommends Arabic **Tafsir Muyassar** (`"16"`).
-//!   - English (`LanguageCode::En`) uses bundled `"saheeh"` and bundled `"169"` (Ibn Kathir Abridged).
+//!   - English (`LanguageCode::En`) uses bundled `"clear-quran"` and bundled `"169"` (Ibn Kathir Abridged).
 //!   - All 18 remaining shipped languages map to verified downloadable translation
 //!     editions in `AVAILABLE_TRANSLATIONS` and native hosted tafaseer where available.
 //! - Verbatim Rust port of `origin/develop` Home screen contract (`config/branding.js`,

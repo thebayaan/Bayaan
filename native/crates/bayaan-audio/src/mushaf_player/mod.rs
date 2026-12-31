@@ -245,6 +245,9 @@ pub struct MushafPlaybackController {
     available_surahs: Option<(String, Vec<u16>)>,
     ignored_start_verse_key: Option<String>,
     in_basmala_intro: bool,
+    /// The verse was stepped while another source had the channel, so the next resume sends the
+    /// player to it.
+    seek_on_resume: bool,
     seek_settle_ticks: u8,
     pending_seek_target_ms: Option<u64>,
     pending_seek_trigger_ms: Option<u64>,

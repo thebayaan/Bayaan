@@ -28,7 +28,7 @@ pub fn is_translation_deletable(edition_id: &str) -> bool {
 }
 
 /// Resolves the next active translation ID after deleting `deleted_id`
-/// (`components/screens/TranslationsContent.tsx:334-336`: falls back to `"saheeh"`).
+/// (`components/screens/translations/TranslationsTab.tsx`: falls back to The Clear Quran).
 pub fn resolve_translation_fallback_after_delete(active_id: &str, deleted_id: &str) -> String {
     if active_id == deleted_id {
         DELETE_ACTIVE_TRANSLATION_FALLBACK_ID.to_owned()

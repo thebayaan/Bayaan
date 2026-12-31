@@ -296,18 +296,16 @@ public struct BayaanMushafReciterPickerSheetView: View {
         return rewayahLabel.isEmpty ? styleLabel : "\(rewayahLabel) · \(styleLabel)"
     }
 
-    /// One row per rewayah with verse timings (`MushafReciterPickerSheet.tsx`); every rewayah when none has them.
+    /// One row per rewayah with verse timings (`MushafReciterPickerSheet.tsx`).
     static func offeredStreams(
         in source: [CatalogReciter],
         matching query: String,
         engine: any BayaanEngineProtocol
     ) -> [(reciter: CatalogReciter, stream: CatalogRewayatStream)] {
         let timestamped = source.filter(\.hasFollowAlongTimestamps)
-        let pool = timestamped.isEmpty ? source : timestamped
         var offered: [(reciter: CatalogReciter, stream: CatalogRewayatStream)] = []
-        for reciter in BayaanCustomReciterPickerSheetView.reciters(in: pool, matching: query, engine: engine) {
-            let streams = timestamped.isEmpty ? reciter.rewayat : reciter.rewayat.filter(\.hasTimestamps)
-            offered += streams.map { (reciter: reciter, stream: $0) }
+        for reciter in BayaanCustomReciterPickerSheetView.reciters(in: timestamped, matching: query, engine: engine) {
+            offered += reciter.rewayat.filter(\.hasTimestamps).map { (reciter: reciter, stream: $0) }
         }
         return offered
     }

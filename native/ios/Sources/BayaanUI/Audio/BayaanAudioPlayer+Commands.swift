@@ -24,7 +24,7 @@ extension BayaanAudioPlayer {
             pendingRepeatStudioInitialSeekSurah = nil
             pendingStartVerse = nil
         case let .setRate(rate) where !readerOwnsPlayback:
-            let clamped = min(2.0, max(0.5, rate))
+            let clamped = BayaanPlaybackConstants.clampedRate(rate)
             persistedPlaybackRate = clamped
             persistPlaybackSpeedToEngine(clamped)
         case let .setRepeatMode(mode):

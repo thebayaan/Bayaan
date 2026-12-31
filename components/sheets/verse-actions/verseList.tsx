@@ -144,7 +144,7 @@ export function VerseCard({
   );
 }
 
-/** While another rewayah's text loads, or when it could not. */
+/** While the rewayah's text loads, or when it could not. */
 export function TextNotice({
   rewayah,
   loading,

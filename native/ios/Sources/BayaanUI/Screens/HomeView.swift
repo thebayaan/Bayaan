@@ -405,7 +405,9 @@ public struct HomeView: View {
             var rMap: [String: CatalogReciter] = [:]
             if let built {
                 for shelf in built.shelves {
-                    for r in shelf.reciters {
+                    // A favourite who left the catalogue has no recordings here and only a stand-in
+                    // name, which must not replace the one saved with a recent card.
+                    for r in shelf.reciters where !r.rewayat.isEmpty {
                         rMap[r.id] = r
                     }
                 }

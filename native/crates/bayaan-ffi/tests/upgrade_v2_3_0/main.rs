@@ -5,6 +5,7 @@
 mod first_start;
 mod killed;
 mod later;
+mod quran_foundation;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};

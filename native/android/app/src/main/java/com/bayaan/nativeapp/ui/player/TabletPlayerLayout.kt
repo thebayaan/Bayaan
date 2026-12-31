@@ -473,12 +473,14 @@ private fun Transport(controls: TabletPlayerControls, kind: TabletTransport, mod
 @Composable
 private fun LeadingTools(controls: TabletPlayerControls) {
     val state = controls.state
+    val tint = Bayaan.colors.tabletActiveTint() // @ai
     SpeedButton(
         playbackRate = state.playbackRate,
         language = controls.language,
         buttonSize = ButtonSize,
         onSpeedPress = controls.onSpeedPress,
         onSelectPlaybackRate = controls.actions.onSetPlaybackRate,
+        tint = tint, // @ai
     )
     RepeatButton(
         repeatMode = state.repeatMode,
@@ -487,11 +489,13 @@ private fun LeadingTools(controls: TabletPlayerControls) {
         iconSize = 20.dp,
         onRepeatTap = controls.actions.onCycleRepeatMode,
         onRepeatStudioPress = controls.onRepeatStudioPress,
+        tint = tint, // @ai
     )
 }
 
 @Composable
 private fun TrailingTools(controls: TabletPlayerControls) {
+    val tint = Bayaan.colors.tabletActiveTint() // @ai
     SleepTimerButton(
         sleepTimerState = controls.state.sleepTimer,
         language = controls.language,
@@ -499,8 +503,9 @@ private fun TrailingTools(controls: TabletPlayerControls) {
         iconSize = 20.dp,
         onSleepTimerPress = controls.onSleepTimerPress,
         onSleepTimerChoice = { SleepTimerOptions.dispatch(controls.actions, it) },
+        tint = tint, // @ai
     )
-    AmbientButton(controls.isAmbientActive, ButtonSize, 20.dp, controls.onAmbientPress)
+    AmbientButton(controls.isAmbientActive, ButtonSize, 20.dp, controls.onAmbientPress, tint) // @ai
 }
 
 /** Follow along and the text's settings, for the Text pane only. */
@@ -513,6 +518,7 @@ private fun ReadingTools(controls: TabletPlayerControls) {
         buttonSize = ButtonSize,
         iconSize = 20.dp,
         onFollowAlongPress = controls.onFollowAlongPress,
+        tint = colors.tabletActiveTint(), // @ai
     )
     PlayerControlPill(
         size = ButtonSize,

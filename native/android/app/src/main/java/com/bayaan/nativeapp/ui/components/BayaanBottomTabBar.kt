@@ -61,8 +61,8 @@ internal fun tabIconSize(icon: BayaanIcon): androidx.compose.ui.unit.Dp =
  * Production Floating Capsule Bottom Tab Bar (`components/BottomTabBar.tsx`):
  *
  * - Strictly 5 `origin/develop` tabs (`Home`, `Surahs`, `Search`, `Collection`, `Settings`).
- * - Full capsule, `55.dp` tall and taller at large font sizes (`100.dp` radius), `6.dp` elevation, `#ffffff` in light / reading
- *   background + 8% white in dark (`useFloatingPillStyle`).
+ * - Full capsule, `55.dp` tall and taller at large font sizes (`100.dp` radius), `8.dp` elevation, the card colour
+ *   with a `1.dp` outline of `text @ 10%` ([FloatingPillSurface]).
  * - Inner row `paddingHorizontal = 8.dp`, each tab `paddingVertical = 7.dp`.
  * - `22.dp` icon box; active = filled icon in `text`, inactive = outline in `text @ 50%`.
  * - `10.sp` label, `3.dp` above; active `Manrope-SemiBold text @ 85%`, inactive `Medium text @ 50%`.

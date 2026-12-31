@@ -5,7 +5,8 @@ use super::{
 };
 use crate::coordinator::AudioEffect;
 use crate::mushaf_player::{
-    MushafPlaybackConfig, MushafVerseEndpoint, SurahTimings, parse_cdn_timestamps_json,
+    MushafPlaybackConfig, MushafPlaybackController, MushafPlayerEffect, MushafVerseEndpoint,
+    SurahTimings, parse_cdn_timestamps_json,
 };
 #[cfg(doc)]
 use crate::timing_numbering::TimingNumbering;
@@ -181,9 +182,7 @@ impl UnifiedAudioState {
         set_class: TimingSetClass,
     ) -> UnifiedAudioTransition {
         if self.active_channel != AudioChannel::Mushaf {
-            self.mushaf_player
-                .set_timing_set_class(rewayat_id, Some(set_class));
-            return self.build_snapshot(Vec::new(), Vec::new());
+            return self.complete_timing_vote_behind(rewayat_id, set_class);
         }
         let mut effects: Vec<UnifiedAudioEffect> = self
             .mushaf_player
@@ -201,6 +200,34 @@ impl UnifiedAudioState {
             self.push_mushaf_lock_screen_if_active(&mut effects);
             self.maybe_push_untracked_mushaf_notice(&mut notices);
         }
+        self.build_transition_with_notices(effects, notices)
+    }
+
+    /// The vote while another source has the channel (`#503` Invariant 2): only a surah that a
+    /// verse step moved into loads, paused. Any other wait is left for the resume, which asks again.
+    fn complete_timing_vote_behind(
+        &mut self,
+        rewayat_id: &str,
+        set_class: TimingSetClass,
+    ) -> UnifiedAudioTransition {
+        if !self.mushaf_player.step_awaits_timing_vote() {
+            self.mushaf_player
+                .set_timing_set_class(rewayat_id, Some(set_class));
+            return self.build_snapshot(Vec::new(), Vec::new());
+        }
+        let effects: Vec<UnifiedAudioEffect> = self
+            .mushaf_player
+            .complete_timing_vote(rewayat_id, set_class)
+            .into_iter()
+            .filter(|effect| matches!(effect, MushafPlayerEffect::LoadSurahAudio { .. }))
+            .map(UnifiedAudioEffect::MushafPlayer)
+            .collect();
+        // Nothing loads for the vote of another set.
+        if effects.is_empty() {
+            return self.build_snapshot(Vec::new(), Vec::new());
+        }
+        let mut notices = Vec::new();
+        self.maybe_push_untracked_mushaf_notice(&mut notices);
         self.build_transition_with_notices(effects, notices)
     }
 
@@ -313,9 +340,8 @@ impl UnifiedAudioState {
     where
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
-        // #503 Invariant 2: a paused Mushaf that no longer owns the channel must never steal lock screen.
         if self.active_channel != AudioChannel::Mushaf {
-            return self.build_transition(Vec::new());
+            return self.step_paused_mushaf(|player| player.next_verse_with_lookup(local_lookup));
         }
         let prev_surah = self.mushaf_player.current_surah();
         let mut effects: Vec<UnifiedAudioEffect> = self
@@ -344,7 +370,8 @@ impl UnifiedAudioState {
         F: FnMut(&str, u16) -> Option<SurahTimings>,
     {
         if self.active_channel != AudioChannel::Mushaf {
-            return self.build_transition(Vec::new());
+            return self
+                .step_paused_mushaf(|player| player.previous_verse_with_lookup(local_lookup));
         }
         let prev_surah = self.mushaf_player.current_surah();
         let mut effects: Vec<UnifiedAudioEffect> = self
@@ -355,6 +382,53 @@ impl UnifiedAudioState {
             .collect();
         self.push_mushaf_lock_screen_if_active(&mut effects);
         let notices = self.untracked_notices_on_entry(prev_surah);
+        self.build_transition_with_notices(effects, notices)
+    }
+
+    /// Next / previous verse of a paused session that another source has the channel from
+    /// (`skipVerse`, `store/mushafPlayerStore.ts`): it moves and stays paused, and that source
+    /// keeps the player and the lock screen (`#503` Invariant 2). Resuming goes to the verse
+    /// reached.
+    ///
+    /// Nothing moves into a surah whose timings are not at hand: timings that arrive while another
+    /// source has the channel are not loaded. A surah that only waits for the vote on their
+    /// numbering is moved into, and loads when the vote is in.
+    fn step_paused_mushaf<F>(&mut self, step: F) -> UnifiedAudioTransition
+    where
+        F: FnOnce(&mut MushafPlaybackController) -> Vec<MushafPlayerEffect>,
+    {
+        if !self.mushaf_player.is_active() || !self.mushaf_player.is_paused() {
+            return self.build_transition(Vec::new());
+        }
+        let mut stepped = self.mushaf_player.clone();
+        let step_effects = step(&mut stepped);
+        if step_effects.is_empty() || (stepped.is_loading() && !stepped.awaits_timing_vote()) {
+            return self.build_transition(Vec::new());
+        }
+        // After a word clip or the microphone the player still holds this recitation.
+        let player_holds_it = self.coordinator.has_external_owner();
+        let entered_surah = stepped.current_surah() != self.mushaf_player.current_surah();
+        stepped.seek_on_next_resume();
+        self.mushaf_player = stepped;
+
+        // Only what a host must know: the track of a surah moved into or the samples its vote
+        // needs, the end of the session, and a seek when it is this recitation's audio that would
+        // move.
+        let effects = step_effects
+            .into_iter()
+            .filter(|effect| match effect {
+                MushafPlayerEffect::LoadSurahAudio { .. }
+                | MushafPlayerEffect::FetchTimingVoteSamples { .. }
+                | MushafPlayerEffect::StopPlayer => true,
+                MushafPlayerEffect::SeekToMs { .. } => player_holds_it,
+                _ => false,
+            })
+            .map(UnifiedAudioEffect::MushafPlayer)
+            .collect();
+        let mut notices = Vec::new();
+        if entered_surah {
+            self.maybe_push_untracked_mushaf_notice(&mut notices);
+        }
         self.build_transition_with_notices(effects, notices)
     }
 

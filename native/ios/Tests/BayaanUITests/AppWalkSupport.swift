@@ -144,16 +144,20 @@ class AppWalkCase: XCTestCase {
         waitForStillScreen()
     }
 
+    private static var wasAskedAtLastLink = true
+
     /// Follows a link while the app runs, as from another app. `XCUIApplication.open` ends the app and starts
     /// it anew, which only checks a start by a link.
     func openWhileRunning(_ link: String, file: StaticString = #filePath, line: UInt = #line) {
         guard let url = URL(string: link) else { return require(false, "\(link) to be a link", file: file, line: line) }
         require(app.state != .notRunning, "the app to run before the link", file: file, line: line)
         XCUIDevice.shared.system.open(url)
-        // iOS may ask first.
+        // iOS may ask first, and a busy Mac shows the question late. Where it did not ask at the last link it
+        // is waited for only briefly, so that a flow with many links does not wait for nothing.
         let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Open"].firstMatch
-        waitUntil(2) { ask.exists }
-        if ask.exists { ask.tap() }
+        waitUntil(Self.wasAskedAtLastLink ? 12 : 2) { ask.exists }
+        Self.wasAskedAtLastLink = ask.exists
+        if Self.wasAskedAtLastLink { ask.tap() }
         require(app.wait(for: .runningForeground, timeout: 30), "the app in front after \(link)", file: file, line: line)
     }
 
@@ -401,12 +405,22 @@ extension AppWalkCase {
         require(shows, "the mini player to show \(surah); it shows '\(miniPlayer.exists ? miniPlayer.label : "nothing")'", file: file, line: line)
     }
 
+    /// Waits for the reader's bars, and taps once if they are hidden. A busy Mac can hand a long press to the
+    /// app as a tap, which hides them.
+    func showReaderBars() {
+        let play = element("mushaf_toolbar_play")
+        if !play.waitForExistence(timeout: 10) {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+        see(play, "the reader's toolbar", timeout: 30)
+    }
+
     /// Long presses a verse of the page on show and returns its number, such as "2:9".
     ///
     /// The page is drawn without elements of its own, so the press goes to a point of the screen.
     @discardableResult
     func longPressVerse(atHeight height: CGFloat) -> String {
-        see(element("mushaf_toolbar_play"), "the reader's toolbar", timeout: 30)
+        showReaderBars()
         let row = element("verse_action_bookmark")
         // Twice at the point asked for, which gives the same verse each time, then beside it.
         for offset: CGFloat in [0, 0, 0.06, -0.06] {
@@ -521,5 +535,14 @@ extension AppWalkCase {
     func openCollection(_ section: String) {
         launch(["-BayaanStartTab", "collection", "-BayaanLanguage", "en"])
         tap(element("collection_category_\(section)"), "the \(section) row of Collection", timeout: 30)
+    }
+}
+
+extension XCUICoordinate {
+    /// Holds a switch as long as a finger does. UIKit's switch on iOS 26 takes no notice of a touch whose start
+    /// and end reach the app close together, which `tap()` can do on a busy Mac: the walk then saw a switch that
+    /// did not turn.
+    func pressSwitch() {
+        press(forDuration: 0.15)
     }
 }

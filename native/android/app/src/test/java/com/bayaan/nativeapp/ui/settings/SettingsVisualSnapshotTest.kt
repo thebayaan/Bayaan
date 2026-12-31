@@ -217,11 +217,16 @@ class SettingsVisualSnapshotTest {
                 composeRule.onAllNodesWithText("الإعدادات").fetchSemanticsNodes().isEmpty(),
             )
             // A8-R2-V02: Ensure 'عن BAYAAN' header sits comfortably inside viewport with zero bottom clipping.
+            // The React Native app's Reminders row, under Quran, takes its own height and divider from that
+            // budget; the rest of the hub must be no taller than it was.
             val rootBottom = composeRule.onRoot().getUnclippedBoundsInRoot().bottom
+            val remindersRow = composeRule.onNodeWithTag("hub_row_reminders").getUnclippedBoundsInRoot()
             val aboutHeaderBounds = composeRule.onNodeWithText("عن BAYAAN").getUnclippedBoundsInRoot()
+            val aboutBottomWithoutReminders = aboutHeaderBounds.bottom - remindersRow.height - 1.dp
             assertTrue(
-                "Arabic 'عن BAYAAN' header must not clip at viewport bottom (aboutBottom=${aboutHeaderBounds.bottom}, rootBottom=$rootBottom)",
-                aboutHeaderBounds.bottom <= rootBottom - 16.dp,
+                "Arabic 'عن BAYAAN' header must not clip at viewport bottom but for the Reminders row " +
+                    "(aboutBottom=${aboutHeaderBounds.bottom}, remindersRow=${remindersRow.height}, rootBottom=$rootBottom)",
+                aboutBottomWithoutReminders <= rootBottom - 16.dp,
             )
             composeRule.onRoot().captureRoboImage(snapshotFilePath("settings_hub_phone_rtl_ar.png"))
         }

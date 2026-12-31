@@ -185,11 +185,14 @@ class BayaanThemeTest {
 
     // ── Pill / card tokens ───────────────────────────────────────────────────────────────────
 
+    // @ai-start
+    /** `FrostedView.tsx` fills the pills with the card colour of `styles/colorSchemes.ts` on Android. */
     @Test
-    fun floatingPillSurfaceIsWhiteInLightAndEightPercentWhiteMixInDark() {
-        assertEquals(Color.White, BayaanColors.of(theme("default")).pillSurface)
-        assertEquals("#191F23", hex(BayaanColors.of(theme("dark-default")).pillSurface))
+    fun floatingPillFillIsTheCardColour() {
+        assertEquals("#DCDEDA", hex(BayaanColors.of(theme("default")).card))
+        assertEquals("#050B10", hex(BayaanColors.of(theme("dark-default")).card))
     }
+    // @ai-end
 
     @Test
     fun groupedCardTokensMatchSettingsList() {
@@ -204,7 +207,7 @@ class BayaanThemeTest {
         assertEquals(55f, BayaanDimens.TabBarHeight.value, 0f)
         assertEquals(50f, BayaanDimens.MiniPlayerHeight.value, 0f)
         assertEquals(36f, BayaanDimens.MiniPlayerAvatar.value, 0f)
-        assertEquals(6f, BayaanDimens.PillElevation.value, 0f)
+        assertEquals(8f, BayaanDimens.PillElevation.value, 0f) // @ai
     }
 
     @Test

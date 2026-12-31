@@ -4,7 +4,6 @@
 import AppIntents
 import Foundation
 
-@available(iOS 17.0, *)
 struct BayaanAppShortcuts: AppShortcutsProvider {
   static var appShortcuts: [AppShortcut] {
     AppShortcut(
@@ -39,8 +38,6 @@ struct BayaanAppShortcuts: AppShortcutsProvider {
 @objc(BayaanAppShortcutsRefresher)
 final class BayaanAppShortcutsRefresher: NSObject, Sendable {
   @objc static func refresh() {
-    if #available(iOS 17.0, *) {
-      BayaanAppShortcuts.updateAppShortcutParameters()
-    }
+    BayaanAppShortcuts.updateAppShortcutParameters()
   }
 }

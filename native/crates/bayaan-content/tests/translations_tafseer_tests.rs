@@ -17,11 +17,10 @@ fn find_bayaan_data(rel_bayaan: &str) -> Option<PathBuf> {
     let manifest = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let wt_root = manifest.parent()?.parent()?;
     let candidate = wt_root.parent()?.parent()?.join("Bayaan").join(rel_bayaan);
-    if candidate.exists() {
-        Some(candidate)
-    } else {
-        None
-    }
+    // Files the React Native app no longer carries are kept in vendor-data/.
+    [candidate, wt_root.join("vendor-data").join(rel_bayaan)]
+        .into_iter()
+        .find(|path| path.exists())
 }
 
 #[test]
@@ -40,13 +39,13 @@ fn recommended_content_covers_all_20_languages_and_arabic_needs_no_translation()
     installed.insert("saheeh".to_owned());
     assert!(default_active_translations(LanguageCode::Ar, &installed).is_empty());
 
-    // English: bundled "saheeh" + "169", zero pending downloads
+    // English: bundled "clear-quran" + "169", zero pending downloads
     let en_pending =
         pending_recommended_downloads(LanguageCode::En, &HashSet::new(), &HashSet::new());
     assert!(!en_pending.has_pending_downloads);
     assert_eq!(
         default_active_translations(LanguageCode::En, &HashSet::new()),
-        vec!["saheeh"]
+        vec!["clear-quran"]
     );
 
     // Urdu: recommends downloadable ur.jalandhry + tafseer 160

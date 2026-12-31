@@ -6,12 +6,7 @@ import XCTest
 extension AppWalkListeningMoreUITests {
     private func closeFullPlayer() {
         tap(element("player_close_button"), "the button that closes the player")
-        // Not `isHittable`, which fails the test when the button is on its way out.
-        let window = app.windows.firstMatch.frame
-        require(waitUntil(15) {
-            guard playPause.exists, let button = try? playPause.snapshot() else { return true }
-            return button.frame.isEmpty || !window.intersects(button.frame)
-        }, "the full player to close")
+        require(waitUntil(15) { !isFullPlayerOnShow }, "the full player to close")
         waitForStillScreen()
     }
 
@@ -23,10 +18,15 @@ extension AppWalkListeningMoreUITests {
         openMishary(rewayah: "Kisa")
         let name = play(surah: 99)
         openPlayer()
+        // Paused meanwhile, or a busy Mac finds the short surah over before the queue is cleared.
+        tap(playPause, "Pause")
+        require(waitUntil(15) { playPause.label == "Play" }, "the player to be paused")
         // The other surahs of the page come next, as in RN.
         tap(element("player_queue_button"), "Queue in the player")
         tap(element("queue_clear_up_next"), "Clear Up Next")
         see(element("queue_nothing_next"), "an empty Up Next")
+        tap(playPause, "Play")
+        require(waitUntil(30) { playPause.label == "Pause" }, "\(name) to go on")
         for _ in 0..<3 {
             scrub(to: 0.95)
             if waitUntil(25, { playPause.label == "Play" }) { break }
@@ -65,8 +65,7 @@ extension AppWalkListeningMoreUITests {
         for round in 1...3 {
             flick(smallPlayerButton, by: -30)
             // It may open the player, as a swipe up does.
-            waitUntil(3) { playPause.exists }
-            let isOpen = playPause.exists
+            let isOpen = waitUntil(3) { isFullPlayerOnShow }
             let label = isOpen ? playPause.label : smallPlayerButton.label
             note(label == "Pause", "flick \(round) up from Pause stopped the recitation; the button says \(label)")
             if isOpen {
@@ -78,7 +77,7 @@ extension AppWalkListeningMoreUITests {
             }
 
             flick(smallPlayer, by: 30)
-            let opened = waitUntil(3) { playPause.exists }
+            let opened = waitUntil(3) { isFullPlayerOnShow }
             note(!opened, "pull \(round) down on the title opened the player")
             if opened { closeFullPlayer() }
             note(smallPlayerButton.label == "Pause", "pull \(round) down on the title stopped the recitation")

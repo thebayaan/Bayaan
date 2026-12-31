@@ -38,6 +38,8 @@ public enum SettingsVectorIconKind: String, CaseIterable, Hashable, Sendable {
     case featherUser
     case featherShuffle
     case featherSearch
+    case featherBell
+    case featherBellOff
 
     // Onboarding custom SVG icons
     case mushafi
@@ -323,6 +325,17 @@ public struct SettingsVectorIconView: View {
         case .featherSearch:
             drawCircle(cx: 11, cy: 11, r: 8, in: &ctx, stroke: color, lineWidth: 2)
             drawLine(21, 21, 16.65, 16.65, in: &ctx, color: color, lineWidth: 2)
+
+        case .featherBell:
+            drawPath("M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+            drawPath("M13.73 21a2 2 0 0 1-3.46 0", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+
+        case .featherBellOff:
+            drawPath("M13.73 21a2 2 0 0 1-3.46 0", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+            drawPath("M18.63 13A17.89 17.89 0 0 1 18 8", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+            drawPath("M6.26 6.26A5.86 5.86 0 0 0 6 8c0 7-3 9-3 9h14", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+            drawPath("M18 8a6 6 0 0 0-9.33-5", in: &ctx, stroke: color, lineWidth: 2, cap: .round, join: .round)
+            drawLine(1, 1, 23, 23, in: &ctx, color: color, lineWidth: 2)
 
         // MARK: Onboarding Custom Icons (`Icons.tsx:654-692, 1868-2038`)
         case .mushafi:

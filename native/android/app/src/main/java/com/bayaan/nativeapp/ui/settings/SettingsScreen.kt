@@ -47,6 +47,7 @@ import com.bayaan.nativeapp.i18n.BayaanLocalizationController
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
+import com.bayaan.nativeapp.reminders.Reminders
 import com.bayaan.nativeapp.ui.components.LocalFloatingChromeBottomPadding
 import com.bayaan.nativeapp.ui.components.TabletLayout
 import com.bayaan.nativeapp.ui.resilience.PlayReviewHelper
@@ -74,6 +75,7 @@ fun SettingsScreen(
     analyticsCoordinator: BayaanAnalyticsCoordinator? = null,
     initialRoute: String? = null,
     upgradeMigrator: AndroidUpgradeMigrator? = null,
+    reminders: Reminders? = null,
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as? BayaanApplication
@@ -95,6 +97,7 @@ fun SettingsScreen(
     val bridge = settingsBridge ?: appBridge ?: requireNotNull(ownedFallbackBridge)
     val resolvedEngine = engine ?: bridge.engineOrNull() ?: app?.nativeEngine?.engine
     val resolvedDownloads = downloads ?: app?.downloadsController
+    val resolvedReminders = reminders ?: app?.reminders
     val resolvedMigrationRunner = migrationRunner ?: app?.legacyMigrationRunner
     val resolvedUpgradeMigrator = upgradeMigrator ?: app?.upgradeMigrator
     val resolvedLocalization = localizationController ?: app?.localizationController
@@ -240,6 +243,12 @@ fun SettingsScreen(
                 onBack = onBack,
                 hideBackButton = hideBackButton,
                 engine = resolvedEngine,
+            )
+            SettingsRoutes.REMINDERS -> RemindersPage(
+                reminders = resolvedReminders,
+                appName = appName,
+                onBack = onBack,
+                hideBackButton = hideBackButton,
             )
             SettingsRoutes.DEFAULT_RECITER -> DefaultReciterPage(
                 repository = repository,
@@ -440,7 +449,7 @@ private const val HUB_STATE_KEY = "settings-hub"
  * - Bare monochrome icons (`22.dp` custom SVG / `20.dp` Feather) with zero icon box containers.
  * - 5 grouped flat cards (`Quran`, `Audio & Playback`, `App & Data`, `Feedback`, `About Bayaan`)
  *   + `Privacy` (`Share anonymous usage data` opt-out toggle with `BarChart2` icon).
- * - ZERO Khatmah / Reminders rows.
+ * - ZERO Khatmah rows.
  */
 @Composable
 internal fun SettingsHubPhoneContent(
@@ -508,6 +517,15 @@ internal fun SettingsHubPhoneContent(
                 showChevron = true,
                 onClick = { onNavigate(SettingsRoutes.TRANSLATIONS) },
                 modifier = Modifier.testTag("hub_row_${SettingsRoutes.TRANSLATIONS}"),
+            )
+            GroupedDivider()
+            PhoneHubRow(
+                title = strings.get("settings:index.items.reminders.title"),
+                subtitle = strings.get("settings:index.items.reminders.description"),
+                iconSpec = SettingsHubIcons.specForItem(SettingsRoutes.REMINDERS),
+                showChevron = true,
+                onClick = { onNavigate(SettingsRoutes.REMINDERS) },
+                modifier = Modifier.testTag("hub_row_${SettingsRoutes.REMINDERS}"),
             )
         }
 
@@ -664,8 +682,8 @@ internal fun SettingsHubPhoneContent(
         // Privacy (Analytics Opt-Out)
         PhoneHubSection(title = strings.get("settings:index.analytics.section")) {
             SettingsToggleRow(
-                title = strings.get("settings:index.analytics.title"),
-                subtitle = strings.format("settings:index.analytics.description", appNameParams),
+                title = strings.get("native:analytics.title"),
+                subtitle = strings.format("native:analytics.description", appNameParams),
                 icon = SettingsVectors.BarChart2,
                 iconSize = 20.dp,
                 switchScale = 0.8f,

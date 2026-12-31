@@ -56,6 +56,7 @@ object SettingsRoutes {
     const val MUSHAF_SETTINGS = "mushaf-settings"
     const val READING_THEME = "reading-theme"
     const val TRANSLATIONS = "translations"
+    const val REMINDERS = "reminders"
     const val DEFAULT_RECITER = "default-reciter"
     const val RECITER_CHOICE = "reciter-choice"
     const val LANGUAGE = "language"
@@ -281,6 +282,16 @@ internal fun TabletSettingsListColumn(
                 onClick = { onSelectRoute(SettingsRoutes.TRANSLATIONS) },
                 testTag = "${rowTagPrefix}${SettingsRoutes.TRANSLATIONS}",
             )
+            TabletCardDivider()
+            TabletSettingsCardRow(
+                title = strings.get("settings:index.items.reminders.title"),
+                description = strings.get("settings:index.items.reminders.description"),
+                iconSpec = SettingsHubIcons.specForItem(SettingsRoutes.REMINDERS),
+                selected = isSplitMode && selectedRoute == SettingsRoutes.REMINDERS,
+                isSplitMode = isSplitMode,
+                onClick = { onSelectRoute(SettingsRoutes.REMINDERS) },
+                testTag = "${rowTagPrefix}${SettingsRoutes.REMINDERS}",
+            )
         }
 
         // Audio & Playback
@@ -445,7 +456,7 @@ internal fun TabletSettingsListColumn(
 
         // Privacy (Analytics Opt-Out)
         TabletSectionHeader(strings.get("settings:index.analytics.section"))
-        val analyticsDescription = strings.format("settings:index.analytics.description", appNameParams)
+        val analyticsDescription = strings.format("native:analytics.description", appNameParams)
         TabletSettingsCard {
             Row(
                 modifier = Modifier
@@ -477,7 +488,7 @@ internal fun TabletSettingsListColumn(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = strings.get("settings:index.analytics.title"),
+                        text = strings.get("native:analytics.title"),
                         style = Bayaan.type.style(16f, FontWeight.Medium).withRnHeight(),
                         color = colors.text,
                     )

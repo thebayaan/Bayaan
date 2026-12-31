@@ -76,7 +76,7 @@ extension PreviewBayaanEngine {
                     }
                 }
             case let .setRate(rate):
-                playbackRate = min(2.0, max(0.5, rate))
+                playbackRate = min(2.0, max(0.25, rate))
                 if let src = activeSource {
                     effects.append(.setPlaybackRate(source: src, rate: playbackRate))
                     if let ls = lockScreenLocked() { effects.append(.updateLockScreen(metadata: ls, capabilities: capabilitiesLocked())) }

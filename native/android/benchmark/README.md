@@ -71,7 +71,7 @@ non-rooted Android 10–16 devices.
    adb shell svc power stayon usb
    adb shell input keyevent 82
    ```
-4. Ensure 16 KB aligned `libbayaan_ffi.so` (`arm64-v8a` / `x86_64`) and staged parity assets are built into `:app`.
+4. Ensure 16 KB aligned `libbayaan_ffi.so` (`armeabi-v7a` / `arm64-v8a` / `x86` / `x86_64`) and staged parity assets are built into `:app`.
 
 ### 3.2 Run All Macrobenchmarks (`ColdStartupBenchmark` + `MushafScrollBenchmark`)
 

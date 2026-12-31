@@ -252,8 +252,8 @@ final class ListeningShellTests: XCTestCase {
         XCTAssertEqual(Set(offered(all, " zulu ")), ["rw-other"])
         XCTAssertEqual(
             offered(all.filter { $0.id == "rec-none" }, ""),
-            ["rw-none"],
-            "with no timings anywhere, the list is not left empty"
+            [],
+            "a recitation without verse timings cannot be followed, so it is not offered"
         )
     }
 
