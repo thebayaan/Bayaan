@@ -17,7 +17,7 @@
  * the sheet over it.
  */
 import {createContext, useContext, useEffect, useMemo, useRef} from 'react';
-import type {AdaptiveActionSheetProps} from './AdaptiveActionSheet';
+import type {ActionSheetProps} from 'react-native-actions-sheet';
 
 export type SheetBackHandler = () => boolean;
 
@@ -35,13 +35,18 @@ export interface SheetBackStack {
 
 export const SheetBackContext = createContext<SheetBackStack | null>(null);
 
-// Why a sheet is asked to close (the library's CloseRequestType, which its
-// package entry does not export): a swipe, a backdrop tap, or BACK_PRESS:
-// Android's back button, its back gesture or a hardware keyboard's Escape.
 export type SheetCloseRequest = Parameters<
-  NonNullable<AdaptiveActionSheetProps['onRequestClose']>
+  NonNullable<ActionSheetProps['onRequestClose']>
 >[0];
-export const SHEET_BACK_PRESS = 1 as SheetCloseRequest;
+/**
+ * Why a sheet is asked to close, besides a swipe: the library's
+ * CloseRequestType, which its package entry does not export.
+ */
+export const SHEET_CLOSE = {
+  /** Android's back button or gesture, or a hardware keyboard's Escape. */
+  BACK_PRESS: 1 as SheetCloseRequest,
+  TOUCH_BACKDROP: 2 as SheetCloseRequest,
+} as const;
 
 /** Asks `handler` first when the sheet is asked to go back. */
 export function useSheetBack(handler: SheetBackHandler): void {

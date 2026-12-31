@@ -24,7 +24,6 @@ import {Theme} from '@/utils/themeUtils';
 import {SheetProps, SheetManager} from 'react-native-actions-sheet';
 import ActionSheet, {
   CARD_BOTTOM_PADDING, // @ai
-  type AdaptiveActionSheetProps, // @ai
 } from '@/components/sheets/AdaptiveActionSheet';
 import {Feather, MaterialCommunityIcons} from '@expo/vector-icons';
 import {useVerseSelectionStore} from '@/store/verseSelectionStore';
@@ -138,7 +137,14 @@ import {
   type KeyId,
 } from '@/services/keyboard/keyCommands';
 import {CommunityReflectionsContent} from './verse-actions/CommunityReflectionsContent';
-import {SheetBackContext, useSheetBackStack} from './sheetBack'; // @ai
+// @ai-start
+import {
+  SHEET_CLOSE,
+  SheetBackContext,
+  useSheetBackStack,
+  type SheetCloseRequest,
+} from './sheetBack';
+// @ai-end
 import {confirmDiscardDraft} from '@/components/reflections/draftGuards'; // @ai
 import {SheetScrollView} from './verse-actions/sheetGestures';
 
@@ -181,14 +187,6 @@ const SCREEN_TITLE_KEYS = {
 // Read from useWindowDimensions at render, not once at import: the Mushaf
 // rotates, and a portrait height overflows the screen in landscape.
 const SHEET_HEIGHT_FRACTION = 0.85;
-
-// Why the sheet is asked to close (the library's CloseRequestType, which its
-// package entry does not export): a swipe, a backdrop tap, or BACK_PRESS:
-// Android's back button, its back gesture or a hardware keyboard's Escape.
-type CloseRequest = Parameters<
-  NonNullable<AdaptiveActionSheetProps['onRequestClose']>
->[0];
-const BACK_PRESS = 1 as CloseRequest;
 // @ai-end
 
 // iPad keys that act on the screen under the sheet: the reader's page turns
@@ -1000,13 +998,13 @@ export const VerseActionsSheet = (props: SheetProps<'verse-actions'>) => {
   const backRef = useRef({backCloses, handleBack, hideCurrentSheet});
   backRef.current = {backCloses, handleBack, hideCurrentSheet};
   const handleRequestClose = useCallback(
-    (type: CloseRequest) => {
+    (type: SheetCloseRequest) => {
       const {
         backCloses: closes,
         handleBack: back,
         hideCurrentSheet: hide,
       } = backRef.current;
-      if (type !== BACK_PRESS || closes) {
+      if (type !== SHEET_CLOSE.BACK_PRESS || closes) {
         // @ai-start
         if (screenBack.hasDraft()) {
           confirmDiscardDraft(() => hide());
