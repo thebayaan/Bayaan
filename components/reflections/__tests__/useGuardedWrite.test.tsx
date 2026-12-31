@@ -379,7 +379,7 @@ describe('forgetPosted', () => {
     closed.close();
     await settle(0, 'saved');
     const form = open();
-    act(() => form.write.forgetPosted('Salam'));
+    act(() => form.write.forgetPosted('Salam', true));
     await form.send('Salam');
     expect(answers[1].key).not.toBe(answers[0].key);
   });
@@ -387,10 +387,20 @@ describe('forgetPosted', () => {
   it('keeps the key of the text being sent, or whose outcome is unknown', async () => {
     const form = open();
     await form.send('Salam');
-    act(() => form.write.forgetPosted('Salam'));
+    act(() => form.write.forgetPosted('Salam', true));
     await settle(0, timeout());
-    act(() => form.write.forgetPosted('Salam'));
+    act(() => form.write.forgetPosted('Salam', true));
     await form.send('Salam');
     expect(answers[1].key).toBe(answers[0].key);
+  });
+
+  it('offers no second send when the removed post may be the unconfirmed one', async () => {
+    const form = open();
+    await form.send('Salam');
+    await settle(0, timeout());
+    act(() => form.write.forgetPosted('Salam', false));
+    expect(form.write.unconfirmed).toEqual({text: 'Salam', final: true});
+    await form.send('Salam');
+    expect(answers).toHaveLength(1);
   });
 });

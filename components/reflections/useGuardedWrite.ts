@@ -153,8 +153,11 @@ export interface GuardedWrite {
    * The reader removed or rewrote a post of theirs with this text: it can be
    * posted anew. Not while this form sends that text or does not know its
    * outcome: that may be another post, and only its key keeps it single.
+   * `isAnother`: it surely is another. If not, sending the unconfirmed text
+   * again could report the removed post as sent, so its outcome is unknown
+   * from then on.
    */
-  forgetPosted: (text: string) => void;
+  forgetPosted: (text: string, isAnother: boolean) => void;
 }
 
 function showUnconfirmed(error: unknown, messages: UnconfirmedMessages): void {
@@ -305,15 +308,18 @@ export function useGuardedWrite<Result>(
   }, [dispatch, request, unconfirmedNow]);
 
   const forgetPosted = useCallback(
-    (text: string) => {
+    (text: string, isAnother: boolean) => {
       const {scope} = latestOptions.current;
-      const pending = request.isRunning()
-        ? sendingText.current
-        : unconfirmedNow()?.text;
-      if (scope === undefined || text === pending) return;
-      forgetIdempotencyKey(scope, text);
+      if (scope === undefined) return;
+      if (request.isRunning()) {
+        if (text !== sendingText.current) forgetIdempotencyKey(scope, text);
+      } else if (text !== unconfirmedNow()?.text) {
+        forgetIdempotencyKey(scope, text);
+      } else if (!isAnother) {
+        dispatch({type: 'unknown', text, final: true});
+      }
     },
-    [request, unconfirmedNow],
+    [dispatch, request, unconfirmedNow],
   );
 
   const unconfirmed = state.phase === 'idle' ? restored : state.unconfirmed;

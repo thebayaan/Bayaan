@@ -353,7 +353,10 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
               const drop = () => {
                 if (sameAccount()) {
                   // The reader deleted it: the same text can be posted anew.
-                  forgetPosted(comment.body.trim());
+                  forgetPosted(
+                    comment.body.trim(),
+                    listedBefore.current?.has(comment.id) ?? false,
+                  );
                 }
                 postedHere.current = postedHere.current.filter(
                   item => item.id !== comment.id,
