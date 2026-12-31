@@ -25,6 +25,7 @@ import {useDevSettingsStore} from '@/store/devSettingsStore';
 import {useMushafPlayerStore} from '@/store/mushafPlayerStore';
 import {useMushafSettingsStore} from '@/store/mushafSettingsStore';
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
+import {useReflectionDraftsStore} from '@/store/reflectionDraftsStore'; // @ai
 import {usePlayCountStore} from '@/store/playCountStore';
 import {useDefaultReciterPick} from '@/store/reciterStore';
 import {useRemindersStore} from '@/store/remindersStore';
@@ -45,6 +46,7 @@ export const PERSISTED_STORES: readonly PersistedStore[] = [
   useMushafPlayerStore,
   useMushafSettingsStore,
   useReflectionBlocksStore, // @ai
+  useReflectionDraftsStore, // @ai
   usePlayCountStore,
   useDefaultReciterPick,
   useRemindersStore,

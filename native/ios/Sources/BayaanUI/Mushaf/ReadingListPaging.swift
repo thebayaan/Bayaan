@@ -1,14 +1,17 @@
 import Foundation
 
 /// Keeps the row that the continuous list has jumped to at its place. The pages above it are listed after
-/// it, with estimated heights: verses that turn out taller would push it down, sometimes by whole pages.
+/// it, and SwiftUI does not always hold the row then: it can end up whole pages down, off the screen.
 struct ReadingListPin: Equatable {
     static let tolerance: CGFloat = 2
+    /// For one set of rows: the last verses of the mushaf can never reach the top.
     static let mostCorrections = 12
 
     let rowID: String
-    let until: Date
+    private(set) var until: Date
     private(set) var corrections = 0
+    /// Rows have changed since the last scroll. It is asked for once more then, whatever the measure says.
+    private var isUnchecked = false
 
     init(rowID: String, until: Date) {
         self.rowID = rowID
@@ -19,9 +22,19 @@ struct ReadingListPin: Equatable {
         now < until && corrections < Self.mostCorrections
     }
 
-    /// Whether the list has to scroll to the row again, `offset` points from where it belongs. Counts.
-    mutating func shouldCorrect(offset: CGFloat, at now: Date) -> Bool {
-        guard isActive(at: now), abs(offset) > Self.tolerance else { return false }
+    /// Rows have joined or left, so the row has to be held once more, unless its time has run out.
+    mutating func rowsChanged(at now: Date, holdingUntil later: Date) {
+        guard now < until else { return }
+        isUnchecked = true
+        until = later
+        corrections = 0
+    }
+
+    /// Whether the list has to scroll to the row again, `offset` points from where it belongs, `nil` while
+    /// it is not drawn. Counts.
+    mutating func shouldCorrect(offset: CGFloat?, at now: Date) -> Bool {
+        guard isActive(at: now), isUnchecked || (offset.map({ abs($0) > Self.tolerance }) ?? true) else { return false }
+        isUnchecked = false
         corrections += 1
         return true
     }

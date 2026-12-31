@@ -258,9 +258,7 @@ public struct MushafZoomScrollContainer<Content: View>: UIViewRepresentable {
                     colorScheme: .light
                 )
             )
-            if #available(iOS 16.4, *) {
-                host.safeAreaRegions = []
-            }
+            host.safeAreaRegions = []
             host.view.backgroundColor = .clear
             host.view.isOpaque = false
             host.view.insetsLayoutMarginsFromSafeArea = false

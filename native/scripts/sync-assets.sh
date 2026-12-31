@@ -4,7 +4,8 @@
 # in the enclosing Bayaan checkout (`..` when nested under `native/`),
 # `BAYAAN_RN_DIR`, or sibling `../Bayaan`.
 #
-# Never modifies the source checkout and never copies large binaries into Git.
+# Never modifies the source checkout. The few files that checkout no longer carries are kept in
+# vendor-data/ and linked from there.
 
 set -euo pipefail
 
@@ -83,8 +84,20 @@ done
 link_if_exists "${RN_DIR}/data/wbw/wbw-en.db" "${OUT_DIR}/wbw/wbw-en.db" || true
 
 # Mushaf directories (Digital Khatt DBs + overlays, IndoPak, QCF, legacy)
+VENDOR_DIR="${REPO_ROOT}/vendor-data"
 for sub in digitalkhatt indopak qcf legacy; do
-  link_if_exists "${RN_DIR}/data/mushaf/${sub}" "${OUT_DIR}/mushaf/${sub}" || true
+  src="${RN_DIR}/data/mushaf/${sub}"
+  dst="${OUT_DIR}/mushaf/${sub}"
+  [[ -L "${dst}" ]] && rm "${dst}"
+  if [[ ! -d "${VENDOR_DIR}/data/mushaf/${sub}" ]]; then
+    link_if_exists "${src}" "${dst}" || true
+    continue
+  fi
+  # Some of this folder's files are kept in vendor-data/: the folder is made here, with a link for each file.
+  mkdir -p "${dst}"
+  for file in "${VENDOR_DIR}/data/mushaf/${sub}"/* "${src}"/*; do
+    link_if_exists "${file}" "${dst}/$(basename "${file}")" || true
+  done
 done
 for ttf in quran-common.ttf surah-name-qcf.ttf surah-name-v2.ttf surah-name-v4.ttf; do
   link_if_exists "${RN_DIR}/data/mushaf/${ttf}" "${OUT_DIR}/mushaf/${ttf}" || true

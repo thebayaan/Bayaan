@@ -121,7 +121,9 @@ jest.mock('@/components/reflections/WriteReflectionForm', () => {
 });
 // @ai-end
 
+import {signIn} from '@/test-utils/reflectionForms'; // @ai
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
+import {useReflectionDraftsStore} from '@/store/reflectionDraftsStore'; // @ai
 import {SheetBackContext, useSheetBackStack} from '../../sheetBack'; // @ai
 import {CommunityReflectionsContent} from '../CommunityReflectionsContent';
 
@@ -399,6 +401,57 @@ describe('likes, comments, reports, writing and blocking', () => {
       });
       expect(hosts(tree, 'write')).toHaveLength(0);
     });
+
+    // @ai-start
+    it('removes the saved draft only once the reader discards it', async () => {
+      const alert = jest
+        .spyOn(Alert, 'alert')
+        .mockImplementation(() => undefined);
+      act(() => signIn('account-1'));
+      const drafts = useReflectionDraftsStore;
+      const typed = () => drafts.getState().drafts['account-1']?.['1:1']?.text;
+      drafts.setState({drafts: {}});
+      drafts.getState().write('account-1', '1:1', 'A draft');
+      mockProvider.mockResolvedValue([reflection]);
+      const {tree, back, stack} = await renderInSheet();
+      // Discarding a comment leaves the reflection being written alone.
+      await act(async () => {
+        hosts(tree, 'action-bar')[0].props.onOpenComments();
+      });
+      await act(async () => {
+        hosts(tree, 'comments')[0].props.onDirtyChange(true);
+      });
+      act(() => stack.discardDrafts());
+      expect(typed()).toBe('A draft');
+      await act(async () => {
+        hosts(tree, 'comments')[0].props.onDirtyChange(false);
+      });
+      await act(async () => {
+        back();
+      });
+      // Back out of the form, and Discard.
+      await act(async () => pressText(tree, 'Write a reflection'));
+      await act(async () => {
+        hosts(tree, 'write')[0].props.onDirtyChange(true);
+      });
+      await act(async () => {
+        back();
+      });
+      expect(typed()).toBe('A draft');
+      await act(async () => {
+        alert.mock.calls[0][2]![1].onPress!();
+      });
+      expect(typed()).toBeUndefined();
+      // Closing the whole sheet over it does the same.
+      drafts.getState().write('account-1', '1:1', 'Another');
+      await act(async () => pressText(tree, 'Write a reflection'));
+      await act(async () => {
+        hosts(tree, 'write')[0].props.onDirtyChange(true);
+      });
+      act(() => stack.discardDrafts());
+      expect(typed()).toBeUndefined();
+    });
+    // @ai-end
 
     // @ai-start
     it('the row back asks an inner view first, as every Back does', async () => {

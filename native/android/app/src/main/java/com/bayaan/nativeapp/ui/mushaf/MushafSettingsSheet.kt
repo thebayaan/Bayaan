@@ -75,6 +75,8 @@ import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.TranslationEdition
+import com.bayaan.nativeapp.ui.study.shownTranslationId
+import com.bayaan.nativeapp.ui.study.translationSourceLine
 import com.bayaan.nativeapp.core.toAppModel
 import com.bayaan.nativeapp.i18n.BayaanStrings
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
@@ -506,9 +508,13 @@ fun MushafSettingsSheet(
                                                 "settings:mushafSettings.translation",
                                                 fallback = "Translation",
                                             ),
-                                            subtitle = strings.get(
-                                                "settings:mushafSettings.translationSource",
-                                                fallback = "Using: Saheeh International Translation with footnotes",
+                                            subtitle = translationSourceLine(
+                                                strings,
+                                                shownTranslationId(
+                                                    uiState.selectedTranslationIds,
+                                                    sheetData.installedTranslationIds,
+                                                ),
+                                                uiState.availableTranslations,
                                             ),
                                             checked = uiState.showTranslationsInVerseMode,
                                             themeSpec = themeSpec,

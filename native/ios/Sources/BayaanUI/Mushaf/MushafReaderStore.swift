@@ -352,7 +352,7 @@ public final class MushafReaderStore {
         return max(1, min(10, rawLevel))
     }
 
-    public var selectedTranslationIds: [String] = ["saheeh"]
+    public var selectedTranslationIds: [String] = [BayaanTranslationDefaults.editionId]
     public private(set) var availableTranslations: [TranslationEditionModel] = []
     public private(set) var availableTafaseer: [TafseerEditionModel] = []
     public internal(set) var availableReciters: [ReciterOptionModel] = []

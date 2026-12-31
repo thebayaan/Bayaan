@@ -22,10 +22,15 @@ export type SettingsDocumentKey =
   | 'reminders';
 
 /**
- * Every document of the `settings` collection. `content` lists installed
- * editions and is synced by qfInstalledContentSync, not the settings sync.
+ * Every document of the `settings` collection. Two are lists with a sync of
+ * their own, not the settings sync: `content` (installed editions,
+ * qfInstalledContentSync) and `reflections` (blocked QuranReflect authors,
+ * qfBlockedAuthorsSync).
  */
-export type AppStateSettingsKey = SettingsDocumentKey | 'content';
+export type AppStateSettingsKey =
+  | SettingsDocumentKey
+  | 'content'
+  | 'reflections'; // @ai
 
 export interface PreferenceMutation {
   group: string;

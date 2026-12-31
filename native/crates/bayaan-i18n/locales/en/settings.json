@@ -9,10 +9,12 @@
     "account": "Account",
     "translations": "Translations & Tafaseer",
     "readingTheme": "Reading Theme",
-    "whatsNew": "What's New"
+    "whatsNew": "What's New",
+    "reminders": "Reminders"
   },
   "index": {
     "appearance": "Appearance",
+    "account": "Account",
     "sections": {
       "quran": "Quran",
       "audio": "Audio & Playback",
@@ -28,6 +30,10 @@
       "translations": {
         "title": "Translations & Tafaseer",
         "description": "Manage Quran translations and commentary"
+      },
+      "reminders": {
+        "title": "Reminders",
+        "description": "Daily reading and Al-Kahf on Fridays"
       },
       "defaultReciter": {
         "title": "Default Reciter",
@@ -80,8 +86,8 @@
     },
     "analytics": {
       "section": "PRIVACY",
-      "title": "Share anonymous usage data",
-      "description": "Help improve {{appName}} with anonymous, non-personal analytics. Your name and account are never shared."
+      "title": "Share usage data",
+      "description": "Share how you use {{appName}} to help improve it. When you’re signed in, your activity is linked to your Quran Foundation account."
     }
   },
   "themePicker": {
@@ -291,11 +297,17 @@
     "wordByWordHeader": "Word by Word",
     "wordByWord": "Word by Word",
     "englishMeanings": "English Meanings",
+    "meaningsInLanguage": "{{language}} Meanings",
+    "wbwLanguage": "Meanings language",
+    "wbwLanguageExpandLabel": "Meanings language: {{name}}. Expand to change.",
+    "wbwLanguageCollapseLabel": "Meanings language: {{name}}. Collapse to change.",
+    "wbwLanguageDownloading": "Downloading…",
+    "wbwLanguageFailed": "Couldn't download {{name}}. Check your connection and try again.",
     "translation": "Translation",
     "transliteration": "Transliteration",
     "arabicFontSize": "Arabic Font Size",
     "fontSize": "Font Size",
-    "translationSource": "Using: Saheeh International Translation with footnotes",
+    "translationSource": "Using: {{name}}",
     "textThicknessHeader": "Text Thickness",
     "divineNamesHeader": "Divine Names",
     "highlightAllah": "Highlight Allah / Rabb",
@@ -439,5 +451,85 @@
       "removeMessage": "Frees {{size}} MB. It downloads again the next time you tap the mic."
     },
     "recitationHeader": "Recitation"
+  },
+  "qfAccount": {
+    "title": "Quran ID",
+    "notEnabled": "Account sync is not enabled yet.",
+    "signedIn": "Signed in",
+    "signedInAs": "Signed in as {{email}}",
+    "signOut": "Sign out",
+    "signInPrompt": "Sign in to sync bookmarks, notes, highlights, favourites, playlists and settings across your devices.",
+    "signInFailed": "Could not sign in. Please try again.",
+    "completingSignIn": "Completing sign-in…",
+    "unsyncedTitle": "Unsynced changes",
+    "unsyncedMessage_one": "{{count}} change hasn't synced to Quran Foundation yet and will be lost if you sign out now.",
+    "unsyncedMessage_other": "{{count}} changes haven't synced to Quran Foundation yet and will be lost if you sign out now.",
+    "status": {
+      "disabled": "Account sync is turned off",
+      "syncing": "Syncing",
+      "offline": "Offline — changes will sync later",
+      "authExpired": "Session expired — sign in again",
+      "conflict": "Some changes need another sync",
+      "retry": "Sync paused — retry available",
+      "lastSynced": "Last synced {{time}}",
+      "ready": "Ready to sync"
+    },
+    "merge": {
+      "title": "Keep your data together?",
+      "description": "We found {{items}} saved while using {{appName}} as a guest. You can copy them into this account or keep the two sets separate.",
+      "highlights_one": "{{count}} highlight",
+      "highlights_other": "{{count}} highlights",
+      "merge": "Merge guest data",
+      "keepSeparate": "Keep separate"
+    },
+    "settingsConflict": {
+      "title": "Settings found in your account",
+      "message": "Use cloud settings, retaining device values where the cloud has none, or keep this device’s settings. Fields this app does not understand stay in the cloud.",
+      "useCloud": "Use cloud settings",
+      "keepDevice": "Keep this device"
+    },
+    "contentOffer": {
+      "title": "Download from your other devices?",
+      "messageBoth": "You have {{translations}} and {{tafsirs}} on your other devices. Download them here too?",
+      "messageTranslations": "You have {{translations}} on your other devices. Download them here too?",
+      "messageTafsirs": "You have {{tafsirs}} on your other devices. Download them here too?",
+      "translations_one": "{{count}} translation",
+      "translations_other": "{{count}} translations",
+      "tafsirs_one": "{{count}} tafsir",
+      "tafsirs_other": "{{count}} tafsirs",
+      "notNow": "Not now",
+      "download": "Download"
+    }
+  },
+  "reminders": {
+    "subtitle": "Gentle reminders to spend time with the Quran. Nothing else is ever sent.",
+    "footnote": "If you're signed in with Quran ID, these choices follow you to your other devices. Each phone asks separately to allow notifications.",
+    "time": "Time",
+    "fridayTime": "Friday at",
+    "channelName": "Reading reminders",
+    "daily": {
+      "title": "Daily reading",
+      "description": "Skipped on days you've already read or listened."
+    },
+    "kahf": {
+      "title": "Surat Al-Kahf on Fridays",
+      "description": "A reminder to read Al-Kahf each Friday."
+    },
+    "permission": {
+      "offTitle": "Notifications are off for {{appName}}",
+      "offDescription": "Your reminders won't appear on this phone until notifications are allowed.",
+      "openSettings": "Open Settings",
+      "allow": "Allow notifications"
+    },
+    "notification": {
+      "daily": {
+        "title": "Time with the Quran",
+        "body": "A few verses today? Pick up where you left off."
+      },
+      "kahf": {
+        "title": "Jumu'ah Mubarak",
+        "body": "Take a moment to read Surat Al-Kahf today."
+      }
+    }
   }
 }

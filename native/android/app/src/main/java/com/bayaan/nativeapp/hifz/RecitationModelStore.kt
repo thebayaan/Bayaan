@@ -20,7 +20,7 @@ sealed interface RecitationDownloadState {
     /** [progress] of all files together, `0f..1f`. */
     data class Downloading(val progress: Float) : RecitationDownloadState
     data object Ready : RecitationDownloadState
-    data object Failed : RecitationDownloadState
+    data class Failed(val message: String? = null) : RecitationDownloadState // @ai
 }
 
 /** The recitation models on this phone, downloaded by [BayaanDownloadExecutor]. */
@@ -34,11 +34,15 @@ internal class RecitationModelStore(
      * too. Without a connection it fails at once: a queued download would wait for one unseen.
      */
     fun download(includeSecondLook: Boolean): Flow<RecitationDownloadState> = flow {
+        var failure: String? = null // @ai
         val taskIds: List<String>? = try {
             val missing = specs(includeSecondLook).filterNot { it.isOnDisk() }
             when {
                 missing.isEmpty() -> emptyList()
-                !isOnline() -> null
+                !isOnline() -> {
+                    failure = "No internet connection" // @ai
+                    null
+                }
                 else -> {
                     val plan = plan(includeSecondLook)
                     executor.enqueuePlan(plan.copy(specs = missing), wifiOnlyOverride = false).map { it.taskId }
@@ -46,11 +50,12 @@ internal class RecitationModelStore(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            failure = error.message // @ai
             null
         }
         if (taskIds == null) {
-            emit(RecitationDownloadState.Failed)
+            emit(RecitationDownloadState.Failed(failure)) // @ai
             return@flow
         }
         emitAll(
@@ -87,7 +92,11 @@ internal class RecitationModelStore(
 internal fun downloadStateOf(tasks: List<DownloadTaskProjection?>): RecitationDownloadState = when {
     tasks.all { it?.state == DownloadState.COMPLETED } -> RecitationDownloadState.Ready
     tasks.any { it?.state == DownloadState.FAILED || it?.state == DownloadState.CANCELLED } ->
-        RecitationDownloadState.Failed
+        // @ai-start
+        RecitationDownloadState.Failed(
+            tasks.firstNotNullOfOrNull { task -> task?.takeIf { it.state == DownloadState.FAILED }?.errorMessage },
+        )
+        // @ai-end
     else -> {
         // A file whose size is not known yet counts as a whole one still to come.
         val done = tasks.sumOf { (it?.progress ?: 0f).toDouble() * (it?.bytesTotal ?: 1L) }

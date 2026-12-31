@@ -58,9 +58,11 @@ pub const KEY_TAFSEER_STORE: &str = "tafseer-store";
 pub const KEY_THEME_STORAGE: &str = "theme-storage";
 /// 17. `store/timestampStore.ts` (`useFollowAlongChoice`, v0)
 pub const KEY_FOLLOW_ALONG_STORE: &str = "follow-along-store";
+/// 18. `store/remindersStore.ts` (v1)
+pub const KEY_REMINDERS_STORE: &str = "reminders-store";
 
-/// Complete list of all 17 persisted Zustand store keys in Bayaan RN v2.1.2-v2.3.x.
-pub const ALL_PERSISTED_ZUSTAND_KEYS: [&str; 17] = [
+/// Complete list of all 18 persisted Zustand store keys in Bayaan RN.
+pub const ALL_PERSISTED_ZUSTAND_KEYS: [&str; 18] = [
     KEY_SETTINGS_STORAGE,
     KEY_DOWNLOADS_STORE,
     KEY_PLAYER_FAVORITE_RECITERS,
@@ -78,6 +80,7 @@ pub const ALL_PERSISTED_ZUSTAND_KEYS: [&str; 17] = [
     KEY_TAFSEER_STORE,
     KEY_THEME_STORAGE,
     KEY_FOLLOW_ALONG_STORE,
+    KEY_REMINDERS_STORE,
 ];
 
 // ── 14 Authoritative Raw / Legacy AsyncStorage Keys ──────────────────────────
@@ -137,7 +140,7 @@ pub const SKIPPED_CACHE_ASYNC_STORAGE_KEYS: [&str; 2] =
 /// Default bundled Ibn Kathir tafseer identifier used when `tafseer-store` `version < 3` has null.
 pub const DEFAULT_BUNDLED_TAFSEER_ID: &str = "169";
 
-/// Returns `true` if `key` is one of the 17 persisted Zustand store keys.
+/// Returns `true` if `key` is one of the 18 persisted Zustand store keys.
 pub fn is_persisted_zustand_key(key: &str) -> bool {
     ALL_PERSISTED_ZUSTAND_KEYS.contains(&key)
 }

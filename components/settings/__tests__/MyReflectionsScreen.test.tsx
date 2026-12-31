@@ -27,9 +27,8 @@ jest.mock('@/services/reflections/reflectSignIn', () => ({
 jest.mock('@/services/analytics/qf/qfReflectEvents', () => ({
   qfReflectEditClicked: jest.fn(),
 }));
-jest.mock('@/components/reflections/useIdempotencyKey', () => ({
-  reflectionScope: (verseKey: string) => `reflection:${verseKey}`,
-  forgetHeldKey: jest.fn(),
+jest.mock('@/components/reflections/useReflectionDraft', () => ({
+  forgetPostedReflection: jest.fn(),
 }));
 jest.mock('@/components/reflections/ReflectionSignInCard', () => {
   const {Text: MockText} = jest.requireActual('react-native');
@@ -87,10 +86,7 @@ jest.mock('@/components/Icons', () => ({HeartIcon: () => null}));
 
 import {FlashList} from '@shopify/flash-list';
 import {SheetManager} from 'react-native-actions-sheet';
-import {
-  forgetHeldKey,
-  reflectionScope,
-} from '@/components/reflections/useIdempotencyKey';
+import {forgetPostedReflection} from '@/components/reflections/useReflectionDraft';
 import MyReflectionsScreen from '@/app/(tabs)/(d.settings)/my-reflections';
 import {qfReflectEditClicked} from '@/services/analytics/qf/qfReflectEvents';
 import {
@@ -432,14 +428,14 @@ describe('My reflections', () => {
     await act(async () =>
       editPayload().onSaved(reflection('1', {body: 'Reflection new'})),
     );
-    expect(forgetHeldKey).toHaveBeenLastCalledWith(
-      reflectionScope('2:255'),
+    expect(forgetPostedReflection).toHaveBeenLastCalledWith(
+      '2:255',
       'Reflection 1',
     );
     await press('Delete');
     await confirm();
-    expect(forgetHeldKey).toHaveBeenLastCalledWith(
-      reflectionScope('2:255'),
+    expect(forgetPostedReflection).toHaveBeenLastCalledWith(
+      '2:255',
       'Reflection new',
     );
   });

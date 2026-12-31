@@ -668,7 +668,10 @@ object NativeBayaanWidgetCommandDispatcher : WidgetCommandDispatcher {
     ): Long? {
         val rewayatId = track.rewayahId?.takeIf { it.isNotBlank() } ?: return null
         if (repository == null) return null
-        withTimeoutOrNull(TIMINGS_TIMEOUT_MS) { controller.loadLiveTimestamps(rewayatId, surahId) }
+        // The track is not the current one yet, so the controller cannot look its reciter up itself.
+        withTimeoutOrNull(TIMINGS_TIMEOUT_MS) {
+            controller.loadLiveTimestamps(rewayatId, surahId, reciterId = track.reciterId)
+        }
         return runCatching {
             repository.timingStartEntryForHafsAyah(rewayatId, surahId, ayah, reciterRewayahName = null)
         }.getOrNull()?.timestampFromMs?.toLong()

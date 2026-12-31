@@ -1,8 +1,9 @@
 // @ai-generated
 /**
  * Settings → Blocked users: the QuranReflect authors the reader blocked.
- * Blocking hides an author's reflections and comments on this device only;
- * unblocking shows them again.
+ * Blocking hides an author's reflections and comments; unblocking shows them
+ * again. The list is the signed-in account's, or this device's own while
+ * signed out (see reflectionBlocksStore).
  */
 import React, {useCallback, useMemo} from 'react';
 import {Pressable, ScrollView, Text, View} from 'react-native';
@@ -22,6 +23,7 @@ export default function BlockedUsersScreen() {
   const {t} = useTranslation('settings');
   const styles = useMemo(() => createStyles(theme), [theme]);
   const blocked = useReflectionBlocksStore(state => state.blocked);
+  const signedIn = useReflectionBlocksStore(state => state.owner !== null);
   const unblock = useReflectionBlocksStore(state => state.unblock);
   const sorted = useMemo(
     () => [...blocked].sort((a, b) => b.blockedAt - a.blockedAt),
@@ -43,7 +45,9 @@ export default function BlockedUsersScreen() {
         contentContainerStyle={styles.scrollContent}
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}>
-        <Text style={styles.introText}>{t('blockedUsers.intro')}</Text>
+        <Text style={styles.introText}>
+          {t(signedIn ? 'blockedUsers.intro' : 'blockedUsers.introSignedOut')}
+        </Text>
         {sorted.length === 0 ? (
           <Text style={styles.emptyText}>{t('blockedUsers.empty')}</Text>
         ) : (

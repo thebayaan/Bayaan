@@ -321,29 +321,175 @@ fn small_waw_gets_a_slot_of_its_own_width() {
     }
 }
 
-#[test]
-fn waqf_sign_sits_where_the_line_font_puts_its_other_waqf_signs() {
-    let Some(assets) = assets() else { return };
-    // 2:13 "ٱلسُّفَهَآءُۗ"
-    let page = assert_fallback_in_word(&assets, 3, QAF_LAM_WAQF);
-    let (line, word, cluster) = word_with(&page, QAF_LAM_WAQF);
+/// The React Native app draws the sign above the end of its word, as a mark without a width and
+/// at one height: the word takes no more room than its letters, and the sign stays out of the
+/// line above however tall the vowel under it is.
+fn assert_sign_over_word(line: &ShapedLine, word: &ShapedWordRun, cluster: u32, at: &str) {
     let sign = line
         .fallback_glyphs
         .iter()
         .find(|g| g.cluster == cluster)
         .expect("waqf sign");
+    assert!(sign.x_advance.abs() < 0.01, "{at}: {}", sign.x_advance);
+    // The line font's own waqf signs come with a blank slot after the word.
+    assert!(
+        word.glyphs
+            .iter()
+            .all(|g| g.cluster != cluster || g.x_advance == 0.0),
+        "{at}: a slot was opened for the sign"
+    );
+    assert!(
+        (sign.y + 0.7 * line.effective_font_size).abs() < 0.01,
+        "{at}: {}",
+        sign.y
+    );
+}
+
+#[test]
+fn waqf_sign_sits_above_the_end_of_its_word() {
+    let Some(assets) = assets() else { return };
+    // Page 293, first line, 17:105 "نَزَلَۗ".
+    let page = assert_fallback_in_word(&assets, 293, QAF_LAM_WAQF);
+    let (line, word, cluster) = word_with(&page, QAF_LAM_WAQF);
+    assert_eq!((word.verse_key.surah, word.verse_key.ayah), (17, 105));
+    assert_sign_over_word(line, word, cluster, "17:105");
+
     let indopak = assets
         .fonts
         .get(MushafFontRole::IndoPak)
         .expect("IndoPak font");
-    let sibling = indopak.shape_text_rtl(
-        &word.text.replace(QAF_LAM_WAQF, "\u{06D6}"),
-        line.effective_font_size,
-        &[],
+    let letters: f32 = indopak
+        .shape_text_rtl(
+            &word.text.replace(QAF_LAM_WAQF, ""),
+            line.effective_font_size,
+            &[],
+        )
+        .iter()
+        .map(|g| g.x_advance)
+        .sum();
+    assert!(
+        (word.width - letters).abs() < 0.05,
+        "the sign widens the word: {} for {letters}",
+        word.width
     );
-    assert!(sign.y < 0.0, "above the baseline");
-    assert!((sign.y - sibling[0].y).abs() < line.effective_font_size * 0.05);
-    assert!((sign.x - word.x - sibling[0].x).abs() < line.effective_font_size * 0.05);
+
+    // Over the last letter, a lam.
+    let sign = line
+        .fallback_glyphs
+        .iter()
+        .find(|g| g.cluster == cluster)
+        .expect("waqf sign");
+    let lam = word
+        .glyphs
+        .iter()
+        .find(|g| g.cluster == cluster - 2)
+        .expect("lam");
+    assert!(sign.x >= lam.x && sign.x < lam.x + lam.x_advance);
+}
+
+#[test]
+fn waqf_sign_moves_left_off_a_high_vowel() {
+    let Some(assets) = assets() else { return };
+    // Where the first sign of a page starts from the origin of its word's last letter, in ems,
+    // with the vowel of that letter and with the vowel taken out of the word.
+    let start = |page_number: u16, with_vowel: bool| {
+        let mut layout = assets
+            .reader
+            .load_page(MushafScript::IndoPak, RewayahId::Hafs, page_number)
+            .expect("load mushaf page");
+        let word = layout
+            .lines
+            .iter_mut()
+            .flat_map(|l| &mut l.words)
+            .find(|w| w.text.contains(QAF_LAM_WAQF))
+            .expect("word with the sign");
+        if !with_vowel {
+            let sign = word.text.find(QAF_LAM_WAQF).expect("waqf sign");
+            let (vowel, _) = word.text[..sign].char_indices().next_back().expect("vowel");
+            word.text.remove(vowel);
+        }
+        let page = shape_page_with_role_and_basmala(
+            &layout,
+            &assets.fonts,
+            MushafFontRole::IndoPak,
+            None,
+            VIEWPORT.0,
+            VIEWPORT.1,
+            &oversized_metrics(),
+        )
+        .expect("shape mushaf page");
+        let (line, word, cluster) = word_with(&page, QAF_LAM_WAQF);
+        let sign = line
+            .fallback_glyphs
+            .iter()
+            .find(|g| g.cluster == cluster)
+            .expect("waqf sign");
+        let letter = word
+            .glyphs
+            .iter()
+            .find(|g| g.cluster == cluster - 1 - u32::from(with_vowel))
+            .expect("last letter");
+        (sign.x - letter.x) / line.effective_font_size
+    };
+    // 17:105 "نَزَلَۗ", and 2:13 "ٱلسُّفَهَآءُۗ", whose damma sits low on a hamza.
+    let lam = start(293, true) - start(293, false);
+    assert!((lam + 0.2).abs() < 0.005, "{lam}");
+    let hamza = start(3, true) - start(3, false);
+    assert!(hamza.abs() < 0.005, "{hamza}");
+}
+
+#[test]
+fn waqf_sign_takes_no_room_in_any_word() {
+    let Some(assets) = assets() else { return };
+    let metrics = oversized_metrics();
+    let (mut signs, mut pages) = (0, 0);
+    for page_number in 1..=604 {
+        let mut layout = assets
+            .reader
+            .load_page(MushafScript::IndoPak, RewayahId::Hafs, page_number)
+            .expect("load mushaf page");
+        // Only the lines with the sign are shaped, which keeps the scan short.
+        layout
+            .lines
+            .retain(|l| l.words.iter().any(|w| w.text.contains(QAF_LAM_WAQF)));
+        if layout.lines.is_empty() {
+            continue;
+        }
+        pages += 1;
+        let page = shape_page_with_role_and_basmala(
+            &layout,
+            &assets.fonts,
+            MushafFontRole::IndoPak,
+            None,
+            VIEWPORT.0,
+            VIEWPORT.1,
+            &metrics,
+        )
+        .expect("shape mushaf page");
+        for line in &page.lines {
+            for (cluster, _) in line
+                .text
+                .chars()
+                .enumerate()
+                .filter(|&(_, ch)| ch == QAF_LAM_WAQF)
+            {
+                let sign = line
+                    .fallback_glyphs
+                    .iter()
+                    .find(|g| g.cluster == cluster as u32)
+                    .expect("waqf sign");
+                let word = line
+                    .words
+                    .iter()
+                    .find(|w| Some(w.word_id) == sign.word_id)
+                    .expect("word of the sign");
+                let at = format!("p.{page_number} {}", word.text);
+                assert_sign_over_word(line, word, cluster as u32, &at);
+                signs += 1;
+            }
+        }
+    }
+    assert_eq!((signs, pages), (511, 267));
 }
 
 #[test]

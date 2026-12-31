@@ -25,6 +25,7 @@ import ActionSheet, {
 import {useResponsive} from '@/hooks/useResponsive';
 import {getRecentTouch, type TouchPoint} from '@/utils/lastTouch';
 import {appLayoutDirection, forceLTR} from '@/utils/rtl';
+import {SHEET_CLOSE} from './sheetBack';
 
 /** Widest a sheet gets on iPad (ipad-standards §5.3, sheets and dialogs). */
 export const SHEET_MAX_WIDTH = 560;
@@ -60,11 +61,6 @@ export type TabletPresentation = 'card' | 'menu';
 export interface AdaptiveActionSheetProps extends ActionSheetProps {
   tabletPresentation?: TabletPresentation;
 }
-
-/** The library's CloseRequestType.TOUCH_BACKDROP; its entry exports no enum. */
-const TOUCH_BACKDROP = 2 as Parameters<
-  NonNullable<ActionSheetProps['onRequestClose']>
->[0];
 
 interface Size {
   width: number;
@@ -231,7 +227,8 @@ const TabletSheet = forwardRef<ActionSheetRef, TabletSheetProps>(
         if (closable === false || closeOnTouchBackdrop === false) return;
         // Asked first, as the library asks for its own backdrop on phones: a
         // sheet holding a draft refuses and asks the reader.
-        if (onRequestClose && !onRequestClose(TOUCH_BACKDROP)) return;
+        if (onRequestClose && !onRequestClose(SHEET_CLOSE.TOUCH_BACKDROP))
+          return;
         sheetRef.current?.hide();
       },
       [closable, closeOnTouchBackdrop, onRequestClose, onTouchBackdrop],

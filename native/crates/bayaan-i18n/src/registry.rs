@@ -151,7 +151,7 @@ pub const LANGUAGE_REGISTRY: [LanguageConfig; 20] = [
         secondary_group_size: 3,
         script_name_is_arabic: false,
         understands_arabic: false,
-        recommended_translation_id: Some("saheeh"),
+        recommended_translation_id: Some("clear-quran"),
         recommended_tafseer_id: Some(169),
     },
     LanguageConfig {

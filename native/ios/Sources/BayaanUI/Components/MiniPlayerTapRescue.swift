@@ -249,35 +249,67 @@ private final class MiniPlayerTapWatcher: UITapGestureRecognizer, UIGestureRecog
     }
 }
 
-/// Opens the player for a swipe up on the bar while its views are gone, as the mini player's own swipe does. It
-/// does not follow the finger.
-private final class MiniPlayerSwipeWatcher: UIPanGestureRecognizer, UIGestureRecognizerDelegate {
+/// Opens the player for a swipe up on the bar while its views are gone. It does not follow the finger: more than
+/// 20 points up are enough, as for a mini player that cannot be followed.
+///
+/// It reads the touch itself and never recognizes anything, so that no recognizer of the bar can take the swipe
+/// from it. What the swipe does is asked as the finger goes down, as for a tap: the player's view may be gone
+/// before the finger leaves.
+private final class MiniPlayerSwipeWatcher: UIGestureRecognizer, UIGestureRecognizerDelegate {
     private weak var taps: MiniPlayerTapWatcher?
-    private weak var player: MiniPlayerPlaceView?
+    private var swipe: (start: CGPoint, open: () -> Void)?
 
     static func add(to window: UIWindow, besides taps: MiniPlayerTapWatcher) {
         let watcher = MiniPlayerSwipeWatcher(target: nil, action: nil)
         watcher.taps = taps
-        watcher.addTarget(watcher, action: #selector(swiped))
         watcher.cancelsTouchesInView = false
         watcher.delaysTouchesEnded = false
-        watcher.maximumNumberOfTouches = 1
         watcher.delegate = watcher
         window.addGestureRecognizer(watcher)
     }
 
-    @objc private func swiped() {
-        guard state == .ended, let player, taps?.isCovered == false else { return }
-        self.player = nil
-        let way = translation(in: view)
-        guard way.y < -20, abs(way.y) > abs(way.x) else { return }
+    override func canBePrevented(by _: UIGestureRecognizer) -> Bool { false }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesMoved(touches, with: event)
+        follow(touches)
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesEnded(touches, with: event)
+        // On a busy phone a quick flick may show how far it went only as the finger leaves.
+        follow(touches)
+        state = .failed
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
+        super.touchesCancelled(touches, with: event)
+        if swipe != nil { MiniPlayerTapRescue.logger.notice("The mini player's bar lost a touch to iOS") }
+        swipe = nil
+        state = .failed
+    }
+
+    private func follow(_ touches: Set<UITouch>) {
+        guard let swipe, let point = touches.first?.location(in: view) else { return }
+        let up = swipe.start.y - point.y, aside = abs(point.x - swipe.start.x)
+        guard max(abs(up), aside) >= MiniPlayerView.swipeDistance else { return }
+        // A finger that goes another way first is not swiping up, whatever it does later.
+        guard up > aside else {
+            self.swipe = nil
+            return
+        }
+        guard up > 20 else { return }
+        self.swipe = nil
+        guard taps?.isCovered == false else { return }
         MiniPlayerTapRescue.logger.notice("The mini player missed a swipe")
-        player.onSwipeUp?()
+        swipe.open()
     }
 
     func gestureRecognizer(_: UIGestureRecognizer, shouldReceive received: UITouch) -> Bool {
-        player = taps?.emptyBar(under: received)?.player
-        return player != nil
+        swipe = nil
+        guard let open = taps?.emptyBar(under: received)?.player.onSwipeUp else { return false }
+        swipe = (received.location(in: view), open)
+        return true
     }
 
     func gestureRecognizer(

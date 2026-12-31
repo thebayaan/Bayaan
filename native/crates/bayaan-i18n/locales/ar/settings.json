@@ -9,10 +9,12 @@
     "account": "الحساب",
     "translations": "الترجمات والتفاسير",
     "readingTheme": "سمة القراءة",
-    "whatsNew": "ما الجديد"
+    "whatsNew": "ما الجديد",
+    "reminders": "التذكيرات"
   },
   "index": {
     "appearance": "المظهر",
+    "account": "الحساب",
     "sections": {
       "quran": "القرآن",
       "audio": "الصوت والتشغيل",
@@ -28,6 +30,10 @@
       "translations": {
         "title": "الترجمات والتفاسير",
         "description": "إدارة ترجمات القرآن وتفاسيره"
+      },
+      "reminders": {
+        "title": "التذكيرات",
+        "description": "القراءة اليومية وسورة الكهف يوم الجمعة"
       },
       "defaultReciter": {
         "title": "القارئ الافتراضي",
@@ -80,8 +86,8 @@
     },
     "analytics": {
       "section": "الخصوصية",
-      "title": "مشاركة بيانات استخدام مجهولة الهوية",
-      "description": "ساعد في تحسين {{appName}} بإحصاءات استخدام مجهولة الهوية وغير شخصية. لا تتم مشاركة اسمك أو حسابك مطلقًا."
+      "title": "مشاركة بيانات الاستخدام",
+      "description": "ساعد في تحسين {{appName}} بمشاركة بيانات استخدامك للتطبيق. عند تسجيل الدخول، يُربط نشاطك بحسابك لدى Quran Foundation."
     }
   },
   "themePicker": {
@@ -291,11 +297,17 @@
     "wordByWordHeader": "كلمة بكلمة",
     "wordByWord": "كلمة بكلمة",
     "englishMeanings": "المعاني بالإنجليزية",
+    "meaningsInLanguage": "المعاني: {{language}}",
+    "wbwLanguage": "لغة المعاني",
+    "wbwLanguageExpandLabel": "لغة المعاني: {{name}}. وسّع للتغيير.",
+    "wbwLanguageCollapseLabel": "لغة المعاني: {{name}}. اطوِ للتغيير.",
+    "wbwLanguageDownloading": "جارٍ التنزيل…",
+    "wbwLanguageFailed": "تعذّر تنزيل {{name}}. تحقّق من اتصالك وحاول مرة أخرى.",
     "translation": "الترجمة",
     "transliteration": "النطق اللاتيني",
     "arabicFontSize": "حجم الخط العربي",
     "fontSize": "حجم الخط",
-    "translationSource": "المستخدمة: ترجمة صحيح إنترناشونال مع الحواشي",
+    "translationSource": "المستخدمة: {{name}}",
     "textThicknessHeader": "سماكة الخط",
     "divineNamesHeader": "لفظ الجلالة",
     "highlightAllah": "تمييز لفظ الجلالة والرب",
@@ -439,5 +451,101 @@
       "removeMessage": "يحرّر {{size}} ميغابايت. يُنزَّل من جديد في المرة القادمة التي تضغط فيها على الميكروفون."
     },
     "recitationHeader": "التلاوة"
+  },
+  "qfAccount": {
+    "title": "Quran ID",
+    "notEnabled": "مزامنة الحساب غير مفعّلة بعد.",
+    "signedIn": "تم تسجيل الدخول",
+    "signedInAs": "تم تسجيل الدخول باسم {{email}}",
+    "signOut": "تسجيل الخروج",
+    "signInPrompt": "سجّل الدخول لمزامنة العلامات والملاحظات والتظليلات والمفضلة وقوائم التشغيل والإعدادات بين أجهزتك.",
+    "signInFailed": "تعذّر تسجيل الدخول. يُرجى المحاولة مرة أخرى.",
+    "completingSignIn": "جارٍ إكمال تسجيل الدخول…",
+    "unsyncedTitle": "تغييرات غير متزامنة",
+    "unsyncedMessage_zero": "لم يُزامَن {{count}} تغيير مع Quran Foundation بعد، وسيُفقد إذا سجّلت الخروج الآن.",
+    "unsyncedMessage_one": "لم يُزامَن تغيير واحد مع Quran Foundation بعد، وسيُفقد إذا سجّلت الخروج الآن.",
+    "unsyncedMessage_two": "لم يُزامَن تغييران مع Quran Foundation بعد، وسيُفقدان إذا سجّلت الخروج الآن.",
+    "unsyncedMessage_few": "لم تُزامَن {{count}} تغييرات مع Quran Foundation بعد، وستُفقد إذا سجّلت الخروج الآن.",
+    "unsyncedMessage_many": "لم يُزامَن {{count}} تغييرًا مع Quran Foundation بعد، وسيُفقد إذا سجّلت الخروج الآن.",
+    "unsyncedMessage_other": "لم يُزامَن {{count}} تغيير مع Quran Foundation بعد، وسيُفقد إذا سجّلت الخروج الآن.",
+    "status": {
+      "disabled": "مزامنة الحساب متوقفة",
+      "syncing": "جارٍ المزامنة",
+      "offline": "غير متصل — ستُزامَن التغييرات لاحقًا",
+      "authExpired": "انتهت الجلسة — سجّل الدخول مرة أخرى",
+      "conflict": "بعض التغييرات تحتاج إلى مزامنة أخرى",
+      "retry": "توقفت المزامنة مؤقتًا — يمكنك إعادة المحاولة",
+      "lastSynced": "آخر مزامنة {{time}}",
+      "ready": "جاهز للمزامنة"
+    },
+    "merge": {
+      "title": "هل تريد جمع بياناتك معًا؟",
+      "description": "وجدنا بيانات حفظتها أثناء استخدامك {{appName}} كضيف ({{items}}). يمكنك نسخها إلى هذا الحساب أو إبقاء المجموعتين منفصلتين.",
+      "highlights_zero": "لا توجد تظليلات",
+      "highlights_one": "تظليل واحد",
+      "highlights_two": "تظليلان",
+      "highlights_few": "{{count}} تظليلات",
+      "highlights_many": "{{count}} تظليلًا",
+      "highlights_other": "{{count}} تظليل",
+      "merge": "دمج بيانات الضيف",
+      "keepSeparate": "إبقاؤها منفصلة"
+    },
+    "settingsConflict": {
+      "title": "وُجدت إعدادات في حسابك",
+      "message": "استخدم إعدادات السحابة مع الاحتفاظ بقيم الجهاز حيث لا توجد قيم في السحابة، أو احتفظ بإعدادات هذا الجهاز. تبقى في السحابة الحقول التي لا يفهمها هذا التطبيق.",
+      "useCloud": "استخدام إعدادات السحابة",
+      "keepDevice": "الاحتفاظ بإعدادات هذا الجهاز"
+    },
+    "contentOffer": {
+      "title": "تنزيل من أجهزتك الأخرى؟",
+      "messageBoth": "لديك {{translations}} و{{tafsirs}} على أجهزتك الأخرى. هل تريد تنزيلها هنا أيضًا؟",
+      "messageTranslations": "لديك {{translations}} على أجهزتك الأخرى. هل تريد تنزيلها هنا أيضًا؟",
+      "messageTafsirs": "لديك {{tafsirs}} على أجهزتك الأخرى. هل تريد تنزيلها هنا أيضًا؟",
+      "translations_zero": "لا ترجمات",
+      "translations_one": "ترجمة واحدة",
+      "translations_two": "ترجمتان",
+      "translations_few": "{{count}} ترجمات",
+      "translations_many": "{{count}} ترجمة",
+      "translations_other": "{{count}} ترجمة",
+      "tafsirs_zero": "لا تفاسير",
+      "tafsirs_one": "تفسير واحد",
+      "tafsirs_two": "تفسيران",
+      "tafsirs_few": "{{count}} تفاسير",
+      "tafsirs_many": "{{count}} تفسيرًا",
+      "tafsirs_other": "{{count}} تفسير",
+      "notNow": "ليس الآن",
+      "download": "تنزيل"
+    }
+  },
+  "reminders": {
+    "subtitle": "تذكيرات لطيفة لتخصيص وقت للقرآن. لن يُرسَل إليك أي شيء آخر.",
+    "footnote": "إذا سجّلت الدخول بحساب Quran ID، تنتقل هذه الاختيارات معك إلى أجهزتك الأخرى. ويطلب كل هاتف السماح بالإشعارات على حدة.",
+    "time": "الوقت",
+    "fridayTime": "يوم الجمعة الساعة",
+    "channelName": "تذكيرات القراءة",
+    "daily": {
+      "title": "القراءة اليومية",
+      "description": "لا يصلك التذكير في يوم قرأت فيه أو استمعت."
+    },
+    "kahf": {
+      "title": "سورة الكهف يوم الجمعة",
+      "description": "تذكير بقراءة سورة الكهف كل جمعة."
+    },
+    "permission": {
+      "offTitle": "الإشعارات متوقفة لتطبيق {{appName}}",
+      "offDescription": "لن تظهر تذكيراتك على هذا الهاتف حتى تسمح بالإشعارات.",
+      "openSettings": "فتح الإعدادات",
+      "allow": "السماح بالإشعارات"
+    },
+    "notification": {
+      "daily": {
+        "title": "وقت مع القرآن",
+        "body": "آيات قليلة اليوم؟ تابع من حيث توقفت."
+      },
+      "kahf": {
+        "title": "جمعة مباركة",
+        "body": "خصّص لحظة لقراءة سورة الكهف اليوم."
+      }
+    }
   }
 }

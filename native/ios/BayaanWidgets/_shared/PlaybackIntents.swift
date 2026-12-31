@@ -7,7 +7,6 @@ import WidgetKit
 // background when needed and posting the command notification immediately when alive.
 // Sends an absolute target state (the opposite of what the widget rendered),
 // so repeated taps converge instead of toggling past each other.
-@available(iOS 17.0, *)
 struct SetPlaybackIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play or Pause"
   static let isDiscoverable = false
@@ -26,7 +25,6 @@ struct SetPlaybackIntent: AudioPlaybackIntent {
   }
 }
 
-@available(iOS 17.0, *)
 struct PlayTrackIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Surah"
   static let isDiscoverable = false
@@ -54,7 +52,6 @@ struct PlayTrackIntent: AudioPlaybackIntent {
 }
 
 /// Resumes the reciter's last surah (Pinned Reciter & Reciter of the Day).
-@available(iOS 17.0, *)
 struct PlayReciterIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Reciter"
   static let isDiscoverable = false
@@ -90,9 +87,7 @@ enum PlaybackCommand {
     for kind in PlaybackCommand.playButtonKinds {
       WidgetCenter.shared.reloadTimelines(ofKind: kind)
     }
-    if #available(iOS 18.0, *) {
-      ControlCenter.shared.reloadControls(ofKind: "PlaybackControl")
-    }
+    ControlCenter.shared.reloadControls(ofKind: "PlaybackControl")
     return WidgetCommandQueue.enqueue(["type": "setPlayback", "playing": playing])
   }
 
@@ -124,7 +119,6 @@ enum PlaybackCommand {
 }
 
 /// Siri, Shortcuts, and the Play Surah control: plays a surah with the default reciter.
-@available(iOS 17.0, *)
 struct PlaySurahIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play Surah"
   static let description = IntentDescription("Plays a surah in Bayaan with your default reciter.")
@@ -148,7 +142,6 @@ struct PlaySurahIntent: AudioPlaybackIntent {
   }
 }
 
-@available(iOS 17.0, *)
 struct PausePlaybackIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Pause Recitation"
   static let description = IntentDescription("Pauses the recitation playing in Bayaan.")
@@ -161,7 +154,6 @@ struct PausePlaybackIntent: AudioPlaybackIntent {
   }
 }
 
-@available(iOS 17.0, *)
 struct ResumePlaybackIntent: AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Resume Recitation"
   static let description = IntentDescription(
@@ -188,7 +180,6 @@ struct ResumePlaybackIntent: AudioPlaybackIntent {
 /// The play/pause Control Center toggle action. `ControlWidgetToggle` requires a
 /// `SetValueIntent` whose `value` is the new state; `AudioPlaybackIntent` keeps it
 /// running in the host app process.
-@available(iOS 18.0, *)
 struct SetPlayingControlIntent: SetValueIntent, AudioPlaybackIntent {
   static let title: LocalizedStringResource = "Play or Pause Bayaan"
   static let isDiscoverable = false

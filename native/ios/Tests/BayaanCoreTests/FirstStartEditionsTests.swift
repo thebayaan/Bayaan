@@ -22,7 +22,7 @@ final class FirstStartEditionsTests: XCTestCase {
         source.isInstalled = true
         store.reloadContentEditions()
         XCTAssertEqual(store.shownTranslations.map(\.text), ["Translation of 2:255"])
-        XCTAssertEqual(store.availableTranslations.map(\.identifier), ["saheeh"])
+        XCTAssertEqual(store.availableTranslations.map(\.identifier), ["clear-quran"])
         XCTAssertEqual(store.availableTafaseer.map(\.identifier), ["169"])
         XCTAssertEqual(store.tafseer?.plainText, "Tafseer of 2:255")
         XCTAssertEqual(store.activeScreen, .translation)
@@ -71,7 +71,7 @@ final class FirstStartEditionsTests: XCTestCase {
             isDark: false,
             tajweedEnabled: false,
             showThemes: false,
-            translationIds: ["saheeh"],
+            translationIds: ["clear-quran"],
             language: .en,
             showTransliteration: false,
             showInlineWords: false,
@@ -93,7 +93,7 @@ private final class InstallingSource: MushafStudyDataSource, @unchecked Sendable
     func getAvailableTranslations() -> [TranslationEditionModel] {
         guard isInstalled else { return [] }
         return [TranslationEditionModel(
-            identifier: "saheeh", name: "Saheeh International", englishName: "Saheeh International", language: "en"
+            identifier: "clear-quran", name: "The Clear Quran", englishName: "The Clear Quran", language: "en"
         )]
     }
 
@@ -105,10 +105,10 @@ private final class InstallingSource: MushafStudyDataSource, @unchecked Sendable
     }
 
     func getParallelTranslations(verseKey: VerseKey, editionIds: [String]) -> [VerseTranslationModel] {
-        guard isInstalled, editionIds.contains("saheeh") else { return [] }
+        guard isInstalled, editionIds.contains("clear-quran") else { return [] }
         return [VerseTranslationModel(
-            editionId: "saheeh",
-            editionName: "Saheeh International",
+            editionId: "clear-quran",
+            editionName: "The Clear Quran",
             language: "en",
             direction: .ltr,
             verseKey: verseKey,

@@ -23,7 +23,7 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {SheetScrollView} from './SheetGestures';
 import {
-  SHEET_BACK_PRESS,
+  SHEET_CLOSE,
   SheetBackContext,
   useSheetBackStack,
   type SheetCloseRequest,
@@ -46,7 +46,7 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
   closeRef.current = close;
   const handleRequestClose = useCallback(
     (type: SheetCloseRequest) => {
-      if (type === SHEET_BACK_PRESS && back.handle()) return false;
+      if (type === SHEET_CLOSE.BACK_PRESS && back.handle()) return false;
       if (!dirty.current) return true;
       confirmDiscardDraft(() => closeRef.current());
       return false;

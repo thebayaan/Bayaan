@@ -148,7 +148,7 @@ impl Default for FfiAppSettingsSnapshot {
             keep_screen_awake: true,
             arabic_font_scale: 1.0,
             translation_font_scale: 1.0,
-            active_translation_ids: vec!["saheeh".to_owned()],
+            active_translation_ids: vec![bayaan_content::DEFAULT_TRANSLATION_ID.to_owned()],
             active_tafseer_id: Some("169".to_owned()),
             default_reciter_id: None,
             default_rewayat_id: None,

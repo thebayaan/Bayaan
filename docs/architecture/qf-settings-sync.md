@@ -140,5 +140,7 @@ device's default cannot override an opt-out made elsewhere. The deprecated
 primary/accent color and the unreleased community-reflections toggle are also
 excluded. Bookmark/note/reading progress and library collections (favourites, loved
 tracks, playlists, saved adhkar) use other ownership/synchronization contracts
-and do not belong in settings App State. The one exception is the list of
-installed translation and tafsir editions, which lives in `settings/content`.
+and do not belong in settings App State. Two lists live in the `settings`
+collection but have a sync of their own: the installed translation and tafsir
+editions (`settings/content`) and the blocked QuranReflect authors
+(`settings/reflections`).

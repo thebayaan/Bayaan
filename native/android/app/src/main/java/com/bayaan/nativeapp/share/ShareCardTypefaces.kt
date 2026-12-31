@@ -89,8 +89,8 @@ object ShareCardTypefaces {
             val extracted = File(fontsDir, name)
             val loaded = when {
                 extracted.isFile && extracted.length() > 0L ->
-                    // With the marks this font lacks, as on the page.
-                    (if (name == INDO_PAK_FONT) indoPakTypeface(fontsDir) else null)
+                    // With the small waw this font lacks, as on the page.
+                    (if (name == INDO_PAK_FONT) indoPakTypeface(context, fontsDir) else null)
                         ?: FontCopies.fromFile(context, extracted)
                 else -> loadFromAssets(context, name)
             }

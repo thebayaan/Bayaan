@@ -42,6 +42,7 @@ import {currentLanguage} from '@/i18n/language';
 import {
   BoundedHttpError,
   boundedJsonRequest,
+  readRetryAfterMs, // @ai
   type BoundedFetch,
 } from '@/services/network/boundedHttp';
 import type {
@@ -133,11 +134,6 @@ export class ReflectionsError
     this.name = 'ReflectionsError';
     this.final = FINAL_CODES.has(code);
   }
-}
-
-function readRetryAfterMs(response: Response): number | null {
-  const seconds = Number(response.headers.get('retry-after'));
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
 }
 
 function failureFor(response: Response, body: unknown): ReflectionsError {

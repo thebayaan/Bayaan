@@ -568,6 +568,7 @@ internal fun reconcileLocalizationHost(
     isBlockingUpgradeStartup: Boolean = app?.isBlockingUpgradeStartup() == true,
     appCompatChoiceOverride: AppLanguageChoice? = null,
     useAppCompatOverride: Boolean = false,
+    canPersistLocale: Boolean = app?.canPersistAppLocale == true,
 ): Pair<AppLanguageChoice, LanguageCode>? {
     if (isBlockingUpgradeStartup) return null
     val osOrConfigTags = BayaanLocalizationController.readOsSystemLocaleTags()
@@ -605,9 +606,21 @@ internal fun reconcileLocalizationHost(
             bridgeState.language != resolved ||
                 app.repository.observePreferences().value.language != resolved
         }
-        if (bridgeState.hasHydrated && isOutdated) {
-            val synced = choice != AppLanguageChoice.SYSTEM &&
-                BayaanLocalizationController.readAppCompatLanguageChoice() == choice
+        // AppCompat stores a language only through its own activity, so an import that ran without one
+        // leaves that to the app's first screen.
+        val isUnstored = canPersistLocale &&
+            choice != AppLanguageChoice.SYSTEM &&
+            bridgeState.languageChoice == choice &&
+            !bridgeState.appCompatLocaleSynced
+        if (bridgeState.hasHydrated && isUnstored &&
+            BayaanLocalizationController.readAppCompatLanguageChoice() == null
+        ) {
+            controller.setLanguageChoice(choice)
+        }
+        val synced = canPersistLocale &&
+            choice != AppLanguageChoice.SYSTEM &&
+            BayaanLocalizationController.readAppCompatLanguageChoice() == choice
+        if (bridgeState.hasHydrated && (isOutdated || (isUnstored && synced))) {
             app.settingsBridge.setLanguageChoice(
                 choice = choice,
                 resolvedLanguage = resolved,

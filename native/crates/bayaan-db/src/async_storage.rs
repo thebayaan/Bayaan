@@ -15,7 +15,7 @@
 //!     `SQLITE_OPEN_READ_ONLY` + `PRAGMA query_only = ON`.
 //!   - Reads `SELECT key, value FROM catalystLocalStorage` without mutating or creating files.
 //!
-//! ## Authoritative Store Keys (17 Persisted Zustand Stores + 14 Raw/Legacy Keys = 31 Keys)
+//! ## Authoritative Store Keys (18 Persisted Zustand Stores + 14 Raw/Legacy Keys = 32 Keys)
 //! Matches `user_migration_contract_reference.json` extracted from `origin/develop@e7495f2e`,
 //! including all 5 previously misnamed/stale keys fixed for M10 & Android `IR-AND-001`.
 
@@ -37,6 +37,7 @@ pub use keys::*;
 pub use models::*;
 pub use parsed::*;
 use raw_keys::*;
+pub use store_parsers::parse_reminders_store;
 pub(crate) use store_parsers::saved_repeat_counts_from_v0;
 use store_parsers::*;
 use values::*;

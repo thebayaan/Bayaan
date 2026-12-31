@@ -41,8 +41,8 @@ extension MushafReaderStore {
         syncPreferredReciter()
     }
 
-    /// One row per recording with verse timings; every reciter once when none is known to have them
-    /// (the offline fallback catalogue).
+    /// One row per recording with verse timings (`computeAvailableReciters` in `mushafPlayerStore.ts`), so none
+    /// from the offline fallback catalogue, which marks no timings.
     private nonisolated static func reciterList(
         engine: any BayaanEngineProtocol,
         dataSource: (any MushafStudyDataSource)?,
@@ -64,16 +64,7 @@ extension MushafReaderStore {
             )
         }
         if !timed.isEmpty { return timed }
-        let listed = dataSource?.getAvailableReciters() ?? []
-        if !listed.isEmpty { return listed }
-        return catalog.map { rec in
-            makeReciterOption(
-                from: rec,
-                stream: MushafReaderPlaybackRules.stream(of: rec, chosen: nil, defaultId: nil, surah: nil),
-                engine: engine,
-                isArabicCatalog: isArabicCatalog
-            )
-        }
+        return dataSource?.getAvailableReciters() ?? []
     }
 
     /// The row of `availableReciters` whose recording plays.

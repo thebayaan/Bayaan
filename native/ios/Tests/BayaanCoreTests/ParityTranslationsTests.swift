@@ -172,7 +172,7 @@ final class ParityTranslationsTests: XCTestCase {
 
         settings.activeTranslationIds = ["en.pickthall"]
         await store.deleteTranslation(id: "en.pickthall", settingsStore: settings)
-        XCTAssertEqual(settings.activeTranslationIds, ["saheeh"])
+        XCTAssertEqual(settings.activeTranslationIds, ["clear-quran"])
     }
 
     func testDeletingATafseerOnlyMovesTheSelectionWhenItWasActive() async throws {

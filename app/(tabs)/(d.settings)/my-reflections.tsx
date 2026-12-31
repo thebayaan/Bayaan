@@ -13,10 +13,7 @@ import {useTranslation} from 'react-i18next';
 import {MyReflectionCard} from '@/components/reflections/MyReflectionCard';
 import {ReflectionSignInCard} from '@/components/reflections/ReflectionSignInCard';
 import {confirmDelete} from '@/components/reflections/confirmDelete';
-import {
-  forgetHeldKey,
-  reflectionScope,
-} from '@/components/reflections/useIdempotencyKey';
+import {forgetPostedReflection} from '@/components/reflections/useReflectionDraft';
 import {useBottomInset} from '@/hooks/useBottomInset';
 import {useMyReflections} from '@/hooks/useMyReflections';
 import {useTheme} from '@/hooks/useTheme';
@@ -31,7 +28,7 @@ import type {Theme} from '@/utils/themeUtils';
 /** This text is no longer posted there: writing it again posts it anew. */
 function forgetPosted({ranges, body}: MyReflection): void {
   for (const {surah, from} of ranges) {
-    forgetHeldKey(reflectionScope(`${surah}:${from}`), body.trim());
+    forgetPostedReflection(`${surah}:${from}`, body.trim());
   }
 }
 

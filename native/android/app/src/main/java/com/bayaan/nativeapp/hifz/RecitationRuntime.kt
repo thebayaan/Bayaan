@@ -71,6 +71,7 @@ internal object RecitationRuntime {
             modelDownload = models::download,
             playbackToResume = { playbackToResume(app.playerBridge) },
             isAudioPlaying = { app.playerBridge.uiState.value.let { it.isActivelyPlaying || it.isLoadingTrack } },
+            analytics = { app.analyticsCoordinator.events }, // @ai
         )
         app.registerActivityLifecycleCallbacks(BackgroundWatcher(controller::handleAppBackgrounded))
         app.registerComponentCallbacks(MemoryWatcher(controller::handleMemoryPressure))

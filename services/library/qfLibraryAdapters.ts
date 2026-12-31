@@ -22,6 +22,7 @@ import {playlistService} from '@/services/playlist/PlaylistService';
 import {usePlaylistsStore} from '@/store/playlistsStore';
 import {adhkarService} from '@/services/adhkar/AdhkarService';
 import {useAdhkarStore} from '@/store/adhkarStore';
+import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
 
 interface PersistedStore {
   persist?: {
@@ -62,8 +63,8 @@ const EDIT_DEBOUNCE_MS = 1_500;
 
 /**
  * Calls `onEdit` (debounced) when the user changes favourite reciters, loved
- * tracks, playlists or saved adhkar, so a signed-in device syncs them soon
- * after.
+ * tracks, playlists, saved adhkar or blocked authors, so a signed-in device
+ * syncs them soon after.
  */
 export function watchLibraryEdits(onEdit: () => void): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -80,6 +81,18 @@ export function watchLibraryEdits(onEdit: () => void): () => void {
     useLovedStore.subscribe((state, previous) => {
       if (state.tracks !== previous.tracks) edited();
     }),
+    // @ai-start
+    useReflectionBlocksStore.subscribe((state, previous) => {
+      // Sync writes the synced copy too, and a switch changes the owner.
+      if (
+        state.blocked !== previous.blocked &&
+        state.synced === previous.synced &&
+        state.owner === previous.owner
+      ) {
+        edited();
+      }
+    }),
+    // @ai-end
   ];
   return () => {
     clearTimeout(timer);

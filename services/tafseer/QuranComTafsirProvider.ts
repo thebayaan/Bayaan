@@ -9,6 +9,24 @@ import type {TafsirProvider} from '@/types/TafsirProvider';
 
 const API_BASE = 'https://api.quran.com/api/v4';
 
+// @ai-start
+/**
+ * Editions that Quran.com files under the last verse of each passage:
+ * as-Sa'di in Russian (170), Fathul Majid in Bengali (381),
+ * Tazkirul Quran in English (817) and Urdu (818).
+ */
+export const FILED_UNDER_LAST_VERSE_IDS: ReadonlySet<string> = new Set([
+  '170',
+  '381',
+  '817',
+  '818',
+]);
+
+export function isFiledUnderLastVerse(editionId: string): boolean {
+  return FILED_UNDER_LAST_VERSE_IDS.has(editionId);
+}
+// @ai-end
+
 const RTL_LANGUAGES = new Set([
   'arabic',
   'urdu',
@@ -134,21 +152,37 @@ class QuranComTafsirProvider implements TafsirProvider {
       page = json.pagination.next_page;
     }
 
-    // Detect verse groups: empty-text entries belong to the previous non-empty entry.
+    // @ai-start
+    // Detect verse groups. For most editions, empty-text entries belong to the
+    // previous non-empty entry. For editions filed under the last verse, empty
+    // entries belong to the next non-empty entry and trailing empty entries
+    // after the last non-empty entry have no text.
     // `entry.text` is typed `string` by QF's spec but the response is cast
     // unvalidated; treat `null` / `undefined` / whitespace as empty so an
     // unexpected `null` doesn't throw and abort the chapter download mid-flight.
     // The leader carries a narrowed non-null `text` so downstream consumers
     // don't have to re-check.
+    const filedUnderLastVerse = isFiledUnderLastVerse(tafsirId);
     type GroupLeader = QFTafsirVerse & {text: string};
     const groups: {leader: GroupLeader; members: QFTafsirVerse[]}[] = [];
+    let pendingMembers: QFTafsirVerse[] = [];
     for (const entry of raw) {
       const trimmed = entry.text?.trim();
       if (trimmed) {
-        groups.push({
-          leader: {...entry, text: entry.text as string},
-          members: [entry],
-        });
+        if (filedUnderLastVerse) {
+          groups.push({
+            leader: {...entry, text: entry.text as string},
+            members: [...pendingMembers, entry],
+          });
+          pendingMembers = [];
+        } else {
+          groups.push({
+            leader: {...entry, text: entry.text as string},
+            members: [entry],
+          });
+        }
+      } else if (filedUnderLastVerse) {
+        pendingMembers.push(entry);
       } else if (groups.length > 0) {
         groups[groups.length - 1].members.push(entry);
       }
@@ -157,10 +191,10 @@ class QuranComTafsirProvider implements TafsirProvider {
     // Flatten groups into TafseerVerse array with range info
     const verses: TafseerVerse[] = [];
     for (const group of groups) {
-      const leaderParts = group.leader.verse_key.split(':');
-      const leaderAyah = parseInt(leaderParts[1], 10);
+      const firstMember = group.members[0];
       const lastMember = group.members[group.members.length - 1];
-      const lastAyah = parseInt(lastMember.verse_key.split(':')[1], 10);
+      const fromAyah = parseInt(firstMember.verse_key.split(':')[1], 10);
+      const toAyah = parseInt(lastMember.verse_key.split(':')[1], 10);
 
       for (const member of group.members) {
         const parts = member.verse_key.split(':');
@@ -170,11 +204,12 @@ class QuranComTafsirProvider implements TafsirProvider {
           verseKey: member.verse_key,
           text: group.leader.text,
           groupVerseKey: group.leader.verse_key,
-          fromAyah: leaderAyah,
-          toAyah: lastAyah,
+          fromAyah,
+          toAyah,
         });
       }
     }
+    // @ai-end
 
     return verses;
   }

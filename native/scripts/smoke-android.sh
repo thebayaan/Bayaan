@@ -87,11 +87,11 @@ spec.loader.exec_module(walk)
 sys.exit(not walk.start_emulator_again())' "$(dirname "$0")/walk-android.py"
 }
 
-# Android 14 and newer: the emulator hangs at unusual sizes with Android's usual renderer.
+# Android 13 and newer: the emulator hangs at unusual sizes with Android's usual renderer.
 use_renderer() {
   local sdk
   sdk="$(adb shell getprop ro.build.version.sdk | tr -d '\r' || true)"
-  if [[ "$sdk" =~ ^[0-9]+$ ]] && ((sdk >= 34)); then
+  if [[ "$sdk" =~ ^[0-9]+$ ]] && ((sdk >= 33)); then
     adb shell setprop debug.hwui.renderer "$1" || true
     adb shell am force-stop "$PACKAGE" || true
   fi

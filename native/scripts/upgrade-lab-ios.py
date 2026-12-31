@@ -14,6 +14,8 @@ Usage:
 
 With an earlier run, the data that the old app saved there is used again: using it takes an hour.
 "pictures" then only takes the pictures of both apps.
+
+The exit status is that of upgrade-lab.py: 1 when something is lost or changed after the update.
 """
 
 import hashlib
@@ -75,7 +77,11 @@ def maestro(name, commands, timeout=420):
     print(f"{'ok     ' if ok else '::warning::'} {name}", flush=True)
     if not ok:
         print("\n".join(result.stdout.splitlines()[-12:]), flush=True)
-        hierarchy = run("maestro", "--device", device, "hierarchy", timeout=120)
+        try:
+            hierarchy = run("maestro", "--device", device, "hierarchy", timeout=120)
+        except subprocess.TimeoutExpired:
+            print(f"::warning::{name}: the screen could not be read", flush=True)
+            return
         (out / f"{name}.json").write_text(hierarchy, encoding="utf-8")
 
 
@@ -243,7 +249,9 @@ def write_the_rest(name):
         dhikr = db.execute("SELECT id FROM adhkar ORDER BY id LIMIT 1").fetchone()[0]
     fill("adhkar.db", "dhikr_favorites", [{"dhikr_id": dhikr, "created_at": now}])
     fill("adhkar.db", "dhikr_counts", [{"dhikr_id": dhikr, "count": 7, "last_updated": now}])
-    rewayah = json.loads(lab.unpack(name).joinpath("queue.json").read_text(encoding="utf-8"))
+    # Absent when the step that plays in the old app failed before anything was saved.
+    queue = lab.unpack(name) / "queue.json"
+    rewayah = json.loads(queue.read_text(encoding="utf-8")) if queue.exists() else None
     fill(
         "playlists.db", "playlist_items",
         [
@@ -405,7 +413,9 @@ def tour(app):
         + open_(f"adhkar/morning-adhkar/{dhikr}", "dhikr"),
         "pages": open_("mushaf/293", "page-293") + open_("mushaf/1", "page-1"),
         # The queue comes back half a minute after the start.
-        "player": wait(30) + open_("player", "player") + on("Queue") + shot("player-queue"),
+        # A tap on the word "Queue" opens it in neither app; the button is in the same place in both.
+        "player": wait(30) + open_("player", "player") + at(86, 94) + shot("player-queue")
+        + "- extendedWaitUntil:\n    visible: '.*Up Next.*'\n    timeout: 10000\n",
         # A second tap on Search would hit the keyboard.
         "search": home() + at(87) + "- tapOn:\n    text: 'Continue'\n    optional: true\n" + shot("search-empty")
         + "- tapOn:\n    text: '(.*, )?Search surahs, reciters or ayahs'\n    optional: true\n- inputText: 'Nasser'\n"
@@ -430,15 +440,17 @@ def tour(app):
 
 
 def look_around():
-    for name, address, expected in (
-        ("home", "bayaan://home", "Continue Listening.*"),
-        ("collection", "bayaan://collection", "Playlists.*"),
-        ("bookmarks", "bayaan://collection/bookmarks", "Bookmarks.*"),
-        ("surahs", "bayaan://surahs", "Al-Fatihah.*"),
-        ("saved-adhkar", "bayaan://adhkar/saved", "Saved.*"),
-        ("page-50", "bayaan://mushaf?page=50", ".*[Pp]age.*"),
+    # The native app has no link to its bookmarks, and the Collection page already says "Bookmarks".
+    bookmarks = tap("Bookmarks.*") + "- extendedWaitUntil:\n    visible: '.*[0-9]+ bookmarks?'\n    timeout: 30000\n"
+    for name, address, expected, then in (
+        ("home", "bayaan://home", "Continue Listening.*", ""),
+        ("collection", "bayaan://collection", "Playlists.*", ""),
+        ("bookmarks", "bayaan://collection", "Playlists.*", bookmarks),
+        ("surahs", "bayaan://surahs", "Al-Fatihah.*", ""),
+        ("saved-adhkar", "bayaan://adhkar/saved", "Saved.*", ""),
+        ("page-50", "bayaan://mushaf?page=50", ".*[Pp]age.*", ""),
     ):
-        maestro(f"look-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected))
+        maestro(f"look-{name}", "- launchApp:\n    stopApp: false\n" + link(address, expected) + then)
     for section, words in (("Downloads", ".*Al-Fatihah.*"), ("Uploads", ".*lab-upload.*")):
         maestro(
             f"look-plays-{section.lower()}",
@@ -481,7 +493,7 @@ def main():
         if sys.argv[5:] == ["pictures"]:
             case("last", "rn", rn, native)
             tour("new")
-            return 0
+            return lab.exit_status()
         case("new", "rn", rn, native)
         simctl("launch", device, BUNDLE)
         time.sleep(15)
@@ -499,7 +511,7 @@ def main():
         shutil.rmtree(out / "compared", ignore_errors=True)
         (out / "steps.txt").write_text("\n".join(f"{n}: {r}" for n, r in lab.results) + "\n", encoding="utf-8")
         simctl("shutdown", device)
-    return 0
+    return lab.exit_status()
 
 
 if __name__ == "__main__":

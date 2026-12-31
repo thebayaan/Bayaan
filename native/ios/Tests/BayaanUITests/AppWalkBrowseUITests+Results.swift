@@ -172,6 +172,7 @@ extension AppWalkBrowseUITests {
         longPressSurah(4)
         see(element("browse_reciters_screen"), "all reciters to choose from")
         shot("browse")
+        openAndCloseReciterFilter()
 
         setReciterChoice(asksEveryTime: true, method: nil)
         longPressSurah(1)
@@ -180,16 +181,32 @@ extension AppWalkBrowseUITests {
         setReciterChoice(asksEveryTime: false, method: "Browse All Reciters")
     }
 
+    /// The filter of the list of reciters: a panel over the lower part of the window with its own buttons.
+    private func openAndCloseReciterFilter() {
+        tap(element("browse_reciters_filter_button"), "the filter button of the reciters")
+        let close = see(element("browse_reciters_filter_close"), "the close button of the filter")
+        see(element("browse_reciters_filter_reset"), "Reset in the filter")
+        see(element("browse_reciters_filter_apply"), "Apply in the filter")
+        waitForStillScreen()
+        shot("filter")
+        // The panel is 82% of the window high, so its header leaves the top of the window free.
+        let height = app.windows.firstMatch.frame.height
+        require(close.frame.minY > height * 0.18, "the filter below the top of the window; its close is at \(close.frame)")
+        tap(close, "the close button of the filter")
+        gone(close, "the filter to close")
+    }
+
     func setReciterChoice(asksEveryTime: Bool, method: String?) {
         openSettingsTab()
         openSettingsPage("reciterChoice")
         let toggle = element("reciter_choice_ask_every_time_toggle")
         see(toggle, "Ask Every Time")
         func isOn() -> Bool { ["1", "ON"].contains(toggle.value as? String ?? "") }
+        let expected = "Ask Every Time to be \(asksEveryTime ? "on" : "off")"
         if isOn() != asksEveryTime {
-            toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
+            turnSwitch(toggle, at: 0.9, expected)
         }
-        require(waitUntil(10) { isOn() == asksEveryTime }, "Ask Every Time to be \(asksEveryTime ? "on" : "off")")
+        require(waitUntil(10) { isOn() == asksEveryTime }, expected)
         guard let method else { return }
         let option = button(containing: method)
         scrollTo(option, method)
@@ -372,7 +389,7 @@ extension AppWalkBrowseUITests {
         require(searchField.value as? String == "Ab", "the words kept, not '\(searchField.value ?? "")'")
     }
 
-    // MARK: - Swipes in sheets below iOS 26
+    // MARK: - Swipes in sheets
 
     /// A swipe through the Mushaf settings that starts on a font must not choose that font.
     func testS_SwipesInASheetChooseNothing() {
@@ -382,6 +399,8 @@ extension AppWalkBrowseUITests {
         tap(button("Mushaf settings"), "the Mushaf settings button")
         let fonts = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'settings_format_'"))
         scrollTo(fonts.element(boundBy: 1), "the list of fonts", swipes: 25)
+        // At its end the list is still springing back, and a finger put on it then is not a swipe's start.
+        waitForStillScreen()
         let chosen = { fonts.allElementsBoundByIndex.first(where: \.isSelected)?.identifier ?? "none" }
         let before = chosen()
         require(before != "none", "a chosen font")
@@ -400,6 +419,8 @@ extension AppWalkBrowseUITests {
         }
         // A tap still chooses.
         let other = fonts.element(boundBy: fonts.element(boundBy: 0).identifier == before ? 1 : 0)
+        // The swipes need not end where they began, and a tap aimed below the screen closes the sheet.
+        scrollTo(other, "another font", bottomMargin: 60)
         tap(other, "another font")
         require(waitUntil(10) { chosen() != before }, "the tapped font to be chosen")
         shot("tapped")

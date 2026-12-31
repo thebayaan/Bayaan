@@ -42,7 +42,7 @@ enum MushafReaderPlaybackRules {
     }
 
     static func clampedRate(_ rate: Float) -> Float {
-        min(max(0.5, rate), 2.0)
+        BayaanPlaybackConstants.clampedRate(rate)
     }
 
     /// The reader's saved speed, else the one the RN app kept (`mushaf-player-store`), else 1.

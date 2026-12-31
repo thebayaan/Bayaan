@@ -113,6 +113,14 @@ impl HomeFeed {
         self.shelves.iter().find(|s| s.kind == kind)
     }
 
+    /// The reciters of the Favorites shelf.
+    pub fn favorites_mut(&mut self) -> impl Iterator<Item = &mut CatalogReciter> {
+        self.shelves
+            .iter_mut()
+            .filter(|s| s.kind == HomeShelfKind::Favorites)
+            .flat_map(|s| s.reciters.iter_mut())
+    }
+
     /// Structural invariant verifier (`no_khatmah_shelf_invariant`): always `false`.
     pub fn has_khatmah_shelf(&self) -> bool {
         self.shelves
@@ -238,16 +246,20 @@ pub fn build_home_feed(
     };
 
     // ── Resolve reciter sets deterministically ──────────────────────────────
+    // A favourite who has left the catalogue stays, with nothing to play, as RN shows the copy it
+    // saved (`useFavoriteReciters.ts`).
     let favorite_reciters: Vec<CatalogReciter> = match reciters {
         Some(cat) => {
             let mut seen = HashSet::new();
             let mut list = Vec::new();
             for fav in &fav_reciter_rows {
                 let cid = canonical_reciter_id(&fav.reciter_id);
-                if seen.insert(cid.to_owned())
-                    && let Some(rec) = cat.get(cid)
-                {
-                    list.push(rec.clone());
+                if seen.insert(cid.to_owned()) {
+                    list.push(
+                        cat.get(cid)
+                            .cloned()
+                            .unwrap_or_else(|| CatalogReciter::departed(cid, None)),
+                    );
                 }
             }
             let mut shuffled = seeded_shuffle(&list, session_seed);
@@ -377,8 +389,8 @@ pub fn build_home_feed(
     // ── Situational context ─────────────────────────────────────────────────
     let top_reciter: Option<&CatalogReciter> = reciters.and_then(|cat| {
         favorite_reciters
-            .first()
-            .and_then(|r| cat.get(&r.id))
+            .iter()
+            .find_map(|r| cat.get(&r.id))
             .or_else(|| {
                 cat.collection(ReciterCollectionKind::Featured, Some(1))
                     .into_iter()

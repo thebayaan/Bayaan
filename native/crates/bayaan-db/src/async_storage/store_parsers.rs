@@ -582,3 +582,22 @@ pub(super) fn parse_follow_along_store(state: &Value) -> FollowAlongStoreData {
         follow_along_enabled: state.get("followAlongEnabled").and_then(Value::as_bool),
     }
 }
+
+/// The reminder choices in the state of `reminders-store`, or in a flat object with the same
+/// field names. `isMinuteOfDay`: a whole number of minutes within one day.
+pub fn parse_reminders_store(state: &Value) -> RemindersStoreData {
+    let enabled = |name: &str| state.get(name).and_then(Value::as_bool);
+    let minutes = |name: &str| {
+        state
+            .get(name)
+            .and_then(Value::as_f64)
+            .filter(|m| m.fract() == 0.0 && (0.0..1440.0).contains(m))
+            .map(|m| m as u16)
+    };
+    RemindersStoreData {
+        daily_enabled: enabled("dailyEnabled"),
+        daily_minutes: minutes("dailyMinutes"),
+        kahf_enabled: enabled("kahfEnabled"),
+        kahf_minutes: minutes("kahfMinutes"),
+    }
+}

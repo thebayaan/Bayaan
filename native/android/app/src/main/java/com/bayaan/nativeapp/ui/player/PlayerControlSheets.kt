@@ -97,7 +97,8 @@ internal fun PlayerControlSheets(
         }
         PlayerSheet.REPEAT_STUDIO -> {
             val currentAyah = state.activeVerseKey?.takeIf { it.surah == surahId }?.ayah ?: 1
-            val effectiveRepeatState = if (state.activeChannel == FfiAudioChannel.MUSHAF && state.mushafState?.active == true) {
+            val repeatsReaderVerses = state.activeChannel == FfiAudioChannel.MUSHAF && state.mushafState?.active == true
+            val effectiveRepeatState = if (repeatsReaderVerses && state.mushafState != null) {
                 repeatOf(state.mushafState, currentAyah)
             } else {
                 state.repeatStudio
@@ -130,6 +131,7 @@ internal fun PlayerControlSheets(
                 onStop = actions.onStopRepeatStudio,
                 onDismiss = { overlay = overlay.reduce(PlayerOverlayEvent.CloseSheet) },
                 language = language,
+                offersQuarterSpeed = repeatsReaderVerses,
             )
         }
         PlayerSheet.AMBIENT -> {

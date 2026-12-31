@@ -543,7 +543,8 @@
     }
   },
   "blockedUsers": {
-    "intro": "Reflections and comments from these QuranReflect authors are hidden on this device.",
+    "intro": "Reflections and comments from these QuranReflect authors are hidden. The list follows your Quran ID account to your other devices.",
+    "introSignedOut": "Reflections and comments from these QuranReflect authors are hidden on this device. When you sign in with Quran ID, they are added to your account's list.",
     "empty": "You haven't blocked anyone.",
     "unblock": "Unblock",
     "unblockLabel": "Unblock {{name}}",

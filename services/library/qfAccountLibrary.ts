@@ -1,5 +1,6 @@
 // @ai-generated
 import type {BayaanSettingsApiClient} from '@/services/settings/bayaanSettingsApiClient';
+import {purgeSyncedBlocks, syncBlockedAuthors} from './qfBlockedAuthorsSync'; // @ai
 import {
   offeredContentStorage,
   syncInstalledContent,
@@ -55,8 +56,8 @@ const listeningDeps = {
 // @ai-end
 
 /**
- * Syncs the library collections, then the installed content list, then play
- * counts.
+ * Syncs the library collections, then the blocked authors, the installed
+ * content list and play counts.
  */
 export async function syncAccountLibrary(
   api: BayaanSettingsApiClient,
@@ -80,6 +81,9 @@ export async function syncAccountLibrary(
     input,
   );
   if (!input.isCurrent()) return library;
+  // Before the content list, which can wait for the reader's answer.
+  const blocks = await syncBlockedAuthors(api, input); // @ai
+  if (!input.isCurrent()) return library;
   const content =
     require('./qfInstalledContentAdapters') as typeof import('./qfInstalledContentAdapters');
   const installed = await syncInstalledContent(
@@ -98,7 +102,7 @@ export async function syncAccountLibrary(
     {...input, since},
   );
   return {
-    rerun: library.rerun || installed.rerun || listening.rerun,
+    rerun: library.rerun || blocks.rerun || installed.rerun || listening.rerun,
     unavailable: listening.unavailable
       ? [...library.unavailable, 'progress']
       : library.unavailable,
@@ -106,9 +110,13 @@ export async function syncAccountLibrary(
   // @ai-end
 }
 
-/** On explicit sign-out: see purgeSyncedLibrary and purgeListeningDays. */
+/**
+ * On explicit sign-out: see purgeSyncedLibrary, purgeListeningDays and
+ * purgeSyncedBlocks.
+ */
 export async function purgeAccountLibrary(accountId: string): Promise<void> {
   // @ai-start
+  purgeSyncedBlocks(accountId);
   // Each purge runs even if the other fails; the first failure is reported.
   const results = await Promise.allSettled([
     purgeListeningDays(listeningDeps, accountId),

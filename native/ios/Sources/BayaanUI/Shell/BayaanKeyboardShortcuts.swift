@@ -680,9 +680,7 @@ public final class BayaanKeyCommandCenter {
         if key.responds(to: NSSelectorFromString("setRepeatBehavior:")) {
             key.repeatBehavior = command.repeatable ? .repeatable : .nonRepeatable
         }
-        if #available(iOS 17.0, *) {
-            key.allowsAutomaticLocalization = false
-        }
+        key.allowsAutomaticLocalization = false
         return key
     }
 

@@ -246,15 +246,16 @@ final class DownloadSessionDelegateProxy: NSObject, URLSessionDownloadDelegate, 
     ) {
         guard let error else { return }
         let nsError = error as NSError
-        if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled {
-            return
-        }
         let lane: DownloadSessionLane = (session.configuration.identifier != nil) ? .background : .foreground
         let sessionTaskId = task.taskIdentifier
         let httpStatus = (task.response as? HTTPURLResponse).map { UInt16(clamping: $0.statusCode) }
         let code = "\(nsError.domain):\(nsError.code)"
         let message = error.localizedDescription
-        let taskDescription = task.taskDescription
+        // Pause, cancel and invalidation unmap a task before this arrives, so a cancellation of a task
+        // that is still mapped came from the system and is a failure. Without its description, a
+        // cancelled task of an earlier process is not adopted and started again.
+        let isCancellation = nsError.domain == NSURLErrorDomain && nsError.code == NSURLErrorCancelled
+        let taskDescription = isCancellation ? nil : task.taskDescription
         let isBackgroundDaemonFailure = (lane == .background)
             && BayaanDownloadExecutor.isBackgroundSessionTransportError(nsError)
         let ownerRef = currentOwner()

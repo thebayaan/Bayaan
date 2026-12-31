@@ -6,6 +6,7 @@ import com.bayaan.core.ffi.FfiSleepTimerMode
 import com.bayaan.nativeapp.analytics.SkipDirection
 import com.bayaan.nativeapp.core.AmbientSound
 import com.bayaan.nativeapp.core.AudioCommand
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.PlayerUiState
 import com.bayaan.nativeapp.core.RepeatStudioUiState
 import com.bayaan.nativeapp.core.UniFfiBayaanNativeEngine
@@ -293,7 +294,7 @@ internal suspend fun BayaanPlaybackController.handleCommand(command: AudioComman
                 saved.copy(
                     rewayatId = if (command.rewayatId != null) request.rewayatId else saved.rewayatId,
                     reciterName = if (command.rewayatId != null) request.reciterName else saved.reciterName,
-                    rate = command.rate?.coerceIn(0.5f, 2.0f) ?: saved.rate,
+                    rate = command.rate?.let(PlaybackRates::clamp) ?: saved.rate,
                 )
             }
         }

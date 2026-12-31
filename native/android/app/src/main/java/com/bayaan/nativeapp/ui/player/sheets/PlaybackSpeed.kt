@@ -1,5 +1,6 @@
 package com.bayaan.nativeapp.ui.player.sheets
 
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.NumberingSystem
@@ -11,7 +12,8 @@ import kotlin.math.roundToInt
  * Pure playback-speed rules for the Speed sheet.
  *
  * Production (`PLAYBACK_SPEEDS`) offers 0.5x - 2x presets; the native sheet adds a fine
- * `0.05` slider between the same bounds. All maths runs on integer hundredths so
+ * `0.05` slider between the same bounds. Verse playback also offers 0.25x ([PlaybackRates]), so a
+ * player can be slower than the presets go, and the labels say so. All maths runs on integer hundredths so
  * `1.25f` / `0.85f` round-trip exactly (no `0.8500001f` drift).
  */
 object PlaybackSpeed {
@@ -83,15 +85,16 @@ object PlaybackSpeed {
     }
 
     /**
-     * Label such as `1x`, `1.25x`, `0.5x`; digits use the language's [NumberingSystem] and the
-     * separator follows [decimalSeparator] (Arabic: `١٫٢٥x`). Out-of-range input is clamped.
+     * Label such as `1x`, `1.25x`, `0.25x`; digits use the language's [NumberingSystem] and the
+     * separator follows [decimalSeparator] (Arabic: `١٫٢٥x`). A rate no player takes is clamped.
      */
     fun format(
         speed: Float,
         language: LanguageCode = LanguageCode.EN,
         suffix: String = "x",
     ): String {
-        val hundredths = (clamp(speed) * 100f).roundToInt()
+        val playable = if (speed.isNaN()) DEFAULT else PlaybackRates.clamp(speed)
+        val hundredths = (playable * 100f).roundToInt()
         val whole = hundredths / 100
         val fraction = hundredths % 100
         val numbering = language.numberingSystem

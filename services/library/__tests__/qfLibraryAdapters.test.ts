@@ -14,6 +14,10 @@ jest.mock('@/services/dataService', () => ({
   getReciterByIdSync: (id: string) => catalog.find(r => r.id === id),
 }));
 
+import {
+  setBlocksOfAccount,
+  useReflectionBlocksStore,
+} from '@/store/reflectionBlocksStore'; // @ai
 import {useFavoriteRecitersStore} from '@/services/player/store/favoriteRecitersStore';
 import {useLovedStore} from '@/services/player/store/lovedStore';
 import {
@@ -142,4 +146,26 @@ describe('library adapter', () => {
     stop();
     jest.useRealTimers();
   });
+
+  // @ai-start
+  it('reports a block or unblock, but not what sync or a sign-in changed', () => {
+    jest.useFakeTimers();
+    const onEdit = jest.fn();
+    const stop = watchLibraryEdits(onEdit);
+    const store = useReflectionBlocksStore;
+    const author = {key: 'k', handle: 'x', name: 'X', blockedAt: 1};
+    store.setState({owner: 'a', blocked: [author], kept: {}, synced: {}});
+    setBlocksOfAccount('a', [author, {...author, key: 'k2'}], {'k:k': '[]'});
+    jest.advanceTimersByTime(2_000);
+    expect(onEdit).not.toHaveBeenCalled();
+    store.getState().unblock(author);
+    jest.advanceTimersByTime(2_000);
+    expect(onEdit).toHaveBeenCalledTimes(1);
+    store.getState().block({key: 'k3', handle: 'y', name: 'Y'});
+    jest.advanceTimersByTime(2_000);
+    expect(onEdit).toHaveBeenCalledTimes(2);
+    stop();
+    jest.useRealTimers();
+  });
+  // @ai-end
 });

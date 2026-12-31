@@ -15,8 +15,8 @@ final class DataSettingsLinkTests: XCTestCase {
         // 1. i18n Parity: 1,786 EN / 1,966 AR keys + RTL + digit localization & Latin letter-spacing.
         let parityReports = try engine.auditBundledEnArParity()
         XCTAssertEqual(parityReports.count, 8, "Expected all 8 canonical i18n namespaces")
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1786)
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 1966)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1874)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 2078)
         XCTAssertTrue(parityReports.allSatisfy(\.isClean), "EN/AR i18n parity audit must have 0 errors")
         XCTAssertEqual(engine.shippedIosLanguages(), [.en, .ar])
 
@@ -124,7 +124,7 @@ final class DataSettingsLinkTests: XCTestCase {
         XCTAssertTrue(engine.isTranslationDeletable(editionId: "en.pickthall"))
         XCTAssertEqual(
             engine.resolveTranslationFallbackAfterDelete(activeId: "en.pickthall", deletedId: "en.pickthall"),
-            "saheeh"
+            "clear-quran"
         )
 
         let tafaseer = try engine.listTafseerCatalog(language: .en)

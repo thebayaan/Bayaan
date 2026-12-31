@@ -215,9 +215,9 @@ internal enum BayaanIconRegistry {
     ])
 
     private static let timerOutline = BayaanIconSpec(layers: [
-        BayaanIconLayer("M21 12 C21 16.9706 16.9706 21 12 21 C7.02944 21 3 16.9706 3 12 C3 7.02944 7.02944 3 12 3 C16.9706 3 21 7.02944 21 12 Z", stroke: true, strokeWidth: 1.6),
-        BayaanIconLayer("M12 7 L12 12", stroke: true, strokeWidth: 1.6, cap: .round, join: .round),
-        BayaanIconLayer("M21 4 L20 3", stroke: true, strokeWidth: 1.6, cap: .round, join: .round),
+        BayaanIconLayer("M21 12 C21 16.9706 16.9706 21 12 21 C7.02944 21 3 16.9706 3 12 C3 7.02944 7.02944 3 12 3 C16.9706 3 21 7.02944 21 12 Z", stroke: true, strokeWidth: 2.0),
+        BayaanIconLayer("M12 7 L12 12", stroke: true, strokeWidth: 2.0, cap: .round, join: .round),
+        BayaanIconLayer("M21 4 L20 3", stroke: true, strokeWidth: 2.0, cap: .round, join: .round),
     ])
 
     private static let timerFilled = BayaanIconSpec(layers: [

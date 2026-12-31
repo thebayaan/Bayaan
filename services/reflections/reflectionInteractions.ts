@@ -38,6 +38,7 @@ import {getBayaanSession} from '@/services/auth/bayaanSessionStorage';
 import {
   BoundedHttpError,
   boundedJsonRequest,
+  readRetryAfterMs,
   type BoundedFetch,
 } from '@/services/network/boundedHttp';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
@@ -125,6 +126,8 @@ export class ReflectActionError extends Error {
   constructor(
     readonly code: ReflectActionErrorCode,
     readonly status: number | null = null,
+    /** `rate_limited`: how long to wait, up to an hour; null if not said. */
+    readonly retryAfterMs: number | null = null,
   ) {
     super(`Reflection action ${code}`);
     this.name = 'ReflectActionError';
@@ -330,7 +333,8 @@ const DISABLED = 'QF_REFLECT_DISABLED';
 /** QuranReflect does not know the post or comment. */
 const NOT_FOUND = 'QF_REFLECT_NOT_FOUND';
 
-function failureFor(status: number, body: unknown): ReflectActionError {
+function failureFor(response: Response, body: unknown): ReflectActionError {
+  const {status} = response;
   const code =
     isRecord(body) && isRecord(body.error) ? body.error.code : undefined;
   if (status === 401) {
@@ -358,7 +362,13 @@ function failureFor(status: number, body: unknown): ReflectActionError {
   if (status === 503 && code === DISABLED) {
     return new ReflectActionError('disabled', status);
   }
-  if (status === 429) return new ReflectActionError('rate_limited', status);
+  if (status === 429) {
+    return new ReflectActionError(
+      'rate_limited',
+      status,
+      readRetryAfterMs(response),
+    );
+  }
   if (status === 409) {
     // A write held by its Idempotency-Key: never "not posted", which would
     // unlock a text that may be on QuranReflect already.
@@ -498,7 +508,7 @@ export function createReflectionInteractions(
     }
     const {response} = result;
     if (!response.ok) {
-      const error = failureFor(response.status, result.body);
+      const error = failureFor(response, result.body);
       if (error.code === 'disabled') turnInteractionsOff();
       if (error.code === 'signed_out' && !options.passive) {
         await Promise.resolve(onSessionRefused(session)).catch(() => undefined);

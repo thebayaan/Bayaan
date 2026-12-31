@@ -85,10 +85,11 @@ jest.mock('@/components/search/quran/RootResults', () => ({
 // @ai-end
 // @ai: whether the reflections screen holds a draft (useSheetDraftGuard).
 let mockReflectionsDraft = false;
+const mockDiscardDraft = jest.fn();
 jest.mock('../verse-actions/CommunityReflectionsContent', () => ({
   CommunityReflectionsContent: (props: Record<string, unknown>) => {
     const {useSheetDraftGuard} = jest.requireActual('../sheetBack');
-    useSheetDraftGuard(() => mockReflectionsDraft);
+    useSheetDraftGuard(() => mockReflectionsDraft, mockDiscardDraft);
     return mockRecord('reflections', props);
   },
 }));
@@ -814,9 +815,11 @@ describe('Hafs (unchanged)', () => {
         'Keep editing',
         'Discard',
       ]);
+      expect(mockDiscardDraft).not.toHaveBeenCalled();
       await act(async () => {
         buttons[1].onPress!();
       });
+      expect(mockDiscardDraft).toHaveBeenCalledTimes(1);
       expect(SheetManager.hide).toHaveBeenCalledWith('verse-actions');
     } finally {
       if (before)

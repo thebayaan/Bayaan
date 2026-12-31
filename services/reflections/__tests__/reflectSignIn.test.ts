@@ -12,7 +12,10 @@ const mockToast = jest.fn();
 
 jest.mock('@/i18n', () => ({
   __esModule: true,
-  default: {t: (key: string) => key},
+  default: {
+    t: (key: string, values?: {count: number}) =>
+      values ? `${key} ${values.count}` : key,
+  },
 }));
 jest.mock('@/config/branding', () => ({
   __esModule: true,
@@ -135,6 +138,18 @@ describe('while the session is still being restored', () => {
 });
 
 describe('showReflectActionFailure', () => {
+  it.each([
+    [3_541_000, 'sheets:reflectionActions.rateLimitedFor 60'],
+    [20_000, 'sheets:reflectionActions.rateLimitedFor 1'],
+    [null, 'sheets:reflectionActions.rateLimited'],
+  ])('says when to try again after a rate limit (%s ms)', (ms, message) => {
+    showReflectActionFailure(
+      new ReflectActionError('rate_limited', 429, ms),
+      'Failed',
+    );
+    expect(mockToast).toHaveBeenLastCalledWith('Failed', message, 'error');
+  });
+
   it('names a timeout', () => {
     showReflectActionFailure(new ReflectActionError('timeout'), 'Failed');
     expect(mockToast).toHaveBeenCalledWith(

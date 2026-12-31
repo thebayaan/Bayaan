@@ -275,8 +275,9 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
-            // Ship strictly 64-bit 16 KB ELF aligned ABIs matching cargo-ndk outputs (never leak 32-bit/MIPS JNA .so files).
-            abiFilters += listOf("arm64-v8a", "x86_64")
+            // The ABIs of the React Native release (`reactNativeArchitectures`), each with a cargo-ndk build of
+            // libbayaan_ffi.so. Never leak the MIPS and ARMv5 libraries of the JNA AAR.
+            abiFilters += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64") // @ai
         }
         vectorDrawables {
             useSupportLibrary = true
@@ -527,7 +528,7 @@ dependencies {
     implementation(libs.guava)
 
     // Rust UniFFI JNA runtime:
-    // - Android APK/AAB ships 16 KB page-aligned jna-5.17.0.aar (arm64-v8a / x86_64 libjnidispatch.so)
+    // - Android APK/AAB ships 16 KB page-aligned jna-5.17.0.aar (libjnidispatch.so for every ABI of abiFilters)
     // - JVM unit tests also get jna-5.17.0.jar (carries host linux-x86-64/libjnidispatch.so for live Rust FFI tests)
     implementation(libs.jna) {
         artifact {

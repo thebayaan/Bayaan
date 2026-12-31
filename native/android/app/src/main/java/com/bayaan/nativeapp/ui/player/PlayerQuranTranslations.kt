@@ -6,7 +6,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
 import com.bayaan.core.models.TextDirection as FfiTextDirection
 import com.bayaan.nativeapp.core.BayaanRepository
-import com.bayaan.nativeapp.core.model.TextDirection
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.VerseKey
 
 @Immutable
@@ -29,14 +29,12 @@ internal fun rememberPlayerTranslations(
     repository: BayaanRepository,
     verseKeys: List<VerseKey>,
     editionIds: PlayerTranslationEditionIds,
-    fallbackEditionId: String,
     enabled: Boolean,
 ): State<List<PlayerTranslationItem>> = produceState(
     initialValue = emptyList(),
     repository,
     verseKeys,
     editionIds,
-    fallbackEditionId,
     enabled,
     rememberDataRevision(repository),
 ) {
@@ -44,46 +42,37 @@ internal fun rememberPlayerTranslations(
         value = emptyList()
         return@produceState
     }
-    val items = verseKeys.flatMap { loadTranslations(repository, it, editionIds, fallbackEditionId) }
+    val items = verseKeys.flatMap { loadTranslations(repository, it, editionIds) }
     // A row of several Hafs verses names each edition once, after the last of them.
     value = items.groupBy { it.editionId }.values.flatMap { edition ->
         edition.mapIndexed { index, item -> if (index == edition.lastIndex) item else item.copy(editionName = "") }
     }
 }
 
+/** The chosen editions' texts, or The Clear Quran when none of them is on the phone. */
 private suspend fun loadTranslations(
     repository: BayaanRepository,
     verseKey: VerseKey,
     editionIds: PlayerTranslationEditionIds,
-    fallbackEditionId: String,
-): List<PlayerTranslationItem> {
-    val rich = safeLoad { repository.verseTranslations(verseKey, editionIds.ids) }.orEmpty().mapNotNull { t ->
-        val plain = t.text.trim()
-        if (plain.isEmpty()) {
-            null
-        } else {
-            PlayerTranslationItem(
-                editionId = t.editionId,
-                editionName = t.editionName,
-                plainText = plain,
-                rawText = t.rawText.ifBlank { plain },
-                isRtl = t.direction == FfiTextDirection.RTL,
-                footnotes = t.footnotes,
-            )
-        }
-    }
-    if (rich.isNotEmpty()) return rich
-    val fallback = safeLoad { repository.getVerseTranslation(verseKey, fallbackEditionId) }
-        ?.takeIf { it.text.isNotBlank() }
-        ?: return emptyList()
-    return listOf(
+): List<PlayerTranslationItem> = richTranslations(repository, verseKey, editionIds.ids)
+    .ifEmpty { richTranslations(repository, verseKey, listOf(DEFAULT_TRANSLATION_ID)) }
+
+private suspend fun richTranslations(
+    repository: BayaanRepository,
+    verseKey: VerseKey,
+    ids: List<String>,
+): List<PlayerTranslationItem> = safeLoad { repository.verseTranslations(verseKey, ids) }.orEmpty().mapNotNull { t ->
+    val plain = t.text.trim()
+    if (plain.isEmpty()) {
+        null
+    } else {
         PlayerTranslationItem(
-            editionId = fallback.editionId,
-            editionName = fallback.editionId.replaceFirstChar { it.uppercase() },
-            plainText = fallback.text.trim(),
-            rawText = fallback.text.trim(),
-            isRtl = fallback.direction == TextDirection.RTL,
-            footnotes = emptyMap(),
-        ),
-    )
+            editionId = t.editionId,
+            editionName = t.editionName,
+            plainText = plain,
+            rawText = t.rawText.ifBlank { plain },
+            isRtl = t.direction == FfiTextDirection.RTL,
+            footnotes = t.footnotes,
+        )
+    }
 }

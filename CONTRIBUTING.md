@@ -27,7 +27,7 @@ Thank you for contributing to Bayaan. This guide covers everything you need to g
   - iOS: macOS with Xcode 16+
   - Android: Android Studio with an emulator and JDK 17
 - **Native Rust + Swift / Kotlin app (`native/`):**
-  - Rust 1.89+ (`rustup` with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` for iOS and `aarch64-linux-android`, `x86_64-linux-android` for Android)
+  - Rust 1.89+ (`rustup` with targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` for iOS and `armv7-linux-androideabi`, `aarch64-linux-android`, `i686-linux-android`, `x86_64-linux-android` for Android)
   - iOS: macOS with Xcode 16+ and `xcodegen` (`brew install xcodegen`)
   - Android: JDK 17, Android SDK 36, NDK r27 (`27.2.12479018`), and `cargo-ndk`
 

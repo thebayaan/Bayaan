@@ -2,6 +2,7 @@ package com.bayaan.nativeapp.ui.mushaf
 
 import androidx.compose.runtime.Immutable
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.model.RecitationStyle
 import com.bayaan.nativeapp.core.model.Reciter
 import com.bayaan.nativeapp.core.model.ReciterRewayah
@@ -32,7 +33,7 @@ internal fun readSavedMushafPlayback(repository: BayaanRepository): SavedMushafP
     fun value(key: String): JsonPrimitive? = state?.get(key) as? JsonPrimitive
     return SavedMushafPlayback(
         rewayatId = value("rewayatId")?.contentOrNull?.takeIf { it.isNotBlank() },
-        rate = value("rate")?.floatOrNull?.takeIf { it.isFinite() }?.coerceIn(0.5f, 2.0f) ?: 1.0f,
+        rate = value("rate")?.floatOrNull?.takeIf { it.isFinite() }?.let(PlaybackRates::clamp) ?: 1.0f,
         verseRepeatCount = value("savedVerseRepeatCount")?.intOrNull?.takeIf { it >= 0 } ?: 1,
         rangeRepeatCount = value("savedRangeRepeatCount")?.intOrNull?.takeIf { it >= 0 } ?: 1,
     )

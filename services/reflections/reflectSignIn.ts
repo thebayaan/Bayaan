@@ -14,6 +14,7 @@ import {
   bayaanAuthService,
 } from '@/services/auth/bayaanAuthService';
 import {beginInAppSignIn} from '@/services/auth/authReturnTarget';
+import {renewSession, signInEndedQuietly} from '@/services/auth/sessionRenewal';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {showToast} from '@/utils/toastUtils';
 import {ReflectActionError} from './reflectionInteractions';
@@ -21,27 +22,14 @@ import {resetReflectionLikes} from './reflectionLikes';
 
 export type SignInReason = 'signed_out' | 'scope_required';
 
-/** Outcomes that are not failures: a cancel, or a newer attempt won. */
-function quietCode(error: unknown): boolean {
-  return (
-    error instanceof BayaanAuthError &&
-    (error.code === 'access_denied' || error.code === 'superseded')
-  );
-}
-
 /**
  * Signs in with Quran ID; resolves true once signed in. Like Settings, it
  * owns an auth attempt, which the Android callback route shares, so neither
  * supersedes the other and the route can finish. It marks itself as an
  * in-app sign-in, so that route returns to this screen, not Settings.
  *
- * A reader already signed in keeps the current session until the new one
- * exists, so a cancel changes nothing; bayaanAuthService then signs the
- * replaced session out on the backend. The new one must be the same
- * account: Quran ID may still be signed in as someone else in the browser,
- * and switching accounts here would skip the sign-out that clears the old
- * account's data.
- * Another account is refused before anything is saved.
+ * A reader already signed in renews their session instead (sessionRenewal):
+ * they stay signed in if it is cancelled, and it must be the same account.
  */
 export async function signInWithQuranId(): Promise<boolean> {
   const auth = useBayaanAuthStore.getState();
@@ -50,35 +38,16 @@ export async function signInWithQuranId(): Promise<boolean> {
   const ended = beginInAppSignIn();
   try {
     if (auth.status === 'authenticated' && auth.profile) {
-      return await renewSession(auth.profile.accountId);
+      const renewed = await renewSession(auth.profile.accountId, options =>
+        bayaanAuthService.signIn(options),
+      );
+      // A new session (e.g. with the new scopes) asks for likes again.
+      if (renewed) resetReflectionLikes();
+      return renewed;
     }
     return await signInSignedOut();
   } finally {
     ended();
-  }
-}
-
-async function renewSession(accountId: string): Promise<boolean> {
-  // Own an attempt without leaving the signed-in state the reader is in.
-  const attempt = useBayaanAuthStore.getState().invalidateAttempt();
-  try {
-    const session = await bayaanAuthService.signIn({keepAccountId: accountId});
-    const auth = useBayaanAuthStore.getState();
-    auth.setAuthenticated(session.profile, attempt);
-    if (useBayaanAuthStore.getState().authAttempt !== attempt) return false;
-    // A new session (e.g. with the new scopes) asks for likes again.
-    resetReflectionLikes();
-    return true;
-  } catch (error) {
-    if (error instanceof BayaanAuthError && error.code === 'account_mismatch') {
-      Alert.alert(
-        i18n.t('sheets:reflectionActions.accountMismatchTitle'),
-        i18n.t('sheets:reflectionActions.accountMismatchMessage'),
-      );
-    } else if (!quietCode(error)) {
-      showToast(i18n.t('settings:qfAccount.signInFailed'), undefined, 'error');
-    }
-    return false;
   }
 }
 
@@ -89,16 +58,13 @@ async function signInSignedOut(): Promise<boolean> {
     useBayaanAuthStore.getState().setAuthenticated(session.profile, attempt);
     return useBayaanAuthStore.getState().authAttempt === attempt;
   } catch (error) {
-    if (quietCode(error)) {
+    const code =
+      error instanceof BayaanAuthError ? error.code : 'sign_in_failed';
+    if (signInEndedQuietly(code)) {
       useBayaanAuthStore.getState().setSignedOut(attempt);
       return false;
     }
-    useBayaanAuthStore
-      .getState()
-      .setError(
-        error instanceof BayaanAuthError ? error.code : 'sign_in_failed',
-        attempt,
-      );
+    useBayaanAuthStore.getState().setError(code, attempt);
     showToast(i18n.t('settings:qfAccount.signInFailed'), undefined, 'error');
     return false;
   }
@@ -142,6 +108,15 @@ export function promptReflectSignIn(reason: SignInReason): Promise<boolean> {
   });
 }
 
+/** When to try again: writing has hourly limits, so it can be long. */
+function rateLimitedMessage(retryAfterMs: number | null): string {
+  return retryAfterMs === null
+    ? i18n.t('sheets:reflectionActions.rateLimited')
+    : i18n.t('sheets:reflectionActions.rateLimitedFor', {
+        count: Math.ceil(retryAfterMs / 60_000),
+      });
+}
+
 /**
  * Shows a failed action: the sign-in prompt when signing in can fix it,
  * else a toast with `failedTitle`.
@@ -170,7 +145,7 @@ export function showReflectActionFailure(
         : error.code === 'timeout'
           ? i18n.t('sheets:reflectionActions.timedOut')
           : error.code === 'rate_limited'
-            ? i18n.t('sheets:reflectionActions.rateLimited')
+            ? rateLimitedMessage(error.retryAfterMs)
             : error.code === 'forbidden'
               ? i18n.t('sheets:reflectionActions.notAllowed')
               : error.code === 'disabled'

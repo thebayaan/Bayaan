@@ -465,7 +465,7 @@ class HifzPackedLeAdapterTest {
         )
         assertEquals(RecitationDownloadState.Ready, downloadStateOf(listOf(complete, complete)))
         assertEquals(
-            RecitationDownloadState.Failed,
+            RecitationDownloadState.Failed(), // @ai
             downloadStateOf(listOf(complete, task(DownloadState.FAILED, 20L, 70L))),
         )
     }
