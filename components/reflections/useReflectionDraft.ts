@@ -24,6 +24,10 @@ import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
  */
 const KEY_REMEMBERED_MS = 6 * 24 * 60 * 60 * 1000;
 
+function isKeyRemembered(sentAt: number): boolean {
+  return Date.now() - sentAt <= KEY_REMEMBERED_MS;
+}
+
 /** Where a reflection is posted, for its Idempotency-Key. */
 export function reflectionScope(verseKey: string): string {
   return `reflection:${verseKey}`;
@@ -61,7 +65,9 @@ async function postDraft<Result>(
   const draft = draftOf(accountId, verseKey);
   const before = draft?.sent ?? null;
   // Sent before with this key: the backend counts from the first time.
-  const first = [before, draft?.earlier].find(item => item?.key === key);
+  const first = [before, draft?.earlier].find(
+    item => item?.key === key && isKeyRemembered(item.at),
+  );
   const sent: SentDraft = {key, at: first?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
   const isStillSent = () => draftOf(accountId, verseKey)?.sent?.key === key;
@@ -111,7 +117,7 @@ export function useReflectionDraft(verseKey: string): {
   );
   const earlier = draft?.earlier;
   useEffect(() => {
-    if (!earlier) return;
+    if (!earlier || !isKeyRemembered(earlier.at)) return;
     holdIdempotencyKey(reflectionScope(verseKey), earlier.text, earlier.key);
   }, [earlier, verseKey]);
   const post = useCallback(
@@ -124,7 +130,7 @@ export function useReflectionDraft(verseKey: string): {
     const {key, at, final} = draft.sent;
     return {
       text: draft.text.trim(),
-      final: final === true || Date.now() - at > KEY_REMEMBERED_MS,
+      final: final === true || !isKeyRemembered(at),
       idempotencyKey: key,
     };
   }, [draft]);

@@ -563,6 +563,25 @@ describe('WriteReflectionForm', () => {
       expect(draft()).toBeUndefined();
     });
 
+    it('gets a new key once the backend has forgotten the one from before Edit anyway', async () => {
+      interactions.createReflection
+        .mockReset()
+        .mockRejectedValue(new ReflectActionError('timeout'));
+      killApp(await writeReady());
+      const {markSent, unlock} = useReflectionDraftsStore.getState();
+      const long = Date.now() - 8 * 24 * 60 * 60 * 1000;
+      markSent('account-1', '2:255', {key: 'key-old', at: long});
+      unlock('account-1', '2:255', {text: 'Long enough text', final: false});
+      const tree = await openForm();
+      await act(async () => {
+        await pressText(tree, 'Post');
+      });
+      expect(interactions.createReflection.mock.calls[0][2]).toBe('key-1');
+      // The new attempt can be sent again, also after a restart.
+      killApp(tree);
+      expect(texts(await openForm())).toContain('Send again');
+    });
+
     it('stays, on the screen and on the device, when an hourly limit refuses it', async () => {
       const limit = new ReflectActionError('rate_limited', 429, 3_541_000);
       interactions.createReflection
