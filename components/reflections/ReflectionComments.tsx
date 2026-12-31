@@ -354,6 +354,13 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     return write.send(body);
   };
 
+  /** The text of a comment deleted or rewritten here can be posted anew. */
+  const forgetPostedComment = useCallback(
+    ({id, body: text}: ReflectionComment) =>
+      forgetPosted(text.trim(), listedBefore.current?.has(id) ?? false),
+    [forgetPosted],
+  );
+
   const remove = useCallback(
     (comment: ReflectionComment) =>
       confirmDelete({
@@ -361,7 +368,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
         failedTitle: t('reflectionActions.deleteFailed'),
         send: () => reflectionInteractions.deleteComment(comment.id),
         onDeleted: sameReader => {
-          if (sameReader) forgetPosted(comment.body.trim());
+          if (sameReader) forgetPostedComment(comment);
           postedHere.current = postedHere.current.filter(
             item => item.id !== comment.id,
           );
@@ -377,14 +384,14 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           );
         },
       }),
-    [forgetPosted, t],
+    [forgetPostedComment, t],
   );
 
   /** `saved` is what QuranReflect holds now, or null when unread. */
   const showEdited = useCallback(
     (before: ReflectionComment, saved: ReflectionComment | null) => {
       // No comment has the old text any more: it can be posted anew.
-      forgetPosted(before.body.trim());
+      forgetPostedComment(before);
       if (!saved) {
         postedHere.current = postedHere.current.filter(
           item => item.id !== before.id,
@@ -401,7 +408,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
           : previous,
       );
     },
-    [forgetPosted, reload],
+    [forgetPostedComment, reload],
   );
 
   const openCommentMenu = useCallback(
