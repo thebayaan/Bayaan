@@ -15,8 +15,8 @@ All sync goes through bayaan-backend (the BFF). The app holds only an opaque
 Bayaan session, never Quran Foundation (QF) tokens. Sync runs only while a
 user is signed in to their QF account and the QF sync flag is on. The
 lifecycle in `services/sync/qfSyncLifecycle.ts` runs, in order: `/v1/sync`
-push and pull, highlights, library collections, the installed content list,
-then play counts. Settings have their own lifecycle in
+push and pull, highlights, library collections, the blocked authors, the
+installed content list, then play counts. Settings have their own lifecycle in
 `services/settings/qfSettingsSyncLifecycle.ts`.
 
 ## Synced
@@ -62,6 +62,35 @@ BFF allowlist: `src/routes/v1/qfSettings.ts` in bayaan-backend.
 
 Code: `services/library/qfInstalledContentSync.ts`. BFF allowlist:
 `src/routes/v1/qfSettings.ts` (`content` key).
+
+### Blocked QuranReflect authors (`settings/reflections`)
+
+| Local source | Document | Merge |
+| --- | --- | --- |
+| `store/reflectionBlocksStore.ts` | `settings/reflections`: `{blockedAuthors: {"k:<author key>": [handle, name, blockedAt]}}` | Per author, against the copy last synced: a block on one phone and an unblock on another both survive. The first sync on a device joins the account's list and the device's own. Nobody is asked which to keep. |
+
+The list belongs to the account, and signing in or out switches it:
+
+- **Signed out**, only what was blocked on this device while signed out is
+  hidden. Those blocks move to the account that signs in next, and so does the
+  one list per device that earlier versions kept.
+- **Explicit sign-out** removes the blocks QF has a copy of. A block that never
+  synced stays on the device for the same account, unseen until it signs in
+  again. After an expired session the whole list stays that way until another
+  account syncs, which removes the synced part.
+- **Limits:** 100 authors. A new block is refused when the list is full (the
+  reader unblocks someone first), and only a merge of two devices drops the
+  oldest. A name is cut so that its entry stays within 112 bytes, which keeps
+  a full list under 16 KB.
+- **No author key** (a block made from an older answer): it can't be matched
+  elsewhere, so it stays on the device until the key is known.
+- **An older backend** answers 400 for the document. The list then stays on the
+  device and the rest of the sync goes on.
+
+It has a sync of its own beside the settings one, as `settings/content` does,
+since a list of people must never go through the "Use cloud settings" or "Keep
+this device" question. Code: `services/library/qfBlockedAuthorsSync.ts`. BFF
+allowlist: `src/routes/v1/qfSettings.ts` (`reflections` key).
 
 ### Library (QF App State `library`, `playlists`, `adhkar` collections)
 
@@ -183,7 +212,6 @@ the first pull, offline after the update, is replaced by the account's value.
 | MMKV `qf-analytics` (`services/analytics/qf/`) | Quran Foundation analytics device ID, session and unsent events. The device ID must stay per device (Partner Tracking Standard §4.1). |
 | `store/devSettingsStore.ts` | Developer controls |
 | `store/reflectionDraftsStore.ts` | Reflections started and not posted yet, one per account and verse, up to 20 per account. Unpublished text stays on the phone it was typed on until the reader posts or discards it. Kept on sign-out, as nothing else holds it, and shown only to the account that wrote it. |
-| `store/reflectionBlocksStore.ts` | QuranReflect authors the reader blocked. Blocking hides their reflections and comments on this device only, by decision; reports go to QuranReflect. |
 | `dhikr_counts` | Daily tasbeeh counts |
 | `takes`, `take_ayat`, `word_results`, `dismissed_flags` | Recitation history (`services/recitation/RecitationLogDatabase.ts`): the ayat and words each memorisation take judged, and flags dismissed with "I read it correctly". Settings promises it stays on this phone, so syncing it needs that promise changed first. Audio is never saved. |
 | `uploaded_recitations`, `custom_reciters` | Point at audio files on this device |

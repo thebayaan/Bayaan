@@ -248,7 +248,7 @@ export function fitsDocumentLimit(value: unknown): boolean {
   );
 }
 
-function utf8Length(text: string): number {
+export function utf8Length(text: string): number {
   let bytes = 0;
   for (const char of text) {
     const code = char.codePointAt(0)!;
