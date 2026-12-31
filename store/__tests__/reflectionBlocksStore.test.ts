@@ -191,18 +191,20 @@ describe('reflectionBlocksStore', () => {
     describe('a block made before the saved lists could be read', () => {
       const saved = {key: 'k', handle: 'saved', name: 'Saved', blockedAt: 5};
       const {persist} = useReflectionBlocksStore;
-      const listOf = (account: string) =>
-        blocksOfAccount(account).list.map(entry => entry.name);
       // The storage is only written once it was read, so it still has this.
-      const read = async () => {
-        await save(3, {owner: 'a', blocked: [saved], kept: {}, synced: {}});
+      const read = async (owner: string | null = 'a') => {
+        await save(3, {owner, blocked: [saved], kept: {}, synced: {}});
         await persist.rehydrate();
       };
-      let hydrated: jest.SpyInstance;
-      beforeEach(() => {
-        hydrated = jest.spyOn(persist, 'hasHydrated').mockReturnValue(false);
+      beforeEach(async () => {
+        jest
+          .mocked(AsyncStorage.getItem)
+          .mockRejectedValueOnce(new Error('locked'));
+        const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        await persist.rehydrate();
+        log.mockRestore();
+        expect(persist.hasHydrated()).toBe(false);
       });
-      afterEach(() => hydrated.mockRestore());
 
       it('stays with the signed-out state, also when an account signs in meanwhile', async () => {
         auth().setSignedOut();
@@ -216,7 +218,6 @@ describe('reflectionBlocksStore', () => {
       });
 
       it('stays with the account that made it, whoever signs in meanwhile', async () => {
-        auth().setSignedOut();
         signIn('a');
         block('by-a');
         auth().setSignedOut();
@@ -224,20 +225,54 @@ describe('reflectionBlocksStore', () => {
         block('by-b');
         await read();
         expect(names()).toEqual(['by-b']);
-        expect(listOf('a')).toEqual(['Saved', 'by-a']);
+        expect(blocksOfAccount('a').list.map(entry => entry.name)).toEqual([
+          'Saved',
+          'by-a',
+        ]);
+        expect(JSON.stringify(useReflectionBlocksStore.getState())).not.toMatch(
+          'madeIn',
+        );
       });
 
-      it.each([true, false])(
-        'is of the account whose session is being restored (restored before the read: %s)',
-        async before => {
-          block('early');
-          if (before) signIn('a');
-          await read();
-          if (!before) signIn('a');
-          expect(names()).toEqual(['Saved', 'early']);
-          expect(useReflectionBlocksStore.getState().kept).toEqual({});
-        },
-      );
+      it('leaves the saved signed-out blocks where they are', async () => {
+        signIn('a');
+        block('by-a');
+        await read(null);
+        expect(names()).toEqual(['by-a']);
+        auth().setSignedOut();
+        expect(names()).toEqual(['Saved']);
+      });
+
+      it('is of the saved account while its session is being restored or renewed', async () => {
+        jest.resetModules();
+        // As at a cold start: who is signed in was never known.
+        const storage = require('@react-native-async-storage/async-storage');
+        storage.getItem.mockRejectedValueOnce(new Error('locked'));
+        const log = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        const fresh = require('../reflectionBlocksStore')
+          .useReflectionBlocksStore as typeof useReflectionBlocksStore;
+        const freshAuth = require('../bayaanAuthStore')
+          .useBayaanAuthStore as typeof useBayaanAuthStore;
+        await new Promise(resolve => setTimeout(resolve, 0));
+        log.mockRestore();
+        expect(fresh.persist.hasHydrated()).toBe(false);
+        fresh.getState().block({key: 'key-early', handle: 'e', name: 'early'});
+        freshAuth.getState().setSigningIn();
+        freshAuth.getState().setAuthenticated({accountId: 'a'} as never);
+        await storage.setItem(
+          'reflection-blocks-store',
+          JSON.stringify({
+            version: 3,
+            state: {owner: 'a', blocked: [saved], kept: {}, synced: {}},
+          }),
+        );
+        await fresh.persist.rehydrate();
+        expect(fresh.getState().blocked.map(entry => entry.name)).toEqual([
+          'Saved',
+          'early',
+        ]);
+        expect(fresh.getState().kept).toEqual({});
+      });
     });
 
     it('writes the list of an account that is not in force without showing it', () => {
