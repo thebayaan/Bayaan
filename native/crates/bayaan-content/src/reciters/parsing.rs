@@ -127,7 +127,20 @@ impl ReciterCatalog {
         reciters: Vec<CatalogReciter>,
         rewayah_slug_map: HashMap<String, String>,
     ) -> Self {
-        let reciters = fold_merged_reciters(reciters);
+        let mut reciters = fold_merged_reciters(reciters);
+        // Removed reciters (`utils/removedReciters.ts`) never reach the catalog, and a
+        // removed recitation listed under another reciter is dropped from it.
+        reciters.retain(|r| {
+            !bayaan_db::removed_reciters::is_removed_catalog_reciter(
+                &r.slug,
+                r.rewayat.iter().map(|rw| rw.id.as_str()),
+            )
+        });
+        for reciter in &mut reciters {
+            reciter
+                .rewayat
+                .retain(|rw| !bayaan_db::removed_reciters::is_removed_rewayah_id(&rw.id));
+        }
         let mut id_index = HashMap::with_capacity(reciters.len());
         let mut slug_index = HashMap::with_capacity(reciters.len());
         let mut rewayat_index = HashMap::new();

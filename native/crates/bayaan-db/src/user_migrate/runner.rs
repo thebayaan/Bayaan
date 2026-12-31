@@ -69,7 +69,7 @@ impl UserDb {
                     self.run_stage_verse_annotations(bundle, &mut report)?;
                 }
                 MigrationStage::Playlists => {
-                    self.run_stage_playlists(bundle, &mut report)?;
+                    self.run_stage_playlists(bundle, &merged_kv, &mut report)?;
                 }
                 MigrationStage::Adhkar => {
                     self.run_stage_adhkar(bundle, &mut report)?;

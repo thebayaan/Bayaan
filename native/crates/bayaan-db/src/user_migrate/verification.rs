@@ -289,10 +289,11 @@ fn compute_source_expected_counts(
         if table_exists(&conn, "playlist_items")? {
             let has_up = column_exists(&conn, "playlist_items", "user_recitation_id")?;
             let sql = if has_up {
-                "SELECT playlist_id, surah_id, user_recitation_id FROM playlist_items"
+                "SELECT playlist_id, surah_id, user_recitation_id, reciter_id, rewayat_id FROM playlist_items"
             } else {
-                "SELECT playlist_id, surah_id, NULL FROM playlist_items"
+                "SELECT playlist_id, surah_id, NULL, reciter_id, rewayat_id FROM playlist_items"
             };
+            let removed_ids = crate::removed_reciters::removed_reciter_ids_in_kv(kv);
             let mut stmt = conn.prepare(sql).map_err(map_sqlite_err)?;
             let rows = stmt
                 .query_map([], |r| {
@@ -300,11 +301,20 @@ fn compute_source_expected_counts(
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, Option<String>>(2)?,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, Option<String>>(4)?,
                     ))
                 })
                 .map_err(map_sqlite_err)?;
             for r in rows {
-                let (pid, s_str, up) = r.map_err(map_sqlite_err)?;
+                let (pid, s_str, up, reciter_id, rewayat_id) = r.map_err(map_sqlite_err)?;
+                if crate::removed_reciters::is_removed_playlist_item(
+                    &reciter_id,
+                    rewayat_id.as_deref(),
+                    &removed_ids,
+                ) {
+                    continue;
+                }
                 let valid_surah = match s_str.trim().parse::<u16>() {
                     Ok(0) => up.is_some(),
                     Ok(n) => VerseKey::max_ayah_for_surah(n).is_ok(),

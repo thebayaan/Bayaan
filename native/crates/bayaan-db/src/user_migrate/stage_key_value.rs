@@ -395,6 +395,10 @@ pub(super) fn collect_legacy_kv_map(
         kv.insert("analytics:khatmah:current".to_owned(), s.clone());
     }
 
+    // 4. Drop removed reciters (`utils/removedReciters.ts`) so nothing migrated brings
+    //    them back. The ids found are kept under `REMOVED_IDS_KEY` for later stages.
+    crate::removed_reciters::prune_removed_reciters_in_kv(&mut kv);
+
     Ok(kv)
 }
 

@@ -8,8 +8,11 @@ impl UserDb {
     pub(super) fn run_stage_playlists(
         &self,
         bundle: &RnV2MigrationBundle,
+        merged_kv: &BTreeMap<String, String>,
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
+        // Items of removed reciters are left behind (`utils/removedReciters.ts`).
+        let removed_ids = crate::removed_reciters::removed_reciter_ids_in_kv(merged_kv);
         let stage_name = MigrationStage::Playlists.as_str();
         let checksum = match bundle.playlists_db.as_deref() {
             Some(p) if p.is_file() => file_input_checksum(stage_name, p)?,
@@ -132,6 +135,13 @@ impl UserDb {
                 != 0;
             if !parent_exists {
                 report.skipped_invalid += 1;
+                continue;
+            }
+            if crate::removed_reciters::is_removed_playlist_item(
+                reciter_id_raw,
+                rewayat_id.as_deref(),
+                &removed_ids,
+            ) {
                 continue;
             }
             let canonical_reciter = canonical_reciter_id(reciter_id_raw);

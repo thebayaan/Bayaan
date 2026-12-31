@@ -21,6 +21,7 @@ pub mod async_storage;
 pub mod irab;
 pub mod mmkv_v4;
 pub mod recitation_log;
+pub mod removed_reciters;
 pub mod rn_annotations;
 pub mod search;
 mod search_norm;
