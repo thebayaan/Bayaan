@@ -203,6 +203,9 @@ describe('reflectionBlocksStore', () => {
       signIn('a');
       fail();
       expect(await blocksRead()).toBe(false);
+      const {block} = useReflectionBlocksStore.getState();
+      expect(block({key: 'n', handle: 'n', name: 'N'})).toBe(false);
+      expect(names()).toEqual([]);
       await save(3, {owner: 'a', blocked: [saved], kept: {}, synced: {}});
       // At the same moment as the app's own retry: one read for both.
       const reads = jest.mocked(AsyncStorage.getItem).mock.calls.length;

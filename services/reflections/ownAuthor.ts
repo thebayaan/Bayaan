@@ -16,7 +16,6 @@ import {useEffect} from 'react';
 import {create} from 'zustand';
 import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
-import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore';
 import {
   reflectionInteractions,
   type ReflectionInteractions,
@@ -85,22 +84,6 @@ useBayaanAuthStore.subscribe(state => {
     useOwnAuthorStore.setState({account: null, key: null});
   }
 });
-
-/**
- * Someone else can have blocked the reader on this phone before blocks
- * belonged to an account, and that list moves to the first one that signs in.
- * Their own reflections
- * are not hidden from them, here or, once it synced, on their other devices.
- */
-function unblockSelf(): void {
-  const {account, key} = useOwnAuthorStore.getState();
-  const {owner, blocked, unblock} = useReflectionBlocksStore.getState();
-  if (key === null || owner !== account) return;
-  const own = blocked.find(entry => entry.key === key);
-  if (own) unblock(own);
-}
-useOwnAuthorStore.subscribe(unblockSelf);
-useReflectionBlocksStore.subscribe(unblockSelf);
 
 /**
  * Whether the signed-in reader wrote a reflection by this author: true,

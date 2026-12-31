@@ -78,8 +78,8 @@ interface ReflectionBlocksData {
 
 interface ReflectionBlocksState extends ReflectionBlocksData {
   /**
-   * False when the list is full: nobody was blocked. Call it only once
-   * `blocksRead` is true.
+   * False when nobody was blocked: the list is full, or the saved lists are
+   * not read yet (`blocksRead` reads them).
    */
   block: (author: ReflectionAuthorRef) => boolean;
   unblock: (author: BlockedAuthor) => void;
@@ -184,6 +184,7 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
       synced: {},
       sending: {},
       block: author => {
+        if (!useReflectionBlocksStore.persist.hasHydrated()) return false;
         if (!canBlockAuthor(author)) return true;
         const {blocked} = get();
         if (
@@ -240,7 +241,13 @@ export const useReflectionBlocksStore = create<ReflectionBlocksState>()(
         }
         // Version 2 kept synced copies in a form no account has: without
         // them the next sync joins the account's list and the device's.
-        return {...saved, synced: {}, sending: {}} as ReflectionBlocksData;
+        return {
+          owner: saved.owner ?? null,
+          blocked: saved.blocked ?? [],
+          kept: saved.kept ?? {},
+          synced: {},
+          sending: {},
+        };
       },
     },
   ),
