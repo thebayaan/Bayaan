@@ -221,6 +221,13 @@ function feedKey({verseKey, language, type, page}: FeedQuery): string {
   return [verseKey, language, type ?? '', page].join('|');
 }
 
+function isOfType(
+  post: CommunityReflection,
+  type: CommunityReflectionType,
+): boolean {
+  return (post.type ?? 'reflection') === type;
+}
+
 /** One request, shared by every caller asking for the same while it runs. */
 interface Load {
   /** Its `inFlight` key (`feedKey`). */
@@ -446,9 +453,10 @@ export function createQuranReflectProvider(
       reflections: data.reflections
         .filter(isReflection)
         // A backend from before `type` ignores it and sends both types.
-        .filter(post => !type || (post.type ?? 'reflection') === type),
+        .filter(post => !type || isOfType(post, type)),
       more:
         typeof data.pages === 'number' && page < Math.min(data.pages, MAX_PAGE),
+      ...(typeof data.language === 'string' ? {language: data.language} : {}),
     };
   }
 
@@ -476,6 +484,25 @@ export function createQuranReflectProvider(
     }
   }
 
+  function cached(query: FeedQuery): CommunityReflectionsPage | null {
+    const entry = cache.get(feedKey(query));
+    return entry && entry.expiresAt > now() ? entry.result : null;
+  }
+
+  /**
+   * One type's posts from the inline card's answer, when that holds every
+   * post of the ayah. With none of the type it cannot tell: the backend may
+   * have some in English.
+   */
+  function cachedInMixed(query: FeedQuery): CommunityReflectionsPage | null {
+    const {type, page} = query;
+    if (!type || page !== 1) return null;
+    const mixed = cached({...query, type: undefined});
+    if (!mixed || mixed.more) return null;
+    const reflections = mixed.reflections.filter(post => isOfType(post, type));
+    return reflections.length > 0 ? {...mixed, reflections} : null;
+  }
+
   function ask(
     query: FeedQuery,
     requestOptions?: CommunityReflectionsRequestOptions,
@@ -485,10 +512,8 @@ export function createQuranReflectProvider(
     const base = resolveBase();
     if (!base) return Promise.reject(new ReflectionsError('unconfigured'));
     const key = feedKey(query);
-    const cached = cache.get(key);
-    if (cached && cached.expiresAt > now()) {
-      return Promise.resolve(cached.result);
-    }
+    const known = cached(query) ?? cachedInMixed(query);
+    if (known) return Promise.resolve(known);
     const pending = inFlight.get(key);
     if (pending) {
       // The reader does not wait behind a queued passive request (nor get

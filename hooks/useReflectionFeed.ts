@@ -31,6 +31,8 @@ export type ReflectionFeedState =
       /** The last page loaded. */
       page: number;
       more: boolean;
+      /** The language the provider chose for page 1. */
+      language?: string;
       /** The next page: not asked for, on its way, or failed. */
       next: 'idle' | 'loading' | 'failed' | 'unavailable';
     };
@@ -66,7 +68,7 @@ export function useReflectionFeed({
   const moreRequest = useRef<object | null>(null);
 
   const load = useCallback(
-    (page: number): Promise<CommunityReflectionsPage> => {
+    (page: number, locale = language): Promise<CommunityReflectionsPage> => {
       const provider = branding.communityReflectionsProvider;
       // A fork without a provider never reaches the popup (its row is
       // gated), but stay defensive.
@@ -77,11 +79,11 @@ export function useReflectionFeed({
           ayahNumber,
           type,
           page,
-          language,
+          locale,
           REFRESH,
         );
       }
-      return provider(surahNumber, ayahNumber, language, REFRESH).then(
+      return provider(surahNumber, ayahNumber, locale, REFRESH).then(
         reflections => ({reflections, more: false}),
       );
     },
@@ -123,12 +125,13 @@ export function useReflectionFeed({
       moreRequest.current = null;
       setState(next);
     };
-    load(page).then(
+    // In page 1's language, even if the ayah now has posts in another one.
+    load(page, state.language).then(
       result => {
         // The order can change between two pages: list a post once.
         const listed = new Set(state.reflections.map(post => post.id));
         settle({
-          kind: 'loaded',
+          ...state,
           reflections: [
             ...state.reflections,
             ...result.reflections.filter(post => !listed.has(post.id)),

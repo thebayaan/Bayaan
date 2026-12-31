@@ -606,6 +606,43 @@ describe('the Reflections and Lessons tabs', () => {
     expect(listByType).toHaveBeenCalledTimes(3);
   });
 
+  it("asks for later pages in the first page's language", async () => {
+    listByType
+      .mockResolvedValueOnce({
+        reflections: [post('1')],
+        more: true,
+        language: 'ar',
+      })
+      .mockResolvedValueOnce({reflections: [post('2')], more: false});
+    const tree = await render();
+    await press(tree, 'Show more');
+    expect(listByType.mock.calls.map(call => [call[3], call[4]])).toEqual([
+      [1, 'en'],
+      [2, 'ar'],
+    ]);
+  });
+
+  it('looks likes up only for the posts in front', async () => {
+    serve({reflection: [[post('1')]], lesson: [[post('2', 'lesson')]]});
+    const tree = await render();
+    const inFront = () =>
+      Object.fromEntries(
+        hosts(tree, 'action-bar').map(bar => [
+          bar.props.reflection.id,
+          bar.props.inFront,
+        ]),
+      );
+    expect(inFront()).toEqual({1: true});
+    await press(tree, 'Lessons');
+    expect(inFront()).toEqual({1: false, 2: true});
+    await act(async () => {
+      hosts(tree, 'action-bar')
+        .find(bar => bar.props.reflection.id === '2')!
+        .props.onOpenComments();
+    });
+    expect(inFront()).toEqual({1: false, 2: false});
+  });
+
   it('shows a failed page under its own list, and tries it again', async () => {
     const pages = {
       reflection: [[post('1')]],

@@ -38,6 +38,8 @@ export function useReflectionLike(
   reflection: {id: string; likesCount: number; type?: 'reflection' | 'lesson'},
   /** Where the heart is, for the Quran Foundation like events. */
   surface: QfReflectSurface,
+  /** False while the card is kept behind another list or screen. */
+  inFront = true,
 ): ReflectionLike {
   const {t} = useTranslation('sheets');
   const available = useReflectionInteractionsAvailable();
@@ -49,11 +51,12 @@ export function useReflectionLike(
   const generation = useReflectionLikesStore(state => state.generation);
   const {id, type, likesCount} = reflection;
 
-  // A card that leaves drops its lookup if it was not sent yet.
+  // A card that leaves or is hidden drops its lookup if it was not sent yet,
+  // and asks again when it is back and its state is still unknown.
   useEffect(() => {
-    if (available && signedIn) return reflectionLikes.request(id);
+    if (available && signedIn && inFront) return reflectionLikes.request(id);
     return undefined;
-  }, [available, signedIn, id, generation]);
+  }, [available, signedIn, inFront, id, generation]);
 
   const toggle = useCallback(() => {
     if (!available || isAuthPending()) return;

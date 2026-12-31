@@ -201,6 +201,7 @@ export const CommunityReflectionsContent: React.FC<
               <FeedList
                 type={type}
                 feed={feeds[type]}
+                inFront={screen.kind === 'list' && type === tab}
                 verseKey={verseKey}
                 onOpenTab={tabbed ? openTab : undefined}
                 onOpenScreen={setScreen}
@@ -316,6 +317,7 @@ function VerseBadge({
 function FeedList({
   type,
   feed,
+  inFront,
   verseKey,
   onOpenTab,
   onOpenScreen,
@@ -325,6 +327,8 @@ function FeedList({
 }: {
   type: CommunityReflectionType;
   feed: ReflectionFeed;
+  /** Whether the reader sees this list. */
+  inFront: boolean;
   verseKey: string;
   /** Absent when there is only this list. */
   onOpenTab?: (type: CommunityReflectionType) => void;
@@ -393,6 +397,7 @@ function FeedList({
               verseKey={verseKey}
               reflection={r}
               inLessons={type === 'lesson'}
+              inFront={inFront}
               styles={styles}
               theme={theme}
               onOpenComments={() => {
@@ -521,6 +526,8 @@ interface ReflectionRowProps {
   // @ai-start
   /** Listed under Lessons, where the Lesson label would say nothing new. */
   inLessons?: boolean;
+  /** Whether the reader sees the list the row is in. */
+  inFront?: boolean;
   /** Absent on the comments screen, where the row heads the comments. */
   onOpenComments?: () => void;
   onReport?: () => void;
@@ -533,6 +540,7 @@ function ReflectionRow({
   theme,
   verseKey, // @ai
   inLessons, // @ai
+  inFront, // @ai
   onOpenComments, // @ai
   onReport, // @ai
 }: ReflectionRowProps) {
@@ -589,6 +597,7 @@ function ReflectionRow({
             onOpenComments={onOpenComments}
             onReport={onReport}
             surface="reflection_community"
+            inFront={inFront}
           />
         )}
         {isWebUrl && (

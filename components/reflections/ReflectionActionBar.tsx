@@ -43,6 +43,8 @@ interface ReflectionActionBarProps {
    * offered as actions of that row, for screen readers.
    */
   rowActionsVerseKey?: string;
+  /** False while the bar is kept behind another list or screen. */
+  inFront?: boolean;
 }
 
 export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
@@ -52,11 +54,12 @@ export const ReflectionActionBar: React.FC<ReflectionActionBarProps> = ({
   surface,
   compact = false,
   rowActionsVerseKey,
+  inFront = true,
 }) => {
   const {theme} = useTheme();
   const {t} = useTranslation(['sheets', 'common']);
   const styles = useMemo(() => createStyles(theme, compact), [theme, compact]);
-  const like = useReflectionLike(reflection, surface);
+  const like = useReflectionLike(reflection, surface, inFront);
   const iconSize = moderateScale(compact ? 13 : 15);
   const iconColor = Color(theme.colors.text).alpha(0.7).toString();
 

@@ -57,6 +57,8 @@ export interface CommunityReflectionsPage {
   reflections: CommunityReflection[];
   /** Whether a later page can hold more. */
   more: boolean;
+  /** The language the posts are in: later pages are asked for in it. */
+  language?: string;
 }
 
 export interface CommunityReflectionsRequestOptions {

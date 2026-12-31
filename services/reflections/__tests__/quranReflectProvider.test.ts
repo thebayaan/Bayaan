@@ -191,9 +191,13 @@ describe('createQuranReflectProvider', () => {
       ]);
     const first = await answers();
     expect(first).toEqual([
-      {reflections: [reflection], more: true},
-      {reflections: [lesson], more: false},
-      {reflections: [{...reflection, id: '3'}], more: false},
+      {reflections: [reflection], more: true, language: 'en'},
+      {reflections: [lesson], more: false, language: 'en'},
+      {
+        reflections: [{...reflection, id: '3'}],
+        more: false,
+        language: 'en',
+      },
       [reflection, lesson],
     ]);
     // All from the cache now, each its own entry.
@@ -219,6 +223,32 @@ describe('createQuranReflectProvider', () => {
       reflection,
     ]);
     expect((await list(1, 1, 'lesson', 1)).reflections).toEqual([lesson]);
+  });
+
+  it("lists a type from the card's answer when that holds every post", async () => {
+    const lesson = {...reflection, id: '2', type: 'lesson'};
+    const {provider, fetchImpl} = setup([
+      page([reflection, lesson]),
+      page([reflection]),
+      page([lesson]),
+      () => respond(pageBody([reflection, lesson], {pages: 2})),
+      page([lesson]),
+    ]);
+    const list = provider.listByType!;
+    await provider(1, 1);
+    expect((await list(1, 1, 'reflection', 1)).reflections).toEqual([
+      reflection,
+    ]);
+    expect((await list(1, 1, 'lesson', 1)).reflections).toEqual([lesson]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    // None of the type there: the backend may have some in English.
+    await provider(1, 2);
+    expect((await list(1, 2, 'lesson', 1)).reflections).toEqual([lesson]);
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    // The card's page is not all of them.
+    await provider(1, 3);
+    await list(1, 3, 'lesson', 1);
+    expect(fetchImpl).toHaveBeenCalledTimes(5);
   });
 
   it('asks for no page the backend would refuse', async () => {
