@@ -313,20 +313,6 @@ describe('reflectionInteractions', () => {
     await expect(comment.api.updateComment('1', 'Edited')).resolves.toBeNull();
   });
 
-  it('keeps likes and comments on when the backend has no edit routes yet', async () => {
-    useReflectCapabilityStore.setState({offered: true, off: false});
-    const missing = () =>
-      setup(jsonResponse({error: {code: 'NOT_FOUND'}}, 404)).api;
-    for (const request of [
-      missing().getMyReflections(),
-      missing().updateReflection('1', 'Edited'),
-      missing().updateComment('1', 'Edited'),
-    ]) {
-      expect((await failure(request)).code).toBe('unavailable');
-    }
-    expect(useReflectCapabilityStore.getState().off).toBe(false);
-  });
-
   it('tells an edit of a deleted reflection, or by someone else, apart', async () => {
     const gone = setup(
       jsonResponse({error: {code: 'QF_REFLECT_NOT_FOUND'}}, 404),

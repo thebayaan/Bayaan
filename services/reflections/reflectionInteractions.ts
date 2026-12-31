@@ -450,11 +450,6 @@ export function createReflectionInteractions(
       idempotencyKey?: string;
       /** Default `timeoutMs`. */
       timeoutMs?: number;
-      /**
-       * A route added after likes and comments: a backend without it still
-       * has those, so its 404 fails this call and hides nothing.
-       */
-      addedLater?: boolean;
     } = {},
   ): Promise<Record<string, unknown>> {
     const base = resolveBase();
@@ -503,13 +498,6 @@ export function createReflectionInteractions(
     const {response} = result;
     if (!response.ok) {
       const error = failureFor(response.status, result.body);
-      if (
-        options.addedLater &&
-        error.code === 'disabled' &&
-        error.status === 404
-      ) {
-        throw new ReflectActionError('unavailable', error.status);
-      }
       if (error.code === 'disabled') turnInteractionsOff();
       if (error.code === 'signed_out' && !options.passive) {
         await Promise.resolve(onSessionRefused(session)).catch(() => undefined);
@@ -586,7 +574,6 @@ export function createReflectionInteractions(
         'PATCH',
         `/comments/${encodeURIComponent(commentId)}`,
         {body: text},
-        {addedLater: true},
       );
       return isComment(body.comment) ? body.comment : null;
     },
@@ -604,8 +591,6 @@ export function createReflectionInteractions(
       const body = await call(
         'GET',
         `/posts/mine?page=${page}&limit=${MY_REFLECTIONS_PAGE_SIZE}`,
-        undefined,
-        {addedLater: true},
       );
       if (!Array.isArray(body.posts)) malformed();
       return {
@@ -632,7 +617,6 @@ export function createReflectionInteractions(
         'PATCH',
         `/posts/${encodeURIComponent(postId)}`,
         {body: text},
-        {addedLater: true},
       );
       return isMyReflection(body.post) ? body.post : null;
     },
