@@ -353,7 +353,7 @@
     "blockListFullMessage": "You can block up to {{max}} people. Unblock someone in Settings first, then try again.",
     "likeFailed": "Couldn't save your like",
     "offline": "You're offline",
-    "rateLimited": "Too many requests. Try again in a minute.",
+    "rateLimited": "Too many requests. Try again later.",
     "notAllowed": "QuranReflect doesn't allow this for your account.",
     "signInTitle": "Sign in with Quran ID",
     "signInMessage": "Sign in to like, comment on and write reflections on QuranReflect.",
