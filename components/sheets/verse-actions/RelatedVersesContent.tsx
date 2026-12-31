@@ -208,6 +208,15 @@ export const RelatedVersesContent: React.FC<RelatedVersesContentProps> = ({
   const readinessKeys = useMemo(() => [verseKey], [verseKey]);
   const text = useRewayahVerseTexts(readinessKeys, rewayah);
   const textReady = text.status === 'ready';
+  const retryText = text.retry;
+  const handleRetry = useCallback(() => {
+    // `retry` forgets the last failure; without it the mushaf's own rewayah
+    // would only report that failure again.
+    digitalKhattDataService
+      .ensureRewayahLoaded(rewayah, {retry: true})
+      .catch(() => undefined); // the notice stays
+    retryText();
+  }, [retryText, rewayah]);
 
   const listed = !!related && related.topics.length > 0;
   useQfContentTime(
@@ -319,7 +328,7 @@ export const RelatedVersesContent: React.FC<RelatedVersesContentProps> = ({
             <TextNotice
               rewayah={rewayah}
               loading={text.status === 'loading'}
-              onRetry={text.retry}
+              onRetry={handleRetry}
               styles={styles}
             />
           )
