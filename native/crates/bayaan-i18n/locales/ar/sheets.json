@@ -224,6 +224,7 @@
     "highlight": "تظليل",
     "addNote": "إضافة ملاحظة",
     "relatedVerses": "آيات ذات صلة",
+    "sharedPhrases": "عبارات مشتركة",
     "translation": "الترجمة",
     "tafseer": "التفسير",
     "contentSettings": "إعدادات الترجمة والتفسير",
@@ -346,6 +347,15 @@
     "more_other": "+{{count}} أخرى",
     "empty": "لم يُعثر على آيات ذات صلة بهذه الآية.",
     "source": "المصدر: {{source}}"
+  },
+  "sharedPhrases": {
+    "foundIn_zero": "لا توجد في أي آية",
+    "foundIn_one": "وردت في آية واحدة",
+    "foundIn_two": "وردت في آيتين",
+    "foundIn_few": "وردت في {{count}} آيات",
+    "foundIn_many": "وردت في {{count}} آيةً",
+    "foundIn_other": "وردت في {{count}} آية",
+    "empty": "لم يُعثر على آيات متشابهة لهذه الآية."
   },
   "tafseerContent": {
     "emptyTitle": "لا توجد تفاسير منزّلة",

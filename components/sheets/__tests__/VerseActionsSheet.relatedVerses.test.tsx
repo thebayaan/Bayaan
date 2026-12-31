@@ -1,21 +1,29 @@
 // @ai-generated
 /**
- * The verse actions sheet offers Related Verses for a verse that has some
- * installed, and opens the screen in the rewayah it resolved for the selection (the payload's, e.g.
- * the rewayah of the track playing in the player, else the mushaf's): the
- * same rewayah its copy, share, translation and word-by-word screens use.
+ * The verse actions sheet offers Related Verses and Shared Phrases for a verse
+ * that has some installed, and opens the screen in the rewayah it resolved for
+ * the selection (the payload's, e.g. the rewayah of the track playing in the
+ * player, else the mushaf's): the same rewayah its copy, share, translation
+ * and word-by-word screens use.
  */
 
 import React, {act} from 'react';
 import TestRenderer from 'react-test-renderer';
 
 const mockRelatedProps: Array<Record<string, unknown>> = [];
+const mockPhrasesProps: Array<Record<string, unknown>> = [];
 
 // The sheet's lists and footers as plain views: no sheet here.
 jest.mock('../verse-actions/sheetGestures');
 jest.mock('../verse-actions/RelatedVersesContent', () => ({
   RelatedVersesContent: (props: Record<string, unknown>) => {
     mockRelatedProps.push(props);
+    return null;
+  },
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: (props: Record<string, unknown>) => {
+    mockPhrasesProps.push(props);
     return null;
   },
 }));
@@ -78,6 +86,7 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
@@ -150,6 +159,10 @@ jest.mock('@/store/timestampStore', () => ({
 let mockHasRelated = true;
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: () => mockHasRelated,
+}));
+let mockHasPhrases = true;
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => mockHasPhrases,
 }));
 // Every rewayah's words are in memory; the sheet's own text is not under
 // test here.
@@ -273,7 +286,9 @@ const lastRelatedProps = () => mockRelatedProps[mockRelatedProps.length - 1];
 
 beforeEach(() => {
   mockRelatedProps.length = 0;
+  mockPhrasesProps.length = 0;
   mockHasRelated = true;
+  mockHasPhrases = true;
   useMushafSettingsStore.setState({rewayah: 'warsh', mushafRenderer: 'dk_v2'});
   mockSetSheetMode.mockClear();
   (router.push as jest.Mock).mockClear();
@@ -300,16 +315,41 @@ it('opens Related Verses in the payload rewayah, not the mushaf one', async () =
   });
 });
 
-it('has no row for a verse without related verses, nor the rows it replaced', async () => {
+it('opens Shared Phrases in the payload rewayah, and a verse of it as a related verse', async () => {
   await openSheet('hafs');
-  expect(rowLabels()).toContain('Related Verses');
-  for (const old of ['Theme', 'Similar Verses', 'Shared Phrases']) {
+  press('Shared Phrases');
+  const props = mockPhrasesProps[mockPhrasesProps.length - 1];
+  expect(props).toMatchObject({verseKey: '2:5', rewayah: 'hafs'});
+  expect(mockRelatedProps).toHaveLength(0);
+  const open = props.onOpenVerse as (key: string, page: number) => unknown;
+  await act(async () => {
+    await open('31:5', 411);
+  });
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: '/mushaf',
+    params: {page: '411', surah: '31', ayah: '5'},
+  });
+});
+
+it('has a row only for what the verse has, and not the older rows', async () => {
+  await openSheet('hafs');
+  expect(rowLabels()).toEqual(
+    expect.arrayContaining(['Related Verses', 'Shared Phrases']),
+  );
+  for (const old of ['Theme', 'Similar Verses']) {
     expect(rowLabels()).not.toContain(old);
   }
   act(() => renderer?.unmount());
   mockHasRelated = false;
   await openSheet('hafs');
   expect(rowLabels()).not.toContain('Related Verses');
+  expect(rowLabels()).toContain('Shared Phrases');
+  act(() => renderer?.unmount());
+  mockHasRelated = true;
+  mockHasPhrases = false;
+  await openSheet('hafs');
+  expect(rowLabels()).toContain('Related Verses');
+  expect(rowLabels()).not.toContain('Shared Phrases');
   expect(rowLabels()).toContain('Translation');
 });
 

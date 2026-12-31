@@ -62,6 +62,7 @@ jest.mock('@/components/Icons', () => ({
   StackedVolumesIcon: () => null,
   PageQuillIcon: () => null,
   MirrorWavesIcon: () => null,
+  ChainLinksIcon: () => null, // @ai
   HighlightIcon: () => null,
   BreakdownIcon: () => null,
   CopyIcon: () => null,
@@ -78,6 +79,9 @@ jest.mock('expo-router', () => ({router: {push: jest.fn()}}));
 
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: () => false,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 
 jest.mock('@/services/mushaf/DigitalKhattDataService', () => ({
@@ -147,6 +151,9 @@ jest.mock('../verse-actions/NoteContent', () => ({NoteContent: () => null}));
 jest.mock('../verse-actions/ShareContent', () => ({ShareContent: () => null}));
 jest.mock('../verse-actions/RelatedVersesContent', () => ({
   RelatedVersesContent: () => null,
+}));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
 }));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: () => null,

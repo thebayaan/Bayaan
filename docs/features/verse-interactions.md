@@ -298,7 +298,7 @@ All lazy-loaded via `react-native-actions-sheet`:
 
 | Sheet | File | Purpose |
 |-------|------|---------|
-| `verse-actions` | `VerseActionsSheet.tsx` | Main action grid. Highlight, copy, share, related verses, tafseer, translation and the other actions open as content views inside this sheet (`components/sheets/verse-actions/`). |
+| `verse-actions` | `VerseActionsSheet.tsx` | Main action grid. Highlight, copy, share, related verses, shared phrases, tafseer, translation and the other actions open as content views inside this sheet (`components/sheets/verse-actions/`). |
 | `verse-note` | `VerseNoteSheet.tsx` | TextInput with Save/Delete |
 
 The standalone highlight, copy, share, tafseer and translation sheets of the
@@ -374,7 +374,7 @@ components/
     VerseActionsSheet.tsx
     VerseNoteSheet.tsx
     verse-actions/        (content views: highlight, share, related verses,
-                           tafseer, translation, note, WBW, ...)
+                           shared phrases, tafseer, translation, note, WBW, ...)
 ```
 
 ### Modified Files

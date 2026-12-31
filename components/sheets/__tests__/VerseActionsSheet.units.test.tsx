@@ -40,6 +40,10 @@ jest.mock('../verse-actions/RelatedVersesContent', () => ({
   RelatedVersesContent: (props: Record<string, unknown>) =>
     mockRecord('related', props),
 }));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: (props: Record<string, unknown>) =>
+    mockRecord('phrases', props),
+}));
 jest.mock('../verse-actions/TranslationContent', () => ({
   TranslationContent: (props: Record<string, unknown>) =>
     mockRecord('translation', props),
@@ -113,6 +117,7 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
@@ -234,6 +239,10 @@ jest.mock('@/store/timestampStore', () => ({
 const mockHasRelatedVerses = jest.fn((key: string | null) => key !== null);
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: (key: string | null) => mockHasRelatedVerses(key),
+}));
+const mockHasSharedPhrases = jest.fn((key: string | null) => key !== null);
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: (key: string | null) => mockHasSharedPhrases(key),
 }));
 
 // Words in memory per rewayah ('ready'), or loading / failed.
@@ -958,7 +967,9 @@ describe('Warsh verses in their own numbering', () => {
     expect(texts()).toContain('1:6-7');
     await press('Copy');
     expect(Clipboard.setStringAsync).toHaveBeenCalledWith(
-      `${warshText('1:6')}\n${warshText('1:7')}\n\nT(1:7)\n\nQuran 1:6-7 · Warsh`,
+      `${warshText('1:6')}\n${warshText(
+        '1:7',
+      )}\n\nT(1:7)\n\nQuran 1:6-7 · Warsh`,
     );
   });
 
@@ -972,6 +983,9 @@ describe('Warsh verses in their own numbering', () => {
     // Related verses are per Hafs verse: not offered for a merged verse.
     expect(mockHasRelatedVerses).toHaveBeenLastCalledWith(null);
     expect(texts()).not.toContain('Related Verses');
+    // Shared phrases too.
+    expect(mockHasSharedPhrases).toHaveBeenLastCalledWith(null);
+    expect(texts()).not.toContain('Shared Phrases');
   });
 
   it('offers the related verses of a verse that is one whole Hafs verse', async () => {
@@ -980,6 +994,13 @@ describe('Warsh verses in their own numbering', () => {
     expect(mockHasRelatedVerses).toHaveBeenLastCalledWith('1:6');
     await press('Related Verses');
     expect(last('related')).toMatchObject({
+      verseKey: '1:6',
+      rewayah: 'warsh',
+    });
+    await openSheet(warshUnitPayload(['1:5']));
+    expect(mockHasSharedPhrases).toHaveBeenLastCalledWith('1:6');
+    await press('Shared Phrases');
+    expect(last('phrases')).toMatchObject({
       verseKey: '1:6',
       rewayah: 'warsh',
     });

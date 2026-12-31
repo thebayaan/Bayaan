@@ -751,14 +751,17 @@ it('auto-installs the Italian introductions and English fallback only when offer
 });
 
 // @ai-start
-it('auto-installs related verses when the server offers them', async () => {
-  const key = 'qf:related_verses:1';
+it.each([
+  ['related verses', 'qf:related_verses'],
+  ['shared phrases', 'qf:mutashabihat'],
+])('auto-installs %s when the server offers them', async (_what, group) => {
+  const key = `${group}:1`;
   const sync = load();
   mockState.api.fetchManifest.mockResolvedValue(
     ok([
       {...entry(key), meta: {attribution: 'Credit'}},
       // Another source is not installed by itself.
-      {...entry('qf:related_verses:2'), meta: {attribution: 'Other'}},
+      {...entry(`${group}:2`), meta: {attribution: 'Other'}},
     ]),
   );
   await sync.initContentSync(host);
@@ -958,6 +961,7 @@ describe('translations', () => {
       'wbw_transliteration', // @ai
       'chapter_info',
       'related_verses', // @ai
+      'mutashabihat', // @ai
     ]);
     sync.teardownContentSync();
 
@@ -973,6 +977,7 @@ describe('translations', () => {
       'wbw_transliteration', // @ai
       'chapter_info',
       'related_verses', // @ai
+      'mutashabihat', // @ai
     ]);
   });
 

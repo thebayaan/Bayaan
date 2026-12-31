@@ -200,6 +200,7 @@
     "highlight": "Highlight",
     "addNote": "Add Note",
     "relatedVerses": "Related Verses",
+    "sharedPhrases": "Shared Phrases",
     "translation": "Translation",
     "tafseer": "Tafseer",
     "contentSettings": "Translation and tafseer settings",
@@ -306,6 +307,11 @@
     "more_other": "+{{count}} more",
     "empty": "No related verses found for this ayah.",
     "source": "Source: {{source}}"
+  },
+  "sharedPhrases": {
+    "foundIn_one": "Found in {{count}} verse",
+    "foundIn_other": "Found in {{count}} verses",
+    "empty": "No similar verses found for this ayah."
   },
   "tafseerContent": {
     "emptyTitle": "No Tafaseer Downloaded",

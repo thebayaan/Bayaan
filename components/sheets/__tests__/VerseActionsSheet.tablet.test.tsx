@@ -19,6 +19,9 @@ jest.mock('../verse-actions/RelatedVersesContent', () => ({
     return null;
   },
 }));
+jest.mock('../verse-actions/SharedPhrasesContent', () => ({
+  SharedPhrasesContent: () => null,
+}));
 // The other screens are not under test.
 jest.mock('../verse-actions/HighlightContent', () => ({
   HighlightContent: () => null,
@@ -89,6 +92,7 @@ jest.mock('@/components/Icons', () => {
     StackedVolumesIcon: Icon,
     PageQuillIcon: Icon,
     MirrorWavesIcon: Icon,
+    ChainLinksIcon: Icon, // @ai
     HighlightIcon: Icon,
     BreakdownIcon: Icon,
     CopyIcon: Icon,
@@ -164,6 +168,9 @@ jest.mock('@/store/timestampStore', () => ({
 }));
 jest.mock('@/hooks/useRelatedVerses', () => ({
   useHasRelatedVerses: () => true,
+}));
+jest.mock('@/hooks/useSharedPhrases', () => ({
+  useHasSharedPhrases: () => false,
 }));
 // Every rewayah's words are in memory; the sheet's own text is not under
 // test here.
