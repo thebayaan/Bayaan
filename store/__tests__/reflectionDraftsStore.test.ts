@@ -38,7 +38,7 @@ describe('reflectionDraftsStore', () => {
     expect(await saved()).toEqual({});
   });
 
-  it('is on its way until it is known not to be, or typed again', () => {
+  it('is on its way until it is known not to be, and not typed over', () => {
     store().write('account-1', '2:255', 'Throne');
     store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
     expect(store().drafts['account-1']['2:255'].sent).toEqual({
@@ -49,7 +49,28 @@ describe('reflectionDraftsStore', () => {
     expect(store().drafts['account-1']['2:255']).not.toHaveProperty('sent');
     store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
     store().write('account-1', '2:255', 'Throne verse');
-    expect(store().drafts['account-1']['2:255']).not.toHaveProperty('sent');
+    store().write('account-1', '2:255', '');
+    expect(store().drafts['account-1']['2:255']).toMatchObject({
+      text: 'Throne',
+      sent: {key: 'key-1', at: 5},
+    });
+  });
+
+  it('remembers the key of a text edited after it was sent, unless its outcome is lost for good', () => {
+    const sent = {text: 'Throne', final: false};
+    store().write('account-1', '2:255', 'Throne');
+    store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+    store().unlock('account-1', '2:255', sent);
+    store().write('account-1', '2:255', 'Throne verse');
+    const edited = store().drafts['account-1']['2:255'];
+    expect(edited).toMatchObject({
+      text: 'Throne verse',
+      earlier: {text: 'Throne', key: 'key-1', at: 5},
+    });
+    expect(edited).not.toHaveProperty('sent');
+    store().markSent('account-1', '2:255', {key: 'key-2', at: 6, final: true});
+    store().unlock('account-1', '2:255', {...sent, final: true});
+    expect(store().drafts['account-1']['2:255']).not.toHaveProperty('earlier');
   });
 
   it('never brings a removed draft back', () => {

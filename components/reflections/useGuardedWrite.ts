@@ -125,7 +125,7 @@ export type GuardedWriteOptions<Result> = WriteOptions<Result> &
         messages: UnconfirmedMessages;
         restored?: RestoredText | null;
         /** The reader chose to edit this unconfirmed text. */
-        onEdit?: (text: string) => void;
+        onEdit?: (unconfirmed: UnconfirmedText) => void;
       }
     | {
         scope?: undefined;
@@ -266,7 +266,7 @@ export function useGuardedWrite<Result>(
       if (asked.final && scope !== undefined) {
         forgetIdempotencyKey(scope, asked.text);
       }
-      onEdit?.(asked.text);
+      onEdit?.(asked);
       dispatch({type: 'reset'});
     }, asked.final);
   }, [dispatch, request, unconfirmedNow]);

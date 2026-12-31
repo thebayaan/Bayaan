@@ -47,7 +47,7 @@ import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 import {useGuardedWrite} from './useGuardedWrite';
-import {useReflectionDraft} from './useReflectionDraft';
+import {reflectionScope, useReflectionDraft} from './useReflectionDraft';
 
 interface WriteReflectionFormProps {
   /** The Hafs verse the reflection is about, e.g. "2:255". */
@@ -76,7 +76,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
   const draft = useReflectionDraft(verseKey);
   const [signIn, setSignIn] = useState<SignInReason | null>(null);
   const write = useGuardedWrite<{id: string | null}>({
-    scope: `reflection:${verseKey}`,
+    scope: reflectionScope(verseKey),
     messages: {
       title: t('reflectionActions.writeUnconfirmed'),
       maybeSent: t('reflectionActions.writeMaybeSent'),
@@ -84,8 +84,7 @@ export const WriteReflectionForm: React.FC<WriteReflectionFormProps> = ({
       outcomeUnknown: t('reflectionActions.writeOutcomeUnknown'),
     },
     restored: draft.restored,
-    // Unlocked: from now on a draft like any other.
-    onEdit: draft.setText,
+    onEdit: draft.unlock,
     send: (text, key) =>
       draft.post(key, () =>
         reflectionInteractions.createReflection(verseKey, text, key),

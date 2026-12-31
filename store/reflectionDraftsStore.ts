@@ -11,7 +11,9 @@
  * `sent` marks a text that is on its way or whose answer never came. It is
  * saved before the text is sent, so when the app is killed in between, the
  * draft opens as one that may be posted already, with the Idempotency-Key
- * it was sent with, and cannot be posted twice.
+ * it was sent with, and cannot be posted twice. When the reader edits such a
+ * text anyway, `earlier` keeps it with its key: typed the same again, it
+ * still goes with that key.
  */
 import {create} from 'zustand';
 import {persist} from 'zustand/middleware';
@@ -34,6 +36,8 @@ export interface ReflectionDraft {
   /** Epoch ms. */
   updatedAt: number;
   sent?: SentDraft;
+  /** The text last sent that may be posted, from before it was edited. */
+  earlier?: {text: string; key: string; at: number};
 }
 
 type DraftsByVerse = Record<string, ReflectionDraft>;
@@ -41,8 +45,20 @@ type DraftsByVerse = Record<string, ReflectionDraft>;
 interface ReflectionDraftsState {
   /** By account id, then by Hafs verse key ("2:255"). */
   drafts: Record<string, DraftsByVerse>;
-  /** What the reader typed; an empty text removes the draft. */
+  /**
+   * What the reader typed; an empty text removes the draft. A text that was
+   * sent is not typed over: `unlock` it first.
+   */
   write: (accountId: string, verseKey: string, text: string) => void;
+  /**
+   * The reader edits a text that may be posted. `final`: even the same text
+   * is a new post from now on.
+   */
+  unlock: (
+    accountId: string,
+    verseKey: string,
+    sent: {text: string; final: boolean},
+  ) => void;
   /** `sent`: null once it is known not to be posted. */
   markSent: (
     accountId: string,
@@ -90,20 +106,37 @@ export const useReflectionDraftsStore = create<ReflectionDraftsState>()(
       return {
         drafts: {},
         write: (accountId, verseKey, text) =>
-          update(accountId, drafts =>
-            text === ''
+          update(accountId, drafts => {
+            const draft = drafts[verseKey];
+            // A keyboard can still commit a word after Post was pressed.
+            if (draft?.sent) return drafts;
+            return text === ''
               ? without(drafts, verseKey)
-              : capped({...drafts, [verseKey]: {text, updatedAt: Date.now()}}),
-          ),
+              : capped({
+                  ...drafts,
+                  [verseKey]: {...draft, text, updatedAt: Date.now()},
+                });
+          }),
+        unlock: (accountId, verseKey, {text, final}) =>
+          update(accountId, drafts => {
+            const sent = drafts[verseKey]?.sent;
+            return capped({
+              ...drafts,
+              [verseKey]: {
+                text,
+                updatedAt: Date.now(),
+                ...(sent && !final
+                  ? {earlier: {text, key: sent.key, at: sent.at}}
+                  : {}),
+              },
+            });
+          }),
         markSent: (accountId, verseKey, sent) =>
           update(accountId, drafts => {
             const draft = drafts[verseKey];
             if (!draft) return drafts;
-            const {text, updatedAt} = draft;
-            return {
-              ...drafts,
-              [verseKey]: sent ? {text, updatedAt, sent} : {text, updatedAt},
-            };
+            const {sent: _replaced, ...unsent} = draft;
+            return {...drafts, [verseKey]: sent ? {...unsent, sent} : unsent};
           }),
         remove: (accountId, verseKey) =>
           update(accountId, drafts =>

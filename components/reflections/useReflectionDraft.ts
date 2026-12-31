@@ -3,9 +3,10 @@
  * The signed-in reader's draft of a reflection on one verse, saved on the
  * device as they type (reflectionDraftsStore).
  */
-import {useCallback, useMemo} from 'react';
+import {useCallback, useEffect, useMemo} from 'react';
 import {
   currentAccount,
+  lastSignedInAccount,
   useCurrentAccount,
 } from '@/services/reflections/accountSwitch';
 import {writeMayHaveLanded} from '@/services/reflections/reflectionInteractions';
@@ -14,7 +15,8 @@ import {
   type SentDraft,
 } from '@/store/reflectionDraftsStore';
 import {writeOutcomeUnknown} from './draftGuards';
-import type {RestoredText} from './useGuardedWrite';
+import {holdIdempotencyKey} from './idempotencyKeys';
+import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
 
 /**
  * The backend remembers an Idempotency-Key for 7 days, and a text sent again
@@ -22,13 +24,21 @@ import type {RestoredText} from './useGuardedWrite';
  */
 const KEY_REMEMBERED_MS = 6 * 24 * 60 * 60 * 1000;
 
+/** Where a reflection is posted, for its Idempotency-Key. */
+export function reflectionScope(verseKey: string): string {
+  return `reflection:${verseKey}`;
+}
+
 function draftOf(accountId: string, verseKey: string) {
   return useReflectionDraftsStore.getState().drafts[accountId]?.[verseKey];
 }
 
-/** The reader threw the draft away. */
+/**
+ * The reader threw the draft away. Also once their session ended: the form
+ * still shows them a text that may be posted.
+ */
 export function discardReflectionDraft(verseKey: string): void {
-  const accountId = currentAccount();
+  const accountId = lastSignedInAccount();
   if (accountId === null) return;
   useReflectionDraftsStore.getState().remove(accountId, verseKey);
 }
@@ -48,8 +58,11 @@ async function postDraft<Result>(
   const accountId = currentAccount();
   if (accountId === null) return post();
   const {markSent, remove} = useReflectionDraftsStore.getState();
-  const before = draftOf(accountId, verseKey)?.sent ?? null;
-  const sent: SentDraft = before?.key === key ? before : {key, at: Date.now()};
+  const draft = draftOf(accountId, verseKey);
+  const before = draft?.sent ?? null;
+  // Sent before with this key: the backend counts from the first time.
+  const first = [before, draft?.earlier].find(item => item?.key === key);
+  const sent: SentDraft = {key, at: first?.at ?? Date.now()};
   markSent(accountId, verseKey, sent);
   const isStillSent = () => draftOf(accountId, verseKey)?.sent?.key === key;
   try {
@@ -72,6 +85,8 @@ async function postDraft<Result>(
 export function useReflectionDraft(verseKey: string): {
   text: string;
   setText: (text: string) => void;
+  /** The reader edits a text that may be posted. */
+  unlock: (sent: UnconfirmedText) => void;
   /** The text when it was sent before and may be posted; null otherwise. */
   restored: RestoredText | null;
   post: <Result>(key: string, post: () => Promise<Result>) => Promise<Result>;
@@ -87,6 +102,18 @@ export function useReflectionDraft(verseKey: string): {
     },
     [accountId, verseKey],
   );
+  const unlock = useCallback(
+    (sent: UnconfirmedText) => {
+      if (accountId === null) return;
+      useReflectionDraftsStore.getState().unlock(accountId, verseKey, sent);
+    },
+    [accountId, verseKey],
+  );
+  const earlier = draft?.earlier;
+  useEffect(() => {
+    if (!earlier) return;
+    holdIdempotencyKey(reflectionScope(verseKey), earlier.text, earlier.key);
+  }, [earlier, verseKey]);
   const post = useCallback(
     <Result>(key: string, send: () => Promise<Result>) =>
       postDraft(verseKey, key, send),
@@ -101,5 +128,5 @@ export function useReflectionDraft(verseKey: string): {
       idempotencyKey: key,
     };
   }, [draft]);
-  return {text: draft?.text ?? '', setText, restored, post};
+  return {text: draft?.text ?? '', setText, unlock, restored, post};
 }
