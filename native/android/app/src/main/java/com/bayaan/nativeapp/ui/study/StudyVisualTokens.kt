@@ -160,7 +160,7 @@ internal fun rememberStudyArabicFontFamily(
     val context = LocalContext.current
     return remember(context, script) {
         val fontsDir = File(context.filesDir, "bayaan_data/fonts")
-        val withAllMarks = if (script == MushafScript.INDO_PAK) indoPakTypeface(fontsDir) else null
+        val withAllMarks = if (script == MushafScript.INDO_PAK) indoPakTypeface(context, fontsDir) else null
         if (withAllMarks != null) return@remember MarksFont.remember(FontFamily(withAllMarks), script)
         val app = context.applicationContext as? BayaanApplication
         val provider = app?.localeFontProvider ?: FontCopies.provider(context, fontsDir)

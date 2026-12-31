@@ -88,6 +88,7 @@ internal suspend fun BayaanPlaybackController.fetchAndProvideMushafTimestamps(
     rewayatId: String,
     surah: Int,
     cdnUrl: String,
+    reciterId: String?,
 ) {
     val localStatus = repository.timestampsLocalSurahStatus(rewayatId, surah)
     val localRaw = if (localStatus.isCached) {
@@ -103,7 +104,8 @@ internal suspend fun BayaanPlaybackController.fetchAndProvideMushafTimestamps(
     }
 
     val fetcher = timestampsCdnFetcher
-    if (fetcher == null) {
+    // As in RN (`r2HasSurah`), only timings the catalogue lists are asked for.
+    if (fetcher == null || !isTimedSurah(reciterId, rewayatId, surah)) {
         if (localRaw.isNotEmpty()) {
             provideLocalRawTimestampsToMushaf(rewayatId = rewayatId, surah = surah, raw = localRaw)
             return
@@ -114,7 +116,7 @@ internal suspend fun BayaanPlaybackController.fetchAndProvideMushafTimestamps(
         failMushafTimestampsLoadIfStillWaiting(
             rewayatId = rewayatId,
             surah = surah,
-            reason = "Couldn't load the verse timings. Download service unavailable.",
+            reason = "Couldn't load the verse timings.",
         )
         return
     }
@@ -375,10 +377,11 @@ internal suspend fun BayaanPlaybackController.fetchTimingVoteSamplesWithBackgrou
     // Launch background download job that survives timeout and upgrades the vote on completion.
     scope.launch {
         try {
+            val reciterId = _uiState.value.run { if (forMushaf) mushafState?.reciterId else currentTrack?.reciterId }
             val pairs = sampleSurahs.mapIndexed { idx, surah ->
                 val url = cdnUrls.getOrNull(idx) ?: repository.buildTimestampsCdnUrl(rewayatId, surah)
                 surah to url
-            }
+            }.filter { (surah, _) -> isTimedSurah(reciterId, rewayatId, surah) }
             val fetchedPairs = pairs.map { (surah, url) ->
                 async(ioDispatcher) {
                     val json = fetcher.fetchJson(url)

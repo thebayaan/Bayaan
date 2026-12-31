@@ -6,9 +6,9 @@ use std::sync::Arc;
 
 use bayaan_audio::{
     AdhkarItemSpec, AudioChannel, AudioEffect, MushafAyahTiming, MushafPlaybackConfig,
-    MushafPlayerEffect, RawAyahTimestamp, RepeatStudioConfig, RewayahVerseMapService,
-    TimingNumbering, TimingNumberingMode, UnifiedAudioEffect, UnifiedAudioState,
-    UnifiedAudioTransition,
+    MushafPlayerEffect, MushafVerseEndpoint, RawAyahTimestamp, RepeatStudioConfig,
+    RewayahVerseMapService, TimingNumbering, TimingNumberingMode, TimingSetClass,
+    UnifiedAudioEffect, UnifiedAudioState, UnifiedAudioTransition,
 };
 use bayaan_models::{
     AudioSourceKind, AudioTrack, PlaybackStatus, PlayerCommand, RewayahId, VerseKey,
@@ -508,4 +508,222 @@ fn repeat_studio_ignores_verse_audio_positions_after_the_hand_back() {
     let t = state.sync_position_ms(AudioSourceKind::Main, 16_000);
     assert!(t.effects.is_empty(), "{:?}", t.effects);
     assert_eq!(t.playback_state.position_ms, 12_000);
+}
+
+/// What a step under another source's channel asks of the player.
+fn mushaf_effects(t: &UnifiedAudioTransition) -> Vec<&MushafPlayerEffect> {
+    t.effects
+        .iter()
+        .filter_map(|e| match e {
+            UnifiedAudioEffect::MushafPlayer(effect) => Some(effect),
+            _ => None,
+        })
+        .collect()
+}
+
+/// A recitation of surah 112 that the main player then took the channel from.
+fn mushaf_behind_playing_main() -> UnifiedAudioState {
+    let mut state = UnifiedAudioState::new();
+    let _ = state.mushaf_start(mushaf_config(112), Some(timings(4)));
+    let _ = state.load_queue(AudioSourceKind::Main, vec![main_track("kahf", 18)], 0, true);
+    let _ = state.on_track_ready(AudioSourceKind::Main, 900_000);
+    state
+}
+
+#[test]
+fn reader_steps_move_a_paused_session_the_player_took_over_from() {
+    let mut state = mushaf_behind_playing_main();
+
+    let t = state.mushaf_next_verse_with_lookup(|_, _| None);
+    assert_eq!(t.mushaf_state.current_ayah, 2);
+    assert_eq!(t.mushaf_state.current_verse_keys, ["112:2"]);
+    assert!(t.mushaf_state.paused);
+    // The player and the lock screen stay with the surah that is playing.
+    assert_eq!(t.active_channel, AudioChannel::Main);
+    assert_eq!(t.playback_state.status, PlaybackStatus::Playing);
+    assert!(t.effects.is_empty(), "{:?}", t.effects);
+
+    let t = state.mushaf_previous_verse_with_lookup(|_, _| None);
+    assert_eq!(t.mushaf_state.current_ayah, 1);
+    let t = state.mushaf_previous_verse_with_lookup(|_, _| None);
+    assert_eq!(t.mushaf_state.current_ayah, 1);
+    assert!(t.effects.is_empty(), "{:?}", t.effects);
+
+    let _ = state.mushaf_next_verse_with_lookup(|_, _| None);
+    let t = state.mushaf_resume();
+    assert_eq!(t.active_channel, AudioChannel::Mushaf);
+    assert_eq!(t.playback_state.position_ms, 5_000);
+    // A host that still holds the recitation seeks; one that reloads it starts at the same place.
+    assert!(matches!(
+        mushaf_effects(&t)[..],
+        [
+            MushafPlayerEffect::ResumePlayer,
+            MushafPlayerEffect::SeekToMs {
+                position_ms: 5_000,
+                surah: 112,
+                ayah: 2,
+            },
+            ..
+        ]
+    ));
+
+    // Only the first resume after a step seeks.
+    let _ = state.mushaf_pause();
+    let t = state.mushaf_resume();
+    assert!(
+        !mushaf_effects(&t)
+            .iter()
+            .any(|e| matches!(e, MushafPlayerEffect::SeekToMs { .. }))
+    );
+}
+
+#[test]
+fn a_step_moves_the_player_while_it_still_holds_the_recitation() {
+    for use_mic in [false, true] {
+        let mut state = UnifiedAudioState::new();
+        let _ = state.mushaf_start(mushaf_config(112), Some(timings(4)));
+        if use_mic {
+            let _ = state.set_mic_active(true);
+        } else {
+            let _ = state
+                .play_word(VerseKey { surah: 2, ayah: 1 }, 1, None)
+                .expect("word");
+        }
+        let t = state.mushaf_next_verse_with_lookup(|_, _| None);
+        assert_eq!(t.mushaf_state.current_ayah, 2);
+        assert_eq!(t.mic_active, use_mic);
+        assert!(matches!(
+            mushaf_effects(&t)[..],
+            [MushafPlayerEffect::SeekToMs {
+                position_ms: 5_000,
+                ..
+            }]
+        ));
+        assert!(lock_screen_updates(&t).is_empty());
+    }
+}
+
+#[test]
+fn a_step_into_the_next_surah_hands_the_host_its_track_without_loading_over_the_player() {
+    let mut state = mushaf_behind_playing_main();
+    for _ in 0..3 {
+        let _ = state.mushaf_next_verse_with_lookup(|_, _| None);
+    }
+
+    // Timings that would arrive now are not loaded, so the verse stays where it is.
+    let t = state.mushaf_next_verse_with_lookup(|_, _| None);
+    assert_eq!(t.mushaf_state.current_surah, 112);
+    assert_eq!(t.mushaf_state.current_ayah, 4);
+    assert!(t.mushaf_state.has_timestamps);
+    assert!(t.effects.is_empty(), "{:?}", t.effects);
+
+    let t = state.mushaf_next_verse_with_lookup(|_, _| Some(timings(5)));
+    assert_eq!(t.mushaf_state.current_surah, 113);
+    assert_eq!(t.mushaf_state.current_ayah, 1);
+    assert!(t.mushaf_state.paused);
+    assert_eq!(t.active_channel, AudioChannel::Main);
+    assert!(lock_screen_updates(&t).is_empty());
+    assert!(matches!(
+        mushaf_effects(&t)[..],
+        [MushafPlayerEffect::LoadSurahAudio {
+            surah: 113,
+            ayah: 1,
+            auto_play: false,
+            ..
+        }]
+    ));
+    assert!(resumes_or_loads(&state.mushaf_resume()));
+}
+
+#[test]
+fn a_step_past_the_range_ends_a_session_without_touching_the_player() {
+    let mut state = UnifiedAudioState::new();
+    let mut config = mushaf_config(112);
+    config.range_start = Some(MushafVerseEndpoint {
+        surah: 112,
+        ayah: 1,
+    });
+    config.range_end = Some(MushafVerseEndpoint {
+        surah: 112,
+        ayah: 2,
+    });
+    let _ = state.mushaf_start(config, Some(timings(4)));
+    let _ = state.load_queue(AudioSourceKind::Main, vec![main_track("kahf", 18)], 0, true);
+
+    let _ = state.mushaf_next_verse_with_lookup(|_, _| None);
+    let t = state.mushaf_next_verse_with_lookup(|_, _| None);
+    assert!(!t.mushaf_state.active);
+    assert_eq!(t.active_channel, AudioChannel::Main);
+    assert!(lock_screen_updates(&t).is_empty());
+    assert!(matches!(
+        mushaf_effects(&t)[..],
+        [MushafPlayerEffect::StopPlayer]
+    ));
+}
+
+fn warsh_config(surah: u16) -> MushafPlaybackConfig {
+    MushafPlaybackConfig {
+        rewayat_id: "warsh-1".to_owned(),
+        reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
+        mushaf_rewayah: RewayahId::Warsh,
+        ..mushaf_config(surah)
+    }
+}
+
+// Surah 103 has as many verses in Warsh as in Hafs, so its numbering waits for the vote on the set.
+#[test]
+fn a_step_into_a_surah_that_waits_for_the_numbering_vote_loads_it_when_the_vote_is_in() {
+    let mut state = UnifiedAudioState::new();
+    let config = MushafPlaybackConfig {
+        start_ayah: 8,
+        ..warsh_config(102)
+    };
+    let _ = state.mushaf_start(config, Some(timings(8)));
+    let _ = state.load_queue(AudioSourceKind::Main, vec![main_track("kahf", 18)], 0, true);
+    let _ = state.on_track_ready(AudioSourceKind::Main, 900_000);
+
+    let t = state.mushaf_next_verse_with_lookup(|_, _| Some(timings(3)));
+    assert_eq!(t.mushaf_state.current_surah, 103);
+    assert!(t.mushaf_state.paused);
+    assert!(!t.mushaf_state.has_timestamps);
+    assert!(matches!(
+        mushaf_effects(&t)[..],
+        [MushafPlayerEffect::FetchTimingVoteSamples { .. }]
+    ));
+
+    // The vote of another set loads nothing.
+    let other = state.mushaf_complete_timing_vote("hafs-1", TimingSetClass::Hafs);
+    assert!(other.effects.is_empty(), "{:?}", other.effects);
+
+    let t = state.mushaf_complete_timing_vote("warsh-1", TimingSetClass::Riwayah);
+    assert!(matches!(
+        mushaf_effects(&t)[..],
+        [MushafPlayerEffect::LoadSurahAudio {
+            surah: 103,
+            ayah: 1,
+            auto_play: false,
+            ..
+        }]
+    ));
+    assert!(t.mushaf_state.has_timestamps);
+    assert!(t.mushaf_state.paused);
+    // The player and the lock screen stay with the surah that is playing.
+    assert_eq!(t.active_channel, AudioChannel::Main);
+    assert_eq!(t.playback_state.status, PlaybackStatus::Playing);
+    assert!(lock_screen_updates(&t).is_empty());
+    assert!(resumes_or_loads(&state.mushaf_resume()));
+}
+
+#[test]
+fn a_start_waiting_for_the_vote_is_not_loaded_behind_the_source_that_took_over() {
+    let mut state = UnifiedAudioState::new();
+    let _ = state.mushaf_start(warsh_config(103), Some(timings(3)));
+    let _ = state.load_queue(AudioSourceKind::Main, vec![main_track("kahf", 18)], 0, true);
+
+    let t = state.mushaf_complete_timing_vote("warsh-1", TimingSetClass::Riwayah);
+    assert!(t.effects.is_empty(), "{:?}", t.effects);
+    assert!(matches!(
+        mushaf_effects(&state.mushaf_resume())[..],
+        [.., MushafPlayerEffect::FetchTimestamps { surah: 103, .. }]
+    ));
 }

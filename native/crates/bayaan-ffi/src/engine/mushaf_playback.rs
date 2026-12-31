@@ -392,7 +392,7 @@ impl BayaanEngine {
         Ok(lock_state(&self.audio, "audio")?.mushaf_player().rate())
     }
 
-    /// Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+    /// Sets the Mushaf player's speed (`0.25..=2.0`), never the main player's. With no Mushaf
     /// session active, the next [`Self::mushaf_player_start`] plays at it whatever
     /// [`FfiMushafPlaybackRequest::rate`] asks for.
     pub fn mushaf_player_set_rate(

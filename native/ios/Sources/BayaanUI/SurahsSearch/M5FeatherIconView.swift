@@ -5,17 +5,18 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Gradient Text Palette (`VISUAL_SPEC_M5_M6_M7.json:102-113` `GRADIENT_COLORS`)
+// MARK: - Gradient Text Palette (`utils/gradientColors.ts` `GRADIENT_COLORS`)
 
 public enum M5GradientPalette {
     public static let colorsHex: [String] = [
-        "#FF6B6B", "#4ECDC4", "#45B7D1", "#96CEB4", "#FF9F43", "#6C5CE7",
-        "#A8E6CF", "#FFD93D", "#FF85A2", "#64B5F6", "#81C784", "#FFB74D",
+        "#7C3AED", "#2563EB", "#059669", "#DC2626", "#EA580C",
+        "#0891B2", "#BE185D", "#4F46E5", "#B45309", "#047857",
     ]
 
+    /// The same two colours as the bars of `PlayerNowPlayingIndicator` for that surah.
     public static func pair(for seed: Int) -> [Color] {
         let idx1 = abs(seed) % colorsHex.count
-        let idx2 = abs(seed + 4) % colorsHex.count
+        let idx2 = abs(seed + 3) % colorsHex.count
         return [Color(bayaanHex: colorsHex[idx1]), Color(bayaanHex: colorsHex[idx2])]
     }
 }

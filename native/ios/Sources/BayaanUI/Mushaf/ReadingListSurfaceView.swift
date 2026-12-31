@@ -500,7 +500,7 @@ struct ReadingListSurfaceView: View {
                 }
                 .padding(.horizontal, horizontalPad)
             }
-            // Use `contentMargins` (iOS 17+) instead of inner top/bottom padding so `ScrollViewReader.scrollTo`
+            // Use `contentMargins` instead of inner top/bottom padding so `ScrollViewReader.scrollTo`
             // always preserves full top floating-header clearance (`[F-12]`, preventing Al-Baqarah clipping).
             .contentMargins(.top, topPad, for: .scrollContent)
             .contentMargins(.bottom, bottomPad, for: .scrollContent)

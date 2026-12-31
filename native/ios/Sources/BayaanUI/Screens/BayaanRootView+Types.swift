@@ -120,7 +120,7 @@ public extension View {
         cornerRadius: CGFloat? = nil
     ) -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *), let id, let namespace {
+        if let id, let namespace {
             if let cornerRadius {
                 self.matchedTransitionSource(id: id, in: namespace) { config in
                     config.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
@@ -143,7 +143,7 @@ public extension View {
         in namespace: Namespace.ID?
     ) -> some View {
         #if os(iOS)
-        if #available(iOS 18.0, *), let sourceID, let namespace {
+        if let sourceID, let namespace {
             self.navigationTransition(.zoom(sourceID: sourceID, in: namespace))
         } else {
             self

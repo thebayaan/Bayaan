@@ -1,14 +1,14 @@
 // @ai-generated
-//! Regression tests for the Home feed: Continue Listening cards, the rewayah shelf and the random
-//! recitation picker.
+//! Regression tests for the Home feed: Continue Listening cards, the rewayah and favorites shelves
+//! and the random recitation picker.
 
 use std::path::Path;
 
 use bayaan_content::{
-    CANONICAL_REWAYAT_REGISTRY, HomeFeedOptions, HomeShelfKind, ReciterCatalog, build_home_feed,
-    pick_random_recitations,
+    CANONICAL_REWAYAT_REGISTRY, HomeFeedOptions, HomeShelfKind, ReciterCatalog,
+    SituationalPickTarget, build_home_feed, pick_random_recitations,
 };
-use bayaan_db::{ListeningHistoryEntry, UserDb};
+use bayaan_db::{FavoriteReciter, ListeningHistoryEntry, UserDb};
 use bayaan_models::LocalTimeContext;
 
 fn noon() -> LocalTimeContext {
@@ -140,5 +140,62 @@ fn random_recitation_uses_the_first_of_equally_long_rewayat() {
         for pick in pick_random_recitations(&catalog, 2, seed) {
             assert_eq!(pick.rewayat_id, "first");
         }
+    }
+}
+
+// useFavoriteReciters.ts shows the saved copy of a favourite the catalogue no longer lists.
+#[test]
+fn a_favourite_who_left_the_catalogue_stays_on_the_favorites_shelf() {
+    let surahs: Vec<String> = (1..=114).map(|surah| surah.to_string()).collect();
+    let listed = |id: &str, name: &str| {
+        format!(
+            r#"{{"id":"{id}","name":"{name}","slug":"{id}","image_url":null,"rewayat":[
+            {{"id":"{id}-hafs","name":"Hafs A'n Assem","style":"murattal","server":"https://x/{id}/",
+            "surah_total":114,"surah_list":[{}]}}]}}"#,
+            surahs.join(",")
+        )
+    };
+    let json = format!("[{},{}]", listed("other", "Other"), listed("kept", "Kept"));
+    let catalog = ReciterCatalog::from_json_str(&json, None).expect("catalog");
+    let db = UserDb::open_in_memory().expect("db");
+    for (reciter_id, created_at_ms) in [("gone", 1), ("kept", 2)] {
+        db.add_favorite_reciter(&FavoriteReciter {
+            reciter_id: reciter_id.to_owned(),
+            rewayat_id: None,
+            created_at_ms,
+        })
+        .expect("favorite");
+    }
+
+    // Both orders of the shuffle are among these seeds.
+    for session_seed in 0..10 {
+        let options = HomeFeedOptions {
+            session_seed,
+            ..HomeFeedOptions::default()
+        };
+        let feed =
+            build_home_feed(&noon(), Some(&db), Some(&catalog), None, &options).expect("feed");
+        let shelf = feed.shelf(HomeShelfKind::Favorites).expect("shelf");
+        assert!(shelf.is_visible);
+        let mut shown: Vec<(&str, &str, usize)> = shelf
+            .reciters
+            .iter()
+            .map(|r| (r.id.as_str(), r.name.as_str(), r.rewayat.len()))
+            .collect();
+        shown.sort_unstable();
+        assert_eq!(shown, [("gone", "Reciter", 0), ("kept", "Kept", 1)]);
+
+        // Picks are made for the favourite that can be played, wherever the other landed.
+        let picked: Vec<&str> = feed
+            .situational
+            .situational_picks
+            .iter()
+            .filter_map(|pick| match &pick.target {
+                SituationalPickTarget::Surah { reciter_id, .. } => reciter_id.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert!(!picked.is_empty());
+        assert!(picked.iter().all(|id| *id == "kept"), "{picked:?}");
     }
 }

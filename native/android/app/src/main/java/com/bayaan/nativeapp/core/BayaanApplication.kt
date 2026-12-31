@@ -41,6 +41,7 @@ import com.bayaan.nativeapp.migration.AndroidLegacyMigrationDiscovery
 import com.bayaan.nativeapp.migration.AndroidMigrationRequirement
 import com.bayaan.nativeapp.migration.AndroidUpgradeMigrator
 import com.bayaan.nativeapp.migration.AndroidUpgradeResult
+import com.bayaan.nativeapp.reminders.Reminders
 import com.bayaan.nativeapp.share.StudioShareCardPresenter
 import com.bayaan.nativeapp.ui.adhkar.AdhkarAssets
 import com.bayaan.nativeapp.ui.home.localTimeContextOf
@@ -192,6 +193,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
     private val foregroundActivityMounted = AtomicBoolean(false)
     private val mainActivityStartedOnce = AtomicBoolean(false)
     private val startedMainActivities = AtomicInteger(0)
+    private val liveMainActivities = AtomicInteger(0)
     private val upgradeMigratorInitialized = AtomicBoolean(false)
 
     /** Why [startShell] failed (e.g. `UserDb` cannot be opened on a full disk), or `null` once it ran. */
@@ -209,15 +211,27 @@ open class BayaanApplication : Application(), Configuration.Provider {
     /** `true` while the bundled data could not be unpacked and there is no earlier copy to read. */
     val mushafDataUnavailable: StateFlow<Boolean> = _mushafDataUnavailable.asStateFlow()
 
+    /** The reading reminders: the choices, their alarms and what counts as read today. */
+    val reminders: Reminders by lazy { Reminders.of(this, applicationScope) }
+
+    /** Whether the app is on screen; a reminder is not shown then. */
+    val isInForeground: Boolean get() = startedMainActivities.get() > 0
+
+    /** AppCompat stores an app language only through its own activity, [MainActivity], not a widget's. */
+    internal val canPersistAppLocale: Boolean get() = liveMainActivities.get() > 0
+
     private val foregroundLifecycleCallbacks = object : ActivityLifecycleCallbacks {
         override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
             if (activity is MainActivity) {
                 foregroundActivityMounted.set(true)
+                liveMainActivities.incrementAndGet()
             }
         }
         override fun onActivityStarted(activity: Activity) {
             if (activity is MainActivity) {
                 startedMainActivities.incrementAndGet()
+                // The permission or the time zone may have changed while the app was away.
+                reminders.requestSync()
                 // On warm foreground resume after initial launch, run Rust-debounced catalog sync
                 // (strict no-op when unconfigured or while RN v2 upgrade migration blocks startup).
                 if (!mainActivityStartedOnce.compareAndSet(false, true) &&
@@ -235,11 +249,14 @@ open class BayaanApplication : Application(), Configuration.Provider {
         override fun onActivityPaused(activity: Activity) = Unit
         override fun onActivityStopped(activity: Activity) {
             if (activity is MainActivity) {
-                startedMainActivities.decrementAndGet()
+                val isLeaving = startedMainActivities.decrementAndGet() == 0 && !activity.isChangingConfigurations
+                if (isLeaving) reminders.requestSync()
             }
         }
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-        override fun onActivityDestroyed(activity: Activity) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            if (activity is MainActivity) liveMainActivities.decrementAndGet()
+        }
     }
 
     /**
@@ -259,6 +276,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
             context = this,
             engineProvider = { nativeEngine.engine },
             engineEvents = nativeEngine.engineEvents,
+            canPersistLocale = { canPersistAppLocale },
             onLocaleSynced = { sync ->
                 localizationController.setLanguageChoice(
                     choice = sync.choice,
@@ -273,6 +291,8 @@ open class BayaanApplication : Application(), Configuration.Provider {
             },
             onWidgetsRefreshRequested = {
                 startPhase2BootstrapIfNeeded()
+                // The imported reminder choices can be scheduled now.
+                reminders.noteImportEnded()
                 runCatching { BayaanWidgetSyncManager.syncAsync(this) }
             },
         )
@@ -601,6 +621,7 @@ open class BayaanApplication : Application(), Configuration.Provider {
 
         playbackController.listenTracker = analyticsCoordinator.listenTracker
         playbackController.analyticsEvents = analyticsCoordinator.events
+        analyticsCoordinator.meaningfulListenObserver = { reminders.recordActivity() }
         listenTrackerJob?.cancel()
         listenTrackerJob = applicationScope.launch {
             playbackController.uiState.collect { analyticsCoordinator.listenTracker.onState(it) }

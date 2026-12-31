@@ -303,12 +303,17 @@ fun PlayerQueueList(
                     if (isTablet) {
                         QueueTitleAction(
                             label = strings.get("common:actions.shuffle", fallback = "Shuffle"),
+                            color = colors.text, // @ai
                             enabled = upNext.size > 1,
                             onClick = actions.onShuffleUpNext,
                         )
                     }
                     QueueTitleAction(
                         label = strings.get("common:actions.clear", fallback = "Clear"),
+                        // @ai-start
+                        // `QueuePane.tsx` draws the iPad's Clear in the accent.
+                        color = if (isTablet) colors.playerActiveAccent() else colors.text,
+                        // @ai-end
                         enabled = upNext.isNotEmpty(),
                         onClick = { actions.clearUpcoming(state) },
                     )
@@ -384,11 +389,11 @@ private fun QueueSectionTitle(
 }
 
 @Composable
-private fun QueueTitleAction(label: String, enabled: Boolean, onClick: () -> Unit) {
+private fun QueueTitleAction(label: String, color: Color, enabled: Boolean, onClick: () -> Unit) { // @ai
     Text(
         text = label,
         style = Bayaan.type.style(13.5f, FontWeight.SemiBold),
-        color = Bayaan.colors.playerActiveAccent(),
+        color = color, // @ai
         modifier = Modifier
             .alpha(if (enabled) 1f else 0.40f)
             .clip(RoundedCornerShape(10.dp))

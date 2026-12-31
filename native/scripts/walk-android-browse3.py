@@ -370,6 +370,7 @@ def about_the_app():
 
 def tablet():
     """On a tablet every entry of the sidebar opens its page, and settings stand beside their list."""
+    walk.renderer("skiavk")
     shell("wm size 2560x1600; wm density 240; settings put system accelerometer_rotation 0")
     try:
         restart()
@@ -394,6 +395,7 @@ def tablet():
         save("tablet-opened")
     finally:
         shell("wm size reset; wm density reset")
+        walk.renderer("skiagl")
 
 
 def filter_sheet():

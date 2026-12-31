@@ -4,12 +4,13 @@ import SwiftUI
 import UIKit
 #endif
 
-// MARK: - Canonical 10 Settings Subpage Routes (`app/(tabs)/(d.settings)/`)
+// MARK: - Canonical 11 Settings Subpage Routes (`app/(tabs)/(d.settings)/`)
 
 public enum SettingsRoute: String, CaseIterable, Hashable, Codable, Sendable, Identifiable {
     case mushafSettings = "mushaf-settings"
     case readingTheme = "reading-theme"
     case translations = "translations"
+    case reminders = "reminders"
     case defaultReciter = "default-reciter"
     case reciterChoice = "reciter-choice"
     case language = "language"
@@ -249,6 +250,19 @@ public enum SettingsHubCatalog {
                         titleFallback: "Translations & Tafaseer",
                         descriptionI18nKey: "settings:index.items.translations.description",
                         descriptionFallback: "Manage Quran translations and commentary",
+                        interpolatesAppNameInTitle: false,
+                        interpolatesAppNameInDescription: false
+                    ),
+                    SettingsHubItemSpec(
+                        id: "reminders",
+                        route: .reminders,
+                        externalKind: nil,
+                        icon: .featherBell,
+                        isFeatherIcon: true,
+                        titleI18nKey: "settings:index.items.reminders.title",
+                        titleFallback: "Reminders",
+                        descriptionI18nKey: "settings:index.items.reminders.description",
+                        descriptionFallback: "Daily reading and Al-Kahf on Fridays",
                         interpolatesAppNameInTitle: false,
                         interpolatesAppNameInDescription: false
                     ),

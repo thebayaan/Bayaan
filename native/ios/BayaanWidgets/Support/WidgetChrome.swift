@@ -105,11 +105,7 @@ struct CachedImage: View {
   let image: UIImage
 
   var body: some View {
-    if #available(iOS 18.0, *) {
-      Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
-    } else {
-      Image(uiImage: image).resizable()
-    }
+    Image(uiImage: image).resizable().widgetAccentedRenderingMode(.fullColor)
   }
 }
 

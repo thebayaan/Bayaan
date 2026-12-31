@@ -131,7 +131,9 @@ public final class BayaanOrientationPolicy {
                 needsPostTransitionRetry = true
             }
 
-            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { [weak self] _ in
+            // UIKit reports a request that ran out of time from a background queue. A closure left on the main
+            // actor traps there, which ends the app.
+            windowScene.requestGeometryUpdate(.iOS(interfaceOrientations: mask)) { @Sendable [weak self] _ in
                 guard attempt < maxAttempts else { return }
                 Task { @MainActor [weak self] in
                     self?.scheduleGeometryRetry(nextAttempt: attempt + 1)

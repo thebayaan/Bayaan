@@ -2,7 +2,7 @@ name: Bayaan
 options:
   bundleIdPrefix: com.bayaan
   deploymentTarget:
-    iOS: "17.0"
+    iOS: "18.0"
   xcodeVersion: "16.0"
   createIntermediateGroups: true
   defaultConfig: Debug
@@ -47,7 +47,7 @@ targets:
   Bayaan:
     type: application
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: BayaanApp
         excludes:
@@ -135,7 +135,7 @@ targets:
   BayaanWidgets:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: BayaanWidgets
         excludes:
@@ -167,7 +167,7 @@ targets:
   BayaanShareExtension:
     type: app-extension
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: ShareExtension
     settings:
@@ -184,7 +184,7 @@ targets:
   BayaanUITests:
     type: bundle.ui-testing
     platform: iOS
-    deploymentTarget: "17.0"
+    deploymentTarget: "18.0"
     sources:
       - path: Tests/BayaanUITests
     settings:

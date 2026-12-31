@@ -134,6 +134,7 @@ class PlayerLogicTest {
     fun speedLabelLocalizesDigitsAndDecimal() {
         assertEquals("1x", PlayerFormat.speed(1.0f))
         assertEquals("1.25x", PlayerFormat.speed(1.25f))
+        assertEquals("0.25x", PlayerFormat.speed(0.25f))
         assertEquals("0.5x", PlayerFormat.speed(0.5f))
         assertEquals("2x", PlayerFormat.speed(2.0f))
         assertEquals("١\u066B٢٥x", PlayerFormat.speed(1.25f, NumberingSystem.ARAB))
@@ -177,7 +178,7 @@ class PlayerLogicTest {
         bridge.dispatch(AudioCommand.SetRate(5f))
         assertEquals(2.0f, bridge.uiState.value.playbackRate, 0f)
         bridge.dispatch(AudioCommand.SetRate(0.1f))
-        assertEquals(0.5f, bridge.uiState.value.playbackRate, 0f)
+        assertEquals(0.25f, bridge.uiState.value.playbackRate, 0f)
 
         bridge.dispatch(AudioCommand.SetSleepTimer(15 * 60_000L, false))
         assertTrue(bridge.uiState.value.sleepTimer.isActive)

@@ -1887,6 +1887,22 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters(
     ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_has_read_today(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_record_reminder_activity(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_kind_of(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_link(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_preferences(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_sync_plan(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_enabled(
+    ): Int
+    external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_minutes(
+    ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir(
     ): Int
     external fun uniffi_bayaan_ffi_checksum_method_bayaanengine_rn_get_downloaded_tafseer(
@@ -3413,6 +3429,22 @@ internal object UniffiLib {
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_replace_reciters_from_api_pages(`ptr`: Long,`pages`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Int
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_search_reciters(`ptr`: Long,`query`: RustBuffer.ByValue,`rewayahFilter`: RustBuffer.ByValue,`styleFilter`: RustBuffer.ByValue,`favoritesOnly`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_has_read_today(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Byte
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_record_reminder_activity(`ptr`: Long,`time`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): Unit
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_kind_of(`ptr`: Long,`identifier`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_link(`ptr`: Long,`kind`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_preferences(`ptr`: Long,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_sync_plan(`ptr`: Long,`now`: RustBuffer.ByValue,`timeZoneId`: RustBuffer.ByValue,`notificationsAllowed`: Byte,`scheduled`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_enabled(`ptr`: Long,`kind`: RustBuffer.ByValue,`enabled`: Byte,uniffi_out_err: Pointer, 
+    ): RustBuffer.ByValue
+    external fun uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_minutes(`ptr`: Long,`kind`: RustBuffer.ByValue,`minutes`: Short,uniffi_out_err: Pointer, 
     ): RustBuffer.ByValue
     external fun uniffi_bayaan_ffi_fn_method_bayaanengine_configure_rn_sqlite_dir(`ptr`: Long,`sqliteDir`: RustBuffer.ByValue,uniffi_out_err: Pointer, 
     ): Unit
@@ -5316,7 +5348,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_range() and 0xFFFF) != 28099) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 39470) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_rate() and 0xFFFF) != 24133) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_mushaf_player_set_repeat_counts() and 0xFFFF) != 39231) {
@@ -5670,6 +5702,30 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_search_reciters() and 0xFFFF) != 37471) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_has_read_today() and 0xFFFF) != 38986) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_record_reminder_activity() and 0xFFFF) != 16615) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_kind_of() and 0xFFFF) != 41834) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_link() and 0xFFFF) != 22706) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_preferences() and 0xFFFF) != 28285) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_reminder_sync_plan() and 0xFFFF) != 24316) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_enabled() and 0xFFFF) != 30452) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_set_reminder_minutes() and 0xFFFF) != 29990) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_configure_rn_sqlite_dir() and 0xFFFF) != 26126) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -5733,7 +5789,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_tafseer_fallback_after_delete() and 0xFFFF) != 54237) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() and 0xFFFF) != 28440) {
+    if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_resolve_translation_fallback_after_delete() and 0xFFFF) != 57308) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_bayaan_ffi_checksum_method_bayaanengine_settings_about_metadata() and 0xFFFF) != 48833) {
@@ -8791,7 +8847,7 @@ public interface BayaanEngineInterface {
     fun `mushafPlayerSetRange`(`rangeStartSurah`: kotlin.UShort?, `rangeStartAyah`: kotlin.UShort?, `rangeEndSurah`: kotlin.UShort?, `rangeEndAyah`: kotlin.UShort?): FfiUnifiedAudioTransition
     
     /**
-     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * Sets the Mushaf player's speed (`0.25..=2.0`), never the main player's. With no Mushaf
      * session active, the next [`Self::mushaf_player_start`] plays at it whatever
      * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
@@ -9484,6 +9540,58 @@ public interface BayaanEngineInterface {
     fun `searchReciters`(`query`: kotlin.String?, `rewayahFilter`: kotlin.String?, `styleFilter`: RecitationStyle?, `favoritesOnly`: kotlin.Boolean): List<FfiCatalogReciter>
     
     /**
+     * Whether the person has read or listened on the local day of `time`.
+     */
+    fun `hasReadToday`(`time`: FfiLocalTimeContext): kotlin.Boolean
+    
+    /**
+     * Notes that the person read or listened on the local day of `time`: a Mushaf page shown
+     * long enough to count as read, or a meaningful listen in the main player. It stays on the
+     * device, so it does not depend on the analytics consent. Emits no event.
+     */
+    fun `recordReminderActivity`(`time`: FfiLocalTimeContext)
+    
+    /**
+     * The kind of a reminder by its notification identifier, also for one the React Native app
+     * scheduled. `None` for any other notification.
+     */
+    fun `reminderKindOf`(`identifier`: kotlin.String): FfiReminderKind?
+    
+    /**
+     * The `bayaan://` link a tap on a reminder opens. Ask at the time of the tap: the daily
+     * reminder goes to the page last read by then.
+     */
+    fun `reminderLink`(`kind`: FfiReminderKind): kotlin.String
+    
+    /**
+     * The reminder choices in effect. Until something is chosen here, they are the ones the
+     * React Native app had saved.
+     */
+    fun `reminderPreferences`(): FfiReminderPreferences
+    
+    /**
+     * What to change so that the pending notifications match the choices, at `now`.
+     *
+     * `time_zone_id` names the zone the platform schedules in: a change of it reschedules.
+     * `notifications_allowed`: without the permission, every pending reminder is cancelled and
+     * nothing is scheduled. `scheduled`: all pending notifications, or at least every one whose
+     * identifier starts with `bayaan-reminder:`.
+     */
+    fun `reminderSyncPlan`(`now`: FfiLocalTimeContext, `timeZoneId`: kotlin.String, `notificationsAllowed`: kotlin.Boolean, `scheduled`: List<FfiScheduledReminder>): FfiReminderSyncPlan
+    
+    /**
+     * Turns a reminder on or off and returns the choices. Ask for the notification permission
+     * when turning one on; a refusal keeps the choice.
+     */
+    fun `setReminderEnabled`(`kind`: FfiReminderKind, `enabled`: kotlin.Boolean): FfiReminderPreferences
+    
+    /**
+     * Sets a reminder's local time, in minutes after midnight, and returns the choices. A value
+     * past the end of the day changes nothing.
+     */
+    fun `setReminderMinutes`(`kind`: FfiReminderKind, `minutes`: kotlin.UShort): FfiReminderPreferences
+    
+    /**
      * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
      *
      * Android calls this at every start, also before the import. The databases there may be the
@@ -9590,7 +9698,7 @@ public interface BayaanEngineInterface {
     fun `resolveTafseerFallbackAfterDelete`(`activeId`: kotlin.String?, `deletedId`: kotlin.String, `remainingDownloadedIds`: List<kotlin.String>): kotlin.String?
     
     /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"clear-quran"`).
      */
     fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String
     
@@ -16843,7 +16951,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Sets the Mushaf player's speed (`0.5..=2.0`), never the main player's. With no Mushaf
+     * Sets the Mushaf player's speed (`0.25..=2.0`), never the main player's. With no Mushaf
      * session active, the next [`Self::mushaf_player_start`] plays at it whatever
      * [`FfiMushafPlaybackRequest::rate`] asks for.
      */
@@ -19151,6 +19259,163 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
+     * Whether the person has read or listened on the local day of `time`.
+     */
+    @Throws(BayaanException::class)override fun `hasReadToday`(`time`: FfiLocalTimeContext): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_has_read_today(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Notes that the person read or listened on the local day of `time`: a Mushaf page shown
+     * long enough to count as read, or a meaningful listen in the main player. It stays on the
+     * device, so it does not depend on the analytics consent. Emits no event.
+     */
+    @Throws(BayaanException::class)override fun `recordReminderActivity`(`time`: FfiLocalTimeContext)
+        = 
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_record_reminder_activity(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`time`),_status)
+}
+    }
+    
+    
+
+    
+    /**
+     * The kind of a reminder by its notification identifier, also for one the React Native app
+     * scheduled. `None` for any other notification.
+     */override fun `reminderKindOf`(`identifier`: kotlin.String): FfiReminderKind? {
+            return FfiConverterOptionalTypeFfiReminderKind.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_kind_of(
+        it,
+        
+        FfiConverterString.lower(`identifier`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The `bayaan://` link a tap on a reminder opens. Ask at the time of the tap: the daily
+     * reminder goes to the page last read by then.
+     */override fun `reminderLink`(`kind`: FfiReminderKind): kotlin.String {
+            return FfiConverterString.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_link(
+        it,
+        
+        FfiConverterTypeFfiReminderKind.lower(`kind`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * The reminder choices in effect. Until something is chosen here, they are the ones the
+     * React Native app had saved.
+     */
+    @Throws(BayaanException::class)override fun `reminderPreferences`(): FfiReminderPreferences {
+            return FfiConverterTypeFfiReminderPreferences.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_preferences(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * What to change so that the pending notifications match the choices, at `now`.
+     *
+     * `time_zone_id` names the zone the platform schedules in: a change of it reschedules.
+     * `notifications_allowed`: without the permission, every pending reminder is cancelled and
+     * nothing is scheduled. `scheduled`: all pending notifications, or at least every one whose
+     * identifier starts with `bayaan-reminder:`.
+     */
+    @Throws(BayaanException::class)override fun `reminderSyncPlan`(`now`: FfiLocalTimeContext, `timeZoneId`: kotlin.String, `notificationsAllowed`: kotlin.Boolean, `scheduled`: List<FfiScheduledReminder>): FfiReminderSyncPlan {
+            return FfiConverterTypeFfiReminderSyncPlan.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_reminder_sync_plan(
+        it,
+        
+        FfiConverterTypeFfiLocalTimeContext.lower(`now`),
+        FfiConverterString.lower(`timeZoneId`),
+        FfiConverterBoolean.lower(`notificationsAllowed`),
+        FfiConverterSequenceTypeFfiScheduledReminder.lower(`scheduled`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Turns a reminder on or off and returns the choices. Ask for the notification permission
+     * when turning one on; a refusal keeps the choice.
+     */
+    @Throws(BayaanException::class)override fun `setReminderEnabled`(`kind`: FfiReminderKind, `enabled`: kotlin.Boolean): FfiReminderPreferences {
+            return FfiConverterTypeFfiReminderPreferences.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_enabled(
+        it,
+        
+        FfiConverterTypeFfiReminderKind.lower(`kind`),
+        FfiConverterBoolean.lower(`enabled`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * Sets a reminder's local time, in minutes after midnight, and returns the choices. A value
+     * past the end of the day changes nothing.
+     */
+    @Throws(BayaanException::class)override fun `setReminderMinutes`(`kind`: FfiReminderKind, `minutes`: kotlin.UShort): FfiReminderPreferences {
+            return FfiConverterTypeFfiReminderPreferences.lift(
+    callWithHandle {
+    uniffiRustCallWithError(BayaanExceptionExternalErrorHandler) { _status ->
+    UniffiLib.uniffi_bayaan_ffi_fn_method_bayaanengine_set_reminder_minutes(
+        it,
+        
+        FfiConverterTypeFfiReminderKind.lower(`kind`),
+        FfiConverterUShort.lower(`minutes`),_status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
      * Reads the verse timings that the React Native app has cached in `sqlite_dir`.
      *
      * Android calls this at every start, also before the import. The databases there may be the
@@ -19523,7 +19788,7 @@ open class BayaanEngine: Disposable, AutoCloseable, BayaanEngineInterface
 
     
     /**
-     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"saheeh"`).
+     * Resolves the active translation fallback after deleting `deleted_id` (falls back to `"clear-quran"`).
      */override fun `resolveTranslationFallbackAfterDelete`(`activeId`: kotlin.String, `deletedId`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     callWithHandle {
@@ -40952,6 +41217,183 @@ public object FfiConverterTypeFfiRegisteredSheetSpec: FfiConverterRustBuffer<Ffi
 
 
 /**
+ * A notification to schedule, at a local date and time of the device's time zone.
+ */
+data class FfiReminderNotification (
+    var `kind`: FfiReminderKind
+    , 
+    var `identifier`: kotlin.String
+    , 
+    var `year`: kotlin.Int
+    , 
+    var `month`: kotlin.UByte
+    , 
+    var `day`: kotlin.UByte
+    , 
+    var `hour`: kotlin.UByte
+    , 
+    var `minute`: kotlin.UByte
+    , 
+    var `title`: kotlin.String
+    , 
+    var `body`: kotlin.String
+    , 
+    /**
+     * Keep it with the scheduled notification and hand it back in [`FfiScheduledReminder`].
+     */
+    var `fingerprint`: kotlin.String
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiReminderNotification: FfiConverterRustBuffer<FfiReminderNotification> {
+    override fun read(buf: ByteBuffer): FfiReminderNotification {
+        return FfiReminderNotification(
+            FfiConverterTypeFfiReminderKind.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterInt.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+            FfiConverterString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiReminderNotification) = (
+            FfiConverterTypeFfiReminderKind.allocationSize(value.`kind`) +
+            FfiConverterString.allocationSize(value.`identifier`) +
+            FfiConverterInt.allocationSize(value.`year`) +
+            FfiConverterUByte.allocationSize(value.`month`) +
+            FfiConverterUByte.allocationSize(value.`day`) +
+            FfiConverterUByte.allocationSize(value.`hour`) +
+            FfiConverterUByte.allocationSize(value.`minute`) +
+            FfiConverterString.allocationSize(value.`title`) +
+            FfiConverterString.allocationSize(value.`body`) +
+            FfiConverterString.allocationSize(value.`fingerprint`)
+    )
+
+    override fun write(value: FfiReminderNotification, buf: ByteBuffer) {
+            FfiConverterTypeFfiReminderKind.write(value.`kind`, buf)
+            FfiConverterString.write(value.`identifier`, buf)
+            FfiConverterInt.write(value.`year`, buf)
+            FfiConverterUByte.write(value.`month`, buf)
+            FfiConverterUByte.write(value.`day`, buf)
+            FfiConverterUByte.write(value.`hour`, buf)
+            FfiConverterUByte.write(value.`minute`, buf)
+            FfiConverterString.write(value.`title`, buf)
+            FfiConverterString.write(value.`body`, buf)
+            FfiConverterString.write(value.`fingerprint`, buf)
+    }
+}
+
+
+
+/**
+ * The reminder choices. Times are local clock times in minutes after midnight (`0..=1439`).
+ */
+data class FfiReminderPreferences (
+    var `dailyEnabled`: kotlin.Boolean
+    , 
+    var `dailyMinutes`: kotlin.UShort
+    , 
+    var `kahfEnabled`: kotlin.Boolean
+    , 
+    var `kahfMinutes`: kotlin.UShort
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiReminderPreferences: FfiConverterRustBuffer<FfiReminderPreferences> {
+    override fun read(buf: ByteBuffer): FfiReminderPreferences {
+        return FfiReminderPreferences(
+            FfiConverterBoolean.read(buf),
+            FfiConverterUShort.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUShort.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiReminderPreferences) = (
+            FfiConverterBoolean.allocationSize(value.`dailyEnabled`) +
+            FfiConverterUShort.allocationSize(value.`dailyMinutes`) +
+            FfiConverterBoolean.allocationSize(value.`kahfEnabled`) +
+            FfiConverterUShort.allocationSize(value.`kahfMinutes`)
+    )
+
+    override fun write(value: FfiReminderPreferences, buf: ByteBuffer) {
+            FfiConverterBoolean.write(value.`dailyEnabled`, buf)
+            FfiConverterUShort.write(value.`dailyMinutes`, buf)
+            FfiConverterBoolean.write(value.`kahfEnabled`, buf)
+            FfiConverterUShort.write(value.`kahfMinutes`, buf)
+    }
+}
+
+
+
+/**
+ * What to do to the pending notifications: cancel every identifier in `cancel`, then schedule
+ * every one in `schedule`. A changed reminder is in both.
+ */
+data class FfiReminderSyncPlan (
+    var `cancel`: List<kotlin.String>
+    , 
+    var `schedule`: List<FfiReminderNotification>
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiReminderSyncPlan: FfiConverterRustBuffer<FfiReminderSyncPlan> {
+    override fun read(buf: ByteBuffer): FfiReminderSyncPlan {
+        return FfiReminderSyncPlan(
+            FfiConverterSequenceString.read(buf),
+            FfiConverterSequenceTypeFfiReminderNotification.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiReminderSyncPlan) = (
+            FfiConverterSequenceString.allocationSize(value.`cancel`) +
+            FfiConverterSequenceTypeFfiReminderNotification.allocationSize(value.`schedule`)
+    )
+
+    override fun write(value: FfiReminderSyncPlan, buf: ByteBuffer) {
+            FfiConverterSequenceString.write(value.`cancel`, buf)
+            FfiConverterSequenceTypeFfiReminderNotification.write(value.`schedule`, buf)
+    }
+}
+
+
+
+/**
  * OS lock-screen / Bluetooth / CarPlay / Android Auto remote transport capabilities.
  */
 data class FfiRemoteCapabilities (
@@ -42771,6 +43213,47 @@ public object FfiConverterTypeFfiSavedVerse: FfiConverterRustBuffer<FfiSavedVers
             FfiConverterSequenceString.write(value.`unitKeys`, buf)
             FfiConverterString.write(value.`label`, buf)
             FfiConverterString.write(value.`text`, buf)
+    }
+}
+
+
+
+/**
+ * A notification the platform has pending, whether or not it is a reminder.
+ */
+data class FfiScheduledReminder (
+    var `identifier`: kotlin.String
+    , 
+    var `fingerprint`: kotlin.String?
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiScheduledReminder: FfiConverterRustBuffer<FfiScheduledReminder> {
+    override fun read(buf: ByteBuffer): FfiScheduledReminder {
+        return FfiScheduledReminder(
+            FfiConverterString.read(buf),
+            FfiConverterOptionalString.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: FfiScheduledReminder) = (
+            FfiConverterString.allocationSize(value.`identifier`) +
+            FfiConverterOptionalString.allocationSize(value.`fingerprint`)
+    )
+
+    override fun write(value: FfiScheduledReminder, buf: ByteBuffer) {
+            FfiConverterString.write(value.`identifier`, buf)
+            FfiConverterOptionalString.write(value.`fingerprint`, buf)
     }
 }
 
@@ -55334,6 +55817,40 @@ public object FfiConverterTypeFfiReciterCollectionKind: FfiConverterRustBuffer<F
 
 
 
+enum class FfiReminderKind {
+    
+    DAILY,
+    KAHF;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeFfiReminderKind: FfiConverterRustBuffer<FfiReminderKind> {
+    override fun read(buf: ByteBuffer) = try {
+        FfiReminderKind.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: FfiReminderKind) = 4UL
+
+    override fun write(value: FfiReminderKind, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class FfiRubQuarter {
     
     FULL_HIZB,
@@ -62038,6 +62555,38 @@ public object FfiConverterOptionalTypeFfiPracticeStopReason: FfiConverterRustBuf
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeFfiReminderKind: FfiConverterRustBuffer<FfiReminderKind?> {
+    override fun read(buf: ByteBuffer): FfiReminderKind? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeFfiReminderKind.read(buf)
+    }
+
+    override fun allocationSize(value: FfiReminderKind?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeFfiReminderKind.allocationSize(value)
+        }
+    }
+
+    override fun write(value: FfiReminderKind?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeFfiReminderKind.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeFfiSleepTimerMode: FfiConverterRustBuffer<FfiSleepTimerMode?> {
     override fun read(buf: ByteBuffer): FfiSleepTimerMode? {
         if (buf.get().toInt() == 0) {
@@ -65706,6 +66255,34 @@ public object FfiConverterSequenceTypeFfiRegisteredSheetSpec: FfiConverterRustBu
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeFfiReminderNotification: FfiConverterRustBuffer<List<FfiReminderNotification>> {
+    override fun read(buf: ByteBuffer): List<FfiReminderNotification> {
+        val len = buf.getInt()
+        return List<FfiReminderNotification>(len) {
+            FfiConverterTypeFfiReminderNotification.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiReminderNotification>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiReminderNotification.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiReminderNotification>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiReminderNotification.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceTypeFfiRewayahMeta: FfiConverterRustBuffer<List<FfiRewayahMeta>> {
     override fun read(buf: ByteBuffer): List<FfiRewayahMeta> {
         val len = buf.getInt()
@@ -65864,6 +66441,34 @@ public object FfiConverterSequenceTypeFfiSajdahMarker: FfiConverterRustBuffer<Li
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypeFfiSajdahMarker.write(it, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypeFfiScheduledReminder: FfiConverterRustBuffer<List<FfiScheduledReminder>> {
+    override fun read(buf: ByteBuffer): List<FfiScheduledReminder> {
+        val len = buf.getInt()
+        return List<FfiScheduledReminder>(len) {
+            FfiConverterTypeFfiScheduledReminder.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<FfiScheduledReminder>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeFfiScheduledReminder.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(value: List<FfiScheduledReminder>, buf: ByteBuffer) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeFfiScheduledReminder.write(it, buf)
         }
     }
 }

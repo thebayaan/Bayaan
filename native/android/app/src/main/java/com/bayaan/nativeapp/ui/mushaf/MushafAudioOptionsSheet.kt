@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.bayaan.core.models.RecitationStyle as FfiRecitationStyle
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.model.RewayahId
 import com.bayaan.nativeapp.core.model.VerseKey
@@ -88,12 +89,13 @@ import com.bayaan.nativeapp.ui.theme.LocalBayaanColors
 import com.bayaan.nativeapp.ui.theme.ReadingThemeSpec
 import com.bayaan.nativeapp.ui.theme.windowDp
 
-private val SPEED_PRESETS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f)
-
 /** Times to play a verse or the range; 0 loops without end. */
 private val REPEAT_PRESETS = listOf(1, 2, 3, 0)
 
 private val CHIP_GAP = 8.dp
+
+/** Eight speeds share one row. */
+private val SPEED_CHIP_GAP = 4.dp
 
 private enum class RangeEnd { START, END }
 
@@ -507,12 +509,13 @@ private fun OptionChip(
 private fun SpeedChips(selected: Float, themeSpec: ReadingThemeSpec, onSelect: (Float) -> Unit) {
     val strings = LocalBayaanStrings.current
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        val share = ((maxWidth - CHIP_GAP * (SPEED_PRESETS.size - 1)) / SPEED_PRESETS.size).coerceAtLeast(0.dp)
+        val speeds = PlaybackRates.verse
+        val share = ((maxWidth - SPEED_CHIP_GAP * (speeds.size - 1)) / speeds.size).coerceAtLeast(0.dp)
         Row(
             modifier = Modifier.horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(CHIP_GAP),
+            horizontalArrangement = Arrangement.spacedBy(SPEED_CHIP_GAP),
         ) {
-            SPEED_PRESETS.forEach { rate ->
+            speeds.forEach { rate ->
                 OptionChip(
                     label = PlaybackSpeed.label(rate, strings.language, strings),
                     selected = kotlin.math.abs(selected - rate) < 0.05f,

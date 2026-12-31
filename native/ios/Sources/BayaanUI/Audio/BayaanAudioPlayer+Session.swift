@@ -95,7 +95,7 @@ extension BayaanAudioPlayer {
 
     func persistPlaybackSpeedToEngine(_ rate: Float) {
         guard !isReadOnlyPreview, !isHydratingPreferences else { return }
-        let clamped = min(2.0, max(0.5, rate))
+        let clamped = BayaanPlaybackConstants.clampedRate(rate)
         _ = try? engine.updateAppSettings(AppSettingsPatchModel(playbackSpeed: clamped))
         updatePersistedSession(rate: clamped)
     }
@@ -398,7 +398,7 @@ extension BayaanAudioPlayer {
         restoredTracks[safeIdx] = targetTrack
         let nearEnd = knownDuration > 10_000 && session.positionMs + 3_000 >= knownDuration
         let restoredPosMs: UInt64 = nearEnd ? 0 : session.positionMs
-        let sessionRate = min(2.0, max(0.5, session.playbackRate))
+        let sessionRate = BayaanPlaybackConstants.clampedRate(session.playbackRate)
         let restoredRate = abs(persistedPlaybackRate - 1.0) > 0.01 ? persistedPlaybackRate : sessionRate
         let restoredRepeat: RepeatMode = {
             if persistedRepeatMode != .off && persistedRepeatMode != .ayahRange {

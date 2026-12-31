@@ -1,5 +1,12 @@
 import * as SQLite from 'expo-sqlite';
 import type {DownloadedTafseerMeta} from '@/types/tafseer';
+import {isFiledUnderLastVerse} from './QuranComTafsirProvider'; // @ai
+
+// @ai-start
+// Row carrying the commentary text itself rather than a copy from another verse.
+const HAS_OWN_TEXT_SQL =
+  "text <> '' AND COALESCE(group_verse_key, verse_key) = verse_key";
+// @ai-end
 
 export interface TafseerResult {
   text: string;
@@ -214,6 +221,49 @@ class TafseerDbService {
 
     const parts = verseKey.split(':');
     const surahNumber = parseInt(parts[0], 10);
+    const ayahNumber = parseInt(parts[1], 10); // @ai
+
+    // @ai-start
+    // For editions filed under the last verse of each passage, look up the
+    // nearest entry at or after the requested verse that carries its own text.
+    // This also repairs previously downloaded databases without re-downloading.
+    if (isFiledUnderLastVerse(identifier)) {
+      const nextRow = (await db.getFirstAsync(
+        `SELECT text, surah_number,
+                1 + COALESCE((SELECT MAX(ayah_number) FROM tafaseer
+                              WHERE identifier = ? AND surah_number = ?
+                                AND ayah_number < ? AND ${HAS_OWN_TEXT_SQL}), 0) AS from_ayah,
+                ayah_number AS to_ayah
+         FROM tafaseer
+         WHERE identifier = ? AND surah_number = ? AND ayah_number >= ?
+           AND ${HAS_OWN_TEXT_SQL}
+         ORDER BY ayah_number ASC
+         LIMIT 1`,
+        [
+          identifier,
+          surahNumber,
+          ayahNumber,
+          identifier,
+          surahNumber,
+          ayahNumber,
+        ],
+      )) as {
+        text: string;
+        surah_number: number;
+        from_ayah: number;
+        to_ayah: number;
+      } | null;
+
+      if (!nextRow) return null;
+
+      return {
+        text: nextRow.text,
+        fromAyah: nextRow.from_ayah,
+        toAyah: nextRow.to_ayah,
+        surahNumber: nextRow.surah_number,
+      };
+    }
+    // @ai-end
 
     // Try exact match first, then fall back to nearest previous verse in same
     // surah (handles grouped tafaseer where only the group's first verse is stored)

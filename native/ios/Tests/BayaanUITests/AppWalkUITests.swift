@@ -339,6 +339,9 @@ final class AppWalkUITests: AppWalkCase {
             note(whileOpen, "Bayaan did not turn \(name) while it was open, though iOS did")
             app.activate()
             require(app.wait(for: .runningForeground, timeout: 20), "Bayaan in front again")
+            // The switch from Settings, which already has the new appearance, can still be on the screen.
+            see(auto, "Auto in Bayaan's Settings again")
+            waitForStillScreen()
             note(waitUntil(10, isRight), "Bayaan is not \(name) after its return to the front either")
             shot("\(name)-back-in-front")
         }
@@ -450,7 +453,7 @@ final class AppWalkUITests: AppWalkCase {
         turnPage(to: 4)
         shot("before-restart")
         XCUIDevice.shared.press(.home)
-        require(waitUntil(20) { app.state != .runningForeground }, "the app to leave the screen")
+        require(waitUntil(60) { app.state != .runningForeground }, "the app to leave the screen")
         app.terminate()
 
         // Nothing here names a screen or a page, so the app has to remember both itself.

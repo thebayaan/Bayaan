@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use super::*;
 
-/// Complete structured parse of all 17 persisted Zustand stores + all 14 raw AsyncStorage keys.
+/// Complete structured parse of all 18 persisted Zustand stores + all 14 raw AsyncStorage keys.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ParsedAsyncStorage {
     // ── Raw categorized maps ──
@@ -19,7 +19,7 @@ pub struct ParsedAsyncStorage {
     pub malformed_keys: BTreeMap<String, String>,
     pub skipped_cache_keys_present: Vec<String>,
 
-    // ── All 17 persisted Zustand stores ──
+    // ── All 18 persisted Zustand stores ──
     pub settings_storage: Option<SettingsStorageData>,
     pub downloads_store: Option<DownloadsStoreData>,
     pub favorite_reciters_store: Option<FavoriteRecitersStoreData>,
@@ -37,6 +37,7 @@ pub struct ParsedAsyncStorage {
     pub tafseer_store: Option<TafseerStoreData>,
     pub theme_storage: Option<ThemeStorageData>,
     pub follow_along_store: Option<FollowAlongStoreData>,
+    pub reminders_store: Option<RemindersStoreData>,
 
     // ── All 14 raw / legacy AsyncStorage keys (12 migratable/fallback + 2 skipped caches) ──
     pub mushaf_search_history: Option<Vec<Value>>,
@@ -178,6 +179,9 @@ pub fn parse_async_storage_map(raw: &BTreeMap<String, String>) -> ParsedAsyncSto
                         KEY_FOLLOW_ALONG_STORE => {
                             out.follow_along_store = Some(parse_follow_along_store(&env.state));
                         }
+                        KEY_REMINDERS_STORE => {
+                            out.reminders_store = Some(parse_reminders_store(&env.state));
+                        }
                         _ => {}
                     }
                     out.zustand_envelopes.insert(key.clone(), env);
@@ -201,13 +205,13 @@ pub fn parse_async_storage_map(raw: &BTreeMap<String, String>) -> ParsedAsyncSto
     out
 }
 
-/// Convenience helper: reads an iOS `RCTAsyncLocalStorage_V1` directory and parses all 31 keys.
+/// Convenience helper: reads an iOS `RCTAsyncLocalStorage_V1` directory and parses all 32 keys.
 pub fn read_and_parse_ios_async_storage(dir: &Path) -> BayaanResult<ParsedAsyncStorage> {
     let raw = read_ios_async_storage(dir)?;
     Ok(parse_async_storage_map(&raw))
 }
 
-/// Convenience helper: reads an Android `RKStorage` SQLite DB read-only and parses all 31 keys.
+/// Convenience helper: reads an Android `RKStorage` SQLite DB read-only and parses all 32 keys.
 pub fn read_and_parse_android_rk_storage(db_path: &Path) -> BayaanResult<ParsedAsyncStorage> {
     let raw = read_android_rk_storage(db_path)?;
     Ok(parse_async_storage_map(&raw))

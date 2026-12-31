@@ -163,7 +163,7 @@ fn all_16_bundled_locale_files_match_pinned_sha256_and_develop_ref_verbatim() {
 }
 
 #[test]
-fn exact_1741_base_1786_en_leaf_and_1966_ar_leaf_key_parity_per_namespace() {
+fn exact_1823_base_1874_en_leaf_and_2078_ar_leaf_key_parity_per_namespace() {
     let reports = match audit_en_ar_parity() {
         Ok(r) => r,
         Err(err) => panic!("audit_en_ar_parity failed: {err}"),
@@ -203,9 +203,9 @@ fn exact_1741_base_1786_en_leaf_and_1966_ar_leaf_key_parity_per_namespace() {
     assert_eq!(total_base, EXPECTED_EN_AR_BASE_KEYS);
     assert_eq!(total_en, EXPECTED_EN_LEAF_KEYS);
     assert_eq!(total_ar, EXPECTED_AR_LEAF_KEYS);
-    assert_eq!(total_base, 1_741);
-    assert_eq!(total_en, 1_786);
-    assert_eq!(total_ar, 1_966);
+    assert_eq!(total_base, 1_823);
+    assert_eq!(total_en, 1_874);
+    assert_eq!(total_ar, 2_078);
 }
 
 #[test]

@@ -276,6 +276,63 @@ final class ParityDownloadsTests: XCTestCase {
         XCTAssertNotNil(executor.activeSessionIsBackground(forTaskId: "font"))
     }
 
+    // MARK: - Cancelled by the system
+
+    func testDownloadTheSystemCancelsIsRetriedAndThenFails() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        // An address that never answers, so only the cancellations below end a transfer.
+        let spec = makeSpec("surah:r:001", kind: .surahAudio, url: "https://192.0.2.1/file")
+        try executor.execute(spec: spec)
+
+        // Cancelled on the task itself, so the executor still has it mapped.
+        try XCTUnwrap(executor.activeURLTasks[spec.taskId]).task.cancel()
+        try await waitForState(.pending, of: spec.taskId, in: executor)
+        XCTAssertNotNil(executor.tasks[spec.taskId]?.retryAfterMs)
+        try await waitForState(.downloading, of: spec.taskId, in: executor)
+        XCTAssertEqual(executor.tasks[spec.taskId]?.attempt, 2)
+
+        // Counts the third and fourth start without waiting out their delays.
+        _ = try executor.engine.downloadMarkStarted(taskId: spec.taskId)
+        _ = try executor.engine.downloadMarkStarted(taskId: spec.taskId)
+        try XCTUnwrap(executor.activeURLTasks[spec.taskId]).task.cancel()
+        try await waitForState(.failed, of: spec.taskId, in: executor)
+        XCTAssertEqual(executor.tasks[spec.taskId]?.errorCode, "NSURLErrorDomain:\(NSURLErrorCancelled)")
+        XCTAssertEqual(executor.activeTransferCount + executor.pendingTransferCount, 0)
+    }
+
+    func testCancelledTransferOfAnEarlierProcessIsNotStartedAgain() async throws {
+        try makeDirectories()
+        let executor = try makeExecutor()
+        defer { executor.invalidate() }
+        let proxy = DownloadSessionDelegateProxy()
+        proxy.bind(owner: executor)
+        let background = URLSession(
+            configuration: .background(withIdentifier: "com.bayaan.tests.parity.\(UUID().uuidString)")
+        )
+        let other = URLSession(configuration: .ephemeral)
+        defer {
+            background.invalidateAndCancel()
+            other.invalidateAndCancel()
+        }
+        // What the delegate hears about a background task this process never started.
+        func complete(_ spec: DownloadSpecModel, errorCode: Int) throws {
+            let task = other.downloadTask(with: try XCTUnwrap(URL(string: spec.url)))
+            task.taskDescription = BayaanDownloadExecutor.taskDescription(for: spec, documentsPath: docs.path)
+            let error = NSError(domain: NSURLErrorDomain, code: errorCode)
+            proxy.urlSession(background, task: task, didCompleteWithError: error)
+        }
+        let cancelled = makeSpec("surah:r:001", kind: .surahAudio)
+        let dropped = makeSpec("surah:r:002", kind: .surahAudio)
+        try complete(cancelled, errorCode: NSURLErrorCancelled)
+        try complete(dropped, errorCode: NSURLErrorNetworkConnectionLost)
+
+        // The callbacks are handled in order: once the second shows, the first is done with.
+        try await waitForState(.pending, of: dropped.taskId, in: executor)
+        XCTAssertNil(executor.tasks[cancelled.taskId])
+    }
+
     // MARK: - Queue
 
     func testPageFontAndModelStartWhileSurahsWait() throws {

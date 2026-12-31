@@ -543,6 +543,29 @@ object SettingsVectors {
         }
     }
 
+    /** Feather `bell` (Reminders row). */
+    val Bell: ImageVector by lazy {
+        vectorIcon("FeatherBell") {
+            strokedPaths(
+                "M18 8 A6 6 0 0 0 6 8 C6 15 3 17 3 17 H21 C21 17 18 15 18 8",
+                "M13.73 21 A2 2 0 0 1 10.27 21",
+            )
+        }
+    }
+
+    /** Feather `bell-off` (notifications are off). */
+    val BellOff: ImageVector by lazy {
+        vectorIcon("FeatherBellOff") {
+            strokedPaths(
+                "M13.73 21 A2 2 0 0 1 10.27 21",
+                "M18.63 13 A17.89 17.89 0 0 1 18 8",
+                "M6.26 6.26 A5.86 5.86 0 0 0 6 8 C6 15 3 17 3 17 H17",
+                "M18 8 A6 6 0 0 0 8.67 3",
+                "M1 1 L23 23",
+            )
+        }
+    }
+
     /** Feather `refresh-cw` (legacy migration row). */
     val RefreshCw: ImageVector by lazy {
         vectorIcon("FeatherRefreshCw") {
@@ -621,6 +644,11 @@ object SettingsVectors {
             strokeLineCap = cap,
             strokeLineJoin = join,
         )
+    }
+
+    /** Feather's outline: 2 wide with round ends and corners. */
+    private fun ImageVector.Builder.strokedPaths(vararg paths: String) = paths.forEach { d ->
+        path(d = d, stroke = true, strokeWidth = 2f, cap = StrokeCap.Round, join = StrokeJoin.Round)
     }
 
     private fun ImageVector.Builder.line(
@@ -715,6 +743,7 @@ object SettingsHubIcons {
         "reciter-choice" -> SettingsHubIconSpec(SettingsVectors.SelectionList, isCustomSvg = true)
         "language" -> SettingsHubIconSpec(SettingsVectors.Globe, isCustomSvg = false)
         "storage" -> SettingsHubIconSpec(SettingsVectors.Database, isCustomSvg = true)
+        "reminders" -> SettingsHubIconSpec(SettingsVectors.Bell, isCustomSvg = false)
         "rate" -> SettingsHubIconSpec(SettingsVectors.ThreeStarsReview, isCustomSvg = true)
         "feature-request" -> SettingsHubIconSpec(SettingsVectors.Lightbulb, isCustomSvg = true)
         "feedback" -> SettingsHubIconSpec(SettingsVectors.ChatBubble, isCustomSvg = true)

@@ -13,6 +13,7 @@ import com.bayaan.core.models.ReadingThemeDef
 import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.PlaybackRates
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
@@ -711,7 +712,7 @@ class RustSettingsBridge(
             mushafPageDesign = snap.pageDesign.ifBlank { BayaanSettingsState.PAGE_DESIGN_BOOK },
             mushafTextWeight = snap.arabicTextWeight.ifBlank { BayaanSettingsState.TEXT_WEIGHT_NORMAL },
             showThemes = snap.showThemes,
-            defaultSpeed = snap.playbackSpeed.coerceIn(0.5f, 2.0f),
+            defaultSpeed = PlaybackRates.clamp(snap.playbackSpeed),
             defaultReciterId = snap.defaultReciterId?.takeIf { it.isNotBlank() },
             defaultRewayatId = snap.defaultRewayatId?.takeIf { it.isNotBlank() },
             askEveryTime = parseMigratedBool(engine.getPreference(KEY_ASK_EVERY_TIME)) ?: true,
@@ -1019,7 +1020,7 @@ class RustSettingsBridge(
                 tajweed = prefs.tajweedEnabled,
                 rewayahHighlights = prefs.rewayahHighlightsEnabled,
                 keepScreenOn = prefs.keepScreenAwake,
-                defaultSpeed = prefs.playbackSpeed.coerceIn(0.5f, 2.0f),
+                defaultSpeed = PlaybackRates.clamp(prefs.playbackSpeed),
                 defaultReciterId = prefs.reciterId.takeIf { it.isNotBlank() },
                 defaultRewayatId = prefs.defaultRewayatId,
                 activeTranslations = prefs.activeTranslationIds,

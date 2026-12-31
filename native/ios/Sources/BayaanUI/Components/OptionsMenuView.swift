@@ -228,20 +228,18 @@ public struct OptionsMenuView<TriggerLabel: View>: View {
 
                 case .longPress:
                     label()
-                        .simultaneousGesture(
-                            LongPressGesture(minimumDuration: 0.40).onEnded { _ in
-                                #if os(iOS)
-                                BayaanHaptics.impact(.medium)
-                                #endif
-                                if let onPhoneFallback {
-                                    onPhoneFallback()
-                                } else if let sheetCoordinator {
-                                    sheetCoordinator.present(.surahOptions(model: model))
-                                } else {
-                                    showPhoneSheet = true
-                                }
+                        .bayaanButtonLongPress(minimumDuration: 0.40, perform: {
+                            #if os(iOS)
+                            BayaanHaptics.impact(.medium)
+                            #endif
+                            if let onPhoneFallback {
+                                onPhoneFallback()
+                            } else if let sheetCoordinator {
+                                sheetCoordinator.present(.surahOptions(model: model))
+                            } else {
+                                showPhoneSheet = true
                             }
-                        )
+                        })
                         .modifier(OptionalAccessibilityIdentifier(identifier: accessibilityIdentifierText))
                 }
             }

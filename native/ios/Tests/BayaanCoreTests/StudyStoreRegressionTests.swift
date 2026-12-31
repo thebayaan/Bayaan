@@ -524,7 +524,8 @@ final class StudyStoreRegressionTests: XCTestCase {
             return card.translation?.components(separatedBy: "\n") ?? []
         }
         func translation(_ key: VerseKey) throws -> String {
-            let row = source.getParallelTranslations(verseKey: key, editionIds: ["saheeh"]).first
+            // What a new installation shares: The Clear Quran.
+            let row = source.getParallelTranslations(verseKey: key, editionIds: ["clear-quran"]).first
             return VerseClipboardFormatter.plainTranslation(try XCTUnwrap(row).text)
         }
 
@@ -714,14 +715,42 @@ final class StudyStoreRegressionTests: XCTestCase {
 
         store.openScreen(.translation)
         let others = store.shownOtherTranslations.map(\.editionId)
-        XCTAssertTrue(others.contains("clear-quran"))
-        XCTAssertFalse(others.contains("saheeh"))
+        XCTAssertTrue(others.contains("saheeh"))
+        XCTAssertFalse(others.contains("clear-quran"))
 
-        store.toggleTranslationEdition("clear-quran")
-        XCTAssertFalse(store.shownOtherTranslations.map(\.editionId).contains("clear-quran"))
+        store.toggleTranslationEdition("saheeh")
+        XCTAssertFalse(store.shownOtherTranslations.map(\.editionId).contains("saheeh"))
 
         store.navigateBack()
         XCTAssertTrue(store.shownOtherTranslations.isEmpty)
+    }
+
+    @MainActor
+    func testTheDefaultTranslationStandsInForOneThatIsNotOnThePhone() throws {
+        let engine = try openEngine()
+        let store = VerseStudyStore(
+            initialVerseKey: VerseKey(surah: 2, ayah: 255),
+            initialSelectedTranslationIds: ["not-on-this-phone"],
+            engine: engine,
+            dataSource: LiveRustMushafStudyAdapter(rust: engine)
+        )
+        store.loadForVerse()
+        XCTAssertEqual(store.translations.map(\.editionId), ["clear-quran"])
+
+        store.openScreen(.translation)
+        XCTAssertEqual(store.shownTranslations.map(\.editionId), ["clear-quran"])
+        XCTAssertFalse(store.shownOtherTranslations.map(\.editionId).contains("clear-quran"))
+        let others = TranslationStudyView.otherEditions(
+            of: store.availableTranslations,
+            selected: store.selectedTranslationIds,
+            shown: store.shownTranslations
+        )
+        XCTAssertFalse(others.map(\.identifier).contains("clear-quran"))
+
+        // Copy sends what is shown.
+        let shown = VerseClipboardFormatter.plainTranslation(try XCTUnwrap(store.translations.first).text)
+        XCTAssertFalse(shown.isEmpty)
+        XCTAssertTrue(store.formatForClipboard(preset: .bothWithCitation, language: .en).contains(shown))
     }
 
     @MainActor
@@ -849,7 +878,7 @@ final class StudyStoreRegressionTests: XCTestCase {
         )
         store.loadForVerse()
         let lines = opening.map { key in
-            (adapter.getParallelTranslations(verseKey: key, editionIds: ["saheeh"]).first?.text ?? "")
+            (adapter.getParallelTranslations(verseKey: key, editionIds: ["clear-quran"]).first?.text ?? "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
         }
         XCTAssertFalse(lines.contains(""))

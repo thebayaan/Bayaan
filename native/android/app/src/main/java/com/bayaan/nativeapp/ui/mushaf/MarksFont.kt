@@ -62,7 +62,7 @@ internal object MarksFont {
     }
 
     /** From the character map in format 4, which these fonts have. */
-    private fun glyphOf(map: ByteBuffer, character: Int): Int? {
+    fun glyphOf(map: ByteBuffer, character: Int): Int? {
         val table = (0 until map.unsigned(2)).map { map.getInt(4 + 8 * it + 4) }
             .firstOrNull { map.unsigned(it) == 4 } ?: return null
         val count = map.unsigned(table + 6) / 2

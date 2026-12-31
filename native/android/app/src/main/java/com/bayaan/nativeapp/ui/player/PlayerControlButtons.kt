@@ -54,7 +54,8 @@ import kotlin.math.abs
  *
  * - Responsive `BoxWithConstraints` sizing (`36.dp..44.dp`) + `Arrangement.SpaceEvenly` so all 7
  *   buttons fit cleanly with **zero horizontal overflow** across narrow Android phones and tablets.
- * - Default Blue (`#2196F3`) active accents (`colors.playerActiveAccent()`) with `12%` pill fill.
+ * - Active controls are the text colour on `text @ 8%`, as RN's phone player draws them ([phoneActiveTint]);
+ *   the tablet player passes [tabletActiveTint] to the buttons it shares.
  * - Inline native Material 3 [PlaybackSpeedMenu] anchored on button #2 (Speed) and [SleepTimerMenu]
  *   anchored on button #4 (Sleep Timer) when [onSelectPlaybackRate] / [onSleepTimerChoice] are
  *   supplied (falling back cleanly to [onSpeedPress] / [onSleepTimerPress] sheets otherwise).
@@ -94,7 +95,7 @@ fun PlayerControlButtonsRow(
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
+    val tint = colors.phoneActiveTint() // @ai
 
     BoxWithConstraints(
         modifier = modifier
@@ -116,7 +117,7 @@ fun PlayerControlButtonsRow(
                 shape = CircleShape,
                 active = false,
                 fillWhenInactive = Color.Transparent,
-                activeFill = activeAccent.copy(alpha = 0.12f),
+                activeFill = Color.Transparent, // @ai
                 contentDescription = strings.get(
                     "player:a11y.displayOptions",
                     fallback = "Display options",
@@ -132,10 +133,12 @@ fun PlayerControlButtonsRow(
             }
 
             // 2. Speed
-            SpeedButton(playbackRate, language, buttonSize, onSpeedPress, onSelectPlaybackRate)
+            SpeedButton(playbackRate, language, buttonSize, onSpeedPress, onSelectPlaybackRate, tint) // @ai
 
             // 3. Repeat (tap cycles none -> queue -> track; long-press opens A-B Repeat Studio)
-            RepeatButton(repeatMode, repeatStudioActive, buttonSize, iconSize, onRepeatTap, onRepeatStudioPress)
+            // @ai-start
+            RepeatButton(repeatMode, repeatStudioActive, buttonSize, iconSize, onRepeatTap, onRepeatStudioPress, tint)
+            // @ai-end
 
             // 4. Sleep Timer
             SleepTimerButton(
@@ -145,13 +148,23 @@ fun PlayerControlButtonsRow(
                 iconSize = iconSize,
                 onSleepTimerPress = onSleepTimerPress,
                 onSleepTimerChoice = onSleepTimerChoice,
+                tint = tint, // @ai
             )
 
             // 5. Ambient Sounds Sheet
-            AmbientButton(ambientActive, buttonSize, iconSize, onAmbientPress)
+            AmbientButton(ambientActive, buttonSize, iconSize, onAmbientPress, tint) // @ai
 
             // 6. Follow-Along (0.35 alpha when unavailable; a tap then explains why)
-            FollowAlongButton(followAlongAvailable, followAlongActive, buttonSize, iconSize, onFollowAlongPress)
+            // @ai-start
+            FollowAlongButton(
+                followAlongAvailable,
+                followAlongActive,
+                buttonSize,
+                iconSize,
+                onFollowAlongPress,
+                tint,
+            )
+            // @ai-end
 
             // 7. Queue (toggles PlayerQueueList in place of PlayerQuranView)
             PlayerControlPill(
@@ -159,7 +172,7 @@ fun PlayerControlButtonsRow(
                 shape = CircleShape,
                 active = showQueue,
                 fillWhenInactive = Color.Transparent,
-                activeFill = activeAccent.copy(alpha = 0.14f),
+                activeFill = Color.Transparent, // @ai
                 contentDescription = strings.get("player:a11y.queue", fallback = "Queue"),
                 selected = showQueue,
                 onClick = onQueuePress,
@@ -167,7 +180,7 @@ fun PlayerControlButtonsRow(
                 BayaanIconImage(
                     icon = BayaanIcon.Queue,
                     contentDescription = null,
-                    tint = if (showQueue) activeAccent else colors.text,
+                    tint = colors.text, // @ai
                     filled = showQueue,
                     modifier = Modifier.size(iconSize),
                 )
@@ -184,10 +197,10 @@ internal fun SpeedButton(
     buttonSize: Dp,
     onSpeedPress: () -> Unit,
     onSelectPlaybackRate: ((Float) -> Unit)?,
+    tint: ActiveTint, // @ai
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val squareShape = RoundedCornerShape(BayaanDimens.ControlButtonRadius)
     val type = Bayaan.type
     val speedActive = abs(playbackRate - 1f) > 0.01f
@@ -205,14 +218,14 @@ internal fun SpeedButton(
                 shape = squareShape,
                 active = speedActive,
                 fillWhenInactive = Color.Transparent,
-                activeFill = activeAccent.copy(alpha = 0.12f),
+                activeFill = tint.fill, // @ai
                 contentDescription = speedDesc,
                 onClick = openMenu,
             ) {
                 Text(
                     text = speedLabel,
                     style = type.style(if (buttonSize < 40.dp) 12f else 13f, FontWeight.SemiBold),
-                    color = if (speedActive) activeAccent else colors.text,
+                    color = if (speedActive) tint.glyph else colors.text, // @ai
                     maxLines = 1,
                 )
             }
@@ -223,14 +236,14 @@ internal fun SpeedButton(
             shape = squareShape,
             active = speedActive,
             fillWhenInactive = Color.Transparent,
-            activeFill = activeAccent.copy(alpha = 0.12f),
+            activeFill = tint.fill, // @ai
             contentDescription = speedDesc,
             onClick = onSpeedPress,
         ) {
             Text(
                 text = speedLabel,
                 style = type.style(if (buttonSize < 40.dp) 12f else 13f, FontWeight.SemiBold),
-                color = if (speedActive) activeAccent else colors.text,
+                color = if (speedActive) tint.glyph else colors.text, // @ai
                 maxLines = 1,
             )
         }
@@ -247,10 +260,10 @@ internal fun RepeatButton(
     iconSize: Dp,
     onRepeatTap: () -> Unit,
     onRepeatStudioPress: () -> Unit,
+    tint: ActiveTint, // @ai
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val squareShape = RoundedCornerShape(BayaanDimens.ControlButtonRadius)
     val repeatActive = repeatMode != RepeatMode.OFF || repeatStudioActive
 
@@ -260,7 +273,7 @@ internal fun RepeatButton(
             .size(buttonSize)
             .clip(squareShape)
             .background(
-                color = if (repeatActive) activeAccent.copy(alpha = 0.12f) else Color.Transparent,
+                color = if (repeatActive) tint.fill else Color.Transparent, // @ai
                 shape = squareShape,
             )
             .semantics {
@@ -291,7 +304,7 @@ internal fun RepeatButton(
                 else -> BayaanIcon.Repeat
             },
             contentDescription = null,
-            tint = if (repeatActive) activeAccent else colors.text,
+            tint = if (repeatActive) tint.glyph else colors.text, // @ai
             modifier = Modifier.size(iconSize),
         )
     }
@@ -306,10 +319,10 @@ internal fun SleepTimerButton(
     iconSize: Dp,
     onSleepTimerPress: () -> Unit,
     onSleepTimerChoice: ((SleepTimerChoice) -> Unit)?,
+    tint: ActiveTint, // @ai
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val squareShape = RoundedCornerShape(BayaanDimens.ControlButtonRadius)
     val timerActive = sleepTimerState.isActive
 
@@ -325,7 +338,7 @@ internal fun SleepTimerButton(
                 shape = squareShape,
                 active = timerActive,
                 fillWhenInactive = Color.Transparent,
-                activeFill = activeAccent.copy(alpha = 0.12f),
+                activeFill = tint.fill, // @ai
                 contentDescription = sleepDesc,
                 selected = timerActive,
                 onClick = openMenu,
@@ -333,7 +346,7 @@ internal fun SleepTimerButton(
                 BayaanIconImage(
                     icon = BayaanIcon.Timer,
                     contentDescription = null,
-                    tint = if (timerActive) activeAccent else colors.text,
+                    tint = if (timerActive) tint.glyph else colors.text, // @ai
                     filled = timerActive,
                     modifier = Modifier.size(iconSize),
                 )
@@ -345,7 +358,7 @@ internal fun SleepTimerButton(
             shape = squareShape,
             active = timerActive,
             fillWhenInactive = Color.Transparent,
-            activeFill = activeAccent.copy(alpha = 0.12f),
+            activeFill = tint.fill, // @ai
             contentDescription = sleepDesc,
             selected = timerActive,
             onClick = onSleepTimerPress,
@@ -353,7 +366,7 @@ internal fun SleepTimerButton(
             BayaanIconImage(
                 icon = BayaanIcon.Timer,
                 contentDescription = null,
-                tint = if (timerActive) activeAccent else colors.text,
+                tint = if (timerActive) tint.glyph else colors.text, // @ai
                 filled = timerActive,
                 modifier = Modifier.size(iconSize),
             )
@@ -368,10 +381,10 @@ internal fun AmbientButton(
     buttonSize: Dp,
     iconSize: Dp,
     onAmbientPress: () -> Unit,
+    tint: ActiveTint, // @ai
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val squareShape = RoundedCornerShape(BayaanDimens.ControlButtonRadius)
 
     PlayerControlPill(
@@ -379,7 +392,7 @@ internal fun AmbientButton(
         shape = squareShape,
         active = ambientActive,
         fillWhenInactive = Color.Transparent,
-        activeFill = activeAccent.copy(alpha = 0.12f),
+        activeFill = tint.fill, // @ai
         contentDescription = strings.get("sheets:ambient.title", fallback = "Ambient sounds"),
         selected = ambientActive,
         onClick = onAmbientPress,
@@ -387,7 +400,7 @@ internal fun AmbientButton(
         BayaanIconImage(
             icon = BayaanIcon.Ambient,
             contentDescription = null,
-            tint = if (ambientActive) activeAccent else colors.text,
+            tint = if (ambientActive) tint.glyph else colors.text, // @ai
             filled = ambientActive,
             modifier = Modifier.size(iconSize),
         )
@@ -402,10 +415,10 @@ internal fun FollowAlongButton(
     buttonSize: Dp,
     iconSize: Dp,
     onFollowAlongPress: () -> Unit,
+    tint: ActiveTint, // @ai
 ) {
     val colors = Bayaan.colors
     val strings = LocalBayaanStrings.current
-    val activeAccent = colors.playerActiveAccent()
     val squareShape = RoundedCornerShape(BayaanDimens.ControlButtonRadius)
     val followActive = followAlongAvailable && followAlongActive
 
@@ -414,7 +427,7 @@ internal fun FollowAlongButton(
         shape = squareShape,
         active = followActive,
         fillWhenInactive = Color.Transparent,
-        activeFill = activeAccent.copy(alpha = 0.12f),
+        activeFill = tint.fill, // @ai
         contentDescription = strings.get("player:a11y.followAlong", fallback = "Follow along"),
         selected = followActive,
         onClick = onFollowAlongPress,
@@ -423,7 +436,7 @@ internal fun FollowAlongButton(
         BayaanIconImage(
             icon = BayaanIcon.Locate,
             contentDescription = null,
-            tint = if (followActive) activeAccent else colors.text,
+            tint = if (followActive) tint.glyph else colors.text, // @ai
             modifier = Modifier.size(iconSize),
         )
     }

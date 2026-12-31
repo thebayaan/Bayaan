@@ -362,6 +362,7 @@ final class MushafReaderTests: XCTestCase {
         // MAJOR-8: playMushafFromVerse honors selected activeReciterId (tested against live Rust reciter catalog)
         if let assetsDir = locateRepoAssetsDir() {
             let liveRust = try UniFfiBayaanEngine.openAssetsDir(assetsDir.path)
+            try addTimedReciters(to: liveRust)
             let liveAdapter = LiveRustMushafStudyAdapter(rust: liveRust)
             let livePlayer = BayaanAudioPlayer(engine: liveRust, backend: NoOpAudioBackend())
             let liveStore = MushafReaderStore(engine: liveRust, player: livePlayer, dataSource: liveAdapter, initialPage: 1)

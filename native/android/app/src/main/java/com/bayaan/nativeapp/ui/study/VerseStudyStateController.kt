@@ -8,6 +8,7 @@ import com.bayaan.nativeapp.core.RustQuranMetadata
 import com.bayaan.nativeapp.core.ShareCardPresentationRequest
 import com.bayaan.nativeapp.core.appSettingsPatch
 import com.bayaan.nativeapp.core.model.Bookmark
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.LanguageCode
 import com.bayaan.nativeapp.core.model.MushafScript
 import com.bayaan.nativeapp.core.model.RewayahId
@@ -62,7 +63,7 @@ class VerseStudyStateController(
         .ifEmpty {
             initialPrefs.activeTranslationIds
                 .filter { it.isNotBlank() }
-                .ifEmpty { listOf(initialPrefs.translationEditionId.ifBlank { "saheeh" }) }
+                .ifEmpty { listOf(initialPrefs.translationEditionId.ifBlank { DEFAULT_TRANSLATION_ID }) }
         }
     private val resolvedInitialScreen = when {
         wordStudyOnly -> VerseSheetScreen.WORD_STUDY

@@ -68,6 +68,7 @@ mod quran;
 mod recent_reads;
 mod recitation_log;
 mod reciters;
+mod reminders;
 mod rn_legacy;
 mod saved_verses;
 mod search;

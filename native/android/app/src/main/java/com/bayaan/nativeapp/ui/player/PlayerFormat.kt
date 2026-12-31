@@ -115,8 +115,19 @@ object PlayerFormat {
         track?.surah != null && source != AudioSourceKind.ADHKAR
 }
 
-/** Accent of the player's active controls. */
+// @ai-start
+/** The accent of the tablet player's active controls and of the player's notices. */
 internal fun BayaanColors.playerActiveAccent(): Color = primary
+
+/** How an active control of the player is drawn: its glyph and the fill behind it. */
+internal data class ActiveTint(val glyph: Color, val fill: Color)
+
+/** The phone's controls stay in the text colour (`ControlButtons/index.tsx`). */
+internal fun BayaanColors.phoneActiveTint() = ActiveTint(glyph = text, fill = text(0.08f))
+
+/** The iPad player's tools take the accent (`useToolColors` in `tablet/PlayerParts.tsx`). */
+internal fun BayaanColors.tabletActiveTint() = ActiveTint(glyph = primary, fill = primary.copy(alpha = 0.12f))
+// @ai-end
 
 /** Resolves the process-wide Rust [BayaanEngine] handle safely (returns `null` in previews/unit tests). */
 internal fun resolveBayaanEngine(context: Context): BayaanEngine? =

@@ -127,7 +127,7 @@ final class RustFfiIntegrationTests: XCTestCase {
         XCTAssertTrue(engine.languageConfig(for: .en).allowsLetterSpacing)
 
         let enRec = try engine.recommendedContent(for: .en)
-        XCTAssertEqual(enRec.translationId, "saheeh")
+        XCTAssertEqual(enRec.translationId, "clear-quran")
         XCTAssertTrue(enRec.needsTranslation)
         let arRec = try engine.recommendedContent(for: .ar)
         XCTAssertFalse(arRec.needsTranslation)

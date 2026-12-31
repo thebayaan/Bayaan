@@ -424,6 +424,7 @@ final class BayaanAppCoordinator {
             bundledAssetsDirPath: bundledAssetsDirPath
         )
         self.runtime = liveRuntime
+        startReminders(engine: resolvedRustEngine)
 
         // A widget, Siri or Control Center intent can launch the app in the background with no scene,
         // where `BayaanRootView.onAppear` never runs. The session comes first: a Play command needs a
@@ -763,6 +764,8 @@ final class BayaanAppCoordinator {
     func handleDidBecomeActive() {
         guard let runtime else { return }
         runtime.analyticsCoordinator.handleLifecycleState(.active)
+        // The permission or the time zone may have changed while away.
+        BayaanReminders.current?.sync()
 
         // On cold launch, coalesce duplicate `.task` + `.onChange(of: scenePhase)` active hooks
         // and defer non-Frame-1 XPC/HAL work (CoreAudio HAL prewarm, WidgetKit timeline reloads,
@@ -810,6 +813,7 @@ final class BayaanAppCoordinator {
         BayaanAppDelegate.scheduleWidgetBackgroundRefresh()
         #endif
         runtime.hifzController.handleAppDidEnterBackground()
+        syncRemindersLeavingTheApp()
         handleMemoryPressure()
     }
 

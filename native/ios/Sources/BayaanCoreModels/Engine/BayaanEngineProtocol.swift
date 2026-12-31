@@ -20,6 +20,7 @@ public protocol BayaanEngineProtocol:
     BayaanWidgetsBridge,
     BayaanCarPlayBridge,
     BayaanMigrationBridge,
+    BayaanRemindersBridge,
     AnyObject,
     Sendable
 {

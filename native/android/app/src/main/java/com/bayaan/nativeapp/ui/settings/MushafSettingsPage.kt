@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -58,8 +59,10 @@ import com.bayaan.core.models.RewayahId as FfiRewayahId
 import com.bayaan.core.models.VerseKey as FfiVerseKey
 import com.bayaan.nativeapp.core.BayaanApplication
 import com.bayaan.nativeapp.core.BayaanRepository
+import com.bayaan.nativeapp.core.model.DEFAULT_TRANSLATION_ID
 import com.bayaan.nativeapp.core.model.MushafRenderer
 import com.bayaan.nativeapp.core.model.RewayahId
+import com.bayaan.nativeapp.core.model.TranslationEdition
 import com.bayaan.nativeapp.i18n.LocalBayaanStrings
 import com.bayaan.nativeapp.ui.components.BayaanMushafIcons
 import com.bayaan.nativeapp.ui.hifz.RecitationAvailability
@@ -68,6 +71,9 @@ import com.bayaan.nativeapp.ui.mushaf.QuranText
 import com.bayaan.nativeapp.ui.mushaf.rememberMushafFontFamily
 import com.bayaan.nativeapp.ui.mushaf.translationWithFootnotes
 import com.bayaan.nativeapp.ui.study.RustTajweedFormatter
+import com.bayaan.nativeapp.ui.study.installedTranslationIds
+import com.bayaan.nativeapp.ui.study.shownTranslationId
+import com.bayaan.nativeapp.ui.study.translationSourceLine
 import com.bayaan.nativeapp.ui.study.withAllahNames
 import com.bayaan.nativeapp.ui.theme.Bayaan
 import com.bayaan.nativeapp.ui.theme.verticalDp
@@ -82,7 +88,7 @@ private val REWAYAH_DIFF_SILAH_COLOR = Color(0xFF8A4FFF)
 private const val DEFAULT_PREVIEW_ARABIC = "بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ"
 private const val DEFAULT_PREVIEW_TRANSLITERATION = "Bismi Allahi ar-rahmani ar-raheem"
 private const val DEFAULT_PREVIEW_TRANSLATION =
-    "In the name of Allah, the Entirely Merciful, the Especially Merciful."
+    "In the Name of Allah\u2014the Most Compassionate, Most Merciful."
 
 /**
  * Production Mushaf Settings subpage matching `develop-ref/components/MushafSettingsContent.tsx` 1:1:
@@ -121,6 +127,12 @@ fun MushafSettingsPage(
     val scope = rememberCoroutineScope()
     val settings by bridge.state.collectAsState()
     val prefs by repository.observePreferences().collectAsState()
+    val translationEditions by produceState(emptyList<TranslationEdition>(), repository, prefs.activeTranslationIds) {
+        value = repository.getAvailableTranslations()
+    }
+    val installedTranslationIds by produceState(emptySet<String>(), resolvedEngine, prefs.activeTranslationIds) {
+        value = withContext(ioDispatcher) { resolvedEngine.installedTranslationIds() }
+    }
     val systemDark = isSystemInDarkTheme()
 
     val isDark = when (settings.appearanceMode) {
@@ -166,17 +178,28 @@ fun MushafSettingsPage(
                 eng.getVerseTransliteration(FfiVerseKey(surah = 1u, ayah = 1u))
                     .takeIf { it.isNotBlank() }
             }.getOrNull()
-            // The edition the line above the sample names, whichever one is read.
-            val trans = runCatching {
-                eng.getVerseTranslations(1u, 1u, listOf("saheeh")).firstOrNull()?.takeIf { it.text.isNotBlank() }
-            }.getOrNull()
-            MushafLoadedMetadata(allah, tax, arabic, translit, trans)
+            MushafLoadedMetadata(allah, tax, arabic, translit)
         }
         if (loaded.allahOptions.isNotEmpty()) allahOptions = loaded.allahOptions
         if (loaded.taxonomy.isNotEmpty()) rewayahTaxonomy = loaded.taxonomy
         loaded.previewArabic?.let { previewArabic = it }
         loaded.previewTransliteration?.let { previewTransliteration = it }
-        loaded.previewTranslation?.let { previewTranslation = it }
+    }
+
+    // The sample under the translation switch is in the edition the line above it names.
+    val shownTranslation = shownTranslationId(
+        prefs.activeTranslationIds.ifEmpty { listOf(prefs.translationEditionId) },
+        installedTranslationIds,
+    )
+    LaunchedEffect(resolvedEngine, shownTranslation) {
+        val eng = resolvedEngine ?: return@LaunchedEffect
+        previewTranslation = withContext(ioDispatcher) {
+            listOf(shownTranslation, DEFAULT_TRANSLATION_ID).distinct().firstNotNullOfOrNull { edition ->
+                runCatching {
+                    eng.getVerseTranslations(1u, 1u, listOf(edition)).firstOrNull()?.takeIf { it.text.isNotBlank() }
+                }.getOrNull()
+            }
+        }
     }
 
     fun patchReadingAids(patch: FfiReadingAidsPatch) {
@@ -464,7 +487,7 @@ fun MushafSettingsPage(
             SettingsGroupedCard(modifier = Modifier.padding(bottom = verticalDp(16f))) {
                 MushafSwitchRow(
                     title = strings.get("settings:mushafSettings.translation"),
-                    subtitle = strings.get("settings:mushafSettings.translationSource"),
+                    subtitle = translationSourceLine(strings, shownTranslation, translationEditions),
                     checked = readingAids.showTranslation,
                     onCheckedChange = { v -> patchReadingAids(FfiReadingAidsPatch(showTranslation = v)) },
                     modifier = Modifier.testTag("mushaf_list_translation_toggle"),
@@ -883,7 +906,6 @@ private data class MushafLoadedMetadata(
     val taxonomy: List<FfiRewayahTaxonomyEntry>,
     val previewArabic: String?,
     val previewTransliteration: String?,
-    val previewTranslation: FfiVerseTranslation?,
 )
 
 private fun RewayahId.toFfiRewayah(): FfiRewayahId = when (this) {

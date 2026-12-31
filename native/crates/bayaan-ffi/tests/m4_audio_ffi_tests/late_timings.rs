@@ -453,3 +453,79 @@ fn ffi_m4_r4_major1_timeout_bg_vote_major2_short_ayah_major3_eof_pause_major4_de
     assert_eq!(t_eof.playback_state.status, PlaybackStatus::Playing);
     assert_eq!(t_eof.lock_screen.as_ref().map(|l| l.is_playing), Some(true));
 }
+
+// A verse step under another source's channel into a surah that waits for the set's vote settles it
+// from the samples on the device, and hands the host the surah paused.
+#[test]
+fn ffi_step_behind_main_into_a_surah_waiting_for_the_vote_loads_it() {
+    let dir = TempDir::new("m4_step_vote");
+    let user_db_path = dir.path().join("bayaan_user.db");
+    let engine = BayaanEngine::new(BayaanEngineConfig {
+        user_db_path: Some(user_db_path.to_string_lossy().into_owned()),
+        ..BayaanEngineConfig::default()
+    })
+    .expect("open engine");
+    for surah in [1u16, 2, 96, 99, 101, 106, 107] {
+        let _ = engine
+            .timestamps_cache_surah_json(
+                "14".to_owned(),
+                surah,
+                read_fixture_json("warsh-14", surah),
+                "r2".to_owned(),
+            )
+            .expect("cache warsh-14");
+    }
+
+    // Al-Baqarah needs no vote. The range goes back from its second verse to Al-Fatihah, which does.
+    let started = engine
+        .mushaf_player_start(FfiMushafPlaybackRequest {
+            rewayat_id: "14".to_owned(),
+            reciter_name: "Warsh".to_owned(),
+            server_url: "https://cdn.example/14".to_owned(),
+            surah: 2,
+            start_ayah: 2,
+            range_start_surah: Some(1),
+            range_start_ayah: Some(1),
+            range_end_surah: Some(2),
+            range_end_ayah: Some(2),
+            verse_repeat: 1,
+            range_repeat: 2,
+            rate: 1.0,
+            reciter_rewayah_name: Some("Warsh A'n Nafi'".to_owned()),
+            mushaf_rewayah: Some(RewayahId::Warsh),
+            reciter_id: Some("warsh".to_owned()),
+            start_unit: None,
+            range_start_unit: None,
+            range_end_unit: None,
+        })
+        .expect("start mushaf");
+    assert!(started.mushaf_state.has_timestamps);
+    let _ = engine
+        .audio_unified_load_queue(
+            AudioSourceKind::Main,
+            vec![make_track("kahf", "Al-Kahf", 18, Some("hafs-1"))],
+            0,
+            true,
+        )
+        .expect("load main");
+
+    let stepped = engine.mushaf_player_next_verse().expect("next verse");
+    assert_eq!(stepped.active_channel, FfiAudioChannel::Main);
+    assert_eq!(stepped.mushaf_state.current_surah, 1);
+    assert!(stepped.mushaf_state.paused);
+    assert!(stepped.mushaf_state.has_timestamps);
+    assert!(
+        matches!(
+            stepped.effects.as_slice(),
+            [FfiUnifiedAudioEffect::MushafPlayer {
+                effect: FfiMushafPlayerEffect::LoadSurahAudio {
+                    surah: 1,
+                    auto_play: false,
+                    ..
+                }
+            }]
+        ),
+        "{:?}",
+        stepped.effects
+    );
+}

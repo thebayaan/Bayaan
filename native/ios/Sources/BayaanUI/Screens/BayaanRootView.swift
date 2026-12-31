@@ -7,7 +7,7 @@ import UIKit
 
 /// Single-stack SwiftUI root shell for Bayaan 4.0:
 /// - **iOS 26+**: Official `TabView` Liquid Glass chrome with an outer non-occluded floating [`MiniPlayerView`] capsule above the tab bar.
-/// - **iOS 17–18 / compact macOS**: Production floating `55pt` capsule `BottomTabBar` + `50pt` `MiniPlayerView` capsule `8pt` above it.
+/// - **iOS 18 / compact macOS**: Production floating `55pt` capsule `BottomTabBar` + `50pt` `MiniPlayerView` capsule `8pt` above it.
 /// - **iPad / macOS wide (`>= 768pt`)**: `BayaanTabletSidebar` rail (icon rail `< 900pt`, labelled rail `>= 900pt`) + `TabletDockedPlayer`.
 public struct BayaanRootView: View {
     public let engine: any BayaanEngineProtocol

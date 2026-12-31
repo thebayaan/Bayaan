@@ -8,6 +8,7 @@ impl UserDb {
     pub(super) fn run_stage_verse_annotations(
         &self,
         bundle: &RnV2MigrationBundle,
+        account: Option<&str>,
         report: &mut RnV2FullMigrationReport,
     ) -> BayaanResult<()> {
         let stage_name = MigrationStage::VerseAnnotations.as_str();
@@ -29,9 +30,9 @@ impl UserDb {
             && path.is_file()
         {
             let legacy = open_legacy_read_only(path)?;
-            bookmarks = read_legacy_annotations_bookmarks(&legacy, &mut skipped)?;
+            bookmarks = read_legacy_annotations_bookmarks(&legacy, account, &mut skipped)?;
             notes = read_legacy_annotations_notes(&legacy, &mut skipped)?;
-            highlights = read_legacy_annotations_highlights(&legacy, &mut skipped)?;
+            highlights = read_legacy_annotations_highlights(&legacy, account, &mut skipped)?;
         }
 
         let mut conn = lock_mutex(&self.conn, "user")?;
@@ -211,6 +212,7 @@ fn parse_annotation_anchor(
 
 pub(super) fn read_legacy_annotations_bookmarks(
     legacy: &Connection,
+    account: Option<&str>,
     skipped_invalid: &mut usize,
 ) -> BayaanResult<Vec<LegacyBookmarkRow>> {
     if !table_exists(legacy, "bookmarks")? {
@@ -222,10 +224,13 @@ pub(super) fn read_legacy_annotations_bookmarks(
     let s_col = if has_surah { "surah_number" } else { "NULL" };
     let a_col = if has_ayah { "ayah_number" } else { "NULL" };
     let r_col = if has_rewayah { "rewayah_id" } else { "NULL" };
-    let sql = format!("SELECT id, verse_key, {s_col}, {a_col}, created_at, {r_col} FROM bookmarks");
+    let (order, shown) = visible_rows_first(legacy, "bookmarks", account)?;
+    let sql = format!(
+        "SELECT id, verse_key, {s_col}, {a_col}, created_at, {r_col} FROM bookmarks{order}"
+    );
     let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(rusqlite::params_from_iter(shown), |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,
@@ -378,6 +383,7 @@ pub(super) fn read_legacy_annotations_notes(
 
 pub(super) fn read_legacy_annotations_highlights(
     legacy: &Connection,
+    account: Option<&str>,
     skipped_invalid: &mut usize,
 ) -> BayaanResult<Vec<LegacyHighlightRow>> {
     if !table_exists(legacy, "highlights")? {
@@ -389,12 +395,13 @@ pub(super) fn read_legacy_annotations_highlights(
     let s_col = if has_surah { "surah_number" } else { "NULL" };
     let a_col = if has_ayah { "ayah_number" } else { "NULL" };
     let r_col = if has_rewayah { "rewayah_id" } else { "NULL" };
+    let (order, shown) = visible_rows_first(legacy, "highlights", account)?;
     let sql = format!(
-        "SELECT id, verse_key, {s_col}, {a_col}, color, created_at, {r_col} FROM highlights"
+        "SELECT id, verse_key, {s_col}, {a_col}, color, created_at, {r_col} FROM highlights{order}"
     );
     let mut stmt = legacy.prepare(&sql).map_err(map_sqlite_err)?;
     let rows = stmt
-        .query_map([], |row| {
+        .query_map(rusqlite::params_from_iter(shown), |row| {
             Ok((
                 row.get::<_, String>(0)?,
                 row.get::<_, String>(1)?,

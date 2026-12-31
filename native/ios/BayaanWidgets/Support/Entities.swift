@@ -3,7 +3,6 @@
 import AppIntents
 import Foundation
 
-@available(iOS 17.0, *)
 struct ReciterEntity: AppEntity, Sendable {
   static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Reciter")
   static let defaultQuery = ReciterEntityQuery()
@@ -14,7 +13,6 @@ struct ReciterEntity: AppEntity, Sendable {
   var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 }
 
-@available(iOS 17.0, *)
 struct ReciterEntityQuery: EntityStringQuery, Sendable {
   private var reciters: [WidgetCatalogReciter] { CatalogStore.load()?.reciters ?? [] }
 
@@ -38,7 +36,6 @@ struct ReciterEntityQuery: EntityStringQuery, Sendable {
   }
 }
 
-@available(iOS 17.0, *)
 struct DhikrEntity: AppEntity, Sendable {
   static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Dhikr")
   static let defaultQuery = DhikrEntityQuery()
@@ -58,7 +55,6 @@ struct DhikrEntity: AppEntity, Sendable {
   }
 }
 
-@available(iOS 17.0, *)
 struct DhikrEntityQuery: EntityStringQuery, Sendable {
   private var adhkar: [WidgetCatalogDhikr] { CatalogStore.load()?.adhkar ?? [] }
 

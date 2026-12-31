@@ -3,7 +3,6 @@ import AppIntents
 import Foundation
 
 /// Library Shelf source: Downloads, or one playlist from `content.json`.
-@available(iOS 17.0, *)
 struct LibrarySourceEntity: AppEntity, Sendable {
   static let typeDisplayRepresentation = TypeDisplayRepresentation(name: "Library")
   static let defaultQuery = LibrarySourceQuery()
@@ -16,7 +15,6 @@ struct LibrarySourceEntity: AppEntity, Sendable {
   static let downloads = LibrarySourceEntity(id: ContentResolvers.downloadsSourceId, title: "Downloads")
 }
 
-@available(iOS 17.0, *)
 struct LibrarySourceQuery: EntityQuery, Sendable {
   private func all() -> [LibrarySourceEntity] {
     [.downloads] + (ContentStore.load()?.playlists ?? []).map {
@@ -37,7 +35,6 @@ struct LibrarySourceQuery: EntityQuery, Sendable {
   func defaultResult() async -> LibrarySourceEntity? { .downloads }
 }
 
-@available(iOS 17.0, *)
 enum SleepMinutesOption: String, AppEnum, Sendable {
   case m15 = "15", m30 = "30", m45 = "45", m60 = "60"
 
@@ -50,7 +47,6 @@ enum SleepMinutesOption: String, AppEnum, Sendable {
 }
 
 /// Raw values match the ambient sound identifiers in the playback command contract; `off` sends null.
-@available(iOS 17.0, *)
 enum AmbientOption: String, AppEnum, Sendable {
   case off, rain, forest, ocean, stream, thunder, fireplace, wind
 

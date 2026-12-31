@@ -179,7 +179,7 @@ private final class IdentifiableSegmentedControl: UISegmentedControl, UIGestureR
     func applySegmentAccessibilityIdentifiers() {
         guard !segmentIdentifiers.isEmpty else { return }
 
-        // 1. Recursively locate iOS 17..26 segment subviews (iOS 26 Liquid Glass nests UISegment views
+        // 1. Recursively locate iOS 18..26 segment subviews (iOS 26 Liquid Glass nests UISegment views
         //    inside an internal content container rather than direct `self.subviews`).
         var matchedByIndex: [Int: UIView] = [:]
         var segmentCandidates: [UIView] = []

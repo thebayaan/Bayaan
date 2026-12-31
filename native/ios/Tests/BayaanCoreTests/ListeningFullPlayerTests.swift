@@ -229,7 +229,7 @@ final class ListeningFullPlayerTests: XCTestCase {
     }
 
     @MainActor
-    func testSaheehStandsInForAnEditionThatIsNotOnTheDevice() throws {
+    func testTheClearQuranStandsInForAnEditionThatIsNotOnTheDevice() throws {
         let engine = try makeBundledEngine()
         let view = PlayerQuranView(
             surahNumber: 1,
@@ -242,7 +242,7 @@ final class ListeningFullPlayerTests: XCTestCase {
             onTapAyahPlay: { _ in }
         )
         let records = view.resolveTranslationRecords(for: [BayaanCoreModels.VerseKey(surah: 1, ayah: 7)])
-        XCTAssertEqual(records.map(\.editionName), ["Saheeh International"])
+        XCTAssertEqual(records.map(\.editionName), ["The Clear Quran"])
         XCTAssertFalse(records.first?.rawHtml.isEmpty ?? true)
     }
 

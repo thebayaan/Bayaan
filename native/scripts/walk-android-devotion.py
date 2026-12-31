@@ -918,6 +918,11 @@ def remove_widgets():
     shell(f"pm clear {launcher[1]}")
     time.sleep(4)
     go_home()
+    # A busy machine draws the new home screen late, and a press on the black screen opens nothing.
+    for _ in range(30):
+        if any(e.text or e.description for e in elements()):
+            break
+        time.sleep(2)
     time.sleep(3)
 
 

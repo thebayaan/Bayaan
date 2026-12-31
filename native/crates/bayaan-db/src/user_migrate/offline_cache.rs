@@ -3,6 +3,11 @@
 
 use super::*;
 
+/// The Quran Foundation id of Saheeh International. The RN app no longer bundles the edition and
+/// downloads it under this id. The native apps still bundle it, with its footnotes, as `saheeh`,
+/// so the downloaded copy is not imported as a second one.
+pub const RN_QF_SAHEEH_TRANSLATION_ID: &str = "20";
+
 impl UserDb {
     // ── Content that can be downloaded again, on a full disk ────────────────
 
@@ -70,24 +75,27 @@ impl UserDb {
                 });
             }
         };
-        self.drop_migrated_content(
-            &[
-                (
-                    format!("DELETE FROM {verses} WHERE identifier = ?1"),
-                    Some(identifier.to_owned()),
-                ),
-                (
-                    format!("DELETE FROM {metadata} WHERE identifier = ?1"),
-                    Some(identifier.to_owned()),
-                ),
-                (
-                    "DELETE FROM offline_downloads WHERE pack_id = ?1".to_owned(),
-                    Some(format!("{pack}:{identifier}")),
-                ),
-            ],
-            source,
-            &format!("{identifier}: {reason}"),
-        )
+        let mut deletes = vec![
+            (
+                format!("DELETE FROM {verses} WHERE identifier = ?1"),
+                Some(identifier.to_owned()),
+            ),
+            (
+                format!("DELETE FROM {metadata} WHERE identifier = ?1"),
+                Some(identifier.to_owned()),
+            ),
+            (
+                "DELETE FROM offline_downloads WHERE pack_id = ?1".to_owned(),
+                Some(format!("{pack}:{identifier}")),
+            ),
+        ];
+        if pack == "translation" {
+            deletes.push((
+                "DELETE FROM migrated_translation_footnotes WHERE identifier = ?1".to_owned(),
+                Some(identifier.to_owned()),
+            ));
+        }
+        self.drop_migrated_content(&deletes, source, &format!("{identifier}: {reason}"))
     }
 
     /// Gives up the imported verse timings for which the live cache has no room.
@@ -265,6 +273,7 @@ impl UserDb {
             LegacyTranslations {
                 editions: tr_meta,
                 verses: tr_verses,
+                footnotes: tr_footnotes,
             },
             tr_unreadable,
         ) = read_cache_source(translations_db, read_legacy_translations)?;
@@ -419,6 +428,21 @@ impl UserDb {
                 .map_err(map_sqlite_err)?;
             report.translation_verses_imported += changed;
             imported_rows += changed;
+        }
+
+        for (id, footnote_id, text) in &tr_footnotes {
+            if id.trim().is_empty() || footnote_id.trim().is_empty() {
+                report.skipped_invalid += 1;
+                continue;
+            }
+            imported_rows += tx
+                .execute(
+                    "INSERT OR IGNORE INTO migrated_translation_footnotes (
+                        identifier, footnote_id, text
+                     ) VALUES (?1, ?2, ?3)",
+                    params![id, footnote_id, text],
+                )
+                .map_err(map_sqlite_err)?;
         }
 
         record_skipped_sources(
@@ -744,6 +768,8 @@ fn read_legacy_tafaseer(path: &Path) -> BayaanResult<LegacyTafaseer> {
 struct LegacyTranslations {
     editions: Vec<LegacyEditionMeta>,
     verses: Vec<(String, String, i64, i64, String)>,
+    /// `(identifier, footnote_id, text)`; the table is there since Quran Foundation downloads.
+    footnotes: Vec<(String, String, String)>,
 }
 
 fn read_legacy_translations(path: &Path) -> BayaanResult<LegacyTranslations> {
@@ -754,11 +780,12 @@ fn read_legacy_translations(path: &Path) -> BayaanResult<LegacyTranslations> {
         let mut stmt = legacy
             .prepare(
                 "SELECT identifier, name, english_name, language, direction, downloaded_at, verse_count
-                   FROM translation_metadata",
+                   FROM translation_metadata
+                  WHERE identifier <> ?1",
             )
             .map_err(map_sqlite_err)?;
         let rows = stmt
-            .query_map([], |row| {
+            .query_map([RN_QF_SAHEEH_TRANSLATION_ID], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -778,11 +805,12 @@ fn read_legacy_translations(path: &Path) -> BayaanResult<LegacyTranslations> {
         let mut stmt = legacy
             .prepare(
                 "SELECT identifier, verse_key, surah_number, ayah_number, text
-                   FROM translations",
+                   FROM translations
+                  WHERE identifier <> ?1",
             )
             .map_err(map_sqlite_err)?;
         let rows = stmt
-            .query_map([], |row| {
+            .query_map([RN_QF_SAHEEH_TRANSLATION_ID], |row| {
                 Ok((
                     row.get::<_, String>(0)?,
                     row.get::<_, String>(1)?,
@@ -796,8 +824,31 @@ fn read_legacy_translations(path: &Path) -> BayaanResult<LegacyTranslations> {
             tr_verses.push(row.map_err(map_sqlite_err)?);
         }
     }
+    let mut tr_footnotes = Vec::new();
+    if table_exists(&legacy, "translation_footnotes")? {
+        let mut stmt = legacy
+            .prepare(
+                "SELECT identifier, footnote_id, text
+                   FROM translation_footnotes
+                  WHERE identifier <> ?1",
+            )
+            .map_err(map_sqlite_err)?;
+        let rows = stmt
+            .query_map([RN_QF_SAHEEH_TRANSLATION_ID], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })
+            .map_err(map_sqlite_err)?;
+        for row in rows {
+            tr_footnotes.push(row.map_err(map_sqlite_err)?);
+        }
+    }
     Ok(LegacyTranslations {
         editions: tr_meta,
         verses: tr_verses,
+        footnotes: tr_footnotes,
     })
 }
