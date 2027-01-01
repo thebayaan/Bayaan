@@ -92,7 +92,7 @@
     "analytics": {
       "section": "الخصوصية",
       "title": "مشاركة بيانات الاستخدام",
-      "description": "ساعد في تحسين {{appName}} بمشاركة بيانات استخدامك للتطبيق. عند تسجيل الدخول، يُربط نشاطك بحسابك لدى Quran Foundation."
+      "description": "شارك بيانات استخدامك للتطبيق مع {{appName}} وQuran Foundation للمساعدة في تحسينهما. عند تسجيل الدخول، يُربط نشاطك أيضًا بحسابك لدى Quran Foundation."
     }
   },
   "themePicker": {
