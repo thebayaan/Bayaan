@@ -581,3 +581,25 @@ fn m5_all_12_system_playlists_localized_durations_and_reciter_resolution() -> Re
 
     Ok(())
 }
+
+#[test]
+fn removed_reciters_never_reach_the_catalog() -> Result<(), String> {
+    let json = r#"[
+      {"id": "gone", "name": "Fatih Seferagic", "slug": "fatih-seferagic", "rewayat": [
+        {"id": "30253aae-29d1-405e-9c5d-8c67d9d2d3b6", "reciter_id": "gone",
+         "name": "Hafs A'n Assem", "style": "murattal", "server": "https://cdn.example/a",
+         "surah_total": 2, "surah_list": [1, 2]}
+      ]},
+      {"id": "kept", "name": "Kept Reciter", "slug": "kept-reciter", "rewayat": [
+        {"id": "kept-rw", "reciter_id": "kept",
+         "name": "Hafs A'n Assem", "style": "murattal", "server": "https://cdn.example/b",
+         "surah_total": 2, "surah_list": [1, 2]}
+      ]}
+    ]"#;
+    let catalog = bayaan_content::ReciterCatalog::from_json_str(json, None)
+        .map_err(|e| format!("parse failed: {e}"))?;
+    assert_eq!(catalog.len(), 1);
+    assert!(catalog.get_by_slug("fatih-seferagic").is_none());
+    assert!(catalog.get_by_slug("kept-reciter").is_some());
+    Ok(())
+}

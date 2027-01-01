@@ -142,6 +142,9 @@ jest.mock('@/services/car', () => ({startCarIntegration: jest.fn()}));
 jest.mock('@/services/reciterMergeMigration', () => ({
   applyReciterMergesToSavedData: mockStep('reciterMerges.apply'),
 }));
+jest.mock('@/services/removedReciterSweep', () => ({
+  applyReciterRemovalsToSavedData: mockStep('reciterRemovals.apply'),
+}));
 
 type Initializer = typeof import('../AppInitializer').appInitializer;
 
@@ -332,6 +335,23 @@ describe('AppInitializer startup (characterization, develop behavior)', () => {
     await freshInitializer().initialize();
     expect(mockCalls).toContain('playlistsStore.loadPlaylists');
   });
+
+  // @ai-start
+  it('removes saved data of removed reciters after merges and before loading playlists, and still loads them if that fails', async () => {
+    await freshInitializer().initialize();
+    expect(indexOf('reciterMerges.apply')).toBeLessThan(
+      indexOf('reciterRemovals.apply'),
+    );
+    expect(indexOf('reciterRemovals.apply')).toBeLessThan(
+      indexOf('playlistsStore.loadPlaylists'),
+    );
+
+    mockCalls.length = 0;
+    mockFailing.add('reciterRemovals.apply');
+    await freshInitializer().initialize();
+    expect(mockCalls).toContain('playlistsStore.loadPlaylists');
+  });
+  // @ai-end
 
   it('completes startup when the Translation DB fails to open', async () => {
     mockFailing.add('translationDb.initialize');

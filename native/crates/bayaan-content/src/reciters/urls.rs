@@ -317,8 +317,7 @@ pub fn audio_file_cache_version(rewayat_id: &str, surah: u16) -> Option<u32> {
         "7817c401-043c-4341-934d-88ab778b6dcf" if surah == 49 => Some(2),
         "f94a83c3-5b0f-4ddf-9cf7-cfb92d052d6e" if surah == 89 => Some(2),
         "9d0dd776-d36a-47ec-9ee6-8c3bc6461948" if matches!(surah, 35 | 64 | 65) => Some(2),
-        "30253aae-29d1-405e-9c5d-8c67d9d2d3b6"
-        | "f815e248-134d-4668-814e-7e230bcdb70e"
+        "f815e248-134d-4668-814e-7e230bcdb70e"
         | "1ca454ad-989c-44a5-af2a-d0e30bf47515"
         | "bfaf1998-8b6a-43fa-a3e9-79072189e2ad"
         | "f0ddadf9-6185-4247-9754-45af67b70985"

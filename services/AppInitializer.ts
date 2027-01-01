@@ -29,6 +29,7 @@ import {useFavoriteRecitersStore} from '@/services/player/store/favoriteReciters
 import {qfSyncDatabaseService} from '@/services/sync/qfSyncDatabaseService';
 import {startCarIntegration} from '@/services/car';
 import {applyReciterMergesToSavedData} from '@/services/reciterMergeMigration'; // @ai
+import {applyReciterRemovalsToSavedData} from '@/services/removedReciterSweep'; // @ai
 import * as Font from 'expo-font';
 
 interface ServiceInitializer {
@@ -241,7 +242,8 @@ appInitializer.registerService({
 
 /**
  * Playlists Data (Priority 3)
- * Moves saved data off merged reciters first (see utils/reciterMerges), so
+ * Moves saved data off merged reciters first (see utils/reciterMerges) and
+ * removes saved data of removed reciters (see utils/removedReciters), so
  * playlists load with the kept reciter ids, then loads playlist data from
  * database into Zustand store
  * Non-critical - can be loaded later if fails
@@ -256,6 +258,11 @@ appInitializer.registerService({
       await applyReciterMergesToSavedData();
     } catch (error) {
       console.warn('[AppInitializer] Reciter merge migration failed:', error);
+    }
+    try {
+      await applyReciterRemovalsToSavedData();
+    } catch (error) {
+      console.warn('[AppInitializer] Removed reciter sweep failed:', error);
     }
     // @ai-end
     await usePlaylistsStore.getState().loadPlaylists();

@@ -108,6 +108,28 @@ export class LocalAggregationStore {
   }
   // @ai-end
 
+  // @ai-start
+  /**
+   * Drops listening time of removed reciters (see utils/removedReciters) from
+   * every saved day. The day's total listening time is kept.
+   */
+  removeReciterIds(reciterIds: readonly string[]): void {
+    if (reciterIds.length === 0) return;
+    for (const key of this.mmkv.getAllKeys()) {
+      if (!key.startsWith(DAILY_PREFIX)) continue;
+      const agg = this.getDailyAggregate(key.slice(DAILY_PREFIX.length));
+      if (!agg) continue;
+      let changed = false;
+      for (const id of reciterIds) {
+        if (agg.reciters[id] === undefined) continue;
+        delete agg.reciters[id];
+        changed = true;
+      }
+      if (changed) this.saveDailyAggregate(agg);
+    }
+  }
+  // @ai-end
+
   incrementMeaningfulListens(date: string): void {
     const agg = this.getOrCreateAggregate(date);
     agg.meaningfulListens += 1;

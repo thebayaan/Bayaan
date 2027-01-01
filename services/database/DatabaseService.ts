@@ -208,6 +208,34 @@ class DatabaseService {
   }
   // @ai-end
 
+  // @ai-start
+  /**
+   * Deletes playlist items of removed reciters (see utils/removedReciters),
+   * matched by reciter id or recitation id.
+   */
+  async deleteReciterItems(
+    reciterIds: readonly string[],
+    rewayatIds: readonly string[],
+  ): Promise<void> {
+    if (!this.db) throw new Error('Database not initialized');
+    if (reciterIds.length === 0 && rewayatIds.length === 0) return;
+
+    const db = this.db;
+    const marks = (n: number) => new Array(n).fill('?').join(', ');
+    const clauses: string[] = [];
+    if (reciterIds.length)
+      clauses.push(`reciter_id IN (${marks(reciterIds.length)})`);
+    if (rewayatIds.length)
+      clauses.push(`rewayat_id IN (${marks(rewayatIds.length)})`);
+    await this.serializeWrite(() =>
+      db.runAsync(`DELETE FROM playlist_items WHERE ${clauses.join(' OR ')}`, [
+        ...reciterIds,
+        ...rewayatIds,
+      ]),
+    );
+  }
+  // @ai-end
+
   async getAllPlaylists(): Promise<UserPlaylist[]> {
     if (!this.db) throw new Error('Database not initialized');
 
