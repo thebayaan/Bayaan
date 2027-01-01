@@ -97,7 +97,7 @@
     "analytics": {
       "section": "PRIVACY",
       "title": "Share usage data",
-      "description": "Share how you use {{appName}} to help improve it. When you’re signed in, your activity is linked to your Quran Foundation account."
+      "description": "Share how you use {{appName}} with {{appName}} and Quran Foundation to help improve them. When you’re signed in, your activity is also linked to your Quran Foundation account."
     }
   },
   "themePicker": {
