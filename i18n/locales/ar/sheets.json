@@ -378,7 +378,21 @@
     "open": "افتح التدبّر",
     "lesson": "درس",
     "openLessonLabel": "افتح درس {{author}}",
-    "unavailable": "التدبّرات غير متاحة حاليًا."
+    "unavailable": "التدبّرات غير متاحة حاليًا.",
+    "reflectionsTab": "التدبّرات",
+    "lessonsTab": "الدروس",
+    "seeReflections": "عرض التدبّرات",
+    "seeLessons": "عرض الدروس",
+    "lessonCount_zero": "لا توجد دروس",
+    "lessonCount_one": "درس واحد",
+    "lessonCount_two": "درسان",
+    "lessonCount_few": "{{count}} دروس",
+    "lessonCount_many": "{{count}} درسًا",
+    "lessonCount_other": "{{count}} درس",
+    "lessonsEmpty": "لا توجد دروس بعد",
+    "lessonsLoadFailed": "تعذّر تحميل الدروس.",
+    "lessonsUnavailable": "الدروس غير متاحة حاليًا.",
+    "openLesson": "افتح الدرس"
   },
   "reflectionActions": {
     "like": "إعجاب",
@@ -469,7 +483,13 @@
     "editAnyway": "التعديل على أي حال",
     "commentStillChecking": "لا نزال نتحقق مما إذا كان تعليقك قد نُشر. أعد تحميل التعليقات لرؤيته، أو حاول مرة أخرى بعد بضع دقائق.",
     "writeStillChecking": "لا نزال نتحقق مما إذا كان تدبّرك قد نُشر. حاول مرة أخرى بعد بضع دقائق.",
-    "reloadComments": "إعادة تحميل التعليقات"
+    "reloadComments": "إعادة تحميل التعليقات",
+    "editTitle": "تعديل تدبّرك",
+    "editNotice": "بعد الحفظ، يراجع QuranReflect تدبّرك من جديد. وحتى ذلك الحين لا يظهر ضمن تدبّرات المجتمع.",
+    "editCommentTitle": "تعديل تعليقك",
+    "saveFailed": "تعذّر حفظ تعديلاتك",
+    "saveUnconfirmed": "تعذّر التأكد من حفظ تعديلاتك",
+    "saveMaybeDone": "ربما حُفظت بالفعل. يمكنك حفظها مرة أخرى بأمان."
   },
   "selectionFailure": {
     "unnumbered": "ليست آية مرقّمة في رواية {{rewayah}}",

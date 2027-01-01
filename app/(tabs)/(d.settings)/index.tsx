@@ -23,6 +23,7 @@ import {useResponsive} from '@/hooks/useResponsive';
 import {
   SETTINGS_SPLIT_MIN_WIDTH,
   customIconMap,
+  getMyReflectionsItem,
   getSettingsSections,
   isExternalLink,
   openSettingsItem,
@@ -33,6 +34,7 @@ import MushafSettingsScreen from './mushaf-settings';
 // @ai-end
 import {QfAccountCard} from '@/components/auth/QfAccountCard';
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
+import {useMyReflectionsOffered} from '@/hooks/useMyReflectionsOffered'; // @ai
 
 const renderIcon = (
   item: {icon: string; iconType: string},
@@ -96,6 +98,7 @@ function PhoneSettingsScreen() {
     () => getSettingsSections(t, {hasBlockedAuthors}),
     [t, hasBlockedAuthors],
   );
+  const myReflectionsOffered = useMyReflectionsOffered();
   const {analyticsEnabled, setAnalyticsEnabled} = useAnalyticsConsentStore();
 
   const handleAnalyticsToggle = (value: boolean): void => {
@@ -139,6 +142,26 @@ function PhoneSettingsScreen() {
       <View style={styles.card}>{children}</View>
     );
 
+  // @ai-start
+  const renderRow = (item: ReturnType<typeof getMyReflectionsItem>) => (
+    <Pressable
+      style={({pressed}) => [styles.settingsRow, pressed && styles.pressed]}
+      onPress={() => handleSettingPress(item.type)}>
+      <View style={styles.settingsItemIcon}>{renderIcon(item, iconColor)}</View>
+      <View style={styles.settingsTextContainer}>
+        <Text style={styles.settingsTitle}>{item.title}</Text>
+        <Text style={styles.settingsDescription}>{item.description}</Text>
+      </View>
+      <Feather
+        name={isExternalLink(item.type) ? 'external-link' : 'chevron-right'}
+        size={moderateScale(16)}
+        color={chevronColor}
+        style={isExternalLink(item.type) ? undefined : flipX}
+      />
+    </Pressable>
+  );
+  // @ai-end
+
   return (
     <View style={styles.container}>
       <ScrollView
@@ -159,6 +182,12 @@ function PhoneSettingsScreen() {
             {t('settings:index.account')}
           </Text>
           <QfAccountCard />
+          {/* @ai */}
+          {myReflectionsOffered && (
+            <View style={styles.underAccount}>
+              {renderCard(renderRow(getMyReflectionsItem(t)))}
+            </View>
+          )}
         </View>
 
         {/* Settings Sections */}
@@ -171,32 +200,7 @@ function PhoneSettingsScreen() {
               section.items.map((item, itemIndex) => (
                 <React.Fragment key={item.type}>
                   {itemIndex > 0 && <View style={styles.divider} />}
-                  <Pressable
-                    style={({pressed}) => [
-                      styles.settingsRow,
-                      pressed && styles.pressed,
-                    ]}
-                    onPress={() => handleSettingPress(item.type)}>
-                    <View style={styles.settingsItemIcon}>
-                      {renderIcon(item, iconColor)}
-                    </View>
-                    <View style={styles.settingsTextContainer}>
-                      <Text style={styles.settingsTitle}>{item.title}</Text>
-                      <Text style={styles.settingsDescription}>
-                        {item.description}
-                      </Text>
-                    </View>
-                    <Feather
-                      name={
-                        isExternalLink(item.type)
-                          ? 'external-link'
-                          : 'chevron-right'
-                      }
-                      size={moderateScale(16)}
-                      color={chevronColor}
-                      style={isExternalLink(item.type) ? undefined : flipX}
-                    />
-                  </Pressable>
+                  {renderRow(item)}
                 </React.Fragment>
               )),
             )}
@@ -307,6 +311,9 @@ const createStyles = (theme: Theme) =>
         ? undefined
         : Color(theme.colors.text).alpha(0.06).toString(),
       overflow: 'hidden',
+    },
+    underAccount: {
+      marginTop: moderateScale(8),
     },
     divider: {
       height: 1,

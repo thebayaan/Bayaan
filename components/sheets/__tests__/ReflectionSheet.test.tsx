@@ -59,6 +59,16 @@ jest.mock('@/components/reflections/ReflectionReportForm', () => {
   };
 });
 
+jest.mock('@/components/reflections/EditReflectionForm', () => {
+  const {View: MockView} = jest.requireActual('react-native');
+  return {
+    EditReflectionForm: (props: Record<string, unknown>) => {
+      const [mount] = jest.requireActual('react').useState(() => ++mockMounts);
+      return <MockView testID="edit" mount={mount} {...props} />;
+    },
+  };
+});
+
 import {ReflectionSheet} from '../ReflectionSheet';
 
 const SWIPE = 0;
@@ -71,21 +81,21 @@ const reflection = {
   author: {name: 'Author', handle: 'author', verified: false},
 };
 
-function sheetFor(post: typeof reflection, mode = 'comments') {
+function sheetFor(payload: object) {
   return (
     <ReflectionSheet
       {...({
         sheetId: 'reflection',
-        payload: {reflection: post, mode},
+        payload,
       } as unknown as SheetProps<'reflection'>)}
     />
   );
 }
 
-async function render() {
+async function render(payload: object = {reflection, mode: 'comments'}) {
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
-    tree = TestRenderer.create(sheetFor(reflection));
+    tree = TestRenderer.create(sheetFor(payload));
   });
   const sheet = tree.root.findByProps({testID: 'sheet'});
   const request = (type: number): boolean => sheet.props.onRequestClose(type);
@@ -126,19 +136,42 @@ describe('ReflectionSheet', () => {
     expect(mockHideSheet).toHaveBeenCalledWith('reflection');
   });
 
-  it.each(['comments', 'report'])(
+  it("edits the reader's own reflection, asking before changes are lost", async () => {
+    const own = {id: '41234', body: 'Mine'};
+    const onSaved = jest.fn();
+    const {tree, request} = await render({
+      reflection: own,
+      mode: 'edit',
+      onSaved,
+    });
+    const form = tree.root.findByProps({testID: 'edit'});
+    expect(form.props).toMatchObject({
+      reflection: own,
+      surface: 'reflections_mine',
+      onSaved,
+    });
+    expect(request(BACK_PRESS)).toBe(true);
+    await act(async () => form.props.onDirtyChange(true));
+    expect(request(SWIPE)).toBe(false);
+    expect(alert).toHaveBeenCalledTimes(1);
+    // Saved: the form closes the sheet itself.
+    await act(async () => form.props.onDone());
+    expect(mockHideSheet).toHaveBeenCalledWith('reflection');
+  });
+
+  it.each(['comments', 'report', 'edit'])(
     'starts the %s over for another post, not for the same one',
     async mode => {
       const {tree} = await render();
       const show = async (post: typeof reflection) => {
-        await act(async () => tree.update(sheetFor(post, mode)));
+        await act(async () => tree.update(sheetFor({reflection: post, mode})));
         return tree.root.findByProps({testID: mode}).props;
       };
       const first = await show(reflection);
       const same = await show({...reflection, body: 'Edited'});
       expect(same.mount).toBe(first.mount);
       const other = await show({...reflection, id: 'post-2'});
-      expect(other.postId).toBe('post-2');
+      expect(other.postId ?? other.reflection.id).toBe('post-2');
       expect(other.mount).not.toBe(first.mount);
     },
   );

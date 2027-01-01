@@ -20,12 +20,14 @@ import {
   SETTINGS_PAGE_MAX_WIDTH,
   SETTINGS_ROUTE_NAMES,
   customIconMap,
+  getMyReflectionsItem,
   getSettingsSections,
   isExternalLink,
   openSettingsItem,
   settingsHref,
 } from './settingsItems';
 import {useReflectionBlocksStore} from '@/store/reflectionBlocksStore'; // @ai
+import {useMyReflectionsOffered} from '@/hooks/useMyReflectionsOffered'; // @ai
 
 const ICON_TILE = 28;
 const ROW_PADDING = 12;
@@ -157,6 +159,7 @@ export function TabletSettingsList({
     state => state.blocked.length > 0,
   );
   const sections = getSettingsSections(t, {hasBlockedAuthors});
+  const myReflectionsOffered = useMyReflectionsOffered();
   const inSplit = selectedRoute !== undefined;
   const text = theme.colors.text;
   const secondary = theme.colors.textSecondary;
@@ -177,6 +180,34 @@ export function TabletSettingsList({
     );
   };
 
+  const renderItem = (item: ReturnType<typeof getMyReflectionsItem>) => {
+    const external = isExternalLink(item.type);
+    const routeName = SETTINGS_ROUTE_NAMES[item.type];
+    // Pages beside the list need no chevron; links keep their glyph.
+    const showChevron = !external && !inSplit;
+    return (
+      <SettingsRow
+        key={item.type}
+        title={item.title}
+        description={inSplit ? undefined : item.description}
+        icon={iconFor(item)}
+        role={external ? 'link' : 'button'}
+        selected={!!routeName && routeName === selectedRoute}
+        onPress={() => openSettingsItem(item.type, onOpenPage)}
+        accessory={
+          external || showChevron ? (
+            <Feather
+              name={external ? 'external-link' : 'chevron-right'}
+              size={14}
+              color={secondary}
+              style={external ? undefined : flipX}
+            />
+          ) : null
+        }
+      />
+    );
+  };
+
   return (
     <View>
       <Text
@@ -190,39 +221,16 @@ export function TabletSettingsList({
 
       <SectionHeader>{t('settings:index.account')}</SectionHeader>
       <QfAccountCard />
+      {myReflectionsOffered && (
+        <View style={styles.underAccount}>
+          <Group>{renderItem(getMyReflectionsItem(t))}</Group>
+        </View>
+      )}
 
       {sections.map(section => (
         <View key={section.section}>
           <SectionHeader>{section.section}</SectionHeader>
-          <Group>
-            {section.items.map(item => {
-              const external = isExternalLink(item.type);
-              const routeName = SETTINGS_ROUTE_NAMES[item.type];
-              // Pages beside the list need no chevron; links keep their glyph.
-              const showChevron = !external && !inSplit;
-              return (
-                <SettingsRow
-                  key={item.type}
-                  title={item.title}
-                  description={inSplit ? undefined : item.description}
-                  icon={iconFor(item)}
-                  role={external ? 'link' : 'button'}
-                  selected={!!routeName && routeName === selectedRoute}
-                  onPress={() => openSettingsItem(item.type, onOpenPage)}
-                  accessory={
-                    external || showChevron ? (
-                      <Feather
-                        name={external ? 'external-link' : 'chevron-right'}
-                        size={14}
-                        color={secondary}
-                        style={external ? undefined : flipX}
-                      />
-                    ) : null
-                  }
-                />
-              );
-            })}
-          </Group>
+          <Group>{section.items.map(renderItem)}</Group>
         </View>
       ))}
 
@@ -354,6 +362,9 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     borderWidth: 1,
     overflow: 'hidden',
+  },
+  underAccount: {
+    marginTop: 8,
   },
   divider: {
     height: StyleSheet.hairlineWidth,

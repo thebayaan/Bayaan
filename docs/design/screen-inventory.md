@@ -110,6 +110,7 @@ anywhere; they are dead code.
 | `/reciter-choice` | `reciter-choice.tsx` | | Reciter selection behaviour | Browse |
 | `/translations` | `translations.tsx` | `TranslationsContent` | Translations (shared with Home) | Browse |
 | `/language` | `language.tsx` | | App language | Browse |
+| `/my-reflections` | `my-reflections.tsx` | `components/reflections/MyReflectionCard` | The reader's own QuranReflect reflections, to edit or delete | Browse |
 | `/whats-new` | `whats-new.tsx` | `components/changelog/*` | Changelog | Browse |
 
 `(d.settings)/_layout.tsx` also declares an `account` screen with no file.

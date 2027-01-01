@@ -42,6 +42,11 @@ jest.mock('@/utils/reviewUtils', () => ({
   openAppStoreForReview: jest.fn(),
 }));
 
+let mockMyReflections = false;
+jest.mock('@/hooks/useMyReflectionsOffered', () => ({
+  useMyReflectionsOffered: () => mockMyReflections,
+}));
+
 import {TabletSettingsList} from '../TabletSettingsList';
 
 function render(props: React.ComponentProps<typeof TabletSettingsList>) {
@@ -109,5 +114,19 @@ describe('TabletSettingsList', () => {
     });
     expect(onOpenPage).toHaveBeenCalledWith('language');
     expect(row(r, 'Privacy Policy').props.accessibilityRole).toBe('link');
+  });
+
+  it('opens My reflections from under the account card, only when offered', async () => {
+    const onOpenPage = jest.fn();
+    expect(texts(render({onOpenPage}).root)).not.toContain('My reflections');
+    mockMyReflections = true;
+    const r = render({onOpenPage, selectedRoute: 'my-reflections'});
+    const entry = row(r, 'My reflections');
+    expect(entry.props.accessibilityState).toEqual({selected: true});
+    await act(async () => {
+      await entry.props.onPress();
+    });
+    expect(onOpenPage).toHaveBeenCalledWith('my-reflections');
+    mockMyReflections = false;
   });
 });

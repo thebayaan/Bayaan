@@ -3,9 +3,12 @@
  * A reflection's comments, read and written as the signed-in reader: the
  * reply box on top (clear of the keyboard), then the comments, newest pages
  * on "Show more". Comments by authors the reader blocked are left out.
- * The reader's own comments can be deleted; anyone else's can be reported
- * (the report form takes the place of the list until it is sent or
- * cancelled) and its author blocked.
+ * The reader's own comments can be edited and deleted; anyone else's can be
+ * reported and its author blocked. The report and edit forms take the place
+ * of the list until they are sent or cancelled.
+ *
+ * Edit is offered only for a comment QuranReflect holds as plain text: one
+ * with HTML in it would lose its formatting in a plain text box.
  *
  * Signed out, or with a session that lacks the QuranReflect scopes, it
  * shows the Quran ID sign-in card instead; while the session is still being
@@ -17,12 +20,10 @@
  * Once its outcome can no longer be told, only the last two are offered.
  *
  * A comment the reader posted stays listed when a page loaded meanwhile
- * does not have it yet. Back steps out of a report form first (sheetBack).
+ * does not have it yet. Back steps out of a form first (sheetBack).
  *
  * When another account signs in, the view starts over for it, and answers to
- * what the previous account started are dropped (accountSwitch). A delete
- * whose answer was lost is sent once more: QuranReflect then says whether
- * the comment is gone.
+ * what the previous account started are dropped (accountSwitch).
  */
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
 import {
@@ -41,22 +42,17 @@ import {
   MAX_COMMENT_LENGTH,
   ReflectActionError,
   reflectionInteractions,
-  writeMayHaveLanded,
   type ReflectionComment,
 } from '@/services/reflections/reflectionInteractions';
 import {
   showReflectActionFailure,
   type SignInReason,
 } from '@/services/reflections/reflectSignIn';
-import {
-  currentAccount,
-  lastSignedInAccount,
-  sameAccountSince,
-  useAccountSwitch,
-} from '@/services/reflections/accountSwitch';
+import {useAccountSwitch} from '@/services/reflections/accountSwitch';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
 import {useLatestRequest} from '@/hooks/useLatestRequest';
 import {qfReflectCommentCreated} from '@/services/analytics/qf/qfReflectEvents';
+import {commentText} from './commentText';
 import {
   canBlockAuthor,
   isAuthorBlocked,
@@ -65,16 +61,18 @@ import {
 import {ScaledSheet, moderateScale, verticalScale} from '@/utils/scale';
 import type {Theme} from '@/utils/themeUtils';
 import {confirmBlockAuthor} from './blockAuthor';
+import {confirmDelete} from './confirmDelete';
 import {confirmDiscardDraft} from './draftGuards';
 import {heldKeyOf, isOlderThanSend} from './idempotencyKeys';
 import {useGuardedWrite} from './useGuardedWrite';
 import {useSheetBack} from '@/components/sheets/sheetBack';
+import {EditCommentForm} from './EditCommentForm';
 import {ReflectionReportForm} from './ReflectionReportForm';
 import {ReflectionSignInCard} from './ReflectionSignInCard';
 
 interface ReflectionCommentsProps {
   postId: string;
-  /** Whether it holds a draft (a comment or a report) leaving would lose. */
+  /** Whether it holds a draft (a comment, an edit, a report) to lose. */
   onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -176,12 +174,24 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
   const locked = unconfirmed !== null;
   const unconfirmedText = useRef<string | null>(null);
   unconfirmedText.current = unconfirmed?.text ?? null;
-  const [reporting, setReporting] = useState<ReflectionComment | null>(null);
-  const [reportDirty, setReportDirty] = useState(false);
-  const stopReporting = useCallback(() => {
-    setReporting(null);
-    setReportDirty(false);
+  /** The form open in place of the comments, and the comment it is about. */
+  const [form, setForm] = useState<{
+    kind: 'report' | 'edit';
+    comment: ReflectionComment;
+  } | null>(null);
+  const [formDirty, setFormDirty] = useState(false);
+  /** The text of the edit form, kept while the sign-in card replaces it. */
+  const editDraft = useRef<string | null>(null);
+  const closeForm = useCallback(() => {
+    editDraft.current = null;
+    setForm(null);
+    setFormDirty(false);
   }, []);
+  // Asks first when it would throw away what the reader wrote in it.
+  const leaveForm = useCallback(() => {
+    if (formDirty) confirmDiscardDraft(closeForm);
+    else closeForm();
+  }, [closeForm, formDirty]);
   // Another account signing in here: what the previous one posted is not
   // this reader's own, and what it wrote is not theirs to send. Signing in
   // again as the same account keeps both.
@@ -190,22 +200,22 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     setLoadingMore(false);
     postedHere.current = [];
     setDraft('');
-    stopReporting();
+    closeForm();
   });
-  // The sign-in card replaces the report form, and its note with it.
+  // The sign-in card replaces the form. Only an edit with changes waits
+  // behind it (editDraft): a report's note is gone with its form.
   const needsSignIn = state.kind === 'signIn';
+  const formWaits = form?.kind === 'edit' && formDirty;
   useEffect(() => {
-    if (needsSignIn) stopReporting();
-  }, [needsSignIn, stopReporting]);
-  // Back from a report form returns to the comments, asking first when it
-  // would throw away the note.
+    if (needsSignIn && !formWaits) closeForm();
+  }, [closeForm, formWaits, needsSignIn]);
+  // Back from a form returns to the comments.
   useSheetBack(() => {
-    if (!reporting) return false;
-    if (reportDirty) confirmDiscardDraft(stopReporting);
-    else stopReporting();
+    if (!form) return false;
+    leaveForm();
     return true;
   });
-  const dirty = draft.trim().length > 0 || (reporting !== null && reportDirty);
+  const dirty = draft.trim().length > 0 || (form !== null && formDirty);
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -334,82 +344,61 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
 
   const send = () => (canSend ? write.send(body) : undefined);
 
+  /** The text of a comment deleted or rewritten here can be posted anew. */
+  const forgetPostedComment = useCallback(
+    (comment: ReflectionComment, accountId?: string | null) =>
+      forgetPosted(comment.body.trim(), comment, accountId),
+    [forgetPosted],
+  );
+
   const remove = useCallback(
-    (comment: ReflectionComment) => {
-      Alert.alert(
-        t('reflectionActions.deleteCommentTitle'),
-        undefined,
-        [
-          {text: t('common:actions.cancel'), style: 'cancel'},
-          {
-            text: t('common:actions.delete'),
-            style: 'destructive',
-            onPress: () => {
-              const accountId = lastSignedInAccount();
-              const drop = () => {
-                // The reader deleted it: the same text can be posted anew.
-                forgetPosted(comment.body.trim(), comment, accountId);
-                postedHere.current = postedHere.current.filter(
-                  item => item.id !== comment.id,
-                );
-                setState(previous =>
-                  previous.kind === 'ready'
-                    ? {
-                        ...previous,
-                        comments: previous.comments.filter(
-                          item => item.id !== comment.id,
-                        ),
-                      }
-                    : previous,
-                );
-              };
-              const sameAccount = sameAccountSince();
-              const send = () =>
-                reflectionInteractions.deleteComment(comment.id);
-              send()
-                .catch(async error => {
-                  // Its answer was lost: deleting again tells (`not_found`
-                  // when it was deleted). Not once the reader signed out:
-                  // that would only ask them to sign in.
-                  if (
-                    !writeMayHaveLanded(error) ||
-                    !sameAccount() ||
-                    currentAccount() === null
-                  ) {
-                    throw error;
-                  }
-                  try {
-                    await send();
-                  } catch (retryError) {
-                    throw retryError instanceof ReflectActionError &&
-                      retryError.needsSignIn
-                      ? error
-                      : retryError;
-                  }
-                })
-                // Deleted is deleted for the next account too.
-                .then(drop, error => {
-                  // Already deleted (e.g. on QuranReflect's website).
-                  if (
-                    error instanceof ReflectActionError &&
-                    error.code === 'not_found'
-                  ) {
-                    drop();
-                    return;
-                  }
-                  if (!sameAccount()) return;
-                  showReflectActionFailure(
-                    error,
-                    t('reflectionActions.deleteFailed'),
-                  );
-                });
-            },
-          },
-        ],
-        {cancelable: true},
+    (comment: ReflectionComment) =>
+      confirmDelete({
+        title: t('reflectionActions.deleteCommentTitle'),
+        failedTitle: t('reflectionActions.deleteFailed'),
+        send: () => reflectionInteractions.deleteComment(comment.id),
+        onDeleted: accountId => {
+          forgetPostedComment(comment, accountId);
+          postedHere.current = postedHere.current.filter(
+            item => item.id !== comment.id,
+          );
+          setState(previous =>
+            previous.kind === 'ready'
+              ? {
+                  ...previous,
+                  comments: previous.comments.filter(
+                    item => item.id !== comment.id,
+                  ),
+                }
+              : previous,
+          );
+        },
+      }),
+    [forgetPostedComment, t],
+  );
+
+  /** `saved` is what QuranReflect holds now, or null when unread. */
+  const showEdited = useCallback(
+    (before: ReflectionComment, saved: ReflectionComment | null) => {
+      // No comment has the old text any more: it can be posted anew.
+      forgetPostedComment(before);
+      if (!saved) {
+        postedHere.current = postedHere.current.filter(
+          item => item.id !== before.id,
+        );
+        reload();
+        return;
+      }
+      const replace = (items: ReflectionComment[]) =>
+        items.map(item => (item.id === before.id ? saved : item));
+      postedHere.current = replace(postedHere.current);
+      setState(previous =>
+        previous.kind === 'ready'
+          ? {...previous, comments: replace(previous.comments)}
+          : previous,
       );
     },
-    [forgetPosted, t],
+    [forgetPostedComment, reload],
   );
 
   const openCommentMenu = useCallback(
@@ -427,7 +416,7 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
       const buttons: Parameters<typeof Alert.alert>[2] = [
         {
           text: t('reflectionActions.report'),
-          onPress: () => setReporting(comment),
+          onPress: () => setForm({kind: 'report', comment}),
         },
       ];
       if (canBlockAuthor(author)) {
@@ -455,14 +444,30 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
     );
   }
 
-  if (reporting) {
+  if (form?.kind === 'report') {
     return (
       <ReflectionReportForm
         postId={postId}
-        commentId={reporting.id}
-        onDone={stopReporting}
-        onCancel={stopReporting}
-        onDirtyChange={setReportDirty}
+        commentId={form.comment.id}
+        onDone={closeForm}
+        onCancel={closeForm}
+        onDirtyChange={setFormDirty}
+      />
+    );
+  }
+
+  if (form) {
+    return (
+      <EditCommentForm
+        comment={form.comment}
+        initialDraft={editDraft.current}
+        onDraftChange={text => {
+          editDraft.current = text;
+        }}
+        onSaved={saved => showEdited(form.comment, saved)}
+        onDone={closeForm}
+        onCancel={leaveForm}
+        onDirtyChange={setFormDirty}
       />
     );
   }
@@ -587,27 +592,40 @@ export const ReflectionComments: React.FC<ReflectionCommentsProps> = ({
                     color={Color(theme.colors.text).alpha(0.6).toString()}
                   />
                 )}
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={
-                    comment.isOwn
-                      ? t('common:actions.delete')
-                      : t('reflectionActions.commentActions')
-                  }
-                  hitSlop={moderateScale(8)}
-                  onPress={() => openCommentMenu(comment)}
-                  style={({pressed}) => [
-                    styles.commentMenu,
-                    pressed && styles.pressed,
-                  ]}>
-                  <Feather
-                    name={comment.isOwn ? 'trash-2' : 'more-horizontal'}
-                    size={moderateScale(13)}
-                    color={Color(theme.colors.text).alpha(0.5).toString()}
-                  />
-                </Pressable>
+                <View style={styles.commentMenu}>
+                  {comment.isOwn && comment.formatted === false && (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('common:actions.edit')}
+                      hitSlop={moderateScale(8)}
+                      onPress={() => setForm({kind: 'edit', comment})}
+                      style={({pressed}) => pressed && styles.pressed}>
+                      <Feather
+                        name="edit-2"
+                        size={moderateScale(13)}
+                        color={Color(theme.colors.text).alpha(0.5).toString()}
+                      />
+                    </Pressable>
+                  )}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      comment.isOwn
+                        ? t('common:actions.delete')
+                        : t('reflectionActions.commentActions')
+                    }
+                    hitSlop={moderateScale(8)}
+                    onPress={() => openCommentMenu(comment)}
+                    style={({pressed}) => pressed && styles.pressed}>
+                    <Feather
+                      name={comment.isOwn ? 'trash-2' : 'more-horizontal'}
+                      size={moderateScale(13)}
+                      color={Color(theme.colors.text).alpha(0.5).toString()}
+                    />
+                  </Pressable>
+                </View>
               </View>
-              <Text style={styles.commentBody}>{comment.body}</Text>
+              <Text style={styles.commentBody}>{commentText(comment)}</Text>
             </View>
           ))}
           {state.kind === 'ready' && state.page < state.pages && (
@@ -718,6 +736,9 @@ const createStyles = (theme: Theme) =>
       flexShrink: 1,
     },
     commentMenu: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: moderateScale(18),
       marginStart: 'auto',
     },
     lockedActions: {

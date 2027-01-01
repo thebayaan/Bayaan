@@ -2,20 +2,22 @@
 /**
  * The Community Reflections popup: opening it asks the provider past any
  * failure backoff, a failure offers Retry, and each reflection is read as
- * text with a separate labelled link.
+ * text with a separate labelled link. A provider that lists posts by type
+ * gets a tab for reflections and one for lessons.
  */
 import React from 'react';
 import {Alert, Linking, StyleSheet, Text} from 'react-native';
 import TestRenderer, {act} from 'react-test-renderer';
 import type {
   CommunityReflection,
+  CommunityReflectionsProvider,
   CommunityReflectionsRequestOptions,
 } from '@/types/CommunityReflection';
 
-const mockProvider = jest.fn<
+const mockProvider: jest.Mock<
   Promise<CommunityReflection[]>,
   [number, number, string?, CommunityReflectionsRequestOptions?]
->();
+> & {listByType?: CommunityReflectionsProvider['listByType']} = jest.fn();
 
 jest.mock('../sheetGestures');
 jest.mock('@/config/branding', () => ({
@@ -56,6 +58,33 @@ jest.mock('@/hooks/useQfContentTime', () => ({
   useQfContentTime: (content: unknown) => mockContentTime(content),
   useSheetFront: () => () => true,
 }));
+// The native segmented control, as plain buttons.
+jest.mock('@/components/TabSelector', () => {
+  const {Pressable: MockPressable, Text: MockText} = require('react-native');
+  return {
+    __esModule: true,
+    default: ({
+      options,
+      selectedOption,
+      onSelect,
+      getLabel,
+    }: {
+      options: string[];
+      selectedOption: string;
+      onSelect: (option: string) => void;
+      getLabel: (option: string) => string;
+    }) =>
+      options.map(option => (
+        <MockPressable
+          key={option}
+          testID="tab"
+          accessibilityState={{selected: option === selectedOption}}
+          onPress={() => onSelect(option)}>
+          <MockText>{getLabel(option)}</MockText>
+        </MockPressable>
+      )),
+  };
+});
 // The views below are tested on their own; here they only have to be
 // reachable from the list.
 jest.mock('@/components/reflections/ReflectionActionBar', () => {
@@ -115,6 +144,8 @@ function texts(node: TestRenderer.ReactTestInstance): string[] {
     .map(child => [child.props.children].flat().join(''));
 }
 
+let rendered: TestRenderer.ReactTestRenderer[] = [];
+
 async function render() {
   let tree!: TestRenderer.ReactTestRenderer;
   await act(async () => {
@@ -122,8 +153,14 @@ async function render() {
       <CommunityReflectionsContent surahNumber={1} ayahNumber={1} />,
     );
   });
+  rendered.push(tree);
   return tree;
 }
+
+afterEach(() => {
+  act(() => rendered.forEach(tree => tree.unmount()));
+  rendered = [];
+});
 
 beforeEach(() => {
   mockProvider.mockReset();
@@ -315,6 +352,7 @@ describe('likes, comments, reports, writing and blocking', () => {
       await act(async () => {
         tree = TestRenderer.create(<Sheet />);
       });
+      rendered.push(tree);
       return {tree, back: () => sheet.stack!.handle(), stack: sheet.stack!};
     }
 
@@ -497,6 +535,306 @@ describe('likes, comments, reports, writing and blocking', () => {
     mockProvider.mockResolvedValue([]);
     const tree = await render();
     expect(texts(tree.root)).not.toContain('Write a reflection');
+  });
+});
+// @ai-end
+
+// @ai-start
+describe('the Reflections and Lessons tabs', () => {
+  const listByType = jest.fn<
+    ReturnType<NonNullable<CommunityReflectionsProvider['listByType']>>,
+    Parameters<NonNullable<CommunityReflectionsProvider['listByType']>>
+  >();
+
+  const post = (
+    id: string,
+    type: 'reflection' | 'lesson' = 'reflection',
+  ): CommunityReflection => ({
+    ...reflection,
+    id,
+    type,
+    body: `${type} ${id}`,
+    author: {name: `Author ${id}`, handle: `h${id}`, verified: false},
+  });
+
+  /** Answers each type's pages; a missing page fails. */
+  function serve(
+    pages: Record<'reflection' | 'lesson', CommunityReflection[][]>,
+  ) {
+    listByType.mockImplementation(async (_surah, _ayah, type, page) => {
+      const reflections = pages[type][page - 1];
+      if (!reflections) throw new Error('Reflections 503');
+      return {reflections, more: page < pages[type].length};
+    });
+  }
+
+  beforeEach(() => {
+    listByType.mockReset();
+    mockProvider.listByType = listByType;
+    act(() => useReflectionBlocksStore.setState({blocked: []}));
+  });
+  afterEach(() => {
+    mockProvider.listByType = undefined;
+  });
+
+  /** What the reader sees: not the lists kept behind the one in front. */
+  function seen(tree: TestRenderer.ReactTestRenderer) {
+    return tree.root
+      .findAll(node => node.type === Text)
+      .filter(node => {
+        for (let up = node.parent; up; up = up.parent) {
+          if (up.props.accessibilityElementsHidden === true) return false;
+        }
+        return true;
+      });
+  }
+  const seenTexts = (tree: TestRenderer.ReactTestRenderer) =>
+    seen(tree).map(node => [node.props.children].flat().join(''));
+
+  async function press(tree: TestRenderer.ReactTestRenderer, label: string) {
+    let node: TestRenderer.ReactTestInstance | null =
+      seen(tree).find(text => text.props.children === label) ?? null;
+    while (node && typeof node.props.onPress !== 'function') node = node.parent;
+    if (!node) throw new Error(`no "${label}" to press`);
+    const {onPress} = node.props;
+    await act(async () => onPress());
+  }
+
+  it('opens on Reflections and asks for lessons only when their tab opens', async () => {
+    serve({reflection: [[post('1')]], lesson: [[post('2', 'lesson')]]});
+    const tree = await render();
+    expect(seenTexts(tree)).toEqual([
+      '1:1',
+      'Reflections',
+      'Lessons',
+      '1 reflection',
+      'Author 1',
+      'reflection 1',
+      'Open reflection',
+    ]);
+    expect(listByType.mock.calls).toEqual([
+      [1, 1, 'reflection', 1, 'en', {refresh: true}],
+    ]);
+
+    await press(tree, 'Lessons');
+    // No "Lesson" label on a post here: the tab says it.
+    expect(seenTexts(tree)).toEqual([
+      '1:1',
+      'Reflections',
+      'Lessons',
+      '1 lesson',
+      'Author 2',
+      'lesson 2',
+      'Open lesson',
+    ]);
+    await press(tree, 'Reflections');
+    await press(tree, 'Lessons');
+    expect(listByType).toHaveBeenCalledTimes(2);
+    expect(mockProvider).not.toHaveBeenCalled();
+  });
+
+  it('pages each tab on its own and keeps what it loaded', async () => {
+    serve({
+      reflection: [
+        [post('1'), post('2')],
+        [post('2'), post('3')],
+      ],
+      lesson: [[post('4', 'lesson')], [post('5', 'lesson')]],
+    });
+    const tree = await render();
+    await press(tree, 'Show more');
+    // Listed once, although the second page repeats it.
+    expect(seenTexts(tree).filter(text => /^reflection/.test(text))).toEqual([
+      'reflection 1',
+      'reflection 2',
+      'reflection 3',
+    ]);
+    expect(seenTexts(tree)).not.toContain('Show more');
+
+    await press(tree, 'Lessons');
+    expect(seenTexts(tree)).toContain('Show more');
+    expect(seenTexts(tree)).not.toContain('lesson 5');
+    await press(tree, 'Reflections');
+    expect(seenTexts(tree)).toContain('3 reflections');
+    expect(listByType).toHaveBeenCalledTimes(3);
+  });
+
+  it("asks for later pages in the first page's language", async () => {
+    listByType
+      .mockResolvedValueOnce({
+        reflections: [post('1')],
+        more: true,
+        language: 'ar',
+      })
+      .mockResolvedValueOnce({reflections: [post('2')], more: false});
+    const tree = await render();
+    await press(tree, 'Show more');
+    expect(listByType.mock.calls.map(call => [call[3], call[4]])).toEqual([
+      [1, 'en'],
+      [2, 'ar'],
+    ]);
+  });
+
+  it('looks likes up only for the posts in front', async () => {
+    serve({reflection: [[post('1')]], lesson: [[post('2', 'lesson')]]});
+    const tree = await render();
+    const inFront = () =>
+      Object.fromEntries(
+        hosts(tree, 'action-bar').map(bar => [
+          bar.props.reflection.id,
+          bar.props.inFront,
+        ]),
+      );
+    expect(inFront()).toEqual({1: true});
+    await press(tree, 'Lessons');
+    expect(inFront()).toEqual({1: false, 2: true});
+    await act(async () => {
+      hosts(tree, 'action-bar')
+        .find(bar => bar.props.reflection.id === '2')!
+        .props.onOpenComments();
+    });
+    expect(inFront()).toEqual({1: false, 2: false});
+  });
+
+  it('shows a failed page under its own list, and tries it again', async () => {
+    const pages = {
+      reflection: [[post('1')]],
+      lesson: [[post('2', 'lesson')]],
+    };
+    serve(pages);
+    listByType.mockResolvedValueOnce({reflections: [post('1')], more: true});
+    const tree = await render();
+    await press(tree, 'Show more');
+    expect(seenTexts(tree)).toEqual(
+      expect.arrayContaining(['reflection 1', "Couldn't load reflections."]),
+    );
+    await press(tree, 'Lessons');
+    expect(seenTexts(tree)).toContain('lesson 2');
+    expect(seenTexts(tree)).not.toContain('Try again');
+
+    await press(tree, 'Reflections');
+    pages.reflection.push([post('3')]);
+    await press(tree, 'Try again');
+    expect(seenTexts(tree)).toContain('reflection 3');
+    expect(seenTexts(tree)).not.toContain("Couldn't load reflections.");
+  });
+
+  it('fails and retries one tab without touching the other', async () => {
+    const pages = {
+      reflection: [[post('1')]],
+      lesson: [] as CommunityReflection[][],
+    };
+    serve(pages);
+    const tree = await render();
+    await press(tree, 'Lessons');
+    expect(seenTexts(tree)).toContain("Couldn't load lessons.");
+    await press(tree, 'Reflections');
+    expect(seenTexts(tree)).toContain('reflection 1');
+
+    await press(tree, 'Lessons');
+    pages.lesson.push([post('2', 'lesson')]);
+    await press(tree, 'Try again');
+    expect(seenTexts(tree)).toContain('lesson 2');
+    expect(
+      listByType.mock.calls.filter(call => call[2] === 'reflection'),
+    ).toHaveLength(1);
+  });
+
+  it('says a tab is empty and offers the other one, without switching', async () => {
+    serve({reflection: [[]], lesson: [[post('2', 'lesson')]]});
+    const tree = await render();
+    expect(seenTexts(tree)).toEqual([
+      '1:1',
+      'Reflections',
+      'Lessons',
+      'No reflections yet',
+      'See lessons',
+    ]);
+    await press(tree, 'See lessons');
+    expect(seenTexts(tree)).toContain('lesson 2');
+    expect(
+      hosts(tree, 'tab').map(tab => tab.props.accessibilityState.selected),
+    ).toEqual([false, true]);
+  });
+
+  it('offers the next page when every post of a page is by a blocked author', async () => {
+    act(() =>
+      useReflectionBlocksStore.setState({
+        blocked: [{handle: 'h1', name: 'Author 1', blockedAt: 1}],
+      }),
+    );
+    serve({reflection: [[post('1')], [post('2')]], lesson: [[]]});
+    const tree = await render();
+    expect(seenTexts(tree)).not.toContain('No reflections yet');
+    await press(tree, 'Show more');
+    expect(seenTexts(tree)).toContain('reflection 2');
+  });
+
+  it('labels a lesson on its comments, and goes back to the same lessons', async () => {
+    serve({
+      reflection: [[post('1')]],
+      lesson: [[post('2', 'lesson')], [post('3', 'lesson')]],
+    });
+    const tree = await render();
+    await press(tree, 'Lessons');
+    await press(tree, 'Show more');
+    await act(async () => {
+      tree.root
+        .findAllByProps({testID: 'action-bar'})
+        .find(bar => bar.props.reflection.id === '3')!
+        .props.onOpenComments();
+    });
+    expect(hosts(tree, 'comments')[0].props.postId).toBe('3');
+    expect(seenTexts(tree)).toContain('Lesson');
+    // The row back, named after the tab it returns to.
+    await press(tree, 'Lessons');
+    expect(hosts(tree, 'comments')).toHaveLength(0);
+    expect(seenTexts(tree)).toEqual(
+      expect.arrayContaining(['lesson 2', 'lesson 3']),
+    );
+    expect(listByType).toHaveBeenCalledTimes(3);
+  });
+
+  it('offers writing in both tabs', async () => {
+    mockAvailable = true;
+    serve({reflection: [[post('1')]], lesson: [[]]});
+    const tree = await render();
+    expect(seenTexts(tree)).toContain('Write a reflection');
+    await press(tree, 'Lessons');
+    await press(tree, 'Write a reflection');
+    expect(hosts(tree, 'write')[0].props.verseKey).toBe('1:1');
+    mockAvailable = false;
+  });
+
+  it('counts the time in each tab for its own kind, and none in an empty one', async () => {
+    serve({reflection: [[post('1')]], lesson: [[post('2', 'lesson')]]});
+    const tree = await render();
+    const counted = () => mockContentTime.mock.lastCall![0];
+    expect(counted()).toEqual({
+      name: 'reflections_reading_time',
+      props: {ayah_key: '1:1', languages: ['en']},
+    });
+    await press(tree, 'Lessons');
+    expect(counted()).toEqual({
+      name: 'lessons_reading_time',
+      props: {ayah_key: '1:1', languages: ['en']},
+    });
+    await press(tree, 'Reflections');
+    expect(counted().name).toBe('reflections_reading_time');
+
+    serve({reflection: [[]], lesson: [[]]});
+    await render();
+    expect(counted()).toBeNull();
+  });
+
+  it('keeps one list for a provider that does not list by type', async () => {
+    mockProvider.listByType = undefined;
+    mockProvider.mockResolvedValue([post('1'), post('2', 'lesson')]);
+    const tree = await render();
+    expect(hosts(tree, 'tab')).toHaveLength(0);
+    expect(seenTexts(tree)).toEqual(
+      expect.arrayContaining(['reflection 1', 'lesson 2', 'Lesson']),
+    );
   });
 });
 // @ai-end

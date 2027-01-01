@@ -93,6 +93,20 @@ async function failure(promise: Promise<unknown>): Promise<ReflectActionError> {
   throw new Error('expected a failure');
 }
 
+/** One of the reader's own reflections, as the backend sends it. */
+const mine = {
+  id: '41234',
+  body: 'A reflection of mine',
+  ranges: [{surah: 2, from: 255, to: 257}],
+  visibility: 'public',
+  status: 'under_review',
+  language: 'en',
+  likesCount: 3,
+  commentsCount: 1,
+  createdAt: '2026-12-01T00:00:00.000Z',
+  updatedAt: '2026-12-02T00:00:00.000Z',
+};
+
 describe('reflectionInteractions', () => {
   it('sends a like as PUT with the session token', async () => {
     const {api, fetchImpl} = setup(jsonResponse({liked: true}));
@@ -230,6 +244,110 @@ describe('reflectionInteractions', () => {
     await expect(removed.api.deleteComment('c1')).resolves.toBeUndefined();
     const kept = setup(jsonResponse({removed: false}));
     expect((await failure(kept.api.deleteComment('c1'))).code).toBe(
+      'unavailable',
+    );
+  });
+
+  it("reads a page of the reader's own reflections, without malformed ones", async () => {
+    const elsewhere = {
+      ...mine,
+      id: '41235',
+      ranges: [],
+      visibility: 'members',
+      status: 'published',
+      language: '',
+      editable: false,
+    };
+    const {api, fetchImpl} = setup(
+      jsonResponse({
+        posts: [
+          mine,
+          elsewhere,
+          {...mine, status: 'draft'},
+          {...mine, editable: 'no'},
+          {...mine, visibility: 'private'},
+          {...mine, ranges: [{surah: 2}]},
+          {id: '41236'},
+        ],
+        page: 2,
+        pages: 3,
+        total: 41,
+      }),
+    );
+    await expect(api.getMyReflections(2)).resolves.toEqual({
+      reflections: [mine, elsewhere],
+      pages: 3,
+    });
+    expect(fetchImpl.mock.calls[0][0]).toBe(
+      'https://api.bayaan.test/v1/qf/reflect/posts/mine?page=2&limit=10',
+    );
+  });
+
+  it('edits a reflection by its text alone, with no key', async () => {
+    const edited = {...mine, body: 'Edited text'};
+    const {api, fetchImpl} = setup(jsonResponse({post: edited}));
+    await expect(api.updateReflection('41234', 'Edited text')).resolves.toEqual(
+      edited,
+    );
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.bayaan.test/v1/qf/reflect/posts/41234');
+    expect(init?.method).toBe('PATCH');
+    expect(JSON.parse(String(init?.body))).toEqual({body: 'Edited text'});
+    expect(headers(init)).not.toHaveProperty('Idempotency-Key');
+  });
+
+  it('edits a comment by its text, with no key', async () => {
+    const edited = {
+      id: '9001',
+      postId: '10023',
+      body: 'Edited',
+      createdAt: '2026-12-01T00:00:00.000Z',
+      likesCount: 0,
+      isOwn: true,
+      formatted: false,
+      author: {name: 'A', handle: 'a', verified: false},
+    };
+    const {api, fetchImpl} = setup(jsonResponse({comment: edited}));
+    await expect(api.updateComment('9001', 'Edited')).resolves.toEqual(edited);
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.bayaan.test/v1/qf/reflect/comments/9001');
+    expect(init?.method).toBe('PATCH');
+    expect(JSON.parse(String(init?.body))).toEqual({body: 'Edited'});
+    expect(headers(init)).not.toHaveProperty('Idempotency-Key');
+  });
+
+  it('counts an edit saved but not readable as saved (null)', async () => {
+    const post = setup(jsonResponse({post: null}));
+    await expect(post.api.updateReflection('1', 'Edited')).resolves.toBeNull();
+    const comment = setup(jsonResponse({comment: null}));
+    await expect(comment.api.updateComment('1', 'Edited')).resolves.toBeNull();
+  });
+
+  it('tells an edit of a deleted reflection, or by someone else, apart', async () => {
+    const gone = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_NOT_FOUND'}}, 404),
+    );
+    expect((await failure(gone.api.updateReflection('1', 'x'))).code).toBe(
+      'not_found',
+    );
+    const notOwner = setup(
+      jsonResponse({error: {code: 'QF_REFLECT_FORBIDDEN'}}, 403),
+    );
+    expect((await failure(notOwner.api.updateReflection('1', 'x'))).code).toBe(
+      'forbidden',
+    );
+  });
+
+  it('deletes a reflection only when QuranReflect says it was deleted', async () => {
+    const deleted = setup(jsonResponse({deleted: true}));
+    await expect(
+      deleted.api.deleteReflection('41234'),
+    ).resolves.toBeUndefined();
+    const [url, init] = deleted.fetchImpl.mock.calls[0];
+    expect(url).toBe('https://api.bayaan.test/v1/qf/reflect/posts/41234');
+    expect(init?.method).toBe('DELETE');
+    const kept = setup(jsonResponse({deleted: false}));
+    expect((await failure(kept.api.deleteReflection('41234'))).code).toBe(
       'unavailable',
     );
   });

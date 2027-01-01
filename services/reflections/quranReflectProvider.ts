@@ -9,9 +9,10 @@
  * The app asks for its own language only. The backend returns reflections
  * in that language, or the English ones when an ayah has none in it.
  *
- * Both reflection surfaces (the inline card under an ayah and the
- * long-press popup) call this for the same ayah, so answers are cached here
- * by ayah and language, and concurrent calls share one request (RFC-018
+ * The inline card under an ayah asks for its most popular posts of both
+ * types; the long-press popup asks for reflections and lessons apart, page
+ * by page (`listByType`). Answers are cached here by ayah, language, type
+ * and page, and concurrent calls for the same one share a request (RFC-018
  * makes provider caching load-bearing). At most `MAX_CONCURRENT_REQUESTS`
  * run at once; the rest wait their turn, the popup's first.
  *
@@ -47,8 +48,10 @@ import {
 import type {
   CommunityReflection,
   CommunityReflectionsFailure,
+  CommunityReflectionsPage,
   CommunityReflectionsProvider,
   CommunityReflectionsRequestOptions,
+  CommunityReflectionType,
 } from '@/types/CommunityReflection';
 import {recordInteractionsOffered} from './reflectionCapability';
 
@@ -58,6 +61,8 @@ const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 const CACHE_TTL_MS = 5 * 60_000;
 const CACHE_MAX_ENTRIES = 200;
 const PAGE_LIMIT = 10;
+/** The backend serves no page after this one. */
+const MAX_PAGE = 50;
 const FALLBACK_LANGUAGE = 'en';
 /** How long one failure without Retry-After pauses every inline card. */
 export const DEFAULT_PAUSE_MS = 30_000;
@@ -199,11 +204,31 @@ interface Waiter {
   reject: (error: ReflectionsError) => void;
 }
 
-/** One ayah's request, shared by every caller asking while it runs. */
+/** What a request asks for. */
+interface FeedQuery {
+  verseKey: string;
+  language: string;
+  /** Only posts of this type; both types when not given. */
+  type?: CommunityReflectionType;
+  page: number;
+}
+
+function feedKey({verseKey, language, type, page}: FeedQuery): string {
+  return [verseKey, language, type ?? '', page].join('|');
+}
+
+function isOfType(
+  post: CommunityReflection,
+  type: CommunityReflectionType,
+): boolean {
+  return (post.type ?? 'reflection') === type;
+}
+
+/** One request, shared by every caller asking for the same while it runs. */
 interface Load {
-  /** Its `inFlight` key: ayah and language. */
+  /** Its `inFlight` key (`feedKey`). */
   key: string;
-  promise: Promise<CommunityReflection[]>;
+  promise: Promise<CommunityReflectionsPage>;
   /** The reader asked for it: it skips the pause and queues first. */
   refresh: boolean;
   /** Set while it waits for a slot. */
@@ -231,7 +256,7 @@ export function createQuranReflectProvider(
     options.apiKey ?? (() => process.env.EXPO_PUBLIC_BAYAAN_API_KEY ?? '');
   const cache = new Map<
     string,
-    {expiresAt: number; reflections: CommunityReflection[]}
+    {expiresAt: number; result: CommunityReflectionsPage}
   >();
   let stopped: ReflectionsError | null = null;
   let pausedUntil = 0;
@@ -328,8 +353,8 @@ export function createQuranReflectProvider(
 
   /** Lets a caller still showing the ayah ask again when the pause ends. */
   function withResume(
-    promise: Promise<CommunityReflection[]>,
-  ): Promise<CommunityReflection[]> {
+    promise: Promise<CommunityReflectionsPage>,
+  ): Promise<CommunityReflectionsPage> {
     return promise.catch((cause: unknown) => {
       if (
         cause instanceof ReflectionsError &&
@@ -357,13 +382,13 @@ export function createQuranReflectProvider(
     return null;
   }
 
-  function remember(key: string, reflections: CommunityReflection[]) {
+  function remember(key: string, result: CommunityReflectionsPage) {
     cache.delete(key);
     if (cache.size >= CACHE_MAX_ENTRIES) {
       const oldest = cache.keys().next().value;
       if (oldest !== undefined) cache.delete(oldest);
     }
-    cache.set(key, {expiresAt: now() + CACHE_TTL_MS, reflections});
+    cache.set(key, {expiresAt: now() + CACHE_TTL_MS, result});
   }
 
   function recordFailure(error: ReflectionsError): void {
@@ -380,15 +405,16 @@ export function createQuranReflectProvider(
 
   async function request(
     base: string,
-    verseKey: string,
-    language: string,
-  ): Promise<CommunityReflection[]> {
+    {verseKey, language, type, page}: FeedQuery,
+  ): Promise<CommunityReflectionsPage> {
     const params = new URLSearchParams({
       verse_key: verseKey,
       lang: language,
       sort: 'popular',
       limit: String(PAGE_LIMIT),
     });
+    if (type) params.set('type', type);
+    if (page > 1) params.set('page', String(page));
     let result: {response: Response; body: unknown};
     try {
       result = await boundedJsonRequest(
@@ -419,22 +445,29 @@ export function createQuranReflectProvider(
     // Whether this backend offers likes, comments and writing; a backend
     // that does not say so offers none.
     recordInteractionsOffered(data.interactions === true);
-    return data.reflections.filter(isReflection);
+    return {
+      reflections: data.reflections
+        .filter(isReflection)
+        // A backend from before `type` ignores it and sends both types.
+        .filter(post => !type || isOfType(post, type)),
+      more:
+        typeof data.pages === 'number' && page < Math.min(data.pages, MAX_PAGE),
+      ...(typeof data.language === 'string' ? {language: data.language} : {}),
+    };
   }
 
   async function load(
     entry: Load,
     base: string,
-    verseKey: string,
-    language: string,
-  ): Promise<CommunityReflection[]> {
+    query: FeedQuery,
+  ): Promise<CommunityReflectionsPage> {
     // An abandoned queued request rejects here, before it holds a slot.
     await acquireSlot(entry);
     try {
       // A failure while this one waited may have paused or stopped requests.
       const refusal = blocked(entry.refresh);
       if (refusal) throw refusal;
-      return await request(base, verseKey, language);
+      return await request(base, query);
     } catch (cause) {
       const error =
         cause instanceof ReflectionsError
@@ -447,23 +480,36 @@ export function createQuranReflectProvider(
     }
   }
 
-  const provide = (
-    surahNumber: number,
-    ayahNumber: number,
-    locale?: string,
+  function cached(query: FeedQuery): CommunityReflectionsPage | null {
+    const entry = cache.get(feedKey(query));
+    return entry && entry.expiresAt > now() ? entry.result : null;
+  }
+
+  /**
+   * One type's posts from the inline card's answer, when that holds every
+   * post of the ayah. With none of the type it cannot tell: the backend may
+   * have some in English.
+   */
+  function cachedInMixed(query: FeedQuery): CommunityReflectionsPage | null {
+    const {type, page} = query;
+    if (!type || page !== 1) return null;
+    const mixed = cached({...query, type: undefined});
+    if (!mixed || mixed.more) return null;
+    const reflections = mixed.reflections.filter(post => isOfType(post, type));
+    return reflections.length > 0 ? {...mixed, reflections} : null;
+  }
+
+  function ask(
+    query: FeedQuery,
     requestOptions?: CommunityReflectionsRequestOptions,
-  ): Promise<CommunityReflection[]> => {
+  ): Promise<CommunityReflectionsPage> {
     const refresh = requestOptions?.refresh === true;
     const signal = requestOptions?.signal;
     const base = resolveBase();
     if (!base) return Promise.reject(new ReflectionsError('unconfigured'));
-    const verseKey = `${surahNumber}:${ayahNumber}`;
-    const language = reflectionLanguage(locale);
-    const key = `${verseKey}|${language}`;
-    const cached = cache.get(key);
-    if (cached && cached.expiresAt > now()) {
-      return Promise.resolve(cached.reflections);
-    }
+    const key = feedKey(query);
+    const known = cached(query) ?? cachedInMixed(query);
+    if (known) return Promise.resolve(known);
     const pending = inFlight.get(key);
     if (pending) {
       // The reader does not wait behind a queued passive request (nor get
@@ -479,27 +525,58 @@ export function createQuranReflectProvider(
     if (refusal) return withResume(Promise.reject(refusal));
     const entry: Load = {
       key,
-      promise: Promise.resolve([]),
+      promise: Promise.resolve({reflections: [], more: false}),
       refresh,
       waiter: null,
       pinned: false,
       holders: 0,
     };
     hold(entry, signal);
-    entry.promise = load(entry, base, verseKey, language)
-      .then(reflections => {
-        remember(key, reflections);
-        return reflections;
+    entry.promise = load(entry, base, query)
+      .then(result => {
+        remember(key, result);
+        return result;
       })
       .finally(() => {
         if (inFlight.get(key) === entry) inFlight.delete(key);
       });
     inFlight.set(key, entry);
     return withResume(entry.promise);
+  }
+
+  const provide = async (
+    surahNumber: number,
+    ayahNumber: number,
+    locale?: string,
+    requestOptions?: CommunityReflectionsRequestOptions,
+  ): Promise<CommunityReflection[]> => {
+    const verseKey = `${surahNumber}:${ayahNumber}`;
+    const language = reflectionLanguage(locale);
+    const result = await ask({verseKey, language, page: 1}, requestOptions);
+    return result.reflections;
   };
-  // Its posts are QuranReflect's, so the backend can like, comment on,
-  // report and write them as the reader.
-  return Object.assign(provide, {quranReflectActions: true});
+  return Object.assign(provide, {
+    // Its posts are QuranReflect's, so the backend can like, comment on,
+    // report and write them as the reader.
+    quranReflectActions: true,
+    listByType: (
+      surahNumber: number,
+      ayahNumber: number,
+      type: CommunityReflectionType,
+      page: number,
+      locale?: string,
+      requestOptions?: CommunityReflectionsRequestOptions,
+    ) =>
+      ask(
+        {
+          verseKey: `${surahNumber}:${ayahNumber}`,
+          language: reflectionLanguage(locale),
+          type,
+          page,
+        },
+        requestOptions,
+      ),
+  });
 }
 
 /** Bayaan's provider, wired in `config/branding.js`. */

@@ -8,7 +8,9 @@
  *
  * - Every reflections page (`GET /v1/qf/reflections`) says it in
  *   `data.interactions`; the newest answer counts. Until one arrived, and
- *   from a backend that does not send it, the actions stay hidden.
+ *   from a backend that does not send it, the actions stay hidden. The
+ *   reader's own author key says so too, where Settings asked for it first
+ *   (ownAuthor.ts).
  * - An action answered with 503 QF_REFLECT_DISABLED, or a 404 without
  *   QuranReflect's "not found" code (a backend without these routes), turns
  *   them off for the rest of the session, whatever later pages say.
@@ -19,7 +21,7 @@
 import {create} from 'zustand';
 
 interface ReflectCapabilityState {
-  /** The newest reflections page's `interactions`; null before the first. */
+  /** The newest answer about them; null before the first. */
   offered: boolean | null;
   /** An action found them off: hidden until the app starts again. */
   off: boolean;
@@ -30,7 +32,7 @@ export const useReflectCapabilityStore = create<ReflectCapabilityState>(() => ({
   off: false,
 }));
 
-/** A reflections page said whether the backend offers the actions. */
+/** A reflections page, or an answered action route, said whether it does. */
 export function recordInteractionsOffered(offered: boolean): void {
   if (useReflectCapabilityStore.getState().offered !== offered) {
     useReflectCapabilityStore.setState({offered});

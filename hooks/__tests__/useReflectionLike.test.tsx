@@ -79,6 +79,30 @@ beforeEach(() => {
 });
 
 describe('useReflectionLike', () => {
+  it('drops its lookup while hidden, and asks again when back', async () => {
+    const drop = jest.fn();
+    mockRequest.mockReturnValue(drop);
+    function Probe({inFront}: {inFront: boolean}) {
+      useReflectionLike(
+        {id: '41234', likesCount: 3},
+        'reflection_community',
+        inFront,
+      );
+      return null;
+    }
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(<Probe inFront />);
+      mounted.push(tree);
+    });
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    await act(async () => tree.update(<Probe inFront={false} />));
+    expect(drop).toHaveBeenCalledTimes(1);
+    expect(mockRequest).toHaveBeenCalledTimes(1);
+    await act(async () => tree.update(<Probe inFront />));
+    expect(mockRequest).toHaveBeenCalledTimes(2);
+  });
+
   it('sends the like event once QuranReflect saved the like', async () => {
     mockSetLiked.mockResolvedValue(true);
     const like = await renderLike();

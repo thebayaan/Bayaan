@@ -48,15 +48,12 @@ import {
 import {showToast} from '@/utils/toastUtils';
 import {confirmEditUnconfirmed, writeOutcomeUnknown} from './draftGuards';
 import {
-  doubtHeldKey,
   forgetIdempotencyKey,
-  heldKeyOf,
   holdIdempotencyKey,
   isKeyUncertain,
-  isOlderThanSend,
   isRemovedSince,
-  mayBePosted,
   namePost,
+  settleRemoved,
   startSend,
   watchOtherSends,
   type PostRef,
@@ -349,18 +346,10 @@ export function useGuardedWrite<Result>(
   const forgetPosted = useCallback(
     (text: string, post: PostRef, accountId = lastSignedInAccount()) => {
       const {scope} = latestOptions.current;
-      const held =
-        scope === undefined ? undefined : heldKeyOf(scope, text, accountId);
-      if (scope === undefined || !held) return;
-      if (!mayBePosted(held) || held.made === post.id) {
-        // A send still running with this key reports the removed post.
-        doubtHeldKey(held, post);
-        forgetIdempotencyKey(scope, text, accountId);
-        return;
-      }
-      if (held.made !== null || isOlderThanSend(held, post)) return;
-      doubtHeldKey(held, post);
+      if (scope === undefined) return;
+      const found = settleRemoved(scope, text, post, accountId);
       if (
+        found === 'unclear' &&
         accountId === lastSignedInAccount() &&
         !request.isRunning() &&
         unconfirmedNow()?.text === text

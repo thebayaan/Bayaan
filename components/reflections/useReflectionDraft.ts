@@ -20,7 +20,9 @@ import {
   holdIdempotencyKey,
   isKeyRemembered,
   isRemovedSince,
+  settleRemoved,
   watchOtherSends,
+  type PostRef,
 } from './idempotencyKeys';
 import type {RestoredText, UnconfirmedText} from './useGuardedWrite';
 
@@ -41,6 +43,41 @@ export function discardReflectionDraft(verseKey: string): void {
   const accountId = lastSignedInAccount();
   if (accountId === null) return;
   useReflectionDraftsStore.getState().remove(accountId, verseKey);
+}
+
+/**
+ * The reader deleted or rewrote their reflection `posted` on this verse. What
+ * that means for the same text is told by the post its key made, as for
+ * comments (`settleRemoved`): it can be posted anew, and a draft sent as that
+ * one goes too; or, when no answer named the post, the reader is asked before
+ * the text goes out again, also after a restart.
+ *
+ * `accountId`: whose it was, when another account may have signed in since.
+ */
+export function forgetPostedReflection(
+  verseKey: string,
+  posted: PostRef & {body: string},
+  accountId = lastSignedInAccount(),
+): void {
+  if (accountId === null) return;
+  const text = posted.body.trim();
+  const scope = reflectionScope(verseKey);
+  const {doubtEarlier, forgetEarlier, markSent, removePosted} =
+    useReflectionDraftsStore.getState();
+  const draft = draftOf(accountId, verseKey);
+  const sent = draft?.text.trim() === text ? draft.sent : undefined;
+  const earlier = draft?.earlier?.text === text ? draft.earlier : undefined;
+  // Not held yet when the form was not open since the app started.
+  const saved = sent ?? earlier;
+  if (saved) holdIdempotencyKey(scope, text, saved, accountId);
+  const found = settleRemoved(scope, text, posted, accountId);
+  if (found === 'unclear') {
+    if (sent) markSent(accountId, verseKey, {...sent, final: true});
+    if (earlier) doubtEarlier(accountId, verseKey);
+  } else if (found === 'settled') {
+    if (sent) removePosted(accountId, verseKey);
+    else if (earlier) forgetEarlier(accountId, verseKey);
+  }
 }
 
 /**

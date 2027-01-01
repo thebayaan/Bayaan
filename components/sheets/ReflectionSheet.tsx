@@ -1,8 +1,9 @@
 // @ai-generated
 /**
  * A QuranReflect reflection's comments, or its report form, opened from the
- * inline card under an ayah. The popup in VerseActionsSheet shows the same
- * views inside itself instead.
+ * inline card under an ayah; or one of the reader's own reflections to
+ * edit, opened from Settings → My reflections. The popup in
+ * VerseActionsSheet shows its views inside itself instead.
  *
  * Android's back steps out of a comment's report form first. Closing the
  * sheet (back, a swipe or a backdrop tap) asks first when it would throw
@@ -13,6 +14,7 @@ import {Text, View} from 'react-native';
 import {SheetManager, type SheetProps} from 'react-native-actions-sheet';
 import Color from 'color';
 import ActionSheet from '@/components/sheets/AdaptiveActionSheet';
+import {EditReflectionForm} from '@/components/reflections/EditReflectionForm';
 import {ReflectionComments} from '@/components/reflections/ReflectionComments';
 import {ReflectionReportForm} from '@/components/reflections/ReflectionReportForm';
 import {confirmDiscardDraft} from '@/components/reflections/draftGuards';
@@ -30,8 +32,7 @@ import {
 export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
   const {theme} = useTheme();
   const styles = useMemo(() => createStyles(theme), [theme]);
-  const reflection = props.payload?.reflection;
-  const mode = props.payload?.mode ?? 'comments';
+  const payload = props.payload;
   const close = useCallback(() => {
     SheetManager.hide(props.sheetId).catch(() => undefined);
   }, [props.sheetId]);
@@ -60,16 +61,25 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
       indicatorStyle={styles.indicator}
       gestureEnabled={true}
       onRequestClose={handleRequestClose}>
-      {reflection ? (
+      {payload ? (
         <SheetScrollView
           style={styles.container}
           contentContainerStyle={styles.content}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
-          {mode === 'report' ? (
+          {payload.mode === 'edit' ? (
+            <EditReflectionForm
+              key={payload.reflection.id}
+              reflection={payload.reflection}
+              surface="reflections_mine"
+              onSaved={payload.onSaved}
+              onDone={close}
+              onDirtyChange={setDirty}
+            />
+          ) : payload.mode === 'report' ? (
             <ReflectionReportForm
-              key={reflection.id}
-              postId={reflection.id}
+              key={payload.reflection.id}
+              postId={payload.reflection.id}
               onDone={close}
               onDirtyChange={setDirty}
             />
@@ -77,16 +87,16 @@ export const ReflectionSheet = (props: SheetProps<'reflection'>) => {
             <>
               <View style={styles.excerpt}>
                 <Text style={styles.author} numberOfLines={1}>
-                  {reflection.author.name}
+                  {payload.reflection.author.name}
                 </Text>
                 <Text style={styles.body} numberOfLines={4}>
-                  {reflection.body}
+                  {payload.reflection.body}
                 </Text>
               </View>
               <SheetBackContext.Provider value={back}>
                 <ReflectionComments
-                  key={reflection.id}
-                  postId={reflection.id}
+                  key={payload.reflection.id}
+                  postId={payload.reflection.id}
                   onDirtyChange={setDirty}
                 />
               </SheetBackContext.Provider>

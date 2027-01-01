@@ -5,17 +5,19 @@
  * Comments say `isOwn` themselves.
  *
  * Asked once per account, the first time a card shows a reflection with an
- * author key; after a failure, not again for a minute. Until it is known,
- * a signed-in reader's own-ness of a reflection is unknown (null): it may
- * be their own, so it offers no Block (Report stays: QuranReflect refuses
- * one on one's own post). Where the backend has the actions off, the key
- * is never asked, so it stays unknown. Signing out, or another account,
- * forgets it.
+ * author key, or Settings opens before any reflection loaded
+ * (useMyReflectionsOffered); after a failure, not again for a minute. Until
+ * it is known, a signed-in reader's own-ness of a reflection is unknown
+ * (null): it may be their own, so it offers no Block (Report stays:
+ * QuranReflect refuses one on one's own post). Once the backend is known to
+ * have the actions off, the key is never asked, so it stays unknown. Signing
+ * out, or another account, forgets it.
  */
 import {useEffect} from 'react';
 import {create} from 'zustand';
 import {useReflectionInteractionsAvailable} from '@/hooks/useReflectionInteractionsAvailable';
 import {useBayaanAuthStore} from '@/store/bayaanAuthStore';
+import {recordInteractionsOffered} from './reflectionCapability';
 import {
   reflectionInteractions,
   type ReflectionInteractions,
@@ -41,7 +43,7 @@ function signedInAccount(): string | null {
 
 export function createOwnAuthor(
   api: Pick<ReflectionInteractions, 'getOwnAuthorKey'>,
-  now: () => number = Date.now,
+  now: () => number = () => Date.now(),
 ): {ensure(account: string): void} {
   let asking: string | null = null;
   let failed: {account: string; at: number} | null = null;
@@ -57,6 +59,8 @@ export function createOwnAuthor(
         .getOwnAuthorKey()
         .then(
           key => {
+            // Where the actions are off, this route answers so instead.
+            recordInteractionsOffered(true);
             if (signedInAccount() === account) {
               useOwnAuthorStore.setState({account, key});
             }

@@ -1,7 +1,8 @@
 // @ai-generated
 /**
- * QuranReflect actions as the signed-in reader: like, comment, write and
- * report, through the Bayaan backend (`/v1/qf/reflect`), which calls
+ * QuranReflect actions as the signed-in reader: like, comment, write,
+ * report, and list, edit and delete their own reflections and comments,
+ * through the Bayaan backend (`/v1/qf/reflect`), which calls
  * QuranReflect with the reader's own Quran Foundation token. Reading
  * reflections stays in `quranReflectProvider.ts`.
  *
@@ -25,6 +26,9 @@
  * saved; 409 QF_REFLECT_OUTCOME_UNKNOWN (`outcome_unknown`) means its
  * outcome can no longer be told: it may be posted, and the backend never
  * sends that key again. No 409 ever means "not posted".
+ *
+ * An edit sends no key: it sets the whole new text, so sending it again
+ * after a lost answer changes nothing more.
  */
 import * as Crypto from 'expo-crypto';
 import {bayaanAuthConfig} from '@/config/bayaanAuth';
@@ -66,8 +70,8 @@ export function likedLookupTimeoutMs(count: number): number {
   const rounds = Math.ceil(Math.max(1, count) / BACKEND_LIKED_CONCURRENCY);
   return 2 * (1 + rounds) * UPSTREAM_TIMEOUT_MS + TIMEOUT_MARGIN_MS;
 }
-/** A page of 20 comments of at most 8,000 characters. */
-const MAX_RESPONSE_BYTES = 512 * 1024;
+/** 20 comments of at most 8,000 characters, up to 3 bytes each, and room. */
+const MAX_RESPONSE_BYTES = 640 * 1024;
 /** QuranReflect's bounds, which the backend checks too. */
 export const MIN_REFLECTION_LENGTH = 6;
 export const MAX_REFLECTION_LENGTH = 10_000;
@@ -77,6 +81,8 @@ export const MAX_REPORT_NOTE_LENGTH = 10_000;
 /** The backend asks QuranReflect for at most this many liked states at once. */
 export const MAX_LIKED_IDS = 10;
 export const COMMENTS_PAGE_SIZE = 20;
+/** The backend gives no more: a larger page could skip some after deletes. */
+export const MY_REFLECTIONS_PAGE_SIZE = 10;
 /**
  * Where the backend tells the signed-in reader's own author key. One small
  * getter (getOwnAuthorKey) reads it, so it can move to another route.
@@ -174,8 +180,13 @@ export interface ReflectionComment {
     handle: string;
     verified: boolean;
   };
-  /** Written by the signed-in reader, who may delete it. */
+  /** Written by the signed-in reader, who may edit and delete it. */
   isOwn: boolean;
+  /**
+   * `body` holds HTML another app wrote. Only a comment that says false is
+   * offered for editing; a backend without edits leaves it out.
+   */
+  formatted?: boolean;
 }
 
 export interface CommentsPage {
@@ -184,6 +195,50 @@ export interface CommentsPage {
   /** 0 when the post has no comments, or is gone: nothing more to load. */
   pages: number;
   total: number;
+}
+
+/** An ayah range in Hafs numbering. */
+export interface ReflectionRange {
+  surah: number;
+  from: number;
+  to: number;
+}
+
+const REFLECTION_VISIBILITIES = ['public', 'members'] as const;
+const REFLECTION_STATUSES = ['under_review', 'published', 'hidden'] as const;
+
+/** One of the signed-in reader's own reflections. */
+export interface MyReflection {
+  id: string;
+  body: string;
+  /** One written on QuranReflect can have several, or none. */
+  ranges: ReflectionRange[];
+  /** `members`: only the members of a QuranReflect group see it. */
+  visibility: (typeof REFLECTION_VISIBILITIES)[number];
+  /** Every new or edited one is `under_review` until a moderator saw it. */
+  status: (typeof REFLECTION_STATUSES)[number];
+  /** A language code, or '' when unknown. */
+  language: string;
+  likesCount: number;
+  commentsCount: number;
+  /** ISO-8601. */
+  createdAt: string;
+  updatedAt: string;
+  /**
+   * False when saving plain text would lose something: it mentions people,
+   * has formatting, or a tag QuranReflect no longer takes. A backend that
+   * does not say takes the edit.
+   */
+  editable?: boolean;
+}
+
+export interface MyReflectionsPage {
+  reflections: MyReflection[];
+  /**
+   * How many pages there are. A page can hold fewer reflections than asked
+   * for, so only this says whether there are more.
+   */
+  pages: number;
 }
 
 export interface ReflectionInteractions {
@@ -204,8 +259,15 @@ export interface ReflectionInteractions {
     body: string,
     idempotencyKey: string,
   ): Promise<ReflectionComment | {id: string} | null>;
+  /** The edited comment, or null when it was saved but must be reloaded. */
+  updateComment(
+    commentId: string,
+    body: string,
+  ): Promise<ReflectionComment | null>;
   /** Rejects unless QuranReflect says the comment was removed. */
   deleteComment(commentId: string): Promise<void>;
+  /** The reader's own reflections, newest first. */
+  getMyReflections(page?: number): Promise<MyReflectionsPage>;
   /**
    * A new public reflection on one ayah; QuranReflect reviews it first.
    * The id is null when QuranReflect saved it without saying which.
@@ -215,6 +277,14 @@ export interface ReflectionInteractions {
     body: string,
     idempotencyKey: string,
   ): Promise<{id: string | null}>;
+  /**
+   * Gives the reader's reflection a new text; its ayahs stay. QuranReflect
+   * reviews it again. The edited reflection, or null when it was saved but
+   * must be reloaded.
+   */
+  updateReflection(postId: string, body: string): Promise<MyReflection | null>;
+  /** Rejects unless QuranReflect says the reflection was deleted. */
+  deleteReflection(postId: string): Promise<void>;
   reportReflection(
     postId: string,
     reason: ReportReason,
@@ -337,11 +407,46 @@ function isComment(value: unknown): value is ReflectionComment {
     typeof value.createdAt === 'string' &&
     typeof value.likesCount === 'number' &&
     typeof value.isOwn === 'boolean' &&
+    (value.formatted === undefined || typeof value.formatted === 'boolean') &&
     (value.author.key === undefined || typeof value.author.key === 'string') &&
     typeof value.author.name === 'string' &&
     typeof value.author.handle === 'string' &&
     typeof value.author.verified === 'boolean'
   );
+}
+
+function isRange(value: unknown): value is ReflectionRange {
+  return (
+    isRecord(value) &&
+    typeof value.surah === 'number' &&
+    typeof value.from === 'number' &&
+    typeof value.to === 'number'
+  );
+}
+
+function isMyReflection(value: unknown): value is MyReflection {
+  if (!isRecord(value)) return false;
+  return (
+    typeof value.id === 'string' &&
+    typeof value.body === 'string' &&
+    Array.isArray(value.ranges) &&
+    value.ranges.every(isRange) &&
+    REFLECTION_VISIBILITIES.some(item => item === value.visibility) &&
+    REFLECTION_STATUSES.some(item => item === value.status) &&
+    typeof value.language === 'string' &&
+    typeof value.likesCount === 'number' &&
+    typeof value.commentsCount === 'number' &&
+    typeof value.createdAt === 'string' &&
+    typeof value.updatedAt === 'string' &&
+    (value.editable === undefined || typeof value.editable === 'boolean')
+  );
+}
+
+/** A count in a page's answer, or `fallback` when it is not one. */
+function countOr(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+    ? value
+    : fallback;
 }
 
 export function createReflectionInteractions(
@@ -357,7 +462,7 @@ export function createReflectionInteractions(
     options.timeoutMs ?? likedLookupTimeoutMs(count);
 
   async function call(
-    method: 'GET' | 'PUT' | 'POST' | 'DELETE',
+    method: 'GET' | 'PUT' | 'POST' | 'PATCH' | 'DELETE',
     path: string,
     body?: unknown,
     options: {
@@ -465,16 +570,12 @@ export function createReflectionInteractions(
         )}/comments?page=${page}&limit=${COMMENTS_PAGE_SIZE}`,
       );
       if (!Array.isArray(body.comments)) malformed();
-      const count = (value: unknown, fallback: number) =>
-        typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
-          ? value
-          : fallback;
       return {
         comments: (body.comments as unknown[]).filter(isComment),
-        page: Math.max(1, count(body.page, page)),
+        page: Math.max(1, countOr(body.page, page)),
         // 0 (no comments, or a deleted post) means no page to load.
-        pages: count(body.pages, 1),
-        total: count(body.total, 0),
+        pages: countOr(body.pages, 1),
+        total: countOr(body.total, 0),
       };
     },
 
@@ -492,6 +593,15 @@ export function createReflectionInteractions(
         : null;
     },
 
+    async updateComment(commentId, text) {
+      const body = await call(
+        'PATCH',
+        `/comments/${encodeURIComponent(commentId)}`,
+        {body: text},
+      );
+      return isComment(body.comment) ? body.comment : null;
+    },
+
     async deleteComment(commentId) {
       const body = await call(
         'DELETE',
@@ -499,6 +609,18 @@ export function createReflectionInteractions(
       );
       // `removed: false`: QuranReflect kept the comment.
       if (body.removed !== true) throw new ReflectActionError('unavailable');
+    },
+
+    async getMyReflections(page = 1) {
+      const body = await call(
+        'GET',
+        `/posts/mine?page=${page}&limit=${MY_REFLECTIONS_PAGE_SIZE}`,
+      );
+      if (!Array.isArray(body.posts)) malformed();
+      return {
+        reflections: (body.posts as unknown[]).filter(isMyReflection),
+        pages: countOr(body.pages, 1),
+      };
     },
 
     async createReflection(verseKey, text, idempotencyKey) {
@@ -511,6 +633,20 @@ export function createReflectionInteractions(
       // A 2xx is a saved reflection, even when QuranReflect gave no id.
       const id = isRecord(body.post) ? body.post.id : null;
       return {id: typeof id === 'string' ? id : null};
+    },
+
+    async updateReflection(postId, text) {
+      // Only the text: a verse would replace all the reflection's ranges.
+      const body = await call('PATCH', `/posts/${encodeURIComponent(postId)}`, {
+        body: text,
+      });
+      return isMyReflection(body.post) ? body.post : null;
+    },
+
+    async deleteReflection(postId) {
+      const body = await call('DELETE', `/posts/${encodeURIComponent(postId)}`);
+      // `deleted: false`: QuranReflect kept the reflection.
+      if (body.deleted !== true) throw new ReflectActionError('unavailable');
     },
 
     async reportReflection(postId, reason, note) {

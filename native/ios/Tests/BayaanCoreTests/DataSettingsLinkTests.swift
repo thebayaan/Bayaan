@@ -15,8 +15,8 @@ final class DataSettingsLinkTests: XCTestCase {
         // 1. i18n Parity: 1,786 EN / 1,966 AR keys + RTL + digit localization & Latin letter-spacing.
         let parityReports = try engine.auditBundledEnArParity()
         XCTAssertEqual(parityReports.count, 8, "Expected all 8 canonical i18n namespaces")
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1957)
-        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 2165)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.enKeyCount }, 1988)
+        XCTAssertEqual(parityReports.reduce(0) { $0 + $1.arKeyCount }, 2200)
         XCTAssertTrue(parityReports.allSatisfy(\.isClean), "EN/AR i18n parity audit must have 0 errors")
         XCTAssertEqual(engine.shippedIosLanguages(), [.en, .ar])
 

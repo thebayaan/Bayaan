@@ -11,7 +11,8 @@
     "readingTheme": "Reading Theme",
     "whatsNew": "What's New",
     "reminders": "Reminders",
-    "blockedUsers": "Blocked users"
+    "blockedUsers": "Blocked users",
+    "myReflections": "My reflections"
   },
   "index": {
     "appearance": "Appearance",
@@ -87,6 +88,10 @@
       "blockedUsers": {
         "title": "Blocked users",
         "description": "QuranReflect authors you blocked"
+      },
+      "myReflections": {
+        "title": "My reflections",
+        "description": "Reflections you wrote on QuranReflect"
       }
     },
     "analytics": {
@@ -543,5 +548,19 @@
     "unblockLabel": "Unblock {{name}}",
     "unblocked": "{{name}} is unblocked",
     "unnamed": "QuranReflect author"
+  },
+  "myReflections": {
+    "signIn": "Sign in with Quran ID to see your reflections.",
+    "signInAgain": "Sign in again to see your reflections.",
+    "empty": "You haven't written any reflections yet.",
+    "loadFailed": "Couldn't load your reflections.",
+    "underReview": "Under review",
+    "published": "Published",
+    "hidden": "Hidden",
+    "membersOnly": "Group members only",
+    "likes": "Likes",
+    "deleteTitle": "Delete this reflection?",
+    "deleteMessage": "It will be deleted from QuranReflect.",
+    "deleteFailed": "Couldn't delete the reflection"
   }
 }

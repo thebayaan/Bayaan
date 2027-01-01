@@ -52,6 +52,15 @@ export interface CommunityReflection {
 export type CommunityReflectionType = 'reflection' | 'lesson'; // @ai
 
 // @ai-start
+/** One page of an ayah's posts of one type. */
+export interface CommunityReflectionsPage {
+  reflections: CommunityReflection[];
+  /** Whether a later page can hold more. */
+  more: boolean;
+  /** The language the posts are in: later pages are asked for in it. */
+  language?: string;
+}
+
 export interface CommunityReflectionsRequestOptions {
   /**
    * The reader asked for these reflections (opened the popup, pressed
@@ -123,5 +132,18 @@ export type CommunityReflectionsProvider = ((
    * its reflections are shown without those actions.
    */
   readonly quranReflectActions?: boolean;
+  /**
+   * An ayah's posts of one type, page by page (from 1). With it the popup
+   * shows reflections and lessons in two tabs; without it (a fork's
+   * provider), it shows the one list the provider returns.
+   */
+  readonly listByType?: (
+    surahNumber: number,
+    ayahNumber: number,
+    type: CommunityReflectionType,
+    page: number,
+    locale?: string,
+    options?: CommunityReflectionsRequestOptions,
+  ) => Promise<CommunityReflectionsPage>;
   // @ai-end
 };

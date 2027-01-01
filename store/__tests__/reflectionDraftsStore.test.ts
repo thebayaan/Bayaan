@@ -73,6 +73,24 @@ describe('reflectionDraftsStore', () => {
     expect(store().drafts['account-1']['2:255']).not.toHaveProperty('earlier');
   });
 
+  it('forgets the text sent before an edit, and keeps the edited one', () => {
+    store().write('account-1', '2:255', 'Throne');
+    store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
+    store().unlock('account-1', '2:255', {text: 'Throne', final: false});
+    store().write('account-1', '2:255', 'Throne verse');
+    store().doubtEarlier('account-1', '2:255');
+    expect(store().drafts['account-1']['2:255'].earlier).toMatchObject({
+      key: 'key-1',
+      doubt: true,
+    });
+    store().forgetEarlier('account-1', '2:255');
+    const draft = store().drafts['account-1']['2:255'];
+    expect(draft.text).toBe('Throne verse');
+    expect(draft).not.toHaveProperty('earlier');
+    store().forgetEarlier('account-1', '1:1');
+    expect(store().drafts['account-1']).not.toHaveProperty('1:1');
+  });
+
   it('never brings a removed draft back', () => {
     store().markSent('account-1', '2:255', {key: 'key-1', at: 5});
     expect(store().drafts).toEqual({});

@@ -11,7 +11,8 @@
     "readingTheme": "سمة القراءة",
     "whatsNew": "ما الجديد",
     "reminders": "التذكيرات",
-    "blockedUsers": "المستخدمون المحظورون"
+    "blockedUsers": "المستخدمون المحظورون",
+    "myReflections": "تدبّراتي"
   },
   "index": {
     "appearance": "المظهر",
@@ -87,6 +88,10 @@
       "blockedUsers": {
         "title": "المستخدمون المحظورون",
         "description": "كتّاب QuranReflect الذين حظرتهم"
+      },
+      "myReflections": {
+        "title": "تدبّراتي",
+        "description": "التدبّرات التي كتبتها على QuranReflect"
       }
     },
     "analytics": {
@@ -559,5 +564,19 @@
     "unblockLabel": "إلغاء حظر {{name}}",
     "unblocked": "تم إلغاء حظر {{name}}",
     "unnamed": "كاتب في QuranReflect"
+  },
+  "myReflections": {
+    "signIn": "سجّل الدخول باستخدام Quran ID لعرض تدبّراتك.",
+    "signInAgain": "سجّل الدخول مرة أخرى لعرض تدبّراتك.",
+    "empty": "لم تكتب أي تدبّرات بعد.",
+    "loadFailed": "تعذّر تحميل تدبّراتك.",
+    "underReview": "قيد المراجعة",
+    "published": "منشور",
+    "hidden": "مخفي",
+    "membersOnly": "لأعضاء المجموعة فقط",
+    "likes": "الإعجابات",
+    "deleteTitle": "حذف هذا التدبّر؟",
+    "deleteMessage": "سيُحذف من QuranReflect.",
+    "deleteFailed": "تعذّر حذف التدبّر"
   }
 }

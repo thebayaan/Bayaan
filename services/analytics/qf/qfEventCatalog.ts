@@ -110,6 +110,8 @@ export const QF_EVENT_VERSIONS = {
   post_unlike_clicked: 1,
   user_reflection_comment_created: 1,
   user_reflection_created: 1,
+  user_reflection_edit_clicked: 1,
+  user_reflection_updated: 1,
   reflection_replies_expanded: 1,
 } as const;
 
@@ -180,6 +182,9 @@ interface QfTranslationProps {
  * Community Reflections screen.
  */
 export type QfReflectSurface = 'quran_reader' | 'reflection_community';
+
+/** An edit also starts from the reader's own reflections in Settings. */
+export type QfReflectEditSurface = QfReflectSurface | 'reflections_mine';
 
 /** A like or unlike, as Tadabbur sends it. */
 interface QfReflectLikeProps {
@@ -509,6 +514,19 @@ export interface QfEventProps {
     ranges: string;
     length_chars: number;
     surface: QfReflectSurface;
+  };
+  user_reflection_edit_clicked: {
+    reflection_id: string;
+    origin: 'composer';
+    surface: QfReflectEditSurface;
+  };
+  user_reflection_updated: {
+    reflection_id: string;
+    /** `private`: only the members of a QuranReflect group see it. */
+    visibility: 'public' | 'private';
+    /** In Tadabbur's form: `2:255`, `2:255-2:257`, comma-separated. */
+    ranges?: string;
+    surface: QfReflectEditSurface;
   };
   /** A post's comments opened (Tadabbur: a comment's replies opened). */
   reflection_replies_expanded: {

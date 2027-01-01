@@ -32,7 +32,10 @@ import {qfReflectCreated} from '@/services/analytics/qf/qfReflectEvents';
 import {useReflectionDraftsStore} from '@/store/reflectionDraftsStore';
 import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
 import {showReflectActionFailure} from '@/services/reflections/reflectSignIn';
-import {discardReflectionDraft} from '../useReflectionDraft';
+import {
+  discardReflectionDraft,
+  forgetPostedReflection,
+} from '../useReflectionDraft';
 import {WriteReflectionForm} from '../WriteReflectionForm';
 
 const {
@@ -594,6 +597,116 @@ describe('WriteReflectionForm', () => {
       // The new attempt can be sent again, also after a restart.
       killApp(tree);
       expect(texts(await openForm())).toContain('Send again');
+    });
+
+    describe('when a reflection with its text is deleted or rewritten in My reflections', () => {
+      const posted = (id = '41234') => ({
+        id,
+        body: 'Long enough text',
+        createdAt: '2026-12-01T00:00:00.000Z',
+      });
+      const lost = async () => {
+        interactions.createReflection
+          .mockReset()
+          .mockRejectedValue(new ReflectActionError('timeout'));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        killApp(tree);
+      };
+
+      it('asks when no answer named the reflection it became', async () => {
+        await lost();
+        forgetPostedReflection('2:255', posted());
+        const shown = texts(await openForm());
+        expect(shown).not.toContain('Send again');
+        expect(shown).toContain('Edit anyway');
+      });
+
+      it('asks in a form that is still open too', async () => {
+        interactions.createReflection
+          .mockReset()
+          .mockRejectedValue(new ReflectActionError('timeout'));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        act(() => forgetPostedReflection('2:255', posted()));
+        await act(async () => {
+          await pressText(tree, 'Send again');
+        });
+        expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+        expect(texts(tree)).toContain('Edit anyway');
+        expect(texts(tree)).not.toContain('Send again');
+      });
+
+      it('settles it for the account that deleted it, whoever is signed in by then', async () => {
+        await lost();
+        await act(async () => signIn('account-2'));
+        forgetPostedReflection('2:255', posted(), 'account-1');
+        expect(
+          useReflectionDraftsStore.getState().drafts['account-1']['2:255'].sent,
+        ).toMatchObject({key: 'key-1', final: true});
+        expect(
+          useReflectionDraftsStore.getState().drafts['account-2'],
+        ).toBeUndefined();
+      });
+
+      it('asks after Edit anyway too', async () => {
+        await lost();
+        const {unlock} = useReflectionDraftsStore.getState();
+        unlock('account-1', '2:255', {text: 'Long enough text', final: false});
+        forgetPostedReflection('2:255', posted());
+        const tree = await openForm();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+        expect(texts(tree)).toContain('Edit anyway');
+        expect(texts(tree)).not.toContain('Send again');
+      });
+
+      it('still asks after a restart', async () => {
+        await lost();
+        const {unlock} = useReflectionDraftsStore.getState();
+        unlock('account-1', '2:255', {text: 'Long enough text', final: false});
+        forgetPostedReflection('2:255', posted());
+        forgetHeldIdempotencyKeys();
+        const tree = await openForm();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(interactions.createReflection).toHaveBeenCalledTimes(1);
+        expect(texts(tree)).toContain('Edit anyway');
+      });
+
+      it.each([
+        [
+          'is a new one again when the answer named the removed one',
+          '555',
+          'key-2',
+        ],
+        ['keeps its key when the answer named another one', '41234', 'key-1'],
+      ])('%s', async (_name, removed, key) => {
+        const answer = deferred<unknown>();
+        interactions.createReflection
+          .mockReset()
+          .mockImplementationOnce(() => answer.promise)
+          .mockResolvedValue({id: '556'});
+        const closed = await writeReady();
+        await act(async () => {
+          pressText(closed, 'Post');
+        });
+        act(() => closed.unmount());
+        await act(async () => answer.resolve({id: '555'}));
+        forgetPostedReflection('2:255', posted(removed));
+        const tree = await writeReady();
+        await act(async () => {
+          await pressText(tree, 'Post');
+        });
+        expect(interactions.createReflection.mock.calls[1][2]).toBe(key);
+      });
     });
 
     it('stays unknown for good when that became known while a second try was refused', async () => {

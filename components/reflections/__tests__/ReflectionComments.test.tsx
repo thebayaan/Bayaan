@@ -41,6 +41,7 @@ import {ReflectionComments} from '../ReflectionComments';
 import {forgetHeldIdempotencyKeys} from '../idempotencyKeys';
 
 const {
+  comment,
   deferred,
   interactions,
   pressText,
@@ -52,18 +53,6 @@ const {
   texts,
   unmountAll,
 } = mockForms;
-
-function comment(id: string, handle: string, isOwn = false) {
-  return {
-    id,
-    postId: '10023',
-    body: `Comment by ${handle}`,
-    createdAt: '2026-12-01T00:00:00.000Z',
-    likesCount: 0,
-    isOwn,
-    author: {key: `key-${handle}`, name: handle, handle, verified: false},
-  };
-}
 
 afterEach(unmountAll);
 

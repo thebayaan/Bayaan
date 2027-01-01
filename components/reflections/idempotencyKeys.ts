@@ -170,9 +170,10 @@ export function holdIdempotencyKey(
   scope: string,
   text: string,
   {key, at, doubt = false}: {key: string; at: number; doubt?: boolean},
+  accountId?: string | null,
 ): void {
-  if (heldKeyOf(scope, text)) return;
-  const held = hold(heldId(scope, text), key, at);
+  if (heldKeyOf(scope, text, accountId)) return;
+  const held = hold(heldId(scope, text, accountId), key, at);
   held.sent = true;
   held.doubt = doubt;
 }
@@ -184,12 +185,6 @@ export function forgetIdempotencyKey(
   accountId?: string | null,
 ): void {
   heldKeys.delete(heldId(scope, text, accountId));
-}
-
-/** The reader removed `post`, which may be the one this key made. */
-export function doubtHeldKey(held: HeldKey, post: PostRef): void {
-  held.doubt = true;
-  held.removed.push(post.id);
 }
 
 /** Whether the post an answer reports (null: it names none) is removed. */
@@ -206,6 +201,34 @@ export function isOlderThanSend(held: HeldKey, post: PostRef): boolean {
   return !!held.listed?.some(
     item => item.id === post.id || created < Date.parse(item.createdAt),
   );
+}
+
+/**
+ * The reader removed or rewrote `post`, a post of theirs with this text.
+ * - `settled`: it is the one the key made, or no send may have posted the
+ *   text. The key is forgotten, so the text can be posted anew.
+ * - `another`: it says nothing about the text sent since, which keeps its key.
+ * - `unclear`: it may be the one; no answer named the post and nothing listed
+ *   tells. The reader is asked before the text goes out again.
+ */
+export function settleRemoved(
+  scope: string,
+  text: string,
+  post: PostRef,
+  accountId?: string | null,
+): 'settled' | 'another' | 'unclear' {
+  const held = heldKeyOf(scope, text, accountId);
+  if (!held) return 'settled';
+  const settled = !mayBePosted(held) || held.made === post.id;
+  if (!settled && (held.made !== null || isOlderThanSend(held, post))) {
+    return 'another';
+  }
+  // Also when settled: a send still running reports the removed post.
+  held.doubt = true;
+  held.removed.push(post.id);
+  if (!settled) return 'unclear';
+  forgetIdempotencyKey(scope, text, accountId);
+  return 'settled';
 }
 
 /** Forgets every held key (tests). */

@@ -1,6 +1,6 @@
 // @ai-generated
 /**
- * What the tests of the QuranReflect forms (comments, writing, reports)
+ * What the tests of the QuranReflect forms (comments, writing, edits, reports)
  * share: their mocked edges, and how a test signs in, types and presses.
  *
  * Wire the mocks from a test file with a `mock`-prefixed import, before the
@@ -18,7 +18,9 @@ export const interactions = {
   listComments: jest.fn(),
   addComment: jest.fn(),
   deleteComment: jest.fn(),
+  updateComment: jest.fn(),
   createReflection: jest.fn(),
+  updateReflection: jest.fn(),
   reportReflection: jest.fn(),
   reportComment: jest.fn(),
 };
@@ -56,6 +58,7 @@ export const signInCardModule = {
 export const eventsModule = {
   qfReflectCommentCreated: jest.fn(),
   qfReflectCreated: jest.fn(),
+  qfReflectUpdated: jest.fn(),
 };
 
 export const themeModule = {
@@ -80,6 +83,19 @@ export function signIn(accountId: string) {
 
 export function setStatus(status: 'signed_out' | 'initializing') {
   useBayaanAuthStore.setState({status, profile: null});
+}
+
+/** A comment on the reflection `10023`. */
+export function comment(id: string, handle: string, isOwn = false) {
+  return {
+    id,
+    postId: '10023',
+    body: `Comment by ${handle}`,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    likesCount: 0,
+    isOwn,
+    author: {key: `key-${handle}`, name: handle, handle, verified: false},
+  };
 }
 
 /** A promise the test settles itself. */

@@ -219,6 +219,17 @@ export const getSettingsSections = (
 };
 // @ai-end
 
+// @ai-start
+/** The row under the Quran ID card: what the reader wrote on QuranReflect. */
+export const getMyReflectionsItem = (t: TFunction<['settings', 'common']>) => ({
+  title: t('settings:index.items.myReflections.title'),
+  type: 'myReflections',
+  description: t('settings:index.items.myReflections.description'),
+  icon: 'feather',
+  iconType: 'feather',
+});
+// @ai-end
+
 export const customIconMap: Record<
   string,
   React.FC<{size: number; color: string}>
@@ -252,6 +263,7 @@ export const SETTINGS_ROUTE_NAMES: Record<string, string> = {
   about: 'about',
   credits: 'credits',
   blockedUsers: 'blocked-users', // @ai
+  myReflections: 'my-reflections', // @ai
 };
 
 export const settingsHref = (routeName: string): Href =>
